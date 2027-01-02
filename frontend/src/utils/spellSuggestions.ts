@@ -26,7 +26,7 @@ function inTurn<T>(lists: readonly T[][], count: number): T[] {
 
 /** What to add, and for a book which of its spells to prepare; null for a class the table does not know. */
 export function suggestSpells(c: OpenClassSpells, taught?: Taught): { add: OpenSpell[]; prepare: string[] } | null {
-  const table = SUGGESTED_SPELLS[listName(c)];
+  const table = SUGGESTED_SPELLS[listName(c).toLowerCase()];
   if (!table) return null;
   const task = spellTask(c, taught);
   const free = (spells: readonly OpenSpell[], level: number) => {
@@ -41,5 +41,5 @@ export function suggestSpells(c: OpenClassSpells, taught?: Taught): { add: OpenS
   const add = [...free(c.cantripSpells, 0).slice(0, openOf(task.cantrips.limit, task.cantrips.count)), ...spells];
   if (c.way !== 'book') return { add, prepare: [] };
   const inBook = [...c.levels.flatMap((l) => l.spells.filter((s) => s.state === 'book')), ...spells];
-  return { add, prepare: inBook.slice(0, openOf(c.max, task.counters[1].count)).map((s) => spellKey(s.name)) };
+  return { add, prepare: inBook.slice(0, openOf(task.counters[1].limit, task.counters[1].count)).map((s) => spellKey(s.name)) };
 }

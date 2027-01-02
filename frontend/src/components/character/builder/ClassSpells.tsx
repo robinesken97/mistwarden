@@ -8,7 +8,7 @@ import { SuggestButton, Task, TaskCount } from '@/components/character/StepTask'
 import { pickerSubtitle, SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { lessonSpells, type BuilderState, type Lesson } from '@/utils/characterBuilder';
 import { suggestSpells } from '@/utils/spellSuggestions';
-import { spellKey, type SpellTask, type Taught } from '@/utils/spellTask';
+import { aClass, spellKey, type SpellTask, type Taught } from '@/utils/spellTask';
 import type { OpenClassSpells, OpenSpell } from '@/utils/rules/classSpells';
 import type { SpellSummary } from '@/types/spells';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
@@ -48,7 +48,6 @@ export default function ClassSpells({ state, set, campaignId, cls, others, task,
     write(book ? marked(all, new Set([...ready, ...idea.prepare])) : all, true);
   } : undefined;
   const undo = last && last.after === state.spells ? () => { set({ spells: last.before }); setLast(null); } : undefined;
-  const name = cls.name.toLowerCase();
 
   return (
     <ClassSpellList cls={cls} others={others} campaignId={campaignId} sheet={sheet} chosen={task.cantrips} onToggle={toggle} onPrepare={book ? prepare : undefined}
@@ -57,7 +56,7 @@ export default function ClassSpells({ state, set, campaignId, cls, others, task,
         <Task title={task.title} warnings={task.notes.map((n) => `${n.text} ${n.advice}`)} undo={last?.suggested ? undefined : undo}
           end={<>
             {task.counters.map((c) => <TaskCount key={c.word} {...c} />)}
-            <SuggestButton label={`Suggest for ${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`} onSuggest={suggest} onUndo={last?.suggested ? undo : undefined} />
+            <SuggestButton label={`Suggest for ${aClass(cls.name)}`} onSuggest={suggest} onUndo={last?.suggested ? undo : undefined} />
           </>}>{task.text}</Task>
       )}
       first={lessons.filter((l) => l.pick).map((l) => <LessonCard key={l.key} lesson={l} state={state} set={set} campaignId={campaignId} />)}>

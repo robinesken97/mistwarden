@@ -20,11 +20,13 @@ const LIBRARY = [...Array.from({ length: 5 }, (_, i) => [`Spark ${i}`, 0] as con
   .map(([name, level]) => ({ id: name, name, source: 'srd', level, school: 'evocation', castingTime: '1 action', range: '60 feet', classes: ['Cleric', 'Wizard'], updatedAt: '1' })) as unknown as SpellSummary[];
 const FOREIGN = { ...LIBRARY[5], id: 'Odd', name: 'Odd Hymn', classes: ['Bard'] } as SpellSummary;
 
+const classOf = (name: string) => ({ source: 'srd', updatedAt: '1', ...srd.classes.find((c) => c.name === name) }) as unknown as LibraryClass;
+
 let now: BuilderState;
 function Step({ name }: { name: string }) {
   const [state, setState] = useState<BuilderState>(() => ({ ...emptyBuilderState(), cls: { name, level: 1, hitDie: 8 }, base: { strength: 10, dexterity: 10, constitution: 10, intelligence: 16, wisdom: 16, charisma: 10 } }));
   now = state;
-  const ctx = { cls: srd.classes.find((c) => c.name === name) as unknown as LibraryClass };
+  const ctx = { cls: classOf(name) };
   const { sheet, lessons } = previewBuild(state, ctx);
   const { classes, others } = openSpells(sheet!, [...LIBRARY, FOREIGN], spellRulesOf(ctx));
   const names = new Set(lessons.flatMap((l) => lessonSpells(l, state).map((s) => s.name.toLowerCase())));
@@ -60,7 +62,7 @@ describe("the builder's spell list", () => {
     for (let i = 0; i < 4; i += 1) fireEvent.click(ring(`Prepare Rune ${i}`));
     expect(screen.queryByText(/prepares 4/)).toBeNull();
     fireEvent.click(ring('Prepare Rune 4'));
-    expect(screen.getByRole('status')).toHaveTextContent('5 of 4 prepared. A cleric of level 1 with Wisdom 16 prepares 4. Take one away, or keep it if your DM allows it.');
+    expect(screen.getByRole('status')).toHaveTextContent('5 of 4 prepared. A Cleric of level 1 with Wisdom 16 prepares 4. Take one away, or keep it if your DM allows it.');
     expect(picked()).toHaveLength(5);
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(picked()).toHaveLength(4);
@@ -76,7 +78,7 @@ describe("the builder's spell list", () => {
   it('suggests what is open and takes the suggestion back', () => {
     render(<Step name="Cleric" />);
     fireEvent.click(ring('Prepare Rune 7'));
-    fireEvent.click(screen.getByRole('button', { name: 'Suggest for a cleric' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Suggest for a Cleric' }));
     expect(now.spells.filter((s) => s.level === 0)).toHaveLength(3);
     expect(now.spells.filter((s) => s.level === 1)).toHaveLength(4);
     expect(picked()[0]).toBe('Rune 7');
@@ -91,7 +93,7 @@ describe("the builder's spell list", () => {
     fireEvent.click(ring('Rune 1: in the book'));
     fireEvent.click(ring('Prepare Rune 1'));
     expect(now.spells.map((s) => [s.name, s.prepared])).toEqual([['Rune 0', false], ['Rune 1', true]]);
-    const rows = buildCharacter(starter, now, { cls: srd.classes.find((c) => c.name === 'Wizard') as unknown as LibraryClass }).spellcasting!.spells;
+    const rows = buildCharacter(starter, now, { cls: classOf('Wizard') }).spellcasting!.spells;
     expect(rows!.map((s) => [s.name, s.prepared])).toEqual([['Rune 0', false], ['Rune 1', true]]);
     fireEvent.click(ring('Rune 1: in the book'));
     expect(picked()).toEqual(['Rune 0']);
@@ -103,7 +105,7 @@ describe("the builder's spell list", () => {
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Add Odd Hymn' }));
     expect(picked()).toEqual(['Odd Hymn']);
-    expect(screen.getByRole('status')).toHaveTextContent(/Odd Hymn/);
+    expect(screen.getByText(/Odd Hymn is not on the Cleric spell list/)).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Take back Odd Hymn' }));
     expect(picked()).toEqual([]);
   });

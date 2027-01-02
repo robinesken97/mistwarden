@@ -17,7 +17,10 @@ export interface SpellTask {
   notes: RuleNote[];
 }
 
-/** What lessons teach (species, feats, class features), by lower-cased name: it has a card of its own. `beside`: it does not count toward the class's numbers. */
+/**
+ * What lessons teach (species, feats, class features), by lower-cased name: in the builder each has a card of its own. `beside`: what
+ * stands only there, so the step asks for the class's own number. Without it (sheet, level-up) the numbers hold what features add.
+ */
 export interface Taught { all: ReadonlySet<string>; beside: ReadonlySet<string> }
 
 const ORDINALS = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
@@ -25,21 +28,27 @@ export const spellKey = (name: string) => name.trim().toLowerCase();
 export const ordinalLevel = (level: number) => `${ORDINALS[level]} level`;
 const counted = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export const levelsUpTo = (highest: number) => (highest <= 1 ? '1st level' : highest === 2 ? '1st and 2nd level' : `1st to ${ordinalLevel(highest)}`);
-/** Whose list the class chooses from: a Fighter's casting subclass has the wizard's. */
-export const listName = (c: Pick<OpenClassSpells, 'lists'>) => c.lists[c.lists.length - 1].toLowerCase();
+/** Whose list the class chooses from: a Fighter's casting subclass has the Wizard's. */
+export const listName = (c: Pick<OpenClassSpells, 'lists'>) => c.lists[c.lists.length - 1];
 
+const sentence = (s: string) => s[0].toUpperCase() + s.slice(1);
 const takeAway = (n: number) => (n === 1 ? 'Take one away, or keep it if your DM allows it.' : `Take ${n} away, or keep them if your DM allows it.`);
+/** "a Cleric", "an Artificer". */
+export const aClass = (name: string) => `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`;
 const orWords = (words: readonly string[]) => words.map((w) => w.toLowerCase()).join(' or ');
 
 const held = (s: OpenSpell) => s.state === 'prepared' || s.state === 'known' || s.state === 'book';
 
-export function spellTask(c: OpenClassSpells, taught: Taught = { all: new Set(), beside: new Set() }): SpellTask {
+export function spellTask(c: OpenClassSpells, taught?: Taught): SpellTask {
   const levelled = c.levels.flatMap((l) => l.spells);
-  const mine = (s: OpenSpell) => s.counts && !taught.beside.has(spellKey(s.name));
+  const onCard = (s: OpenSpell) => !!taught?.beside.has(spellKey(s.name));
+  const mine = (s: OpenSpell) => s.counts && !onCard(s);
+  const number = (kind: 'cantrips' | 'spells', own: number | undefined) => (taught ? { limit: own, why: c.why[kind] } : { limit: c.counts[kind].limit ?? undefined, why: c.counts[kind].why });
   const cantrips = c.cantripSpells.filter(mine).length;
   const ready = levelled.filter(mine).length;
-  const book = levelled.filter((s) => held(s) && !taught.beside.has(spellKey(s.name))).length;
-  const { max } = c;
+  const book = levelled.filter((s) => held(s) && !onCard(s)).length;
+  const { limit: known, why: whyCantrips } = number('cantrips', c.cantrips);
+  const { limit: max, why: whySpells } = number('spells', c.max);
   const list = listName(c);
   const levels = levelsUpTo(c.highest);
 
@@ -48,12 +57,12 @@ export function spellTask(c: OpenClassSpells, taught: Taught = { all: new Set(),
     known: max && counted(max, 'spell'),
     book: `${counted(c.book ?? 0, 'spell')} for your book${max ? `, then prepare ${max}` : ''}`,
   }[c.way];
-  const words = [c.cantrips ? `choose ${counted(c.cantrips, 'cantrip')}` : '', asks ? (c.way === 'list' || c.cantrips ? asks : `choose ${asks}`) : ''].filter(Boolean).join(' and ');
-  const title = words ? words[0].toUpperCase() + words.slice(1) : 'Choose your spells';
+  const words = [known ? `choose ${counted(known, 'cantrip')}` : '', asks ? (c.way === 'list' || known ? asks : `choose ${asks}`) : ''].filter(Boolean).join(' and ');
+  const title = words ? sentence(words) : 'Choose your spells';
 
   const schools = c.schools && `They are ${orWords(c.schools)}${c.anySchool ? `, but for ${c.anySchool} of any school` : ''}.`;
   const text = [
-    c.cantrips ? `Pick ${counted(c.cantrips, 'cantrip')}.` : '',
+    known ? `Pick ${counted(known, 'cantrip')}.` : '',
     !c.highest ? '' : {
       list: `From all ${list} spells of ${levels}, prepare ${max ? `${max} in total` : 'the ones you want ready'}.`,
       known: `Learn ${max ?? 'your'} ${list} spells of ${levels}. You can always cast what you know.`,
@@ -68,18 +77,18 @@ export function spellTask(c: OpenClassSpells, taught: Taught = { all: new Set(),
   const tooMany = (id: string, count: number, limit: number | undefined, said: string, why: string) => {
     if (over(count, limit)) notes.push({ id, text: `${count} of ${limit} ${said}. ${why}`, advice: takeAway(count - limit!) });
   };
-  tooMany('cantrips', cantrips, c.cantrips, 'cantrips', c.why.cantrips);
-  tooMany('book', c.way === 'book' ? book : 0, c.book, 'spells in the book', `A ${c.name.toLowerCase()} of level ${c.level} starts with ${c.book}.`);
-  tooMany('spells', ready, max, c.way === 'known' ? 'known' : 'prepared', c.counts.spells.why);
-  const own = [...c.cantripSpells, ...levelled].filter((s) => !taught.all.has(spellKey(s.name)));
+  tooMany('cantrips', cantrips, known, 'cantrips', whyCantrips);
+  tooMany('book', c.way === 'book' ? book : 0, c.book, 'spells in the book', `${sentence(aClass(c.name))} of level ${c.level} starts with ${c.book}.`);
+  tooMany('spells', ready, max, c.way === 'known' ? 'known' : 'prepared', whySpells);
+  const own = [...c.cantripSpells, ...levelled].filter((s) => !taught?.all.has(spellKey(s.name)));
   for (const s of own) if (s.note) notes.push({ id: `list:${spellKey(s.name)}`, text: s.note.why, advice: takeAway(1) });
   const strange = own.filter((s) => s.otherSchool && !s.note && held(s)).length;
   if (c.schools && strange > (c.anySchool ?? 0)) {
-    notes.push({ id: 'schools', text: `${counted(strange, 'spell')} of another school. A ${c.name.toLowerCase()} of level ${c.level} learns ${orWords(c.schools)}${c.anySchool ? `, and ${c.anySchool} of any school` : ' only'}.`, advice: takeAway(strange - (c.anySchool ?? 0)) });
+    notes.push({ id: 'schools', text: `${counted(strange, 'spell')} of another school. ${sentence(aClass(c.name))} of level ${c.level} learns ${orWords(c.schools)}${c.anySchool ? `, and ${c.anySchool} of any school` : ' only'}.`, advice: takeAway(strange - (c.anySchool ?? 0)) });
   }
 
   const openOf = (limit: number | undefined, count: number) => Math.max(0, (limit ?? 0) - count);
-  const openCantrips = openOf(c.cantrips, cantrips);
+  const openCantrips = openOf(known, cantrips);
   const openBook = c.way === 'book' ? openOf(c.book, book) : 0;
   const openReady = openOf(max, ready);
   const open = openCantrips + openBook + openReady;
@@ -90,7 +99,7 @@ export function spellTask(c: OpenClassSpells, taught: Taught = { all: new Set(),
   ].filter((w): w is string => !!w);
   return {
     title, text, notes, open,
-    cantrips: { count: cantrips, limit: c.cantrips },
+    cantrips: { count: cantrips, limit: known },
     counters: c.highest ? [
       ...(c.way === 'book' ? [{ word: 'Book', count: book, limit: c.book, over: over(book, c.book) }] : []),
       { word: c.way === 'known' ? 'Known' : 'Prepared', count: ready, limit: max, over: over(ready, max) },

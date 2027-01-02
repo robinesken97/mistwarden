@@ -241,7 +241,8 @@ if (SAMPLE) {
   CLASSES.splice(CLASSES.findIndex((c) => c.name === 'Cleric'), 1, cleric(CLASSES.find((c) => c.name === 'Cleric')!));
   Object.assign(CHOSEN, CLERIC_STATE);
 }
-const LIBRARY: SpellSummary[] = SAMPLE ? CLERIC_SPELLS : [...SPELLS, ...OTHERS];
+// Another caster has the wizard's spells for a list.
+const LIBRARY: SpellSummary[] = SAMPLE ? CLERIC_SPELLS : [...SPELLS.map((s) => (asked ? { ...s, classes: [...(s.classes ?? []), asked] } : s)), ...OTHERS];
 // ?sp=Half-Elf: that species, with a text as long as a book's.
 if (q.get('sp')) CHOSEN.species = { name: q.get('sp')!, id: `s-${q.get('sp')!.toLowerCase()}`, ...(q.get('sub') ? { subspecies: q.get('sub')! } : {}) };
 const step = Number(q.get('step') ?? 0);

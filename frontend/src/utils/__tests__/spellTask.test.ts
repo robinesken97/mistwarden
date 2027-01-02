@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { openSpells, type LibrarySpell, type SpellClassRow } from '../rules/classSpells';
+import type { MappingRow } from '../rules/effects/resync';
 import { SUGGESTED_SPELLS, suggestSpells } from '../spellSuggestions';
 import { spellTask, type Taught } from '../spellTask';
 import srd from './fixtures/srdLibrary.json';
@@ -13,14 +14,15 @@ const LIBRARY: LibrarySpell[] = Object.entries(SUGGESTED_SPELLS).flatMap(([cls, 
   .map((name) => ({ id: `${cls}:${name}`, name: `${name}`, level, classes: [cls], source: 'srd', campaignId: null, school: 'evocation', ritual: false, concentration: false, updatedAt: '1' }))).flat());
 
 type Pick = { name: string; level: number; prepared?: boolean };
-const open = (name: string, level: number, spells: Pick[] = []) => {
+const open = (name: string, level: number, spells: Pick[] = [], mappings?: MappingRow[]) => {
   const list = LIBRARY.filter((s) => s.classes![0] === name.toLowerCase());
   const sheet = {
-    characterName: 'Test', race: 'Human', proficiencyBonus: 2, classes: [{ name, level }], class: name, level,
+    characterName: 'Test', race: 'Human', proficiencyBonus: 2, classes: [{ name, level, ...(mappings && { subclass: mappings[0].owner }) }], class: name, level,
+    featuresAndTraits: (mappings ?? []).map((m) => ({ name: m.name, description: '', origin: { kind: m.kind, owner: m.owner, level: 1 } })),
     stats: Object.fromEntries(['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'].map((a) => [a, { score: 16, modifier: 3 }])), hp: { maximum: 9, current: 9, temporary: 0 },
     spellcasting: { class: name, ability: 'wisdom', cantrips: [], slots: {}, spells: spells.map((s) => ({ prepared: false, ...s, class: name })) },
   } as unknown as FifthEditionCharacterData;
-  return openSpells(sheet, list, RULES).classes[0];
+  return openSpells(sheet, list, { ...RULES, mappings }).classes[0];
 };
 const names = (level: number, n: number, prepared = true): Pick[] => Array.from({ length: n }, (_, i) => ({ name: `cleric ${level} spell ${i}`, level, prepared }));
 
@@ -44,7 +46,7 @@ describe('what the spell step asks for', () => {
     const { notes, open: left } = spellTask(open('Cleric', 3, [...names(0, 5), ...names(1, 7)]));
     expect(left).toBe(0);
     expect(notes.map((n) => n.id)).toEqual(['cantrips', 'spells']);
-    expect(`${notes[1].text} ${notes[1].advice}`).toBe('7 of 6 prepared. A cleric of level 3 with Wisdom 16 prepares 6. Take one away, or keep it if your DM allows it.');
+    expect(`${notes[1].text} ${notes[1].advice}`).toBe('7 of 6 prepared. A Cleric of level 3 with Wisdom 16 prepares 6. Take one away, or keep it if your DM allows it.');
     expect(notes[0].advice).toBe('Take 2 away, or keep them if your DM allows it.');
   });
 
@@ -57,6 +59,14 @@ describe('what the spell step asks for', () => {
   it('leaves out of the count what a lesson teaches on top', () => {
     const taught: Taught = { all: new Set(['cleric 0 spell 0']), beside: new Set(['cleric 0 spell 0']) };
     expect(spellTask(open('Cleric', 1, names(0, 4)), taught)).toMatchObject({ cantrips: { count: 3 }, notes: [] });
+  });
+});
+
+describe('a cantrip a domain gives outright (Light)', () => {
+  it('leaves room for the three chosen ones, without a warning', () => {
+    const mappings = [{ kind: 'subclass', owner: 'Test Domain', name: 'Test Light', mapping: { learn: { cantrips: ['cleric 0 spell 9'] } } }] as MappingRow[];
+    const task = spellTask(open('Cleric', 1, [...names(0, 3), { name: 'cleric 0 spell 9', level: 0 }, ...names(1, 4)], mappings));
+    expect(task).toMatchObject({ cantrips: { count: 3, limit: 3 }, open: 0, notes: [] });
   });
 });
 
