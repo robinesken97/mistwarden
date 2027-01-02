@@ -3,6 +3,8 @@ import { randomId } from '@/utils/uuid';
 import type { ManagerOptions, SocketOptions } from 'socket.io-client';
 import { socketTarget } from '@/utils/socketTarget';
 import { api } from '@/services/api';
+import { pageSocket } from '@/services/pageSocket';
+import { useUndo, type Taken } from '@/stores/undoStore';
 import { apiErrorStatus, errorMessage } from '@/utils/errors';
 import { diceOfToken } from '@/utils/diceWord';
 import type { AntimagicListAck, AskedThrow, BurningLight, CreatureRef, EffectApplyAck, EffectApplyRequest, EffectDefiedAck, EffectDispelAck, EffectDispelRequest, EffectGiveBackAck, EffectHookEvent, TokenFallAck, TokenFallRequest, TokenUnseatRequest, EffectMarkAck, EffectsStateEvent, EscapeAck, LastingClosed, LastingEndAck, LastingGiveAck, LastingOffer, ReducedToZeroEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
@@ -433,6 +435,7 @@ class SocketClient {
         this.refusedRetries = 0;
         this.joined = true;
         this.joinedAs = this.socket?.id;
+        pageSocket.id = this.joinedAs;
         resolve();
       });
 
@@ -1570,7 +1573,10 @@ class SocketClient {
 
   /** An attack on one target, or saves of several: the server rolls and resolves it; the event comes as `combat.event`. `quiet`: a refusal is only answered, for a caller that says it itself. */
   requestCombat(request: CombatRequest & CombatTurnFields, quiet = false): Promise<CombatRequestAck> {
-    return this.offering<CombatRequestAck>(this.askAndSayRefusal<Extract<CombatRequestAck, { ok: true }>>('combat.request', request, quiet));
+    return this.offering<CombatRequestAck>(this.askAndSayRefusal<Extract<CombatRequestAck, { ok: true }>>('combat.request', request, quiet)).then((answer) => {
+      if (answer.ok && 'eventId' in answer) useUndo.getState().didEvent(answer.eventId);
+      return answer;
+    });
   }
 
   /** Answer a pending save (`combat.save.prompt`): roll it in the app, a d20 or a whole total rolled at the table, or let it fail. */
@@ -1595,12 +1601,23 @@ class SocketClient {
 
   /** GM: accept a resolved event; its damage goes on. */
   applyCombatEvent(eventId: string): Promise<DoneAck> {
+    useUndo.getState().didEvent(eventId);
     return this.askAndSayRefusal<DoneAck>('combat.apply', { eventId });
   }
 
-  /** GM: take back what an applied event did, to one target or to all, or put it on `again`. `changedToo`: also what somebody changed since. */
-  undoCombatEvent(eventId: string, how: { targetTokenId?: string; again?: true; changedToo?: true } = {}): Promise<DoneAck> {
-    return this.askAndSayRefusal<DoneAck>('combat.undo', { eventId, ...how });
+  /** GM: take back what an applied event did, to one target or to all, or put it on `again`. `changedToo`: also what somebody changed since. `quiet`: as requestCombat's. */
+  undoCombatEvent(eventId: string, how: { targetTokenId?: string; again?: true; changedToo?: true } = {}, quiet = false): Promise<DoneAck> {
+    return this.askAndSayRefusal<DoneAck>('combat.undo', { eventId, ...how }, quiet);
+  }
+
+  /** What this page just did can be taken back (backend services/tableUndo.ts): the step's id and its words. */
+  onUndoStep(callback: EventCallback<{ id: string; label: string }>) {
+    this.addListener('undo.step', callback);
+  }
+
+  /** Take back a step of this page, or do it `again`. */
+  takeUndo(id: string, again?: true): Promise<Taken> {
+    return this.askFor<Extract<Taken, { ok: true }>>('undo.take', { id, ...(again && { again }) }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** An event as this member may see it, each time it changes (same id); open ones come again with `reactions.request_state`. */

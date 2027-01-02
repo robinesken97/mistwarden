@@ -1082,7 +1082,7 @@ export function useWallTool({
   };
 
   return {
-    tool, selectKey, undoKey, redoKey: redoEdit, panel,
+    tool, selectKey, panel,
     commitWalls, carryIntoDrags,
     wallType, wallColor, snapToGrid, brushSize, snapPoint, findWallAtPoint,
     wallInProgress, polygonPoints, splitHoverPoint, hoveredWallId, nearEndpoint,

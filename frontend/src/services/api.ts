@@ -10,6 +10,7 @@ import type { MapTravelRequest, TravelApplied, TravelApplyRequest, TravelConfirm
 import type { CurseRef, IdentifyRequest, IdentifyResult, ItemCurse, ItemLoreEntry, ItemSecretEntry, LoreRequest, MindContestRequest, MindContestResult, MindControlRequest, MindControlResult, RowRef, ShowLoreRequest } from '@/types/itemSecrets';
 import { handleUnauthorized } from '@/services/unsavedWork';
 import { loadPage } from '@/services/pageLoad';
+import { pageSocket } from '@/services/pageSocket';
 import { rememberSignInNotice } from '@/services/signInNotice';
 import { signInPath } from '@/utils/returnTo';
 import type { CharacterHpInfo } from '@/utils/characterHp';
@@ -176,7 +177,7 @@ class ApiClient {
     // Request interceptor
     this.client.interceptors.request.use(
       (config: InternalAxiosRequestConfig) => {
-        // Add any request modifications here (e.g., auth tokens if needed)
+        if (pageSocket.id) config.headers.set('X-Socket-Id', pageSocket.id);
         return config;
       },
       (error: AxiosError) => {

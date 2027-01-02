@@ -214,6 +214,7 @@ import { areaOnScreen, ShelterControls, ShelterOutlines } from '@/components/cam
 import { EDIT_SHELTERS_EVENT, useShelterTool } from './map/tools/useShelterTool';
 import { useSheltersFromWalls } from './map/tools/useSheltersFromWalls';
 import { useWeatherStore } from '@/stores/weatherStore';
+import { useUndo, type ToolHistory } from '@/stores/undoStore';
 import { hasWeather, type Box } from '@/utils/weather';
 import GmFogControls, { type FogToolMode } from '@/components/campaign/GmFogControls';
 import GmTerrainControls from '@/components/campaign/GmTerrainControls';
@@ -1495,7 +1496,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
   // The wall tools, with the wall selection (map/tools/useWallTool.ts).
   const {
-    tool: wallTool, selectKey: wallSelectKey, undoKey: wallUndoKey, redoKey: wallRedoKey, panel: wallPanel,
+    tool: wallTool, selectKey: wallSelectKey, panel: wallPanel,
     wallType, wallColor, snapToGrid, brushSize, snapPoint, findWallAtPoint,
     wallInProgress, polygonPoints, splitHoverPoint, hoveredWallId, nearEndpoint,
     wallErasedIdsRef, wallBrushPointsRef, WALL_ERASE_RADIUS, POLYGON_CLOSE_RADIUS,
@@ -2418,7 +2419,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
   // ============================================
   // Keyboard: Tab (ping), Escape, the token keys (map/keyboard.ts), and for
-  // the GM the wall keys, Ctrl+Z (undo), Ctrl+Y / Ctrl+Shift+Z (redo)
+  // the GM the wall keys; Ctrl+Z (undo), Ctrl+Y / Ctrl+Shift+Z (redo) of a tool that is up
   // ============================================
   // The listener is added once and reads the tools as they are at the key
   // press, so a tool chosen since is the one Escape asks.
@@ -2513,28 +2514,15 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // The keys that act on the selected token, behind their own guard; while targets are chosen they are theirs.
     if (targets.key(e) || tokenKey(e)) return;
 
-    // With Draw up, a member's own drawings; else the GM's tools with an active map.
-    const drawKeys = drawKind !== null;
-    if (!(isGM || drawKeys) || !currentMap) return;
-
-    const isCtrl = e.ctrlKey || e.metaKey;
-
-    // The history of the DM tools' open tab, an armed tool's or not, and none where the tab has none; with the card closed, the walls'.
-    const tab = stackShown ? gmTabShown : 'walls';
-    const stepOf = drawKeys ? { undo: mapDrawings.undo, redo: mapDrawings.redo }
-      : tab === 'fog' ? { undo: () => stepFog(true), redo: () => stepFog(false) }
-        : tab === 'lights' ? { undo: lightEdits.undoLights, redo: lightEdits.redoLights }
-          : tab === 'walls' ? null : { undo: () => undefined, redo: () => undefined };
+    // The history of the tool that is up comes first; without a step in it the key is the table's Undo (UndoButton).
     // Shift (or Caps Lock) makes the key 'Z' in some browsers.
     const key = e.key.toLowerCase();
-    if (isCtrl && key === 'z' && !e.shiftKey) {
-      e.preventDefault();
-      // A held key would send faster than the server takes fog (it drops the rest).
-      if (stepOf) { if (!e.repeat) stepOf.undo(); } else wallUndoKey();
-    } else if (isCtrl && (key === 'y' || (key === 'z' && e.shiftKey))) {
-      e.preventDefault();
-      if (stepOf) { if (!e.repeat) stepOf.redo(); } else wallRedoKey();
-    }
+    if (!(e.ctrlKey || e.metaKey) || (key !== 'z' && key !== 'y')) return;
+    const step = key === 'y' || e.shiftKey ? toolHistory?.redo : toolHistory?.undo;
+    if (!step) return;
+    e.preventDefault();
+    // A held key would send faster than the server takes fog (it drops the rest).
+    if (!e.repeat || toolHistory?.held) step();
   });
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => onMapKeyDown(e);
@@ -6459,6 +6447,22 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const spiritOffered = spiritToolsOffered(campaign, tokens, currentMap);
   const gmTabShown = gmTool && gmTool.kind !== 'shelter' ? ({ fog: 'fog', wall: 'walls', light: 'lights' } as const)[gmTool.kind]
     : (gmTab === 'terrain' && !difficultTool.offered) || (gmTab === 'spirit' && !spiritOffered) ? 'fog' : gmTab;
+  // What is up with a history of its own: the key and the arrow in the top bar take its steps before the table's.
+  // Of the DM tools their open tab's, an armed tool's or not.
+  const historyOf = (what: string, can: { undo: boolean; redo?: boolean }, undo: () => void, redo?: () => void, held?: boolean): ToolHistory =>
+    ({ what, held, ...(can.undo && { undo }), ...(can.redo && { redo }) });
+  const toolHistory = !currentMap ? null
+    : paint.on ? historyOf('the last stroke', { undo: paint.canUndo, redo: paint.canRedo }, paint.undo, paint.redo)
+      : travel.open ? historyOf('the last stretch of the way', { undo: travel.canUndo }, travel.undo)
+        : drawKind !== null ? historyOf('your last drawing', { undo: mapDrawings.canUndo, redo: mapDrawings.canRedo }, mapDrawings.undo, mapDrawings.redo)
+          : !isGM || !stackShown ? null
+            : gmTool?.kind === 'shelter' ? historyOf('the areas From walls just added', { undo: sheltersFromWalls.undo !== null }, () => sheltersFromWalls.undo?.())
+              : gmTabShown === 'fog' ? historyOf('your last fog change', { undo: fogHistory.canUndo(), redo: fogHistory.canRedo() }, () => stepFog(true), () => stepFog(false))
+                : gmTabShown === 'lights' ? historyOf('the last light change', { undo: lightEdits.canUndoLights, redo: lightEdits.canRedoLights }, lightEdits.undoLights, lightEdits.redoLights)
+                  : gmTabShown === 'walls' ? historyOf('the last wall change', { undo: wallPanel.canUndo, redo: wallPanel.canRedo }, wallPanel.onUndo, wallPanel.onRedo, true)
+                    : null;
+  useEffect(() => { useUndo.setState({ tool: toolHistory }); });
+  useEffect(() => () => useUndo.setState({ tool: null }), []);
   const measureBody = (
     <>
       <ColourGrid

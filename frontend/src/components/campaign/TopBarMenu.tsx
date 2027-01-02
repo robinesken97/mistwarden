@@ -15,6 +15,7 @@ import { Check, ChevronDown, ChevronRight, type LucideIcon } from 'lucide-react'
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { cn } from '@/utils/cn';
 import { windowOpen } from '@/utils/pageMarks';
+import { useLongPress } from '@/hooks/useLongPress';
 import { SHEET_MAX_HEIGHT_CLASS } from '@/constants/layout';
 
 /** A top-bar button's look: 40 px with a mouse, 44 on a touch screen, text 14 px. */
@@ -175,13 +176,15 @@ export interface TopBarMenuProps {
   sheet?: boolean;
   /** The rows; given `close`, for a row that keeps the list open and closes it later. */
   children: ReactNode | ((close: () => void) => ReactNode);
+  /** What a click does (the Undo arrow); the list then opens by a right click, a long press or the menu key. */
+  onPress?: () => void;
   /** Told as the list opens and closes. */
   onOpenChange?: (open: boolean) => void;
   buttonRef?: Ref<HTMLButtonElement>;
 }
 
 export default function TopBarMenu({
-  label, icon: Icon, text, framed = false, pressed = false, dot = false, pointer = false, disabled, title, tour, align = 'left', className, listClassName, sheet = false, children, onOpenChange, buttonRef,
+  label, icon: Icon, text, framed = false, pressed = false, dot = false, pointer = false, disabled, title, tour, align = 'left', className, listClassName, sheet = false, children, onPress, onOpenChange, buttonRef,
 }: TopBarMenuProps) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -194,6 +197,7 @@ export default function TopBarMenu({
     onOpenChange?.(shown);
   };
   const close = () => setShown(false);
+  const { takeContextMenu, ...press } = useLongPress(() => setShown(true));
   const closeRef = useRef(close);
   closeRef.current = close;
 
@@ -253,7 +257,8 @@ export default function TopBarMenu({
           else if (buttonRef) buttonRef.current = el;
         }}
         type="button"
-        onClick={() => setShown(!open)}
+        onClick={onPress && !open ? onPress : () => setShown(!open)}
+        {...(onPress && { ...press, onContextMenu: (e: React.MouseEvent) => { if (takeContextMenu(e)) return; e.preventDefault(); setShown(true); } })}
         disabled={disabled}
         aria-label={label}
         aria-haspopup="true"

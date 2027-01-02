@@ -29,6 +29,7 @@ import { WebSocketProvider, useWebSocket } from '@/contexts/WebSocketContext';
 import { LayoutProvider, useTableLayout } from '@/contexts/LayoutContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useInitiativeSync } from '@/hooks/useInitiativeSync';
+import { useUndoSteps } from '@/hooks/useTableUndo';
 import { useCombatEventsSync } from '@/hooks/useCombatEventsSync';
 import { useEffectsSync } from '@/hooks/useEffectsSync';
 import { usePresenceSync } from '@/hooks/usePresenceSync';
@@ -202,6 +203,8 @@ function CampaignPageContent() {
   useEffectsSync();
   // Who is online, for the roster's dots and the chat's To list, the same way.
   usePresenceSync(campaign?.id);
+  // What this member did and may take back, the same way.
+  useUndoSteps(campaign?.id);
 
   // After a WebSocket reconnect, catch up via REST. The real-time stream
   // only pushes deltas; moves, wall edits and fog ops, a pause or an end, a
