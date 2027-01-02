@@ -55,6 +55,29 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
+describe('POST /api/characters with a requestId', () => {
+  const make = (agent: request.Agent, body: object) => agent.post('/api/characters').send({ name: 'Once', ...body });
+
+  it('makes one character of it, however often and however close together it is sent', async () => {
+    const both = await Promise.all([make(owner, { requestId: 'draft-1:a' }), make(owner, { requestId: 'draft-1:a' })]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 201]);
+    const again = await make(owner, { requestId: 'draft-1:a', name: 'Another' });
+    expect([again.status, again.body.character.name]).toEqual([200, 'Once']);
+    expect(new Set([...both, again].map((r) => r.body.character.id)).size).toBe(1);
+    expect(await prisma.character.count({ where: { userId: ownerId, name: 'Once' } })).toBe(1);
+
+    // Another id, another account and a character deleted since are creations of their own.
+    for (const made of [await make(owner, { requestId: 'draft-1:b' }), await make(other, { requestId: 'draft-1:a' })]) {
+      expect(made.status).toBe(201);
+      expect(made.body.character.id).not.toBe(again.body.character.id);
+    }
+    await prisma.character.delete({ where: { id: again.body.character.id } });
+    expect((await make(owner, { requestId: 'draft-1:a' })).status).toBe(201);
+    for (const requestId of ['', 'x'.repeat(101), 5]) expect((await make(owner, { requestId })).status).toBe(400);
+    await prisma.character.deleteMany({ where: { name: 'Once' } });
+  });
+});
+
 describe('GET /api/characters', () => {
   it('lists the caller\'s characters and nobody else\'s', async () => {
     const mine = await character(ownerId, 'Mine');

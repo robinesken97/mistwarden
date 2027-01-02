@@ -134,7 +134,8 @@ export function useSpellAim(props: SheetProps, core: SheetCore): SpellAim | null
         cancelTargets();
         return true;
       },
-      read: (spellId) => client.fetchQuery({ queryKey: ['campaign-spell', campaignId, spellId], queryFn: () => api.getCampaignSpell(campaignId, spellId) })
+      // A text read before counts at once, and is read again beside it: a slow or failed request changes no cast.
+      read: (spellId) => client.ensureQueryData({ queryKey: ['campaign-spell', campaignId, spellId], queryFn: () => api.getCampaignSpell(campaignId, spellId), revalidateIfStale: true })
         .then((spell) => spell.description ?? '', () => ''),
     };
   }, [place, mappings, client, campaignId, sheet, data, rolled]);
