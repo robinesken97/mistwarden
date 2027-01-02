@@ -17,7 +17,7 @@ import { ShelteredAreasSchema, WeatherSchema } from '../utils/weather';
 import { DifficultCellsSchema } from './movement';
 import { SPIRIT_STYLE_PATTERN } from '../utils/styleAllowlists';
 import { NpcStatBlockSchema } from './statBlock';
-import { TokenElevationSchema, TokenHpSchema, TokenObjectSchema, TokenSightRadiusSchema, TokenSizeSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES, TOKEN_ATTITUDES } from './tokens';
+import { TokenElevationSchema, TokenHpSchema, TokenObjectSchema, HiddenGroundSchema, TokenSightRadiusSchema, TokenSizeSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES, TOKEN_ATTITUDES } from './tokens';
 import { MapSideSchema, GridSizeSchema, GridTypeSchema, GridOffsetSchema, PictureSideSchema, FeetPerSquareSchema, DrawnBackgroundSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAX_FOG_CELLS, SceneConditionsSchema } from './maps';
 import { TOKEN_LIMITS } from './tokenLimits';
 import { CarriedLightSchema } from './walls';
@@ -25,6 +25,7 @@ import { TOKEN_ICONS } from '../utils/tokenIcons';
 import { CAMPAIGN_LIMITS } from './campaignLimits';
 import { MAX_MOODS, MoodSchema } from './moods';
 import { TableSchema } from './randomTables';
+import { CreatePersonalNoteSchema, MAX_NOTE_CONTENT_LENGTH, NoteKindSchema } from './personalNotes';
 import { ASSET_LIMITS } from './assetLimits';
 import { FolderOrderSchema, FolderPathSchema, FolderPositionSchema } from './folders';
 import { GalleryFolderOrderSchema } from './gallery';
@@ -174,6 +175,8 @@ export const CampaignSettingsSchema = z.object({
   // Absent before the setting existed: off, the default.
   playersSeeDefenses: z.boolean().optional().catch(undefined),
   // Absent before the setting existed: off, the default.
+  showOlderMessages: z.boolean().optional().catch(undefined),
+  // Absent before the setting existed: off, the default.
   playersSeeTargetNumbers: z.boolean().optional().catch(undefined),
   // Absent before the setting existed: off, the default.
   requireLevelUpApproval: z.boolean().optional().catch(undefined),
@@ -198,6 +201,8 @@ export const CampaignSettingsSchema = z.object({
   aiDraftsPerDay: UpdateCampaignSchema.shape.aiDraftsPerDay.catch(undefined),
   // Absent before scene folders, or not a list of folder paths: none, every folder in natural order.
   sceneFolderOrder: FolderOrderSchema.shape.folders.optional().catch(undefined),
+  // The order of the exporter's own note folders, whose notes are in notes/.
+  noteFolderOrder: FolderOrderSchema.shape.folders.optional().catch(undefined),
   // Absent before the event prompts, or no list: none. Each entry is read by itself (services/eventPrompts.ts importedEventPrompts).
   eventPrompts: z.array(z.unknown()).max(100).optional().catch(undefined),
   // Absent before the gallery's folder order (Mistwarden, 2026-12-14), or not a list of folder names: none.
@@ -221,6 +226,18 @@ export const CampaignSettingsSchema = z.object({
 
 /** One mood of an archive; playlistId names a playlist of the same archive. */
 export const ImportMoodSchema = MoodSchema.extend({ playlistId: z.string().max(100).nullable().optional().catch(undefined) });
+
+/** One of the exporter's own notes, of notes/notes-<n>.json. A folder, a place or a time that cannot be read costs only itself. */
+export const ImportNoteSchema = z.object({
+  title: CreatePersonalNoteSchema.shape.title,
+  content: z.string().max(MAX_NOTE_CONTENT_LENGTH),
+  kind: NoteKindSchema.catch('note'),
+  shared: z.boolean().catch(false),
+  folder: FolderPathSchema.catch(null),
+  sortIndex: FolderPositionSchema.nullable().catch(null),
+  createdAt: z.iso.datetime().optional().catch(undefined),
+  updatedAt: z.iso.datetime().optional().catch(undefined),
+}).strip();
 
 /** One random table of tables/tables.json; its id is what other tables' rows name it by. */
 export const ImportTableSchema = TableSchema.extend({ id: z.string().max(100).optional().catch(undefined) });
@@ -283,6 +300,11 @@ export const ImportTokenSchema = z.object({
   ignoresMagicalDarkness: z.boolean().optional().catch(undefined),
   // Mistwarden, 2026-12-25. What an object is made of; one that is not well formed is left off.
   object: TokenObjectSchema.nullable().optional().catch(undefined),
+  // Mistwarden, 2027-01-01. The party's marker, a place's scene by its file in the archive, and its ground kept under the fog.
+  // Ground that is not a number of cells keeps the most.
+  party: z.boolean().optional().catch(undefined),
+  sceneId: z.string().max(100).nullable().optional().catch(undefined),
+  hiddenGround: HiddenGroundSchema.optional().catch(3),
 }).strip();
 
 // ── Fog ─────────────────────────────────────────────────────────────────────
@@ -374,6 +396,9 @@ export const ImportMapSchema = z.object({
   weather: WeatherSchema.nullable().optional().catch(null),
   shelteredAreas: ShelteredAreasSchema.optional().catch(undefined),
   lights: z.unknown().optional(),
+  // The journey on a travel map, each part read on its own (services/travelArchive.ts).
+  travel: z.unknown().optional(),
+  travelFrom: z.unknown().optional(),
 }).strip();
 
 // ── Creature template ───────────────────────────────────────────────────────

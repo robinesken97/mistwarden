@@ -875,10 +875,19 @@ describe('the member rows', () => {
     current = { ...campaign(), chatCooldownEnabled: true, playersMayUseAi: true, aiDraftsPerDay: 10 } as Campaign;
     render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     const block = within(screen.getByRole('region', { name: 'Chat and players' }));
-    expect(block.getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Message cooldown', 'Players may use AI writing help']);
+    expect(block.getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Show older messages to new players', 'Message cooldown', 'Players may use AI writing help']);
     expect(block.getByLabelText('Seconds between messages')).toHaveAttribute('id', 'cs-cooldown-seconds');
     expect(block.getByLabelText('Drafts per player per day')).toHaveAttribute('id', 'cs-ai-drafts');
     expect(block.getByText(/Sends the player's text to the AI provider. You see every draft in the Notes panel./)).toBeTruthy();
+  });
+
+  it('switches whether new players read older messages, off where the campaign does not say', async () => {
+    current = campaign();
+    render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
+    const row = screen.getByRole('switch', { name: 'Show older messages to new players' });
+    expect(row).not.toBeChecked();
+    fireEvent.click(row);
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { showOlderMessages: true }));
   });
 
   it("turns the players' AI help on and saves the drafts a day, one to 100", async () => {

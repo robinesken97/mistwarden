@@ -391,3 +391,21 @@ describe('the view at rest', () => {
     vi.useRealTimers();
   });
 });
+
+describe('bringIntoView', () => {
+  const area = { x: 100, y: 50, width: 300, height: 300 };
+
+  it('leaves the view alone where the part is in the area already', () => {
+    const { result } = setup();
+    act(() => result.current.bringIntoView({ x: 150, y: 100, width: 100, height: 100 }, area));
+    expect(result.current.viewRef.current).toMatchObject({ zoom: 1, pan: { x: 0, y: 0 } });
+  });
+
+  it('moves a part outside it no further than its edge, and zooms out only as far as it needs', () => {
+    const { result } = setup();
+    act(() => result.current.bringIntoView({ x: 0, y: 0, width: 100, height: 100 }, area));
+    expect(result.current.viewRef.current).toMatchObject({ zoom: 1, pan: { x: 100, y: 50 } });
+    act(() => result.current.bringIntoView({ x: 0, y: 0, width: 600, height: 100 }, area));
+    expect(result.current.viewRef.current).toMatchObject({ zoom: 0.5, pan: { x: 100, y: 125 } });
+  });
+});

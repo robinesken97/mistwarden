@@ -918,8 +918,10 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
 
     // The rule the file routes use, so whoever may load the picture may read
     // its details. One the caller may not read is answered as if it were not
-    // there.
-    if (!asset || !(await canReadAssetFile(asset, req))) {
+    // there; so is a token picture or a sound the list does not name to them,
+    // though the map shows the one and plays the other.
+    const reader = await assetTagReaderFor(userId, req.session.platformRole === 'ADMIN');
+    if (!asset || !mayReadAssetName(asset, reader) || !(await canReadAssetFile(asset, req))) {
       return res.status(404).json({
         error: 'Not Found',
         message: 'Asset not found',
@@ -928,7 +930,7 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
 
     const shown = (await keptNameless(asset, req))
       ? { ...asset, name: asset.type === 'AUDIO' ? 'Audio' : 'Token', originalName: asset.type.toLowerCase(), description: null, tags: [] }
-      : withReadableTags(asset, await assetTagReaderFor(userId, req.session.platformRole === 'ADMIN'));
+      : withReadableTags(asset, reader);
 
     // Which campaign an asset is in is for its members. A reader whose
     // campaign uses the asset, or who was shared a document, is told neither

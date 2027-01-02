@@ -16,6 +16,7 @@ import { toJson } from '../../utils/prisma-json';
 import type { CheckOutcome } from '../../services/checkPurposes';
 import { clearRollRequests, type CheckPrompt, type CheckState } from '../../services/rollRequests';
 import { clearStealth } from '../../services/stealth';
+import { holdStandIns } from '../../utils/standIns';
 import { clearState, setState, type CombatantEntry } from '../initiativeState';
 import { RateLimiter } from '../shared';
 
@@ -273,6 +274,35 @@ describe('a contest of two skills', () => {
     expect(await outcomeOf(aliceId)).toBeUndefined();
     await showing(20, () => answer('bob', request, bobId));
     expect(await outcomeOf(aliceId)).toMatchObject({ result: 'lost', against: { total: 20 } });
+  });
+
+  it('keeps the total of the side that sneaks alone, whichever it is, and tells nobody else of it', async () => {
+    const PERCEIVES = { kind: 'skill', skill: 'perception' };
+    const SNEAKS = { kind: 'skill', skill: 'stealth' };
+    const kept = async () => Object.fromEntries((await call('gm', 'stealth.compare') as Answer & { hidden: Array<{ tokenId: string; total: number }> }).hidden.map((h) => [h.tokenId, h.total]));
+    // Alice plays Brannoc too, in Bob's place.
+    holdStandIns(campaignId, [{ characterId: bobId, campaignId, ownerId: ids.bob, userId: ids.alice, sessionId: null }]);
+    try {
+      const sneaking = await ask([{ tokenId: 'aldra' }], SNEAKS, { purpose: { kind: 'contest', against: { tokenId: 'brannoc' }, check: PERCEIVES } });
+      await answer('alice', sneaking, aliceId, { typed: { total: 15 } });
+      await answer('bob', sneaking, bobId, { typed: { total: 12 } });
+      expect(await outcomeOf(aliceId)).toMatchObject({ result: 'won', against: { total: 12 } });
+      expect(await kept()).toEqual({ aldra: 15 });
+      // What the guard made out is a check as any other: both who play him read it.
+      expect(of('alice', 'check.answered').at(-1)).toMatchObject({ creatureId: bobId, total: 12 });
+      expect(JSON.stringify(heard.bob)).not.toMatch(/"(total|result)":15\b/);
+
+      clearStealth(campaignId);
+      for (const who of WHO) heard[who] = [];
+      const watching = await ask([{ tokenId: 'aldra' }], PERCEIVES, { purpose: { kind: 'contest', against: { tokenId: 'brannoc' }, check: SNEAKS } });
+      await answer('bob', watching, bobId, { typed: { total: 19 } });
+      await answer('alice', watching, aliceId, { typed: { total: 11 } });
+      expect(await outcomeOf(aliceId)).toMatchObject({ result: 'lost', against: { total: 19 } });
+      expect(await kept()).toEqual({ brannoc: 19 });
+      expect(of('bob', 'stealth.kept')).toEqual([{ tokenId: 'brannoc', mapId, total: 19 }]);
+      expect(of('alice', 'check.answered')[0]).toEqual({ requestId: watching.requestId, creatureId: bobId });
+      expect(JSON.stringify(heard.alice)).not.toMatch(/"(total|result)":19\b/);
+    } finally { holdStandIns(campaignId, []); }
   });
 
   it('leaves the DM\'s creature to the DM where Search and the like are not automatic', async () => {

@@ -140,6 +140,9 @@ export async function deleteAccount(userId: string): Promise<AccountDeletion> {
     | (Extract<AccountDeletion, { deleted: true }> & { email: string; leftPersonal: LeftPersonal[]; playlistIds: string[]; forms: LeftForm[]; effects: LeftEffects[] });
   const usesRead = await personalUploadUses(userId);
   return inSerializableTransaction(async (tx): Promise<Inside> => {
+    // First of all, the order of whoever joins a campaign (utils/holdAccount.ts). What a join that was under way wrote is
+    // not in this transaction's view, so the delete below is refused and run again with it.
+    await tx.$queryRaw`SELECT 1 FROM "User" WHERE id = ${userId} FOR UPDATE`;
     const account = await tx.user.findUnique({ where: { id: userId }, select: { platformRole: true, email: true } });
     if (account?.platformRole === 'ADMIN' && (await isOnlyAdmin(userId, tx))) {
       return { deleted: false, refused: 'onlyAdmin' };

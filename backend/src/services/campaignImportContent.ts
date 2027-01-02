@@ -33,8 +33,10 @@ import {
   SubclassTemplateImportSchema,
   type ImportToken,
   ImportTableSchema,
+  ImportNoteSchema,
 } from '../validators/campaignImport';
 import { mapTableIds, prepareRows } from './randomTables';
+import { withAssetAddresses } from './sharedDocumentPictures';
 import { MAP_LIMITS, GEOMETRY_MARGIN_SQUARES, wallWithinMap, lightWithinMap } from '../validators/maps';
 import { WallSegmentSchema, LightSourceSchema, MAX_WALL_SEGMENTS, MAX_LIGHT_SOURCES } from '../validators/walls';
 import { NewAreaSchema, areaOutsideMap, AREA_LIMITS, type NewArea } from '../validators/areas';
@@ -48,6 +50,7 @@ import { fromZero } from '../utils/sceneConditions';
 import { RETIRED_GAME_SYSTEM } from '../legacy/retiredGameSystem';
 import { spellAreaJson } from './spellSeed';
 import { withSpellMechanics } from './spellMechanics';
+import { importedTravel, importedTravelFrom, type ArchiveIds } from './travelArchive';
 
 // ── The report ──────────────────────────────────────────────────────────────
 
@@ -166,6 +169,8 @@ export interface MapContext {
   isMapPicture: (ref: string) => boolean;
   /** Whether the asset the archive names `ref` was imported as a token picture. */
   isTokenPicture: (ref: string) => boolean;
+  /** The id the scene in this file of the archive gets (`map-3`), or null for no scene of it. Left out, none is known. */
+  sceneOf?: ArchiveIds['sceneOf'];
   report: ImportReport;
 }
 
@@ -221,7 +226,12 @@ export function prepareMap(raw: unknown, ctx: MapContext): PreparedMap | null {
   };
   // Absent in archives from before snapping could be turned off: snapped, as those maps were.
   const snapTokens = map.snapTokens !== false || isHexGrid(grid);
-  const tokens = ctx.importTokens ? prepareTokens(map.tokens, grid, snapTokens, name, ctx) : [];
+  // The ids the tokens had in the archive: a journey names the place it has reached by one.
+  const tokenIds = new Map<string, string>();
+  const tokens = ctx.importTokens ? prepareTokens(map.tokens, grid, snapTokens, name, ctx, tokenIds) : [];
+  const ids: ArchiveIds = { sceneOf: ctx.sceneOf ?? (() => null), tokenOf: (id) => tokenIds.get(id) };
+  const travel = importedTravel(map.travel, tokens.find((t) => t.party)?.position, grid, ids);
+  const travelFrom = importedTravelFrom(map.travelFrom, ids);
   // Walls get new ids: a glyph on a door follows its door to the new one.
   const wallIds = new Map<string, string>();
   const wallSegments = prepareWalls(map.wallSegments, map, say, wallIds);
@@ -305,6 +315,8 @@ export function prepareMap(raw: unknown, ctx: MapContext): PreparedMap | null {
       ...(map.sceneConditions !== undefined ? { sceneConditions: fromZero(map.sceneConditions) as unknown as Prisma.InputJsonValue } : {}),
       ...(map.weather ? { weather: map.weather } : {}),
       ...(map.shelteredAreas ? { shelteredAreas: map.shelteredAreas } : {}),
+      ...(travel && { travel: toJson(travel) }),
+      ...(travelFrom && { travelFrom: toJson(travelFrom) }),
       lights: lights as unknown as Prisma.InputJsonValue,
     },
   };
@@ -316,7 +328,9 @@ function prepareTokens(
   map: GridFrame,
   snap: boolean,
   mapName: string,
-  ctx: MapContext
+  ctx: MapContext,
+  /** Filled with archive id → new id. */
+  newIds: Map<string, string>
 ): PlacedToken[] {
   const { report } = ctx;
   const say = (what: string) => report.warn(`Map "${label(mapName, `Map ${ctx.index + 1}`)}": ${what}`);
@@ -375,13 +389,19 @@ function prepareTokens(
       tally.pictures++;
     }
 
+    const id = randomUUID();
+    const had = (entry as { id?: unknown }).id;
+    if (typeof had === 'string') newIds.set(had, id);
     // Nor are the features of its summoner.
     const without = withoutBoons(token);
     tokens.push({
       ...without,
+      // One party a map: a second one of the archive is a plain token.
+      party: token.party && !tokens.some((t) => t.party) ? true : undefined,
+      sceneId: token.sceneId ? ctx.sceneOf?.(token.sceneId) ?? null : undefined,
       // A substance is an object's alone, as the token routes hold it.
       object: token.type === 'object' ? token.object : undefined,
-      id: randomUUID(),
+      id,
       imageUrl,
       position,
       // Whom a companion grows with is a character of the campaign it came from, as its sheet is.
@@ -825,6 +845,31 @@ export function prepareItem(raw: unknown, report: ImportReport): { row: ItemRow;
     },
     base: base ?? null,
   };
+}
+
+/**
+ * One of the archive's notes as a row to create: in its folder and place, shared with the players where it was, and its
+ * text showing the import's own copies of the pictures. Null, and said, for one that cannot be read.
+ */
+export function prepareNote(raw: unknown, addressOf: (assetId: string) => string | undefined, importedAt: Date, report: ImportReport) {
+  const parsed = ImportNoteSchema.safeParse(raw);
+  if (!parsed.success) {
+    const title = raw && typeof raw === 'object' ? (raw as { title?: unknown }).title : null;
+    report.warn(`Note "${label(typeof title === 'string' ? title : null, 'unnamed')}" could not be read, so it was left out.`);
+    return null;
+  }
+  const { createdAt, updatedAt, ...note } = parsed.data;
+  let missing = false;
+  const content = withAssetAddresses(note.content, (id) => {
+    const address = addressOf(id);
+    missing ||= !address;
+    return address;
+  });
+  if (missing) report.warn(`Note "${label(note.title, 'unnamed')}": the archive does not hold every picture or file it names, so those links stay as they were.`);
+  // Only lore is shared. The players of the new campaign are shown it from now on.
+  const shared = note.shared && note.kind === 'lore';
+  const made = createdAt ? new Date(createdAt) : importedAt;
+  return { ...note, content, shared, sharedAt: shared ? importedAt : null, createdAt: made, updatedAt: updatedAt ? new Date(updatedAt) : made };
 }
 
 /**
