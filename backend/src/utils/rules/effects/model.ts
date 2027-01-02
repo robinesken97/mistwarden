@@ -149,7 +149,7 @@ export type TempHitPointModifier =
    */
   | { kind: 'tempHp'; amount?: Formula; dice?: DiceFormula; on?: FeatureTempHpOn; when?: StateTag[]; stays?: true }
   /**
-   * The feature's own `pool` takes damage first, before temporary hit points and hit points (Arcane Ward); the pool's maximum, spending and recharge are the feature's.
+   * The feature's own `pool` takes damage first, before temporary hit points and hit points; the pool's maximum, spending and recharge are the feature's.
    * With `points`, of an effect put on a creature: a ward of that many, worked out on its source's sheet as it is put on (services/pointWards.ts). It is over
    * with its last point, or with `stays` waits at 0 for its refill: a trigger's `refill`, or the rest `refills` names.
    */
