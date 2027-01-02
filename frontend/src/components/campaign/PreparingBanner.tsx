@@ -215,6 +215,7 @@ export default function PreparingBanner() {
           <Button
             type="button"
             variant="secondary"
+            data-tour="back-to-table"
             className={BAR_BUTTON}
             onClick={() => { void goBack(); }}
             loading={leaving}

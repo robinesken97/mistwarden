@@ -234,6 +234,11 @@ it('opens the full head from the shrunk one, keeps its end button its own, and n
   expect(onOpen).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Show the whole head of Aldric' }));
   expect(onOpen).toHaveBeenCalledTimes(1);
+  // The tour rings the hit points in either head.
+  const hp = document.querySelector('[data-tour="sheet-hp"]')!;
+  expect(hp).toHaveTextContent('38 +5 / 44');
+  fireEvent.click(hp);
+  expect(onOpen).toHaveBeenCalledTimes(2);
   for (const name of ['Hit points 38, 5 temporary, of 44', 'Armor Class 18', 'Action: used', 'Movement: 30 ft left']) {
     expect(screen.getByRole('img', { name })).toBeInTheDocument();
   }

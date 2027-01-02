@@ -637,6 +637,17 @@ describe('an upright phone\'s target bar, which comes up over the map\'s foot', 
     await vi.waitFor(() => expect(send).toHaveBeenCalledWith(['wolf'], undefined, {}));
   });
 
+  it('does not move the map under the finger when a notice grows while a target is chosen', async () => {
+    open();
+    notices(300);
+    const now = performance.now();
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(now + 2000);
+    notices(480);
+    clock.mockRestore();
+    pressAt(300);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledWith(['wolf'], undefined, {}));
+  });
+
   it('leaves the view alone on a tablet, whatever comes up over its foot', async () => {
     const cover = useTableChrome.getState().mapCover;
     open('tablet');
