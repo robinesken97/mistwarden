@@ -542,6 +542,15 @@ const modifierUnion = z.discriminatedUnion('kind', [
   // Who can use an item (effects/itemGate.ts).
   z.object({ kind: z.literal('itemGate'), classes: z.array(shortText.min(1).max(60)).min(1).max(20).optional(), level: whole(1, 20).optional(), attuned: z.literal(true).optional() }).strict()
     .refine((m) => !!m.classes || !!m.level || !!m.attuned, { message: 'It asks for a class, a level or attunement' }),
+  // What a feature's use does by `feature.use` (services/featureUse.ts).
+  z.object({
+    kind: z.literal('slotTrade'), from: z.union([shortText.min(1).max(60), z.array(shortText.min(1).max(60)).min(1).max(4)]).optional(),
+    slot: z.object({ costs: z.array(whole(1, 99)).min(1).max(9), spent: z.literal(true).optional() }).strict()
+      .refine((s) => !!s.spent || s.costs.length <= 5, { path: ['costs'], message: 'A new slot is of 5th level at most' }).optional(),
+    points: z.object({ each: whole(1, 99).optional(), perLevel: whole(1, 10).optional(), highest: whole(1, 9).optional() }).strict()
+      .refine((p) => (p.each === undefined) !== (p.perLevel === undefined), { message: 'A slot gives a number, or one for each of its levels' }).optional(),
+    action: z.enum(['action', 'bonus']).optional(),
+  }).strict().refine((m) => !!m.slot || !!m.points, { message: 'It trades for a slot, or a slot for points' }),
 ]);
 
 /** The kinds of modifier whose `when` can name a state: every reader of theirs reads collected modifiers (rules/effects/evaluate.ts collectModifiers). */

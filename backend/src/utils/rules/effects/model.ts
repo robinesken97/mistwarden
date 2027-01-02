@@ -401,7 +401,9 @@ export type Modifier =
    * On an item: who can use what it does beside being a weapon or armor (itemGate.ts). One of these `classes`, of at least `level` in it, or a
    * character of that level where no class is named; `attuned`: and attuned to it, for a spell cast from it too. Every one on the item must hold.
    */
-  | { kind: 'itemGate'; classes?: string[]; level?: number; attuned?: true };
+  | { kind: 'itemGate'; classes?: string[]; level?: number; attuned?: true }
+  /** Points or uses traded for a spell slot, or a slot for them, as its holder asks (services/featureUse.ts). */
+  | ({ kind: 'slotTrade' } & SlotTrade);
 /**
  * What a `knack` does:
  * - `neverSurprised`: no suggestion names its holder as surprised while it is conscious (services/stealth.ts suggestSurprise);
@@ -507,7 +509,7 @@ export interface AuraGrants {
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
 export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType });
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'cover', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'reach', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'creatureType', 'size', 'situation', 'grantMore', 'actSurprised', 'knack', 'teleport', 'turning', 'summonBuff', 'itemGate'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'cover', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'reach', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'creatureType', 'size', 'situation', 'grantMore', 'actSurprised', 'knack', 'teleport', 'turning', 'summonBuff', 'itemGate', 'slotTrade'];
 
 /**
  * A spell modifier, by what it does:
@@ -618,6 +620,19 @@ export interface FeatureTeleport {
   who?: 'swap' | 'other';
   surge?: true;
   after?: { modifiers: Modifier[]; level?: number; once?: OnceRoll[]; turnEnd?: true };
+}
+
+/**
+ * A trade with the spell slots. `from`: the feature whose pool, else whose uses, is traded, the holder of this one where absent.
+ * `slot`: what a slot of 1st level costs, of 2nd and so on, so the last is the highest there is; it is a new one that a long rest
+ * takes away again (up to 5th level), or with `spent` one already spent that comes back. `points`: what a slot gives, `each` whatever its level or
+ * `perLevel`, and none above `highest`. Where the feature counts uses of its own and is not what is traded, every trade takes one: its limit a rest.
+ */
+export interface SlotTrade {
+  from?: string | string[];
+  slot?: { costs: number[]; spent?: true };
+  points?: { each?: number; perLevel?: number; highest?: number };
+  action?: 'action' | 'bonus';
 }
 
 /** The shapes a feature's save reaches over; `one`: a single creature within `feet`. */

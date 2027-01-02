@@ -95,6 +95,8 @@ describe('in words', () => {
     [{ kind: 'grantMore', of: 'Bardic Inspiration', plus: 2, tempHp: 5 }, '+2 with the die, 5 temporary hit points', 'While in use, for who gets your Bardic Inspiration die'],
     [{ kind: 'situation', on: { kind: 'check', ability: 'int', skill: 'history' }, does: 'expertise', text: 'about old coins' }, 'Double proficiency about old coins', 'While in use, a switch on history checks'],
     [{ kind: 'size', steps: 1 }, 'One size larger', 'While in use'],
+    [{ kind: 'slotTrade', from: 'Test Pool', slot: { costs: [2, 3] }, points: { perLevel: 1 }, action: 'bonus' }, 'Make a spell slot of up to level 2', 'Bonus action, for 2, 3 of Test Pool by level, a slot gives 1 for each level back'],
+    [{ kind: 'slotTrade', points: { each: 1, highest: 3 } }, 'Turn a spell slot into points', 'No action, a slot of up to level 3 gives 1 of its own points or uses'],
     [{ kind: 'terrain', ignores: 'named', named: ['ice', 'snow'] }, 'No extra movement on difficult terrain named ice, snow', 'While in use'],
   ])('%j', (m, title, line) => { expect([modifierTitle(m), modifierLine(m)]).toEqual([title, line]); });
 

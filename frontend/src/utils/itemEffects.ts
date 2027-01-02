@@ -385,6 +385,7 @@ export function modifierTitle(m: Modifier): string | null {
     case 'itemGate': return `Only ${[
       m.classes ? `for ${m.classes.join(' or ')}${m.level ? ` from level ${m.level}` : ''}` : m.level && `from level ${m.level}`, m.attuned && 'while attuned',
     ].filter(Boolean).join(', ')}`;
+    case 'slotTrade': return m.slot ? `${m.slot.spent ? 'Regain' : 'Make'} a spell slot of up to level ${m.slot.costs.length}` : 'Turn a spell slot into points';
     case 'teleport': return m.who === 'other' ? `Teleport a willing creature ${m.feet} ft` : `Teleport ${m.feet} ft${m.who === 'swap' ? ' or swap places' : ''}`;
     default: return null;
   }
@@ -450,6 +451,8 @@ const reactionLine = (r: Reaction): Array<string | false | undefined> => [
   !!r.costs && `for ${r.costs}`,
 ];
 
+const onAction = (action: 'action' | 'bonus' | 'reaction' | undefined): string => (action ? { action: 'Action', bonus: 'Bonus action', reaction: 'Reaction' }[action] : 'No action');
+
 /** When it counts: the row's second line. */
 export function modifierLine(m: Modifier): string {
   if (m.kind === 'turning') {
@@ -461,9 +464,16 @@ export function modifierLine(m: Modifier): string {
   if (m.kind === 'teleport') {
     const after = m.after?.modifiers.map(modifierTitle).filter(Boolean).join(', ');
     return [
-      m.surge ? 'With Action Surge' : m.action ? { action: 'Action', bonus: 'Bonus action', reaction: 'Reaction' }[m.action] : 'No action',
+      m.surge ? 'With Action Surge' : onAction(m.action),
       m.cost && `uses ${m.cost.from}`,
       after && `then ${low(after)} until your next turn${m.after?.level ? `, from level ${m.after.level}` : ''}`,
+    ].filter(Boolean).join(', ');
+  }
+  if (m.kind === 'slotTrade') {
+    const from = m.from ? [m.from].flat()[0] : 'its own points or uses';
+    return [
+      onAction(m.action), m.slot && `for ${m.slot.costs.join(', ')} of ${from} by level`,
+      m.points && `a slot${m.points.highest ? ` of up to level ${m.points.highest}` : ''} gives ${m.points.each ?? `${m.points.perLevel} for each level`}${m.slot ? ' back' : ` of ${from}`}`,
     ].filter(Boolean).join(', ');
   }
   if (m.kind === 'extraAttack') return EXTRA_AFTER[m.after];

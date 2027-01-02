@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- Effect blocks for resources and prompts, for features of your own books, listed in ARCHITECTURE under **Effect blocks**: points traded for spell slots and back, a price that is chosen, an ally who acts at once, a ward with hit points of its own, dice rolled ahead, items a feature makes, an aura that stands at a point, and a creature's defenses told to one player. The server does them; their buttons on the sheet follow.
 - Effect blocks for the moments of a fight, for features of your own books, listed in ARCHITECTURE under **Effect blocks**: after a cast, as a creature falls, and more. Each applies itself, asks or is only said, as **Effects** in the campaign's automation is set.
 - As time passes, the DM is told which saves a creature's disease or poison asks for: after a long rest for Cackle Fever and Sewer Plague, every 24 hours for Pale Tincture. One line a creature, with the DC; nothing is rolled, and players are not told.
 - The server part of two things players do with their gear in 5E, their buttons to follow: a healing potion given to another creature within 5 feet, rolled by the server or typed from real dice, and a torch, candle or lamp lit and put out from the inventory, which burns down as time passes and is used up.

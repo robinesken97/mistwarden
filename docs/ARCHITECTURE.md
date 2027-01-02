@@ -1763,6 +1763,7 @@ What a feature, an item or a spell does is data: an `Effect` holding modifiers, 
 - A stat block's `growth: { owner, ac, hpMax, attack, saveDc, damage, saves }`: a companion's numbers as formulas on its owner's sheet (`utils/companionGrowth.ts`), worked out again at every change of that sheet. A hit point maximum the DM typed on the token is never lowered by it.
 - `{ kind: 'itemGate', classes: ['Cleric', 'Druid'], level: 5, attuned: true }` on an item: for anyone else its own effects do nothing and no spell is cast from it. Armor and weapons still work as such.
 - `check: { kind: 'skill', skill: 'perception', sight: true }` in `check.request`: no effect but a field of the check. A blinded creature fails it, by `automation.conditionsOnRolls`.
+- `{ kind: 'slotTrade', from: 'Sorcery Points', slot: { costs: [2, 3, 5] }, points: { perLevel: 1, highest: 5 }, action: 'bonus' }`: its holder trades points or uses for a spell slot, or a slot for them. `costs` is the price by slot level, so the last is the highest. The slot is a new one until a long rest, or with `spent: true` a spent one that comes back. Uses the feature counts itself are its limit a rest, unless they are what is traded. Done with `feature.use` (`do: 'trade'`; `backend/src/services/featureUse.ts`): price, action and slot together or not at all.
 
 <!-- end of effect blocks -->
 
