@@ -689,14 +689,22 @@ describe('what lies over the map', () => {
     expect(selectedTabs()).toEqual([tab('Session')]);
   });
 
-  it('lets the title card grow for the name while Start session stands in it, and only then', () => {
-    const card = () => screen.getByRole('heading', { level: 1 }).closest('[data-table-card]')!.className.split(/\s+/);
-    renderTable({ status: 'PREPARATION' });
-    expect(card()).toContain('min-w-[29.375rem]');
-    expect(card()).not.toContain('w-[29.375rem]');
-    cleanup();
+  it('sets a name its card is too low for in smaller lines, and cuts only what those do not hold', () => {
+    const tall = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get');
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(50);
+    const look = () => ({ ...(screen.getByRole('heading', { level: 1 }).firstElementChild as HTMLElement).dataset });
+    tall.mockReturnValue(31);
     renderTable();
-    expect(card()).toContain('w-[29.375rem]');
+    expect(look()).toEqual({});
+    cleanup();
+    tall.mockImplementation(function (this: HTMLElement) { return 'small' in this.dataset ? 42 : 51; });
+    renderTable();
+    expect(look()).toEqual({ small: '' });
+    cleanup();
+    tall.mockReturnValue(58);
+    renderTable();
+    expect(look()).toEqual({ small: '', cut: '' });
+    vi.restoreAllMocks();
   });
 
   it.each([['PREPARATION', /already/], ['INACTIVE', /once a session runs/]] as const)('says what holds for the players’ tokens while the status is %s', (status, words) => {

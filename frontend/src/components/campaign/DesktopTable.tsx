@@ -100,6 +100,36 @@ import { PLACE_SPELL_AREA_EVENT, PLACE_TELEPORT_EVENT } from '@/utils/spells';
 import { PLACE_CREATURES_EVENT } from '@/utils/summoning';
 import TimeOfDayMenu, { TimeOfDayText } from '@/components/campaign/TimeOfDayMenu';
 
+/**
+ * The campaign's name in its card: one line where there is room, else two, and three smaller ones where the card's height does not
+ * hold it. Only what three do not hold either is cut: WebKit does not trim a clamped text to its capitals, it would stand off the middle.
+ * It adds only 28 px to the card's narrowest width, so it is the first thing a crowded top bar narrows.
+ */
+function CampaignName({ name }: { name: string }) {
+  const box = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    const words = box.current!.firstElementChild as HTMLElement;
+    const fit = () => {
+      const over = () => words.offsetHeight > box.current!.parentElement!.clientHeight;
+      delete words.dataset.small;
+      delete words.dataset.cut;
+      if (over()) words.dataset.small = '';
+      if (over()) words.dataset.cut = '';
+    };
+    fit();
+    // jsdom has none.
+    if (typeof ResizeObserver === 'undefined') return;
+    const sized = new ResizeObserver(fit);
+    sized.observe(box.current!);
+    return () => sized.disconnect();
+  }, [name]);
+  return (
+    <h1 ref={box} className="ml-1 grid min-w-0 grid-cols-[minmax(1.75rem,1fr)]" title={name}>
+      <span className="font-body text-base leading-5 font-bold text-ink [overflow-wrap:anywhere] [text-box:trim-both_cap_alphabetic] data-small:text-sm data-small:leading-4 data-cut:line-clamp-3">{name}</span>
+    </h1>
+  );
+}
+
 interface DesktopTableProps {
   /** Which arrangement to draw; the wide one by default. */
   layout?: TableLayout;
@@ -1046,28 +1076,21 @@ export default function DesktopTable({
 
   // Asking first about work the page holds, such as Paint not saved.
   const toDashboard = () => leavePage('/dashboard');
-  // The name adds only an ellipsis' room to its card's narrowest width (the
-  // grid's column), so it is the first thing a crowded top bar shortens. A
-  // phone's takes a second line first.
-  const title = (box: string, look: string) => (
-    <h1 className={cn('grid min-w-0 grid-cols-[minmax(1.75rem,1fr)]', box)} title={campaign.name}>
-      <span className={cn('font-bold', layout === 'phone' ? 'line-clamp-2 leading-5 [overflow-wrap:anywhere]' : 'truncate', look)}>{campaign.name}</span>
-    </h1>
-  );
   // Only while not connected: connecting, offline, or an error with Retry.
   const connection = status !== 'connected' && <ConnectionStatus />;
 
   const topCards = (
     <header ref={titleBar} className={cn('pointer-events-none absolute top-2 z-[41] flex justify-between gap-2', EDGE_LEFT, EDGE_RIGHT)}>
-      {/* On the wide layout the title card ends where the panel does, open or not.
+      {/* On the wide layout the title card ends where the panel does, open or not, or past it.
+          On the others the back button's 44 px begin at its edge, so the arrow has 19 px on both sides.
           Short of room, the name gives way first, then the buttons' track. Under
           768 px a lost connection is its symbol and Retry, without the word. */}
       <div
         data-table-card
         className={cn(
-          TABLE_CARD, 'pointer-events-auto flex h-13 min-w-min shrink-[1000] items-center gap-2 pl-[0.1875rem] pr-4 max-md:[&_[role=status]_span]:sr-only',
-          // With Start session in it the card grows past the panel: the name would have no room left beside a long time of day.
-          layout === 'wide' && (isGM && !connection && !sessionRuns(campaign.status) ? 'min-w-[29.375rem] max-w-[42rem]' : 'w-[29.375rem]'),
+          TABLE_CARD, 'pointer-events-auto flex h-13 min-w-min shrink-[1000] items-center gap-2 pr-4 max-md:[&_[role=status]_span]:sr-only',
+          // Too narrow for its parts (Start session, a long name or time of day) it grows past the panel.
+          layout === 'wide' && 'min-w-[29.375rem] max-w-[42rem] pl-[0.1875rem]',
           // A phone's fills the row up to the buttons' card; under 375 px it draws closer.
           // Where a second button narrows it, the time of day is its symbol alone, so the name keeps its room.
           layout === 'phone' && '@container flex-1 max-[375px]:gap-1 max-[375px]:pr-3',
@@ -1089,8 +1112,7 @@ export default function DesktopTable({
           {layout === 'wide' && <span className="[text-box:trim-both_cap_alphabetic]">Dashboard</span>}
         </button>
         {layout === 'wide' && BAR_LINE}
-        {/* Two lines on a phone: 6 px of padding under them would show the top of a third. */}
-        {title('ml-1', `${layout === 'phone' ? 'py-1' : 'py-1.5'} font-body text-base text-ink [text-box:trim-both_cap_alphabetic]`)}
+        <CampaignName name={campaign.name} />
         {connection}
         {/* At the card's right end, behind a line where anything stands here. */}
         <span data-table-state className={cn('flex shrink-0 items-center gap-2', STATE_LINE, layout === 'wide' && !isGM && 'pr-0.5')}>
@@ -1100,7 +1122,7 @@ export default function DesktopTable({
           {/* A phone on its side has no room for it beside the campaign's whole name. */}
           {layout !== 'phone-landscape' && (isGM || campaign.currentVibe) && TIME_LINE}
           {isGM ? (
-            <TimeOfDayMenu campaign={campaign} phone={phone} wide={layout === 'wide'} dockTab={layout === 'phone' && panel.open ? activeTab : null} onFoldDock={fold} className={layout === 'wide' ? '-mr-[11px]' : '-mr-[5px] @max-[20rem]:-mr-2.5'} />
+            <TimeOfDayMenu campaign={campaign} phone={phone} wide={layout === 'wide'} dockTab={layout === 'phone' && panel.open ? activeTab : null} onFoldDock={fold} className={'-mr-2.25 @max-[20rem]:-mr-2.5'} />
           ) : campaign.currentVibe && <TimeOfDayText period={campaign.currentVibe} />}
         </span>
       </div>

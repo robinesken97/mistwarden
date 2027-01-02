@@ -59,7 +59,7 @@ export function TimeOfDayText({ period }: { period: string }) {
   const { says, face } = useFace(period, '@max-[19rem]:hidden', '@max-[19rem]:block');
   return (
     <Tooltip content={says} side="bottom" tap>
-      <span className="ml-1 inline-flex items-center text-sm font-semibold text-ink-secondary">
+      <span className="ml-2 @max-[19rem]:ml-1 inline-flex items-center text-sm font-semibold text-ink-secondary">
         {face}
         <span className="sr-only">{says}</span>
       </span>
