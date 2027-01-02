@@ -34,7 +34,8 @@ import { issueMessages } from '../validators/issueMessages';
 import { getSocketInstance } from '../websocket/utils';
 import { gmRoller, rollForMember } from './dice';
 import { rollRowSave, saveTags, skillCheck } from './effectClock';
-import { applyEffect, campaignEffectsMode, endEffect } from './effects';
+import { applyEffect, campaignEffectsMode, endEffect, endRows } from './effects';
+import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { tellGms } from './falls';
 import { changeInventory, characterRefusal, outcome, sheetInventory } from './itemGive';
 import { checkBonus } from './rollRequests';
@@ -112,7 +113,8 @@ async function changeLore(campaignId: string, characterId: string, ref: { secret
       await tx.itemSecret.delete({ where: { id: entry!.id } });
       return { status: 200, body: { message: 'Lore removed' } } as const;
     }
-    const trueRow = toJson({ ...(entry ? link(rec(entry.trueRow)) : link(row!)), ...lore });
+    const { controlTry } = rec(entry?.trueRow);
+    const trueRow = toJson({ ...(entry ? link(rec(entry.trueRow)) : link(row!)), ...(controlTry !== undefined && { controlTry }), ...lore });
     const saved = entry
       ? await tx.itemSecret.update({ where: { id: entry.id }, data: { trueRow } })
       : await tx.itemSecret.create({ data: { ...theirs(campaignId, characterId), visibleName: String(row!.name), trueRow } });
@@ -206,22 +208,25 @@ export async function contestMind(campaignId: string, characterId: string, input
   return { status: 200, body: { rolled: !typed, bonus, totals, winner, ...(winner === 'item' && demand && { demand }) } } as const;
 }
 
-/** What marks the charm of an entry's item, in its effect's source. */
-const controlId = (secret: Pick<ItemSecret, 'id'>): string => `mind:${secret.id}`;
-const charm = (secret: ItemSecret, hours: number): Effect => ({
-  name: `Controlled by ${secret.visibleName}`.slice(0, 200), source: { kind: 'item', name: secret.visibleName, id: controlId(secret) }, tone: 'harmful',
+/** What marks the charms of an entry's item, in their effect's source: followed by the try each came of (`controlTry` of the entry, a new one after each dawn). */
+const controlId = (secret: Pick<ItemSecret, 'id'>): string => `mind:${secret.id}:`;
+const charm = (secret: ItemSecret, hours: number, tryId: string): Effect => ({
+  name: `Controlled by ${secret.visibleName}`.slice(0, 200), source: { kind: 'item', name: secret.visibleName, id: controlId(secret) + tryId }, tone: 'harmful',
   modifiers: [{ kind: 'condition', condition: 'charmed' }], duration: { rounds: hours * 600 },
 });
 
-/** Write whether it has tried; false where another request did so first. */
-async function spendControl(secretId: string): Promise<boolean> {
+/** Write that it has tried: the try's id, and whether it is a new one and not one already made. */
+async function spendControl(secretId: string): Promise<{ id: string; fresh: boolean }> {
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "ItemSecret" WHERE id = ${secretId} FOR UPDATE`;
     const secret = await tx.itemSecret.findUnique({ where: { id: secretId } });
     const mind = secret && mindOf(secret);
-    if (!mind || mind.controlUsed) return false;
-    await tx.itemSecret.update({ where: { id: secretId }, data: { trueRow: toJson({ ...rec(secret.trueRow), mind: { ...mind, controlUsed: true } }) } });
-    return true;
+    const { controlTry } = rec(secret?.trueRow);
+    const fresh = !!mind && !mind.controlUsed;
+    if (!secret || !mind || (!fresh && typeof controlTry === 'string')) return { id: String(controlTry ?? ''), fresh: false };
+    const id = randomUUID();
+    await tx.itemSecret.update({ where: { id: secretId }, data: { trueRow: toJson({ ...rec(secret.trueRow), controlTry: id, mind: { ...mind, controlUsed: true } }) } });
+    return { id, fresh };
   });
 }
 
@@ -238,10 +243,10 @@ export async function controlOwner(campaignId: string, characterId: string, inpu
   const dc = controlDc(mind);
   const name = secret.visibleName;
   const tell = (text: string) => tellGms(campaignId, name, `${name}: ${text}`);
-  const held = await prisma.activeEffect.findFirst({ where: { campaignId, targetCharacterId: character.id, pending: false, effect: { path: ['source', 'id'], equals: controlId(secret) } } });
+  // One with no rounds left is over, where the round clock by hand leaves it there.
+  const standing = (tryId = '') => prisma.activeEffect.findFirst({ where: { campaignId, targetCharacterId: character.id, pending: false, remainingRounds: { gt: 0 }, effect: { path: ['source', 'id'], string_starts_with: controlId(secret) + tryId } }, orderBy: { createdAt: 'desc' } });
+  const held = repeat ? await standing() : null;
   if (repeat && !held) return outcome(409, 'Conflict', NOT_CONTROLLED);
-  // The same failure sent again: the charm that stands is the answer, never a second one or a new time for it.
-  if (!repeat && held && result && !result.passed) return { status: 200, body: { dc, rolled: false, total: null, passed: false, hours: Math.ceil((held.remainingRounds ?? 0) / 600), applied: true, effectId: held.id } } as const;
   if (!repeat) {
     const immune = immuneConditions(['charmed'], { sheet, applied: await heldEffectsOn(prisma, campaignId, { characterId }) });
     if (immune.length > 0) {
@@ -254,11 +259,17 @@ export async function controlOwner(campaignId: string, characterId: string, inpu
     return { status: 200, body: { dc, rolled: false } } as const;
   }
   // A result by hand follows a save the item has been charged for already, or the DM's own word.
-  if (!repeat && !(await spendControl(secret.id)) && !result) return outcome(409, 'Conflict', CONTROL_USED);
+  const tried = repeat ? null : await spendControl(secret.id);
+  if (tried && !tried.fresh && !result) return outcome(409, 'Conflict', CONTROL_USED);
+  if (tried && !tried.fresh && result && !result.passed) {
+    // The same failure of the same try sent again: the charm that stands is the answer, never a second one or a new time for it.
+    const stands = await standing(tried.id);
+    if (stands) return { status: 200, body: { dc, rolled: false, total: null, passed: false, hours: Math.ceil(stands.remainingRounds! / 600), applied: true, effectId: stands.id } } as const;
+  }
   let passed = result?.passed;
   let total: number | null = null;
   if (passed === undefined) {
-    const saved = await rollRowSave(io, campaignId, { targetCharacterId: character.id, targetTokenId: null, hidden }, 'cha', name, dc, undefined, { tags: saveTags({ magic: true, effect: charm(secret, 1) }) });
+    const saved = await rollRowSave(io, campaignId, { targetCharacterId: character.id, targetTokenId: null, hidden }, 'cha', name, dc, undefined, { tags: saveTags({ magic: true, effect: charm(secret, 1, '') }) });
     if (!saved || saved.passed === null) return outcome(409, 'Conflict', 'The save could not be rolled: send its result');
     ({ passed, total } = saved as { passed: boolean; total: number | null });
   }
@@ -280,7 +291,11 @@ export async function controlOwner(campaignId: string, characterId: string, inpu
     await tell(`${character.name} fails the save${rolledText} and would be charmed for ${hours} hours.`);
     return { status: 200, body: { ...said, hours, applied: false } } as const;
   }
-  const put = await applyEffect(io, { ...gm, role: 'GM' }, { targets: [{ characterId: character.id }], effect: charm(secret, hours), ...(hidden && { hidden: true }) });
+  // One charm of an item at a time: the new one takes the place of an older try's, and of one that is over.
+  const ended: EndedRow[] = [];
+  await prisma.$transaction((tx) => endRows(tx, { campaignId, targetCharacterId: character.id, effect: { path: ['source', 'id'], string_starts_with: controlId(secret) } }, ended));
+  await clearEffectConditions(ended, { endHooks: false });
+  const put = await applyEffect(io, { ...gm, role: 'GM' }, { targets: [{ characterId: character.id }], effect: charm(secret, hours, tried!.id), ...(hidden && { hidden: true }) });
   await tell(`${character.name} ${rolledText ? `fails the save${rolledText} and ` : ''}is charmed for ${hours} hours${put.ok ? '' : ` (${put.error}: put it on by hand)`}.`);
   return { status: 200, body: { ...said, hours, applied: put.ok, ...(put.ok && put.applied[0] && { effectId: put.applied[0] }) } } as const;
 }
@@ -289,6 +304,7 @@ export async function controlOwner(campaignId: string, characterId: string, inpu
 export async function restMinds(campaignId: string): Promise<void> {
   for (const { id, trueRow } of await prisma.itemSecret.findMany({ where: { campaignId, kind: 'lore', trueRow: { path: ['mind', 'controlUsed'], equals: true } } })) {
     const { controlUsed: _used, ...mind } = rec(rec(trueRow).mind);
-    await prisma.itemSecret.update({ where: { id }, data: { trueRow: toJson({ ...rec(trueRow), mind }) } });
+    const { controlTry: _try, ...kept } = rec(trueRow);
+    await prisma.itemSecret.update({ where: { id }, data: { trueRow: toJson({ ...kept, mind }) } });
   }
 }

@@ -285,6 +285,31 @@ describe('a creature on another plane over the field', () => {
     expect((await token('orc')).hp).toMatchObject({ current: 90 });
   });
 
+  /** The orc, away or here, goes through on the pc's turn of a fight, by a move that says no way: a crossing the server can only guess. */
+  const through = async () => {
+    setState(campaignId, { active: true, round: 1, turnId: randomUUID(), currentTokenId: 'pc', combatants: ['pc', 'orc'].map((tokenId) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type: 'npc' as const, disposition: null, characterId: null })) });
+    await change('orc', { position: { x: 3, y: 7 } });
+    heard.gm.length = 0;
+    await walk('orc', 9, 7);
+    return heard.gm.filter(([e]) => e === 'trigger.fired' || e === 'effect.hook').length;
+  };
+
+  it('is asked nothing by a zone it goes through, nor proposed to the DM', async () => {
+    await field({ label: 'Moonbeam', effect: 'damage', damage: '2d10', damageType: 'radiant', sizeFt: 5 });
+    expect(await through()).toBe(1);
+    await away();
+    expect(await through()).toBe(0);
+  });
+
+  it('nor by an aura that asks a save of who enters it', async () => {
+    await change('bob', { position: { x: 6, y: 7 } });
+    const aura = { name: 'Dread', source: { kind: 'feature', name: 'Dread' }, modifiers: [{ kind: 'aura', feet: 5, reach: 'all', grants: { save: { ability: 'wis', dc: 10, gives: 'frightened', on: 'enter' } } }] };
+    expect(await ask('gm', 'effect.apply', { targets: [{ tokenId: 'bob' }], effect: aura })).toMatchObject({ ok: true });
+    expect(await through()).toBe(1);
+    await away();
+    expect(await through()).toBe(0);
+  });
+
   it('the hook that brings it back runs in a field, and the one that takes it away does not', () => {
     const on = (effect: unknown, id: string) => ({ id, targetCharacterId: aldra, targetTokenId: null, effect }) as never;
     const noMagic = { name: 'Antimagic Field', source: { kind: 'area', name: 'x', id: 'a' }, modifiers: [{ kind: 'knack', does: 'noMagic' }] };

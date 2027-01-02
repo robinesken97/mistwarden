@@ -1189,7 +1189,7 @@ async function enterDamage(io: Server, event: TokenMovedEvent): Promise<void> {
   const map = await prisma.map.findFirst({ where: { id: event.mapId, campaignId: event.campaignId }, select: MAP_FRAME });
   const tokens = map ? readTokens(map.tokens) : [];
   const token = tokens.find((t) => t.id === event.tokenId);
-  if (!map || !token) return;
+  if (!map || !token || isAway(token)) return;
   const frame = await coveredFrame(prisma, map);
   const turn = turnKey(getCombatState(event.campaignId));
   const landing = turn === null || event.kind === 'teleport' || event.kind === 'put';
@@ -1235,7 +1235,7 @@ async function enterDamage(io: Server, event: TokenMovedEvent): Promise<void> {
  */
 async function enterAuras(io: Server, event: TokenMovedEvent, { auras, tokens, frame, sides, rowOf }: AurasSeen): Promise<void> {
   const token = tokens.find((t) => t.id === event.tokenId);
-  if (!token || (await isDead(event.campaignId, token))) return;
+  if (!token || isAway(token) || (await isDead(event.campaignId, token))) return;
   const turn = turnKey(getCombatState(event.campaignId));
   const landing = turn === null || event.kind === 'teleport' || event.kind === 'put';
   for (const area of auras) {

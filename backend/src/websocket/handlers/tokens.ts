@@ -1013,11 +1013,11 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         const path = pulled.get(t.id);
         // Dragged, it is moved: no walk of its own.
         if (path) {
-          await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, path, byUserId: socket.userId, kind: 'push', group, groupFrom, tokens: moved });
+          await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, path, byUserId: socket.userId, kind: 'push', group, groupFrom, tokens: dropped.stored.tokens });
           continue;
         }
         // Placed anyway is a correction or a shove: areas notice it, no reach is left by it (services/reactions.ts).
-        await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, ...(way?.tokenId === t.id && { path: way.path }), byUserId: socket.userId, kind: placeAnyway ? 'drop' : 'move', group, groupFrom, tokens: moved });
+        await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, ...(way?.tokenId === t.id && { path: way.path }), byUserId: socket.userId, kind: placeAnyway ? 'drop' : 'move', group, groupFrom, tokens: dropped.stored.tokens });
       }
       if (spent) await resendInitiativeState(io, campaignId, unchanged);
       await tellMove(campaignId, told);

@@ -188,6 +188,31 @@ describe('the control', () => {
     expect((await lore('control', { secretId: id, repeat: true })).body).toEqual({ dc: 22, rolled: false });
   });
 
+  it('answers a new try with a new charm, in the place of the old one', async () => {
+    const id = await kept();
+    const fails = { passed: false, hours: 12 };
+    const first = (await lore('control', { secretId: id, result: fails })).body;
+    await keep({ secretId: id, mind: { ...MIND, controlUsed: true, purpose: 'Burn the ford' } });
+    // The DM's own change of the mind is no new try.
+    expect((await lore('control', { secretId: id, result: fails })).body.effectId).toBe(first.effectId);
+    await restMinds(campaignId);
+    const second = (await lore('control', { secretId: id, result: { passed: false, hours: 3 } })).body;
+    expect(second).toMatchObject({ applied: true, hours: 3 });
+    expect(second.effectId).not.toBe(first.effectId);
+    expect((await charms()).map((c) => [c.id, c.remainingRounds])).toEqual([[second.effectId, 1800]]);
+  });
+
+  it('takes a charm with no rounds left for over', async () => {
+    const id = await kept();
+    const first = (await lore('control', { secretId: id, result: { passed: false, hours: 2 } })).body;
+    // As the round clock by hand leaves it.
+    await prisma.activeEffect.update({ where: { id: first.effectId }, data: { remainingRounds: 0, createdAt: new Date(Date.now() - 60_000) } });
+    expect((await lore('control', { secretId: id, repeat: true })).status).toBe(409);
+    const again = (await lore('control', { secretId: id, result: { passed: false, hours: 2 } })).body;
+    expect(again).toMatchObject({ applied: true, hours: 2 });
+    expect(again.effectId).not.toBe(first.effectId);
+  });
+
   it('does nothing to who cannot be charmed', async () => {
     const id = await kept();
     await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: heroId, effect: { name: 'Calm', source: { kind: 'manual', name: 'Calm' }, modifiers: [{ kind: 'conditionImmunity', conditions: ['charmed'] }] } } });

@@ -232,6 +232,19 @@ describe('what a move costs', () => {
     expect(maps()).toBe(0);
   });
 
+  it('takes a bystander who walks out of reach off the page of who is away, by a real move', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { feetPerSquare: 15 } });
+    await apply('etherealness', 'pc');
+    await until(() => sent('alice').includes('bob'));
+    heard.alice.length = 0;
+    sockets.gm.emit('token.move.start', { tokenId: 'bob', mapId });
+    sockets.gm.emit('token.move.end', { tokenId: 'bob', mapId, x: 9, y: 9 });
+    await until(async () => (await token('bob')).position.x === 9);
+    await until(() => maps() > 0);
+    expect(sent('alice')).toEqual(['orc', 'pc']);
+    await prisma.map.update({ where: { id: mapId }, data: { feetPerSquare: 5 } });
+  });
+
   it('sends it once for a group that moves where somebody is away', async () => {
     await apply('etherealness', 'pc');
     await until(() => maps() > 0);
