@@ -6,17 +6,14 @@
 
 import type socketClient from '@/services/socket';
 import { api } from '@/services/api';
-import { dealFall } from '@/components/campaign/tokenCard/dealFall';
-import { withAutomationDefaults } from '@/constants/automation';
 import type { ToastAction } from '@/contexts/ToastContext';
 import { useGameStore } from '@/stores/gameStore';
 import type { CampaignAutomation } from '@/types/librarySources';
-import type { EffectHookEvent } from '@/types/effects';
+import type { EffectHookEvent, TokenUnseatRequest } from '@/types/effects';
 import type { CharacterDiedEvent, CurseNoticeEvent, CurseRevealedEvent, IdentifyAskedEvent } from '@/types/tableCards';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { apiErrorMessage, errorMessage } from '@/utils/errors';
 import { concentrationMode, endConcentration } from '@/utils/sheetMechanics';
-import { fallingDamage } from '@/utils/movementCost';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 
 /** A character by its token's name on the map, where the event carries no name. */
@@ -41,12 +38,6 @@ export const identifyText = ({ characterName: who, name, secretIds }: IdentifyAs
 export const secretsText = ({ characterId }: { characterId: string }) => {
   const name = characterName(characterId);
   return name === 'A character' ? 'The hidden item notes of a character changed.' : `The hidden item notes of ${name} changed.`;
-};
-
-/** The height the server's line says ("Harpy falls 30 ft: it is prone."): the token's own may have changed since. */
-export const fallenFeet = (text: string): number | null => {
-  const feet = / falls (\d+) ft: [^:]*$/.exec(text)?.[1];
-  return feet ? Number(feet) : null;
 };
 
 /** Ends what a creature concentrates on: a character's on its sheet, as its own notice does; a creature's on its token, else by the effects it holds. */
@@ -88,18 +79,21 @@ export const endAction = (socket: Pick<typeof socketClient, 'emitEffectEnd' | 'e
 });
 
 /**
- * The DM's button on a turn hook's line, or undefined: the damage of a fall, unless the campaign keeps effects by hand, and the end of
- * a concentration, unless it keeps concentration by hand. `refused` says why it did not work.
+ * The DM's button on a turn hook's line, or undefined: a fall that can be taken back, a rider to bring down or put back, and the end of
+ * a concentration, unless the campaign keeps concentration by hand. `refused` says why it did not work.
  */
 export function hookAction(socket: typeof socketClient, event: EffectHookEvent, automation: CampaignAutomation | null | undefined, refused: (why: string) => void): ToastAction | undefined {
   const act = (label: string, work: () => Promise<unknown>): ToastAction => ({
     label, onClick: () => { work().catch((err: unknown) => refused(apiErrorMessage(err) ?? errorMessage(err) ?? 'That did not work. Try again.')); },
   });
-  const { tokens, tokensMapId } = useGameStore.getState();
-  if (event.effect === 'Falling' && event.tokenId && withAutomationDefaults(automation).effects !== 'manual') {
-    const feet = fallenFeet(event.text);
-    const token = tokens[event.tokenId];
-    return feet !== null && token && fallingDamage(feet).expression ? act('Apply fall damage', () => dealFall(socket, token, tokensMapId, feet)) : undefined;
+  if (event.fall && 'undo' in event.fall) {
+    const { undo } = event.fall;
+    return act('Take back', async () => { const answer = await socket.fall({ undo }); if (!answer.ok) throw new Error(answer.error); });
+  }
+  if (event.ride) {
+    const { ride } = event;
+    const send = (label: string, request: TokenUnseatRequest) => act(label, async () => { const answer = await socket.unseat(request); if (!answer.ok) throw new Error(answer.error); });
+    return 'undo' in ride ? send('Take back', { undo: ride.undo }) : send('Bring it down', { id: ride.id });
   }
   if (event.ask) {
     const { ask } = event;

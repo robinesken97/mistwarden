@@ -249,8 +249,8 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     level: 7,
     effects: [{ name: 'Stillness of Mind', source: { kind: 'feature', name: 'Stillness of Mind' }, modifiers: [{ kind: 'heal', to: 'self', action: 'action', cure: ['charmed', 'frightened'] }] }],
   },
-  // Slow Fall (Monk), from 4th level: a reaction, five times the monk level less falling damage. Falls have no event: a note on the sheet.
-  'class:monk:slow fall': { level: 4, note: { text: 'Reaction when you fall: {n} less falling damage', amount: { class: 'monk', times: 5 } } },
+  // Slow Fall (Monk), from 4th level: a reaction, five times the monk level less falling damage (services/falls.ts); the note is for a fall by hand.
+  'class:monk:slow fall': { level: 4, effects: [{ name: 'Slow Fall', source: { kind: 'feature', name: 'Slow Fall' }, modifiers: [{ kind: 'reaction', reaction: { on: 'falls', do: 'soften', amount: { class: 'monk', times: 5 } } }] }], note: { text: 'Reaction when you fall: {n} less falling damage', amount: { class: 'monk', times: 5 } } },
   // Blindsense (Rogue), from 14th level: no blindsight, so no sense: a note on the sheet.
   'class:rogue:blindsense': { level: 14, note: { text: 'While you can hear, you know where any hidden or invisible creature within {n} feet is', amount: 10 } },
   // Ki-Empowered Strikes, from 6th level: unarmed strikes count as magical against resistance and immunity to nonmagical attacks and damage.
