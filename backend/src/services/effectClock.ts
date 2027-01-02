@@ -40,6 +40,7 @@
  */
 
 import { passPotions } from './potions';
+import { countSave, passGeas } from './spellResults';
 import { dueSaves, passBurning, passWaking } from './timePassing';
 import { strainNight } from './nightWatch';
 import { clearPace } from './travelPace';
@@ -334,7 +335,7 @@ async function isOfType(campaignId: string, row: HookRow, types: readonly string
 }
 
 /** The map of the campaign a token stands on, and the token. */
-async function mapOfToken(campaignId: string, tokenId: string): Promise<{ mapId: string; token: Token } | null> {
+export async function mapOfToken(campaignId: string, tokenId: string): Promise<{ mapId: string; token: Token } | null> {
   for (const map of await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } })) {
     const token = readTokens(map.tokens).find((t) => t.id === tokenId);
     if (token) return { mapId: map.id, token };
@@ -971,7 +972,7 @@ async function saveHook(io: Server, campaignId: string, row: HookRow, effect: Ef
   const numbers = dc === null || await playersSeeNumbers(prisma, campaignId);
   // Every text below names the DC first of all, so the first match is it.
   const tellIt = (text: string) => tellBoth(text, numbers ? text : text.replace(`, ${dcText}`, ''));
-  const owed = `make a ${label} saving throw, ${dcText}.${a.onSuccess === 'end' ? ' A success ends it.' : ''}`;
+  const owed = `make a ${label} saving throw, ${dcText}.${a.tally ? ` ${a.tally} successes end it, ${a.tally} failures end the saves.` : a.onSuccess === 'end' ? ' A success ends it.' : ''}`;
   const mode = await campaignEffectsMode(campaignId);
   if (mode === 'manual') return tellIt(owed);
   const saved = await rollRowSave(io, campaignId, row, a.save.ability, effect.name, dc, undefined, {
@@ -983,6 +984,15 @@ async function saveHook(io: Server, campaignId: string, row: HookRow, effect: Ef
   const { total, passed, named } = saved;
   const said = `${label} saving throw, ${dcText}: ${total ?? (passed ? 'succeeds' : 'fails')}${named.length ? ` (${named.join(', ')})` : ''}`;
   if (passed === null) return tellIt(`${said}. Compare it with the spell save DC by hand.`);
+  if (a.tally) {
+    const count = await countSave(campaignId, row.id, a.tally, passed);
+    if (!count) return tellIt(`${said}, a ${passed ? 'success' : 'failure'}.`);
+    const so = `${said}, a ${passed ? 'success' : 'failure'} (${passed ? count.tallied.passed : count.tallied.failed} of ${a.tally})`;
+    if (count.held) await tellIt(`${so}. It stays for the rest of its time, without more saves.`);
+    else if (!count.over) await tellIt(`${so}.`);
+    if (!count.over) return sendEffectsState(io, campaignId);
+    if (mode === 'suggest') return tellIt(`${so}: the DM may end it.`);
+  }
   if (!passed) return tellIt(`${said}, a failure.`);
   if (a.onSuccess !== 'end') return tellIt(`${said}, a success.`);
   if (mode === 'suggest') return tellIt(`${said}, a success: the DM may end it.`);
@@ -1160,6 +1170,7 @@ export async function passTime(io: Server, campaignId: string, input: TimePass, 
   // Torches burn down, and who is stable long enough wakes (services/timePassing.ts).
   await passBurning(io, campaignId, minutes);
   await passPotions(campaignId, minutes);
+  await passGeas(campaignId, minutes);
   await passWaking(io, campaignId, minutes);
   // The saves diseases and poisons ask for by the day or the long rest: said to the DM.
   await dueSaves(campaignId, { minutes, longRest: rest === 'long' });

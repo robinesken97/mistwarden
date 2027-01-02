@@ -198,8 +198,9 @@ import { dropToZero } from './suffocating';
 import { againstWard, endWardOf, wardsAnswered } from './wards';
 import { tellGms } from './falls';
 import { wardedByMark } from './markedFoes';
-import { endBySpell } from './lastingChanges';
-import { lastingSpellOf } from '../utils/rules/effects/lasting';
+import { endBySpell, giveLasting } from './lastingChanges';
+import { MINDLESS, mindOf } from './spellResults';
+import { lastingResultOf, lastingSpellOf } from '../utils/rules/effects/lasting';
 import { endHelp, endOnce, entryList, helpStands, objectSlot, onceStands, raysOf, slotClaim, spellRuns, takeClaim, startFrenzy, turnClaim } from './combatCosts';
 import { askOfFeature, NotPaid, type FeatureAsk, immunityNamed } from './featureSave';
 import { isArchdruid, transformSpell } from '../utils/rules/transform';
@@ -1202,6 +1203,9 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   const voice = verbal ? await voiceOf(campaignId, mapId, actor, actorSheet?.data, await coveredFrame(prisma, table.map), member.role === 'GM' ? null : member.userId) : null;
   const unspoken = voice ? spokenProblem(request.spell!.name, voice, { effects: await campaignEffectsMode(campaignId), gm: member.role === 'GM' }) : {};
   if (unspoken.refusal) return refuse(unspoken.refusal);
+  // A mind that casts nothing (Feeblemind), from an item or a scroll neither.
+  const mindless = newCast && !!actor ? spokenProblem(request.spell!.name, await mindOf(campaignId, actor, actorSheet?.data), { effects: await campaignEffectsMode(campaignId), gm: member.role === 'GM' }, MINDLESS) : {};
+  if (mindless.refusal) return refuse(mindless.refusal);
   // The materials of a new cast; one made as a reaction has its card's answer (Shield, Hellish Rebuke: none in SRD 5.1).
   const materials = newCast && !asReaction && actorSheet && request.spell ? castComponents({
     sheet: actorSheet, spell: request.spell, row: await spellRowOf(campaignId, request.spell), rules: settings.rules,
@@ -1288,7 +1292,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     if (actor!.characterId) await castHeld(campaignId, actor!.characterId, actor!.id, claim.uses, request.spell!);
     else if (!concentration) await settleHeldSpell(campaignId, null, actor!.id);
   };
-  const warnings = [...[warning, charm.warning, ward.warning, raging, misfit, walled, unspoken.warning, materials?.warning, thrown?.warning, readsSheet ? piece?.warning : undefined, ...(ask?.warnings ?? [])].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings,
+  const warnings = [...[warning, charm.warning, ward.warning, raging, misfit, walled, unspoken.warning, mindless.warning, materials?.warning, thrown?.warning, readsSheet ? piece?.warning : undefined, ...(ask?.warnings ?? [])].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings,
     ...(counted.extra?.dice && !(request.kind === 'attack' && request.damage) ? [`${counted.extra.feature}: on a hit, roll ${counted.extra.dice.count}d${counted.extra.dice.sides} more damage`] : [])];
   const told = { ...(warnings.length > 0 && { warning: warnings.join('. ') }), ...(counted.ki !== undefined && { ki: counted.ki }), ...(readsSheet && piece?.offer && { ammo: piece.offer }) };
   // The use, or the material, is taken in the step that makes the card; over an empty area alone, as nothing says that it was empty.
@@ -1327,6 +1331,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   const isCast = newCast && !request.casting?.metamagic?.includes('Subtle Spell');
   /** The cast is made: a voice that was there to be heard gives the position away, countered or not. */
   const spoken = async (attacked = false) => {
+    if (actor && mindless.forDm) void tellGms(campaignId, request.spell!.name, `${actor.name} cast ${request.spell!.name}, which something its player does not know of keeps it from.`, actor.id);
     if (!actor || !verbal) return;
     if (unspoken.forDm) void tellGms(campaignId, request.spell!.name, `${actor.name} cast ${request.spell!.name} aloud where it cannot speak, by something its player does not know of.`, actor.id);
     // `attacked`: an attack made at once ends it by itself (afterAttack).
@@ -1471,7 +1476,7 @@ async function carryOut(
     await storeEvent(campaignId, event);
     await sendCombatEvent(io, campaignId, event, told);
     // Not awaited: the caster's answer is the same whatever the target bears.
-    void bestEffort('lasting.cast', () => endBySpell(io, campaignId, request.spell.name, event.targets.flatMap((t) => t.creature.characterId ?? []), { eventId: event.id, byDm: asked.member.role === 'GM' }));
+    void bestEffort('lasting.cast', () => endBySpell(io, campaignId, request.spell.name, event.targets.flatMap((t) => t.creature.characterId ?? []), { eventId: event.id, byDm: asked.member.role === 'GM' }, event.targets.flatMap((t) => (t.creature.characterId ? [] : t.creature.tokenId))));
     return { ok: true };
   }
   if (request.kind === 'effect') {
@@ -1483,6 +1488,8 @@ async function carryOut(
     await prisma.combatEvent.delete({ where: { id: event.id } });
     return refuse('The healing could not be rolled');
   }
+  // Heal ends what a spell left, besides its hit points.
+  if (request.kind === 'heal' && request.spell) void bestEffort('lasting.cast', () => endBySpell(io, campaignId, request.spell!.name, event.targets.flatMap((t) => t.creature.characterId ?? []), { eventId: event.id, byDm: asked.member.role === 'GM' }, event.targets.flatMap((t) => (t.creature.characterId ? [] : t.creature.tokenId))));
   if (request.kind === 'attack' && !(await resolveAttack(io, asked, event, request, actorSheet, mode, audience, cast, at, atOnce))) {
     await prisma.combatEvent.delete({ where: { id: event.id } });
     return refuse('The attack could not be rolled');
@@ -2823,7 +2830,28 @@ async function putSpellEffectOn(io: Server, campaignId: string, event: CombatEve
     // The spell cast again since: its newer event holds the concentration, so an older one applied after it puts nothing on (one concentration, never two).
     if (await castAgainSince(campaignId, event)) return;
   }
-  await putOn(io, campaignId, event, effect, on, event.secret);
+  const sheets = lastingResultOf(event.spell?.name) && effect.modifiers.some((m) => m.kind === 'set' && m.target.startsWith('score.')) ? await putResultOn(io, campaignId, event, on) : [];
+  const rest = on.filter((t) => !sheets.includes(t));
+  if (rest.length > 0) await putOn(io, campaignId, event, effect, rest, event.secret);
+}
+
+/** What the spell leaves on a character's own sheet (Feeblemind), each once; the targets it was for. One in another form, whose scores are the form's, is not among them. */
+async function putResultOn(io: Server, campaignId: string, event: CombatEvent, on: CombatTarget[]): Promise<CombatTarget[]> {
+  const key = lastingResultOf(event.spell!.name)!;
+  const done: CombatTarget[] = [];
+  for (const target of on) {
+    const { characterId, tokenId } = target.creature;
+    const sheet = characterId ? await sheetOf(campaignId, { characterId }) : null;
+    if (!characterId || !sheet || formOf(sheet.data)) continue;
+    done.push(target);
+    const given = await giveLasting(io, campaignId, characterId, { kind: 'spell', spell: key, dc: event.against?.kind === 'dc' ? event.against.dc : null }, { source: event.spell!.name, ends: 'greaterRestoration' }, (tx, id) => landed(tx, event.id, (stored) => {
+      const mine = stored.targets.find((t) => t.creature.tokenId === tokenId)!;
+      if (!mine.consequences?.some((c) => ofSpell(c) && c.status === 'proposed')) throw new Error('that effect is on already');
+      mine.consequences = mine.consequences.map((c) => (ofSpell(c) ? { ...c, status: 'applied' as const, effectId: id } : c));
+    }));
+    if ('error' in given) await tellGms(campaignId, event.spell!.name, `${event.spell!.name} was not put on the sheet of ${target.creature.realName ?? target.creature.name}. ${given.error}`, tokenId);
+  }
+  return done;
 }
 
 const isNamed = (c: CombatConsequence, name: string): boolean => c.kind === 'effect' && c.followUp === undefined && c.name === name;
@@ -2970,6 +2998,7 @@ async function sayable(campaignId: string, mapId: string, token: Token, sheet: A
   if (!options.some((o) => o.source === 'spell') || !(await playerController(campaignId, token.controlledBy ?? null))) return options;
   const [effects, table] = [await campaignEffectsMode(campaignId), await tableMap(campaignId, mapId)];
   if (effects !== 'auto' || !table) return options;
+  if ((await mindOf(campaignId, token, sheet?.data)).shown) return options.filter((o) => o.source !== 'spell');
   const voice = await voiceOf(campaignId, mapId, token, sheet?.data, await coveredFrame(prisma, table.map), token.controlledBy ?? null);
   if (!voice.shown) return options;
   const silent = await Promise.all(options.map(async (o) => o.source !== 'spell' || !(await isSpoken(campaignId, { name: o.name }, sheet?.data))));

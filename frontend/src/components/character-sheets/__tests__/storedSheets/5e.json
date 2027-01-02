@@ -1095,6 +1095,11 @@
         "daily": {
           "dice": "3d6",
           "minutes": 90
+        },
+        "spell": {
+          "key": "feeblemind",
+          "dc": 15,
+          "minutes": 90
         }
       }
     }

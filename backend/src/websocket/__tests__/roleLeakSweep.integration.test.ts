@@ -6482,6 +6482,43 @@ describe('a hidden disease put on a creature and advanced', () => {
   });
 });
 
+/** A hidden geas and a hidden Contagion on the orc: defied, its saves counted, and ended by a spell. The DM alone hears of any of it. */
+describe('a hidden geas defied and a hidden contagion counted', () => {
+  const RESULT_FORMS: Forms = { geas: /Geas/i, disease: /Contagion|Seizure/i };
+  const told = {} as Record<Who, Array<[string, unknown]>>;
+  beforeAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const on = (effect: object) => prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'orc', hidden: true, remainingRounds: 1000, effect: effect as object } });
+    const geas = await on(srdSpellEffect('geas')!);
+    const disease = await on(srdSpellEffect('contagion (seizure)')!);
+    expect(await ask('gm', 'effect.defied', { id: geas.id })).toMatchObject({ ok: true });
+    const effect = { ...srdSpellEffect('contagion (seizure)')! };
+    await runHook(getSocketInstance(), campaignId, { row: disease, effect, hook: { at: 'turnEnd', of: 'target', action: { save: { ability: 'con', dc: 12 }, onSuccess: 'end', tally: 3 } } });
+    await barrier();
+    for (const who of WHO) { sockets[who].emit('effects.request_state'); }
+    await barrier();
+    for (const who of WHO) told[who] = [...heard[who]];
+  });
+
+  afterAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.timeClock.deleteMany({ where: { campaignId, key: { startsWith: 'geas:' } } });
+  });
+
+  it('tells the GM both, with the count', () => {
+    expect(found(JSON.stringify(told.gm), RESULT_FORMS)).toEqual(every(RESULT_FORMS));
+    expect(JSON.stringify(told.gm)).toContain('tallied');
+  });
+
+  it.each(MEMBERS)('%s is told nothing of it', (who) => {
+    expect(found(JSON.stringify(told[who]), RESULT_FORMS)).toEqual([]);
+    expect(JSON.stringify(told[who])).not.toContain('tallied');
+    expect(told[who].filter(([e]) => e === 'effect.hook')).toEqual([]);
+  });
+});
+
 /** Saves that come due after a long rest (services/timePassing.ts dueSaves), of a hidden and of a shown disease: the DM's line alone. */
 describe('the saves of diseases that come due as the party rests', () => {
   const live = {} as Record<Who, Array<[string, unknown]>>;

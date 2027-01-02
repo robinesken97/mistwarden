@@ -64,6 +64,7 @@ const tokenC = randomUUID();
 const tokenD = randomUUID();
 /** A player's proposed effect waiting for the GM, made fresh before each test (the GM's accept uses it up). */
 let pendingEffectId = '';
+let geasId = '';
 /** A cleric's token, and the card of its Turn Undead that waits for the GM (services/turnUndead.ts), made fresh before each test. */
 const tokenE = randomUUID();
 let clericId = '';
@@ -136,6 +137,7 @@ const PAYLOADS: Record<string, () => unknown> = {
   'combat.resolve': () => ({ eventId: waitingEventId }),
   'condition.source': () => ({ tokenId: tokenB, condition: 'frightened', sourceTokenId: null }),
   'effect.accept': () => ({ id: pendingEffectId }),
+  'effect.defied': () => ({ id: geasId }),
   'effect.hide': () => ({ id: pendingEffectId, hidden: false }),
   'encounter.dismiss': () => ({ encounterId: randomUUID() }),
   'encounter.join': () => ({ mapId, tokenIds: [tokenD] }),
@@ -252,7 +254,7 @@ const REACHES_TABLE_AS: Record<string, string> = {
  * or of a secret door (services/trapDetection.ts), and which creature is in its lair and what the lair did (services/lairTurn.ts), and the pace the group travelled at (services/travelPace.ts). Answered to the
  * GM and sent to the GM's pages alone.
  */
-const GM_ALONE = ['breath.out', 'door.knock', 'door.notice', 'encounter.dismiss', 'encounter.reset', 'event.prompt.close', 'initiative.ask.all', 'initiative.lair.set', 'initiative.lair.use', 'stealth.compare', 'stealth.roll.group', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve', 'trap.disarm', 'trap.notice', 'trap.sense', 'trap.state', 'travel.pace.clear'];
+const GM_ALONE = ['effect.defied', 'breath.out', 'door.knock', 'door.notice', 'encounter.dismiss', 'encounter.reset', 'event.prompt.close', 'initiative.ask.all', 'initiative.lair.set', 'initiative.lair.use', 'stealth.compare', 'stealth.roll.group', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve', 'trap.disarm', 'trap.notice', 'trap.sense', 'trap.state', 'travel.pace.clear'];
 
 /** What the guide's event table marks "GM only". */
 function gmOnlyInGuide(): string[] {
@@ -345,6 +347,9 @@ beforeEach(async () => {
   await prisma.activeEffect.deleteMany({ where: { campaignId } });
   pendingEffectId = (await prisma.activeEffect.create({
     data: { campaignId, targetTokenId: tokenA, pending: true, effect: { name: 'Bane', source: { kind: 'spell', name: 'Bane' }, modifiers: [] } },
+  })).id;
+  geasId = (await prisma.activeEffect.create({
+    data: { campaignId, targetTokenId: tokenA, effect: { name: 'Geas', source: { kind: 'spell', name: 'Geas' }, modifiers: [] } },
   })).id;
   await prisma.character.update({ where: { id: characterId }, data: { data: playerSheet() } });
   afflictionRowId = (await prisma.activeEffect.create({

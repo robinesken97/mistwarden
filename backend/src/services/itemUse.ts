@@ -65,6 +65,7 @@ import { useFirearm } from './firearms';
 import { countShots, reloadSize, shotsFired, weaponRowOf } from '../utils/firearms';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { answeredOnce, type Repeated } from './answeredOnce';
+import { mindRefusal } from './spellResults';
 import { damageThrows, typedExpression, typedWords } from './typedRolls';
 import { applyEffect, endEffect, resolveTargets, termsReadBy } from './effects';
 import { resendInitiativeState } from './initiative';
@@ -305,6 +306,8 @@ export type CastAnswer = ItemCast & { spent: boolean; left: number | null; lastC
 
 export async function castFromItem(actor: ItemActor, character: Character, data: ChargesCast): Promise<Outcome<CastAnswer>> {
   const mode = await ammoChargesMode(actor.campaignId);
+  const stopped = actor.role === 'GM' || mode !== 'auto' ? null : await mindRefusal(actor.campaignId, character.id, character.data);
+  if (stopped) return refuse(stopped);
   const spending = spends(mode, data.spend);
   return changeInventory<CastAnswer>(actor, character, (sheet) => {
     const inventory = inventoryOf(sheet);
@@ -365,6 +368,8 @@ export async function readSpellScroll(io: Server, actor: ItemActor, character: C
   if (!at.ok) return at;
   const scroll = scrollSpellOf(at.row);
   if (!scroll) return refuse(`${at.row.name} is no Spell Scroll`);
+  const stopped = actor.role === 'GM' || data.look || (await ammoChargesMode(actor.campaignId)) !== 'auto' ? null : await mindRefusal(actor.campaignId, character.id, character.data);
+  if (stopped) return refuse(stopped);
   if (!scroll.spell) return refuse('The scroll names no spell: name its spell first');
   const spellName = scroll.spell;
   const library = await librarySpell(actor.campaignId, spellName, actor.role === 'GM', sheet);

@@ -1866,6 +1866,13 @@ The active combatant is highlighted in two places, for everyone at the table:
 
 The ring uses a gold band edged in black so it stays visible over any map image, light or dark. It follows the normal visibility rules: if a token is hidden from players or sitting in unexplored fog, players see no ring — so an ambusher waiting in the dark stays secret even when their turn comes around. You'll still see the ring on your own screen.
 
+### What a Failed Save Leaves for Long
+
+- **Feeblemind:** a character that fails its save has Intelligence and Charisma 1 on its sheet, and the app refuses its spells and the spells of its items (by your **Effects on others** setting). Each time 30 days have passed, the save is rolled again. A creature without a sheet gets the effect, and its save every 30 days is yours to ask for.
+- **Contagion:** choose the disease when you apply the effect. The app counts the saves at the end of the creature's turns. Three successes end it, and after three failures it stays for the seven days. Who is immune to disease does not get it.
+- **Geas:** the creature is charmed for 30 days, longer with a higher slot.
+- Greater Restoration, Remove Curse, Lesser Restoration, Heal and Wish end what the rules say they end. You can end each of them by hand at any time.
+
 ### Unidentified and Cursed Items
 
 To give an item that its player does not know, open its row under **Library › Items** and press **Give**. In the **Give item** window, **Unidentified name** is all the player sees of it, and the fold **Cursed** holds the same fields as **Curse** below. An SRD item that is cursed brings its own curse, so it has no such fold and needs an unidentified name.

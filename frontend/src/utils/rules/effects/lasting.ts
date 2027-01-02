@@ -21,17 +21,47 @@ import type { AbilityKey, DamageType, EffectCondition, Modifier } from './model'
 export const LASTING_ENDS = ['shortRest', 'longRest', 'greaterRestoration', 'removeCurse', 'manual'] as const;
 export type LastingEnd = (typeof LASTING_ENDS)[number];
 /** The ends that are a spell, cast on the character at the table. */
-export const LASTING_SPELLS = ['greaterRestoration', 'removeCurse'] as const;
+export const LASTING_SPELLS = ['greaterRestoration', 'removeCurse', 'lesserRestoration', 'heal', 'wish'] as const;
 export type LastingSpell = (typeof LASTING_SPELLS)[number];
-export const LASTING_SPELL_NAMES: Readonly<Record<LastingSpell, string>> = { greaterRestoration: 'Greater Restoration', removeCurse: 'Remove Curse' };
+export const LASTING_SPELL_NAMES: Readonly<Record<LastingSpell, string>> = {
+  greaterRestoration: 'Greater Restoration', removeCurse: 'Remove Curse', lesserRestoration: 'Lesser Restoration', heal: 'Heal', wish: 'Wish',
+};
 /** The end a spell of this name is, or null. */
 export const lastingSpellOf = (name: string): LastingSpell | null => LASTING_SPELLS.find((by) => LASTING_SPELL_NAMES[by].toLowerCase() === name.trim().toLowerCase()) ?? null;
+
+/** What a failed save against a spell leaves on a character's sheet, as no table effect lowers a score: the spell's name, what it does, and the save repeated every `days`. */
+export const LASTING_RESULTS = {
+  feeblemind: {
+    name: 'Feeblemind', ability: 'int', days: 30,
+    modifiers: [{ kind: 'set', target: 'score.int', value: 1 }, { kind: 'set', target: 'score.cha', value: 1 }, { kind: 'knack', does: 'noCasting' }] as Modifier[],
+  },
+} as const satisfies Record<string, { name: string; ability: AbilityKey; days: number; modifiers: Modifier[] }>;
+export type LastingResult = keyof typeof LASTING_RESULTS;
+export const LASTING_RESULT_KEYS = Object.keys(LASTING_RESULTS) as [LastingResult, ...LastingResult[]];
+/** The lasting result of a spell of this name, or null. */
+export const lastingResultOf = (name: string | undefined): LastingResult | null => LASTING_RESULT_KEYS.find((key) => key === name?.trim().toLowerCase()) ?? null;
+
+/** The spells that end what another spell left, by that one's lower-case name (SRD 5.1). Contagion is a disease. */
+const ENDED_BY: Readonly<Record<string, readonly LastingSpell[]>> = {
+  feeblemind: ['greaterRestoration', 'heal', 'wish'],
+  geas: ['removeCurse', 'greaterRestoration', 'wish'],
+  contagion: ['lesserRestoration', 'heal'],
+};
+/** Whether a casting of `by` ends what the spell `name` left on a creature. */
+export const endsSpell = (by: LastingSpell, name: string): boolean => ENDED_BY[name.trim().toLowerCase()]?.includes(by) ?? false;
+
+/** Whether a cast of this spell asks at whom it is cast, where nothing else does: the two whose only work is to end something. */
+export const asksBearer = (name: string): boolean => ['greaterRestoration', 'removeCurse'].includes(lastingSpellOf(name) ?? '');
 
 /** The dice of a `daily` loss: "3d6". */
 export const LASTING_DICE = /^[1-9]\d?d(?:4|6|8|10|12|20)$/;
 
 /** What marks an active effect as a lasting change. `givenAt`: an ISO date and time. `daily`: the dice its hit point maximum loses every 24 hours, and the minutes passed since the last ones. */
-export interface LastingMark { ends: LastingEnd; givenAt: string; daily?: { dice: string; minutes: number } }
+export interface LastingMark {
+  ends: LastingEnd; givenAt: string; daily?: { dice: string; minutes: number };
+  /** A spell's result: which, the DC of its repeated save (null: not known) and the minutes since the last one. */
+  spell?: { key: LastingResult; dc: number | null; minutes: number };
+}
 
 /** What a lasting change does. A condition has no resistance in SRD 5.1, only an immunity. */
 export type LastingChange =
@@ -40,7 +70,8 @@ export type LastingChange =
   | { kind: 'score'; ability: AbilityKey; setTo: number }
   | { kind: 'damage'; level: 'resistance' | 'immunity'; damage: DamageType }
   | { kind: 'condition'; immuneTo: EffectCondition }
-  | { kind: 'curse'; name: string; daily?: string };
+  | { kind: 'curse'; name: string; daily?: string }
+  | { kind: 'spell'; spell: LastingResult; dc: number | null };
 
 /** A lasting change as the sheet keeps it, among its active effects. */
 export interface LastingEntry {
@@ -54,7 +85,7 @@ export interface LastingEntry {
 
 const rec = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 
-/** The change as a modifier the evaluator reads; null for a curse, which is only its name. */
+/** The change as a modifier the evaluator reads; null for a curse, which is only its name, and a spell's result, which has several (LASTING_RESULTS). */
 export function lastingModifier(change: LastingChange): Modifier | null {
   switch (change.kind) {
     case 'hpMax': return { kind: 'bonus', target: 'hpMax', amount: -change.reduceBy };
@@ -64,6 +95,7 @@ export function lastingModifier(change: LastingChange): Modifier | null {
     case 'damage': return { kind: 'resist', damage: [change.damage], level: change.level };
     case 'condition': return { kind: 'conditionImmunity', conditions: [change.immuneTo] };
     case 'curse': return null;
+    case 'spell': return null;
   }
 }
 
@@ -75,6 +107,7 @@ export function lastingName(change: LastingChange): string {
     case 'damage': return `${change.level === 'resistance' ? 'Resistance' : 'Immunity'} to ${change.damage} damage`;
     case 'condition': return `Immunity to being ${change.immuneTo}`;
     case 'curse': return change.name;
+    case 'spell': return LASTING_RESULTS[change.spell].name;
   }
 }
 
@@ -95,7 +128,8 @@ export function lastingKind({ modifiers: [first], lasting }: LastingEntry): Last
  */
 export function endedBySpell(entry: LastingEntry, by: LastingSpell): boolean {
   const kind = lastingKind(entry);
-  return entry.lasting.ends === by || kind === 'curse' || (by === 'greaterRestoration' && (kind === 'hpMax' || kind === 'scoreLower'));
+  if (entry.lasting.spell) return endsSpell(by, entry.lasting.spell.key);
+  return entry.lasting.ends === by || (kind === 'curse' && (by === 'removeCurse' || by === 'greaterRestoration')) || (by === 'greaterRestoration' && (kind === 'hpMax' || kind === 'scoreLower'));
 }
 
 /** The score an entry's modifier is about, and by or to how much; null for one about no score. */
@@ -110,7 +144,11 @@ export function lastingEntry(change: LastingChange, given: { id: string; source:
   const modifier = lastingModifier(change);
   return {
     id: given.id, name: lastingName(change), source: given.source, until: given.ends === 'shortRest' ? 'short' : given.ends === 'longRest' ? 'long' : 'manual',
-    modifiers: modifier ? [modifier] : [], lasting: { ends: given.ends, givenAt: given.givenAt, ...(change.kind === 'curse' && change.daily && { daily: { dice: change.daily, minutes: 0 } }) },
+    modifiers: change.kind === 'spell' ? LASTING_RESULTS[change.spell].modifiers.map((m) => ({ ...m })) : modifier ? [modifier] : [],
+    lasting: {
+      ends: given.ends, givenAt: given.givenAt, ...(change.kind === 'spell' && { spell: { key: change.spell, dc: change.dc, minutes: 0 } }),
+      ...(change.kind === 'curse' && change.daily && { daily: { dice: change.daily, minutes: 0 } }),
+    },
   };
 }
 
@@ -125,6 +163,15 @@ export function lastingAfter(entry: LastingEntry, minutes: number): { entry: Las
   if (!daily) return { entry, days: 0 };
   const passed = daily.minutes + minutes;
   return { entry: { ...entry, lasting: { ...entry.lasting, daily: { ...daily, minutes: passed % DAY } } }, days: Math.floor(passed / DAY) };
+}
+
+/** An entry of a spell's result after `minutes` more, and how many of its repeated saves came due. */
+export function resultAfter(entry: LastingEntry, minutes: number): { entry: LastingEntry; saves: number } {
+  const { spell } = entry.lasting;
+  if (!spell) return { entry, saves: 0 };
+  const every = LASTING_RESULTS[spell.key].days * DAY;
+  const passed = spell.minutes + minutes;
+  return { entry: { ...entry, lasting: { ...entry.lasting, spell: { ...spell, minutes: passed % every } } }, saves: Math.floor(passed / every) };
 }
 
 /** The entry with `by` more off the hit point maximum, as one modifier, no lower than a stored amount goes (validators/effects.ts formulaSchema). */

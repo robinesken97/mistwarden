@@ -132,10 +132,11 @@ describe('SRD spell effects', () => {
     expect([...SRD_SPELL_EFFECT_NAMES].sort()).toEqual([
       'aid', 'bane', 'barkskin', 'beacon of hope',
       'bestow curse (charisma)', 'bestow curse (constitution)', 'bestow curse (dexterity)', 'bestow curse (intelligence)', 'bestow curse (strength)', 'bestow curse (wisdom)',
-      'bless', 'blindness/deafness (blinded)', 'blindness/deafness (deafened)', 'blink', 'blur', 'branding smite', 'charm person', 'confusion', 'darkvision', 'delayed blast fireball', 'divine favor', 'dominate beast', 'dominate monster', 'dominate person',
+      'bless', 'blindness/deafness (blinded)', 'blindness/deafness (deafened)', 'blink', 'blur', 'branding smite', 'charm person', 'confusion',
+      'contagion (blinding sickness)', 'contagion (filth fever)', 'contagion (flesh rot)', 'contagion (mindfire)', 'contagion (seizure)', 'contagion (slimy doom)', 'darkvision', 'delayed blast fireball', 'divine favor', 'dominate beast', 'dominate monster', 'dominate person',
       "enhance ability (bear's endurance)", "enhance ability (bull's strength)", "enhance ability (cat's grace)", "enhance ability (eagle's splendor)",
       "enhance ability (fox's cunning)", "enhance ability (owl's wisdom)", 'enlarge/reduce (enlarge)', 'enlarge/reduce (reduce)', 'entangle', 'enthrall',
-      'faerie fire', 'false life', 'fear', 'fire shield (chill)', 'fire shield (warm)', 'flesh to stone', 'fly', 'foresight', 'gaseous form', 'greater invisibility', 'haste', 'heat metal', "heroes' feast", 'heroism',
+      'faerie fire', 'false life', 'fear', 'feeblemind', 'fire shield (chill)', 'fire shield (warm)', 'flesh to stone', 'fly', 'foresight', 'gaseous form', 'geas', 'greater invisibility', 'haste', 'heat metal', "heroes' feast", 'heroism',
       'hideous laughter', 'hold monster', 'hold person', 'holy aura', "hunter's mark", 'hypnotic pattern', 'invisibility', 'irresistible dance', 'levitate', 'longstrider', 'mage armor', 'mind blank', 'mislead',
       'pass without trace', 'phantasmal killer', 'power word stun',
       'protection from energy (acid)', 'protection from energy (cold)', 'protection from energy (fire)',

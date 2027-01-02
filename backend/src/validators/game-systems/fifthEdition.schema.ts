@@ -38,7 +38,7 @@ import { ITEM_KINDS, ITEM_LIMITS } from '../items';
 import { asOneValue, modifierSchema, sheetEffects } from '../effects';
 import { AHEAD_DICE_MAX, DAMAGE_TYPES, DICE_SIDES, EFFECT_CONDITIONS, MODIFIERS_PER_EFFECT_MAX } from '../../utils/rules/effects/model';
 import { CHOICE_PICKS_MAX, CHOICE_SPELLS_MAX, CHOICE_TEXT_MAX } from '../../utils/rules/effects/choices';
-import { LASTING_DICE, LASTING_ENDS } from '../../utils/rules/effects/lasting';
+import { LASTING_DICE, LASTING_ENDS, LASTING_RESULT_KEYS } from '../../utils/rules/effects/lasting';
 import { SCORE_BONUS_KINDS } from '../../utils/rules/scoreParts';
 import { MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE } from '../../utils/rules/fifthEdition';
 
@@ -599,7 +599,7 @@ const activeEffectSchema = z.object({
   // Mistwarden (2026-12-13): a penalty that wears off, 1 per long rest (Raise Dead).
   fades: z.literal(true).optional(),
   // Mistwarden (2026-12-21): a lasting change the DM gave (rules/effects/lasting.ts); only the DM's save adds or removes one (utils/lastingChanges.ts).
-  lasting: z.object({ ends: z.enum(LASTING_ENDS), givenAt: shortText.refine((at) => z.iso.datetime().safeParse(at).success, 'Not a date and time'), daily: z.object({ dice: shortText.regex(LASTING_DICE), minutes: z.number().int().min(0).max(1440) }).optional() }).optional(),
+  lasting: z.object({ ends: z.enum(LASTING_ENDS), givenAt: shortText.refine((at) => z.iso.datetime().safeParse(at).success, 'Not a date and time'), daily: z.object({ dice: shortText.regex(LASTING_DICE), minutes: z.number().int().min(0).max(1440) }).optional(), spell: z.object({ key: z.enum(LASTING_RESULT_KEYS), dc: z.number().int().min(1).max(40).nullable(), minutes: z.number().int().min(0).max(366 * 1440) }).optional() }).optional(),
   // Mistwarden (2026-12-25): the condition a state switched on by name ticked on the sheet (Empty Body: invisible), taken off as it ends.
   gaveCondition: z.enum(EFFECT_CONDITIONS).optional(),
 });

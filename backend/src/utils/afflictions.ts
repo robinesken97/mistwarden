@@ -258,6 +258,8 @@ export function playerSource<T extends { id?: string }>(source: T): T {
 
 /** Whether this effect is a poison or a disease in a creature's system: suspended while the creature is petrified (SRD 5.1, Petrified). */
 export const isPoisonOrDisease = (effect: Pick<Effect, 'source'> | undefined): boolean => {
+  // The disease a Contagion spell puts on.
+  if (effect?.source.kind === 'spell' && effect.source.name.trim().toLowerCase() === 'contagion') return true;
   const kind = readStateId(effect?.source.id)?.affliction.kind;
   return kind === 'poison' || kind === 'disease';
 };
