@@ -287,6 +287,8 @@ interface TableKit {
   lights: ReturnType<typeof useLights>;
   secrets: ReturnType<typeof useItemSecrets>;
   secretBusy: boolean;
+  /** The app's own dice are off here: a potion's total is typed. */
+  typesDice: boolean;
   /** One change of the DM's, `said` once the server made it. */
   changeSecret: (work: () => Promise<void>, said: string) => void;
 }
@@ -734,7 +736,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
           {potion && <span className="ml-auto w-20"><TotalField label={`Total of ${itemDisplayName(name)}`} value={healText(index)} onChange={(text) => setTypedHeal({ row: `${index}:${name}`, text })} invalid={potion.dice.typed === null} /></span>}
         </div>
       ),
-      potion && !gearAsk && <Hint key="typed">{potion.dice.typed === null ? TOTAL_WRONG : 'Real dice? Type what the potion heals.'}</Hint>,
+      potion && !gearAsk && <Hint key="typed">{potion.dice.typed === null ? TOTAL_WRONG : `${kit?.typesDice ? '' : 'Real dice? '}Type what the potion heals.`}</Hint>,
       !usesAsk && !gearAsk && costs.length > 0 && <Fragment key="costs">{costs.map((a) => <Hint key={a.id} id={`${noteId}-${a.id}`}>{a.note}</Hint>)}</Fragment>,
       spells.length > 0 && !castAsk && (
         <ul key="spells" aria-label={`Spells of ${name}`}>
@@ -1118,12 +1120,13 @@ const AtTable: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; cam
   const { character } = tab.props;
   const { showToast } = useToast();
   const asked = useAskRoll();
-  const gear = useTableItems(socket, character.id, tab.props.realDice || campaign.automation?.dice === 'table' ? asked.total : undefined);
+  const typesDice = tab.props.realDice || campaign.automation?.dice === 'table';
+  const gear = useTableItems(socket, character.id, typesDice ? asked.total : undefined);
   const lights = useLights(socket, character.id);
   const secrets = useItemSecrets(isDm ? { campaignId: campaign.id, characterId: character.id } : null, socket, tab.inventory);
   const { busy: secretBusy, change } = useSecretChange(secrets.refetch);
   const own = isDm ? null : new Set((campaign.characters ?? []).filter((c) => c.userId === character.userId).map((c) => c.id));
-  return <>{asked.dialog}<Inventory {...tab} kit={{ campaignId: campaign.id, isDm, own, gear, lights, secrets, secretBusy, changeSecret: (work, said) => void change(work, () => showToast(said, 'success')) }} /></>;
+  return <>{asked.dialog}<Inventory {...tab} kit={{ campaignId: campaign.id, isDm, own, gear, lights, secrets, secretBusy, typesDice, changeSecret: (work, said) => void change(work, () => showToast(said, 'success')) }} /></>;
 };
 
 const NO_ITEMS: InventoryItem[] = [];
