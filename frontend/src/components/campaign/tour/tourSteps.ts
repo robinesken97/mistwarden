@@ -644,8 +644,8 @@ export interface TourDom {
   /** An opener already open, which a press would close. */
   open: (el: Element) => boolean;
   press: (el: Element) => void;
-  /** Scrolls an element its container holds out of view into it. True once it stands where it stood at the last look. */
-  scrollIn: (el: Element) => boolean;
+  /** Scrolls an element its container holds out of view into it. True once it stands where it stood at the last look. `press`: what the step asks to press, shown whole. */
+  scrollIn: (el: Element, press?: boolean) => boolean;
   /** Resolves once `ready` answers true, or after a while. */
   wait: (ready: () => boolean) => Promise<void>;
 }
@@ -692,7 +692,7 @@ export async function revealStep(step: Pick<TourStep, 'targets' | 'openers' | 'f
     const spot = await openUp([step.spot.anchor], step.spot.openers, dom, cancelled);
     if (spot) {
       // A sheet that is still opening has not its height yet, so the first scroll counts on room that goes again.
-      await dom.wait(() => cancelled() || dom.scrollIn(spot));
+      await dom.wait(() => cancelled() || dom.scrollIn(spot, true));
       return cancelled() ? null : spot;
     }
   }
@@ -742,14 +742,19 @@ export const pageDom: TourDom = {
   },
   open: (el) => el.getAttribute('aria-expanded') === 'true' || el.getAttribute('aria-selected') === 'true',
   press: (el) => (el as HTMLElement).click(),
-  scrollIn: (el) => {
+  scrollIn: (el, press) => {
     const box = el.getBoundingClientRect();
     if (box.width === 0 || getComputedStyle(el).visibility === 'hidden' || el.closest('[inert]')) return false;
     // Clear of the fade over a scrolling list's edge too.
     const { style } = el as HTMLElement;
     const was = style.scrollMarginBlock;
-    style.scrollMarginBlock = '3rem';
-    el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    // Under its whole head a phone's sheet leaves less room than such a row takes, and 'nearest' leaves that where it is. Scrolled to the
+    // row's top the head folds and there is room for all of it; less air above keeps it scrolled, or the head would open again.
+    let list = press ? el.parentElement : null;
+    while (list && !/auto|scroll/.test(getComputedStyle(list).overflowY)) list = list.parentElement;
+    const tall = !!list && box.height + 56 > list.clientHeight;
+    style.scrollMarginBlock = press ? '0.5rem 3rem' : '3rem';
+    el.scrollIntoView?.({ block: tall ? 'start' : 'nearest', inline: 'nearest' });
     style.scrollMarginBlock = was;
     const { top } = el.getBoundingClientRect();
     const still = stood.get(el) === top;

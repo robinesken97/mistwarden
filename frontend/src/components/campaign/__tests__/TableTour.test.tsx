@@ -18,7 +18,7 @@ import TableTour from '../TableTour';
 
 const toast = vi.hoisted(() => ({ showToast: vi.fn(), dismissToast: vi.fn() }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => toast }));
-import { BUILD_TOUR, MAP_TOUR, PLAYER_TOUR, saveTour, SIDE_TOUR, startTour, TOUR_KEY } from '../tour/tourSteps';
+import { BUILD_TOUR, MAP_TOUR, pageDom, PLAYER_TOUR, saveTour, SIDE_TOUR, startTour, TOUR_KEY } from '../tour/tourSteps';
 
 const SIDE_LOG = SIDE_TOUR.find(({ id }) => id === 'log')!;
 const tour = (practice = false) => <TableTour campaignId="c1" kind="map" practice={practice} live={false} userId="u1" role="GM" />;
@@ -172,10 +172,29 @@ describe('TableTour', () => {
     await waitFor(() => expect(ring()).toBe('296px'));
     rerender(page(true));
     at(screen.getByRole('button', { name: 'Place area' }), 200, 500, 130, 44);
+    // A redraw in the same frame is no second look: the row around the button is still growing.
+    rerender(page(true));
+    expect(scrolled).not.toHaveBeenCalledWith('area-button');
     await waitFor(() => expect(ring()).toBe('496px'));
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(scrolled).toHaveBeenCalledWith('area-button');
     expect(scrolled.mock.calls.filter(([anchor]) => anchor === 'area-button').length).toBeLessThanOrEqual(3);
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  });
+
+  it('scrolls a row that is taller than a phone’s sheet to its top, so that its dice come into sight', () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = function (how) { scrolled((how as ScrollIntoViewOptions).block); };
+    render(<div style={{ overflowY: 'auto' }}><div data-tour="attack-shortbow" /></div>);
+    const row = document.querySelector('[data-tour="attack-shortbow"]')!;
+    at(row, 0, 690, 390, 131);
+    const room = (height: number) => Object.defineProperty(row.parentElement!, 'clientHeight', { value: height, configurable: true });
+    room(122);
+    pageDom.scrollIn(row, true);
+    pageDom.scrollIn(row);
+    room(560);
+    pageDom.scrollIn(row, true);
+    expect(scrolled.mock.calls.flat()).toEqual(['start', 'nearest', 'nearest']);
     Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
   });
 
