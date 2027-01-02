@@ -74,7 +74,9 @@ export default function TableStrip({ title, icon, lead, shorter = false, said, n
     watch?.observe(el.parentElement!);
     return () => { watch?.disconnect(); useTableChrome.setState({ stripRoom: 0 }); };
   }, []);
-  const button = 'min-h-10 pointer-coarse:min-h-11 px-4! py-0! rounded-xl! text-sm';
+  // Three on a phone have no room for the full inset at 360: what is left over widens them again.
+  const crowded = phone && actions.length > 2;
+  const button = cn('min-h-10 pointer-coarse:min-h-11 py-0! rounded-xl! text-sm', crowded ? 'px-2!' : 'px-4!');
   return (
     <section ref={self} data-table-card="" aria-label={title} style={{ top: cover.top + above + 8, left: cover.left + 8, right: cover.right + rail + (rail ? 16 : 8) }}
       className={cn(TABLE_CARD, 'absolute z-[31] mx-auto p-4 text-pretty', !folded && 'flex w-fit flex-wrap items-center gap-4')}>
@@ -82,7 +84,7 @@ export default function TableStrip({ title, icon, lead, shorter = false, said, n
         <div className="min-w-0 flex-1">
           <RowText title={<span className={cn('font-semibold text-ink', phone && 'block pr-7')}>{lead(short)}</span>} line={notes[step]} />
         </div>
-        <div className={cn('flex gap-2', phone && 'order-last grid basis-full grid-flow-col', phone && (actions.length > 2 ? 'auto-cols-auto' : 'auto-cols-fr'))}>
+        <div className={cn('flex gap-2', phone && 'order-last grid basis-full grid-flow-col', phone && (crowded ? 'auto-cols-auto' : 'auto-cols-fr'))}>
           {!phone && <Button variant="soft" className={button} title={dismiss.title} disabled={busy} onClick={dismiss.onClick}>{dismiss.label ?? 'Dismiss'}</Button>}
           {actions.map((a) => <Button key={a.label} variant={a.soft ? 'soft' : 'soft-accent'} className={button} title={a.title} disabled={busy || a.disabled} loading={a.loading} onClick={a.onClick}>{a.label}</Button>)}
         </div>
