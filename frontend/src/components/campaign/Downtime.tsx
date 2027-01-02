@@ -16,7 +16,7 @@ import { useDebounce } from '@/hooks/useDebounce';
 import { usePending } from '@/hooks/usePending';
 import { useCampaignCharacters } from '@/hooks/useCampaignCharacters';
 import Button from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
+import { GHOST_IN_ROW, Input } from '@/components/ui/Input';
 import Modal from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
@@ -207,15 +207,15 @@ export default function Downtime({ campaignId, state, onState, onClose, levelTra
             </SettingsRow>
           </div>
         )}
-        <div className="mt-3">
+        <div className="mt-3 [--select-col:10.5rem]">
           <SettingsRow label="Days"><UnitNumber label="Days" value={draft.days} onChange={(days) => set({ days })} min={1} max={DAYS_MAX} /></SettingsRow>
           <SettingsRow label="Lifestyle">
-            <Select aria-label="Lifestyle" value={draft.lifestyle} onChange={(e) => set({ lifestyle: e.target.value as Lifestyle })}>
+            <Select className={GHOST_IN_ROW} aria-label="Lifestyle" value={draft.lifestyle} onChange={(e) => set({ lifestyle: e.target.value as Lifestyle })}>
               {LIFESTYLES.map((l) => <option key={l} value={l} data-hint={`${coinWords(LIFESTYLE_CP_PER_DAY[l])} a day`}>{capital(l)}</option>)}
             </Select>
           </SettingsRow>
           <SettingsRow label="Activity">
-            <Select aria-label="Activity" value={draft.activity} onChange={(e) => {
+            <Select className={GHOST_IN_ROW} aria-label="Activity" value={draft.activity} onChange={(e) => {
               const kind = e.target.value as DowntimeActivity['kind'];
               set({ activity: kind, ...(isVenture(kind) ? VENTURES[kind] : { checks: [], complication: 0 }) });
             }}>
@@ -231,7 +231,7 @@ export default function Downtime({ campaignId, state, onState, onClose, levelTra
             <>
               <SettingsRow label="Spell level"><UnitNumber label="Spell level" value={draft.copyLevel} onChange={(copyLevel) => set({ copyLevel })} min={1} max={9} /></SettingsRow>
               <SettingsRow label="School">
-                <Select aria-label="School" optionIcon={schoolIcon} value={capital(draft.school)} onChange={(e) => set({ school: e.target.value.toLowerCase() as SpellSchool })}>
+                <Select className={GHOST_IN_ROW} aria-label="School" optionIcon={schoolIcon} value={capital(draft.school)} onChange={(e) => set({ school: e.target.value.toLowerCase() as SpellSchool })}>
                   {SPELL_SCHOOLS.map((s) => <option key={s} value={capital(s)}>{capital(s)}</option>)}
                 </Select>
               </SettingsRow>
@@ -254,13 +254,13 @@ export default function Downtime({ campaignId, state, onState, onClose, levelTra
               )}
               {[...draft.checks, ...(draft.checks.length < CHECKS_MAX ? [null] : [])].map((check, i) => (
                 <SettingsRow key={i} label={`Check ${i + 1}`}>
-                  <span className="flex gap-3">
-                    <Select aria-label={`Check ${i + 1}`} value={check?.skill ?? ''} onChange={(e) => setCheck(i, e.target.value ? { ...(check ?? RESEARCH_CHECK), skill: e.target.value } : null)}>
+                  <>
+                    {check && <UnitNumber label={`DC of check ${i + 1}`} value={check.dc} onChange={(dc) => setCheck(i, { ...check, dc })} before="DC" min={1} max={40} />}
+                    <Select className={GHOST_IN_ROW} aria-label={`Check ${i + 1}`} value={check?.skill ?? ''} onChange={(e) => setCheck(i, e.target.value ? { ...(check ?? RESEARCH_CHECK), skill: e.target.value } : null)}>
                       <option value="">None</option>
                       {FIFTH_EDITION_SKILLS.map((skill) => <option key={skill.key} value={skill.key}>{skill.label}</option>)}
                     </Select>
-                    {check && <UnitNumber label={`DC of check ${i + 1}`} value={check.dc} onChange={(dc) => setCheck(i, { ...check, dc })} before="DC" min={1} max={40} />}
-                  </span>
+                  </>
                 </SettingsRow>
               ))}
               {venture && (
@@ -296,7 +296,7 @@ export default function Downtime({ campaignId, state, onState, onClose, levelTra
         </FoldHead>
         <FoldHead title="Services" value={draft.skilled + draft.untrained > 0 || draft.spellGp > 0 ? 'for each character' : 'none'}>
           <div>
-            <SettingsRow label="Hirelings" hint="Skilled ones ask at least 2 gp a day.">
+            <SettingsRow stacked label="Hirelings" hint="Skilled ones ask at least 2 gp a day.">
               <span className="flex gap-3">
                 <UnitNumber label="Skilled hirelings" value={draft.skilled} onChange={(skilled) => set({ skilled })} unit="skilled" max={1000} />
                 <UnitNumber label="Untrained hirelings" value={draft.untrained} onChange={(untrained) => set({ untrained })} unit="untrained" max={1000} />

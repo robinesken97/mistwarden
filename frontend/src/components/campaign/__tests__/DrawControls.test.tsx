@@ -26,7 +26,7 @@ describe('the drawing tools', () => {
   it('offers the eight tools in three rows without a gap, the one in use chosen, and no laser', () => {
     const props = panel({ kind: 'arrow' });
 
-    const names = ['Pen', 'Line', 'Arrow', 'Rectangle', 'Ellipse', 'Polygon', 'Text label', 'Eraser'];
+    const names = ['Pen', 'Line', 'Arrow', 'Box', 'Ellipse', 'Polygon', 'Text label', 'Eraser'];
     for (const name of names) {
       expect(radio('Tool', name)).toHaveAttribute('aria-checked', name === 'Arrow' ? 'true' : 'false');
     }

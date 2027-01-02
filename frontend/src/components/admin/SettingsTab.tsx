@@ -13,7 +13,7 @@ import { cn } from '@/utils/cn';
 import Button from '@/components/ui/Button';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { OnOff, SettingsField, SettingsRow } from '@/components/ui/SettingsBlocks';
-import { Input, Select } from '@/components/ui/Input';
+import { GHOST_IN_ROW, Input, Select } from '@/components/ui/Input';
 import SheetFormPanel from './SheetFormPanel';
 import SettingsLoadFailed from './SettingsLoadFailed';
 import { ADMIN_SIZES, LoadingRows } from './adminShared';
@@ -143,7 +143,7 @@ export default function SettingsTab({ active, settings, setSettings, settingsLoa
                   aria-describedby="usersCreateCampaigns-help"
                   value={settingsForm.usersCreateCampaigns ? 'everyone' : 'admins'}
                   onChange={(e) => setSettingsForm((f) => ({ ...f, usersCreateCampaigns: e.target.value === 'everyone' }))}
-                  className="w-36"
+                  className={GHOST_IN_ROW}
                 >
                   <option value="everyone">Everyone</option>
                   <option value="admins">Admins only</option>

@@ -630,7 +630,7 @@ If you ping repeatedly in quick succession, some will be quietly ignored — tha
 |---|---|
 | **Pen** | Drag to draw freehand. A click makes a dot. |
 | **Line**, **Arrow** | Drag from one end to the other. |
-| **Rectangle**, **Ellipse** | Drag from one corner of the box to the other. |
+| **Box**, **Ellipse** | Drag from one corner to the other. |
 | **Polygon** | Click or tap each corner, then the first corner again, or **Done**, to close it. |
 | **Text** | Click or tap where it goes, type it and press **Enter**. |
 | **Eraser** | Click or tap one of your own drawings to erase it. |

@@ -28,7 +28,7 @@ it('makes every item tall enough for a finger on a touch screen', () => {
   );
 
   for (const name of ['View Character Sheet', 'Remove from Campaign']) {
-    expect(screen.getByRole('button', { name }).className.split(/\s+/)).toContain('pointer-coarse:h-11');
+    expect(screen.getByRole('button', { name }).className.split(/\s+/)).toContain('pointer-coarse:min-h-11');
   }
 });
 

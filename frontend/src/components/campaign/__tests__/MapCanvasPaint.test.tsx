@@ -802,7 +802,7 @@ describe('lines, rectangles and ellipses', () => {
   it('put a rectangle\'s corners on the grid with Snap to grid, outlined in the colour', async () => {
     await showMap();
     await paintOn();
-    choose('Rectangle');
+    choose('Box');
     fireEvent.click(screen.getByRole('switch', { name: 'Snap to grid' }));
     drag({ clientX: 52, clientY: 47 }, { clientX: 148, clientY: 104 });
     expect(last(callsOfPicture('rect'))?.args).toEqual([50, 50, 100, 50]);
@@ -824,7 +824,7 @@ describe('lines, rectangles and ellipses', () => {
   it('paint nothing for a press that never moved, and choose themselves by L, R and O', async () => {
     await showMap();
     await paintOn();
-    for (const [key, tool] of [['l', 'Line'], ['r', 'Rectangle'], ['o', 'Ellipse']]) {
+    for (const [key, tool] of [['l', 'Line'], ['r', 'Box'], ['o', 'Ellipse']]) {
       press(key);
       expect(screen.getByRole('button', { name: tool })).toHaveAttribute('aria-pressed', 'true');
       mouse.down(input(), { clientX: 120, clientY: 120 });
@@ -1599,7 +1599,7 @@ describe('textures', () => {
   it("fills a rectangle with a texture's pattern, repeating from the picture's corner, its outline the colour", async () => {
     await showMap();
     await paintOn();
-    choose('Rectangle');
+    choose('Box');
     fireEvent.click(screen.getByRole('radio', { name: 'Both' }));
     texture('bricks');
     drag({ clientX: 100, clientY: 100 }, { clientX: 200, clientY: 200 });
@@ -1748,7 +1748,7 @@ describe('text and the eyedropper', () => {
     mouse.down(input(), { clientX: 410, clientY: 220 });
     mouse.up(input(), { clientX: 410, clientY: 220 });
     expect(read).toEqual([[410, 220, 1, 1]]);
-    expect(within(panel()).getByRole('button', { name: 'Rectangle' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(panel()).getByRole('button', { name: 'Box' })).toHaveAttribute('aria-pressed', 'true');
     expect(within(within(panel()).getByRole('radiogroup', { name: 'Color' })).getByRole('radio', { name: 'Dark wood' })).toBeChecked();
   });
 });
