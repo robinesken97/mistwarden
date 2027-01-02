@@ -21,6 +21,7 @@ import path from 'path';
 import { randomUUID } from 'crypto';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
+import { siegeTokenBody } from '../../utils/rules/siegeWeapons';
 import { toJson } from '../../utils/prisma-json';
 import { withMapsLocked } from '../../utils/mapTokens';
 import { createWsTestServer, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
@@ -94,6 +95,9 @@ const proposal = async () => {
   return propose(campaignId, heroId, { kind: 'hp', reason: 'damage' }, { current: { successes: 0, failures: 0 }, proposed: { successes: 0, failures: 1 }, reason: 'damage' } as never);
 };
 const automation = (value: object) => prisma.campaign.update({ where: { id: campaignId }, data: { automation: toJson(value) } });
+
+/** A siege weapon beside the hero (services/siege.ts). */
+const putEngine = (more: object = {}) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...tokens(), { ...base, id: 'engine', position: { x: 3, y: 5 }, ...siegeTokenBody('ballista'), ...more }]) } });
 
 interface EventRow {
   event: string;
@@ -187,6 +191,13 @@ const ROWS: EventRow[] = [
     await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([{ ...door, type: 'door-locked', lockDc: 15 }]) } });
     return { doorId, how: 'force' };
   } },
+  { event: 'siege.step', may: OWN, payload: async () => { await putEngine(); return { mapId, tokenId: 'engine', crewTokenId: 'hero', step: 0 }; } },
+  { event: 'siege.undo', may: OWN, payload: async () => {
+    await putEngine({ siegeLog: [{ id: 'step-1', done: 0, mapId, userId: ids.player, crewTokenId: 'hero' }], siege: { ...siegeTokenBody('ballista').siege, done: 1 } });
+    return { mapId, tokenId: 'engine' };
+  } },
+  { event: 'wall.attack', may: OWN, takenIn: 'siege.integration.test.ts', payload: () => ({ kind: 'attack', mapId, actorTokenId: 'hero', wallId: doorId, roll: { expression: '1d20+5' }, weapon: { name: 'Club' } }) },
+  { event: 'wall.attack.damage', may: OWN, takenIn: 'siege.integration.test.ts', payload: () => ({ strikeId: randomUUID(), typed: [3] }) },
   { event: 'exploration:reveal', what: 'in the player\'s memory', may: OWN, takenIn: 'exploration.integration.test.ts', unanswered: true, silentTo: ['nobody', 'stranger', 'spectator', 'otherPlayer'], payload: () => ({ mapId, ...sees(FRAME, [0, 1, 2]), userId: ids.player }) },
 
   // The music

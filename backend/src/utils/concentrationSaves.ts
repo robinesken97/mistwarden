@@ -26,11 +26,19 @@ export interface PendingConcentrationSave {
   /** Whoever dealt the damage gives this save disadvantage (model.ts `concentrationHinder`). */
   disadvantage?: true;
   /**
-   * Rolled and failed where the campaign's rule leaves the end to somebody: what the save came to (null where the GM
-   * rolled it secretly from readers of the sheet). No longer owed, but offered until the concentration ends or is kept.
+   * Rolled and failed where the campaign's rule leaves the end to somebody: what the save came to, null where it was rolled
+   * in secret. No longer owed, but offered until the concentration ends or is kept. One the GM rolled in secret is in the
+   * GM's copy of the sheet alone: that, and how, it was rolled is nobody else's to know.
    */
   total?: number | null;
+  /** Rolled in secret by the sheet's own player, whose copy has the offer beside the GM's. */
+  own?: true;
 }
+
+/** An offer of a save rolled in secret, in the GM's copy alone, or where its player rolled it (`own`) in theirs too. */
+const unseenOffer = (save: Partial<PendingConcentrationSave> | null, plays: boolean): boolean => save?.total === null && !(plays && save.own === true);
+/** Whether anybody but the GM may know of a save owed or offered. */
+export const openSave = (save: unknown): boolean => !unseenOffer(save as Partial<PendingConcentrationSave> | null, true);
 
 /** The most saves a sheet keeps owed; past it the oldest go. */
 export const MAX_PENDING_CONCENTRATION_SAVES = 10;
@@ -84,20 +92,31 @@ function withSaves<T>(sheet: T, change: (saves: Array<Partial<PendingConcentrati
 /** A save as a player holds it: marked hidden, without its numbers. */
 export const isNumberless = (save: Partial<PendingConcentrationSave> | null): boolean => save?.hidden === true && save.dc === undefined;
 
-/** The sheet as anyone but the GM is sent it: a hidden save is owed, without its numbers. */
-export const sheetHidingSaves = <T>(sheet: T): T => withSaves(sheet, (saves) => saves.map((s) => (s?.hidden ? { hidden: true, ...(s.total !== undefined && { total: s.total }) } : s)));
+/** The sheet as anyone but the GM is sent it: a hidden save is owed, without its numbers, and one offered after a secret roll is not there. `plays`: the reader plays the character. */
+export const sheetHidingSaves = <T>(sheet: T, plays = false): T => withSaves(sheet, (saves) => saves.filter((s) => !unseenOffer(s, plays)).map((s) => (s?.hidden ? { hidden: true, ...(s.total !== undefined && { total: s.total }), ...(s.own && { own: true }) } : s)));
 
-/** The sheet at no table any more (a copy, a character leaving): the hidden saves were that table's GM's. */
-export const sheetWithoutHiddenSaves = <T>(sheet: T): T => withSaves(sheet, (saves) => saves.filter((s) => !s?.hidden));
+/** The sheet at no table any more (a copy, a character leaving): the hidden saves were that table's GM's, and so was what came of a secret roll. */
+export const sheetWithoutHiddenSaves = <T>(sheet: T): T => withSaves(sheet, (saves) => saves.filter((s) => !s?.hidden && openSave(s)));
 
-/** A sheet saved by who was sent it from sheetHidingSaves: its hidden saves with the stored numbers. The oldest are taken off first, so they are matched from the newest. */
-export function sheetKeepingHiddenSaves<T>(incoming: T, stored: unknown): T {
+type HeldSpell = { spell?: unknown; startedAt?: unknown; pendingSaves?: unknown };
+const heldOn = (sheet: unknown): HeldSpell | null => (sheet as { concentration?: HeldSpell | null } | null | undefined)?.concentration ?? null;
+
+/**
+ * A sheet saved by who was sent it from sheetHidingSaves (`plays`: as the character's player): its hidden saves with the
+ * stored numbers, and the offers it was not sent, while it concentrates on the same. The oldest are taken off first, so the
+ * hidden ones are matched from the newest.
+ */
+export function sheetKeepingHiddenSaves<T>(incoming: T, stored: unknown, plays = true): T {
   const kept: unknown[] = [];
-  withSaves(stored, (saves) => { kept.push(...saves.filter((s) => s?.hidden)); return saves; });
-  return withSaves(incoming, (saves) => {
+  const unseen: unknown[] = [];
+  withSaves(stored, (saves) => { for (const s of saves) if (unseenOffer(s, plays)) unseen.push(s); else if (s?.hidden) kept.push(s); return saves; });
+  const filled = withSaves(incoming, (saves) => {
     let at = kept.length - saves.filter(isNumberless).length;
     return saves.flatMap((s) => (isNumberless(s) ? kept[at++] ?? [] : s));
   });
+  const [now, was] = [heldOn(filled), heldOn(stored)];
+  if (unseen.length === 0 || !now || now.spell !== was?.spell || now.startedAt !== was?.startedAt) return filled;
+  return { ...filled, concentration: { ...now, pendingSaves: [...unseen, ...(Array.isArray(now.pendingSaves) ? now.pendingSaves : [])] } };
 }
 
 /** `sheet` with its concentration ended, and the effects that hang on it gone (as the sheet's own End does). */
@@ -111,12 +130,13 @@ export function withoutConcentration<T>(sheet: T): T {
 /**
  * A concentration with its oldest save owed taken off, or `back` put in front again; null where there is none. A failed
  * one offered (`total`) is never rolled again; `keep` (the dismiss) answers it before any owed one. `'offer'`: the answer
- * was to an offer, so it takes no owed save (a second answer at once finds nothing).
+ * was to an offer, so it takes no owed save (a second answer at once finds nothing). `knows`: the offers whoever answers was
+ * sent; another is no answer's to take.
  */
-export function saveTaken<C extends { pendingSaves?: PendingConcentrationSave[] }>(held: C, back?: PendingConcentrationSave, keep: boolean | 'offer' = false): { save: PendingConcentrationSave; held: C } | null {
+export function saveTaken<C extends { pendingSaves?: PendingConcentrationSave[] }>(held: C, back?: PendingConcentrationSave, keep: boolean | 'offer' = false, knows: (save: PendingConcentrationSave) => boolean = () => true): { save: PendingConcentrationSave; held: C } | null {
   const saves = held.pendingSaves ?? [];
   if (back) return { save: back, held: { ...held, pendingSaves: [back, ...saves] } };
-  const offered = keep ? saves.findIndex((s) => s.total !== undefined) : -1;
+  const offered = keep ? saves.findIndex((s) => s.total !== undefined && knows(s)) : -1;
   const at = offered >= 0 || keep === 'offer' ? offered : saves.findIndex((s) => s.total === undefined);
   return at < 0 ? null : { save: saves[at], held: { ...held, pendingSaves: saves.filter((_, i) => i !== at) } };
 }

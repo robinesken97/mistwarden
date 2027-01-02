@@ -66,3 +66,17 @@ describe('a secret or stuck door', () => {
     expect(isUnfoundDoor(door({ secret: true, type: 'door-open' }))).toBe(false);
   });
 });
+
+describe('a broken door or wall piece', () => {
+  const broken = (was: 'wall' | 'door-locked') => door({ type: 'door-open', broken: true, structure: { substance: 'wood', hp: { current: 0, max: 18 }, was } });
+
+  it('shut by the DM is mended: whole again, and a wall where it was one', () => {
+    expect(withWallType(broken('door-locked'), 'door-closed')).toEqual(door({ type: 'door-closed', structure: { substance: 'wood', hp: { current: 18, max: 18 } } }));
+    expect(withWallType(broken('wall'), 'door-closed').type).toBe('wall');
+    expect(withWallType(broken('wall'), 'door-open')).toEqual(broken('wall'));
+  });
+
+  it('is shown to players as broken, without what it is made of', () => {
+    expect(wallForPlayers(broken('wall'))).toEqual(door({ type: 'door-open', broken: true }));
+  });
+});

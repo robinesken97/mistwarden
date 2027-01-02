@@ -41,5 +41,6 @@ export function castSpellEffect(effect: Effect, slotLevel?: number): Effect {
   copy.modifiers = copy.modifiers.map((m) => scaled(m, steps * (up.dice ?? 0), steps * (up.amount ?? 0)));
   const longer = (up.rounds ?? []).filter((r) => level >= r.from).sort((a, b) => b.from - a.from)[0];
   if (longer) copy.duration = { rounds: longer.rounds };
+  if (up.endless !== undefined && level >= up.endless) copy.duration = { until: 'manual' };
   return copy;
 }

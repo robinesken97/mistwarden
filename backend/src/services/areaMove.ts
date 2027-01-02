@@ -9,7 +9,7 @@
  *   name, else its label), that follows no token.
  * - **Who:** the DM; a player for an area they placed or whose concentration
  *   their character holds, while the session is live.
- * - **Line:** square by square (straightPath) from the square its anchor is
+ * - **Line:** square by square, on a hex map hex by hex (straightPath), from the square its anchor is
  *   in toward the square under `to`, at most the spell's feet (gridFeet, the
  *   map's diagonal rule). It stops before a wall or closed door (a barrier
  *   it would have to pass through; the sphere's hop over a low one is the
@@ -31,7 +31,7 @@
  *   rams) is told it stopped `'early'`, with no token id, and a later move
  *   that turn is refused without naming a creature (forcedMove.ts memberSees).
  *
- * Square grids only. A Flaming Sphere stops in the middle of the square it walked to; any other area's anchor moves by the squares it walked, so it keeps its place in its square (on an intersection or a centre).
+ * A Flaming Sphere stops in the middle of the square it walked to; any other area's anchor moves by the squares it walked, so it keeps its place in its square (on an intersection or a centre).
  */
 
 import type { Server } from 'socket.io';
@@ -116,15 +116,16 @@ export function walkArea(
   creatures: ReadonlyArray<Pick<Token, 'id' | 'position' | 'size'>>,
   rams: boolean,
 ): { to: Pt; movedFt: number; rammed: string | null; stoppedBy: AreaMoveResult['stoppedBy']; blocker: string | null } {
+  const hex = isHexGrid(frame);
   let at = from;
   let rammed: string | null = null;
   let blocker: string | null = null;
   let stoppedBy: AreaMoveResult['stoppedBy'] = null;
-  for (const cell of straightPath(from, to)) {
-    if (gridFeet(from, cell, frame.feetPerSquare, frame.diagonalRule) > feet) break;
+  for (const cell of straightPath(from, to, frame)) {
+    if (gridFeet(from, cell, frame.feetPerSquare, frame.diagonalRule, frame) > feet) break;
     if (!cellOnMap(cell, frame)) { stoppedBy = 'edge'; break; }
     if (walls.some((w) => segmentCrosses(cellCentre(at, frame), cellCentre(cell, frame), w))) { stoppedBy = 'wall'; break; }
-    const hit = rams ? creatures.find((t) => cell.x >= t.position.x && cell.x < t.position.x + (t.size?.width ?? 1) && cell.y >= t.position.y && cell.y < t.position.y + (t.size?.height ?? 1)) : undefined;
+    const hit = rams ? creatures.find((t) => hex ? cell.x === t.position.x && cell.y === t.position.y : cell.x >= t.position.x && cell.x < t.position.x + (t.size?.width ?? 1) && cell.y >= t.position.y && cell.y < t.position.y + (t.size?.height ?? 1)) : undefined;
     if (hit) {
       stoppedBy = 'creature';
       blocker = hit.id;
@@ -133,7 +134,7 @@ export function walkArea(
     }
     at = cell;
   }
-  return { to: at, movedFt: gridFeet(from, at, frame.feetPerSquare, frame.diagonalRule), rammed, stoppedBy, blocker };
+  return { to: at, movedFt: gridFeet(from, at, frame.feetPerSquare, frame.diagonalRule, frame), rammed, stoppedBy, blocker };
 }
 
 /** Whose it is to move: who concentrates on it, else, of no spell, who placed it by a feature. */
@@ -165,7 +166,6 @@ export async function moveArea(io: Server, actor: EconomyActor, data: AreaMoveRe
   if (!map || map.campaignId !== actor.campaignId || !canReadMap(actor.role, map.id, map.campaign.currentMapId)) return refuse('Map not found');
   const area = await prisma.mapArea.findUnique({ where: { id: data.areaId } });
   if (!area || area.mapId !== map.id || area.kind !== 'area' || (!gm && (area.audience !== 'ALL' || area.hiddenFromPlayers))) return refuse('Area not found');
-  if (isHexGrid(map)) return refuse('An area is moved square by square: on a hex map, place it again');
   if (area.followTokenId) return refuse('This area follows its token');
   const spell = await movingSpell(area);
   if (!spell) return refuse(`Only ${Object.keys(MOVING_AREAS).map((n) => n.replace(/\b\w/g, (c) => c.toUpperCase())).join(' and ')} can be moved by their caster`);

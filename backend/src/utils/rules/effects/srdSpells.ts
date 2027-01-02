@@ -20,6 +20,7 @@
  */
 
 import { DAMAGE_TYPES, SPEED_KINDS, type AbilityKey, type DamageType, type Effect, type Modifier } from './model';
+import { LASTING_RESULTS } from './lastingResults';
 import { baseFeatureName, type FeatureMapping } from './srdFeatures';
 import { OTHERWORLDLY_WARD } from './srdFeatures.class';
 import { castSpellEffect } from './upcast';
@@ -110,6 +111,28 @@ const fireShield = ({ kind, resists }: (typeof FIRE_SHIELDS)[number]): Effect =>
   modifiers: [{ kind: 'resist', damage: [resists], level: 'resistance' }],
 });
 
+/**
+ * Contagion: one disease of the caster's choice for 7 days, named "Contagion (Filth Fever)". A Constitution save at the end of
+ * each of the creature's turns: three successes end it, three failures end the saves. What the app cannot do itself is said as
+ * its turn starts. It is a disease: who is immune to one does not get it (services/effects.ts), and what cures one ends it.
+ */
+const against = (ability: AbilityKey, kinds: ReadonlyArray<'check' | 'save' | 'attack'>): Modifier[] => kinds.map((kind) => ({ kind: 'roll', on: { kind, ability }, mode: 'dis' }));
+const CONTAGIONS: ReadonlyArray<{ name: string; modifiers: Modifier[]; says?: string }> = [
+  { name: 'Blinding Sickness', modifiers: [...against('wis', ['check', 'save']), { kind: 'condition', condition: 'blinded' }] },
+  { name: 'Filth Fever', modifiers: against('str', ['check', 'save', 'attack']) },
+  { name: 'Flesh Rot', modifiers: [...against('cha', ['check']), { kind: 'resist', damage: [...DAMAGE_TYPES], level: 'vulnerability' }] },
+  { name: 'Mindfire', modifiers: against('int', ['check', 'save']), says: 'in a fight you act as under the Confusion spell' },
+  { name: 'Seizure', modifiers: against('dex', ['check', 'save', 'attack']) },
+  { name: 'Slimy Doom', modifiers: against('con', ['check', 'save']), says: 'whenever you take damage you are stunned until the end of your next turn' },
+];
+const contagion = ({ name, modifiers, says }: (typeof CONTAGIONS)[number]): Effect => ({
+  name: `Contagion (${name})`, source: { kind: 'spell', name: 'Contagion' }, duration: { rounds: 7 * 14400 }, tone: 'harmful', modifiers,
+  hooks: [
+    { at: 'turnEnd', of: 'target', action: { save: { ability: 'con', dc: 'sourceSpellDC' }, onSuccess: 'end', tally: 3 } },
+    ...(says ? [{ at: 'turnStart' as const, of: 'target' as const, action: { prompt: `${name}: ${says}` } }] : []),
+  ],
+});
+
 /** "At the end of each of its turns, the target can make another <ability> saving throw. On a success, the spell ends": the repeat save. */
 const saveEnds = (ability: AbilityKey): NonNullable<Effect['hooks']>[number] => ({ at: 'turnEnd', of: 'target', action: { save: { ability, dc: 'sourceSpellDC' }, onSuccess: 'end' } });
 const said = (at: 'turnStart' | 'turnEnd', of: 'target' | 'source', prompt: string): NonNullable<Effect['hooks']>[number] => ({ at, of, action: { prompt } });
@@ -120,7 +143,21 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
   ...Object.fromEntries(SIZE_CHANGES.map((change) => [`enlarge/reduce (${change})`, enlargeReduce(change)])),
   ...Object.fromEntries(SENSE_LOSSES.map((c) => [`blindness/deafness (${c})`, blindnessDeafness(c)])),
   ...Object.fromEntries(CURSE_ABILITIES.map((c) => [`bestow curse (${c.name.toLowerCase()})`, bestowCurse(c)])),
+  ...Object.fromEntries(CONTAGIONS.map((c) => [`contagion (${c.name.toLowerCase()})`, contagion(c)])),
   ...Object.fromEntries(FIRE_SHIELDS.map((f) => [`fire shield (${f.kind})`, fireShield(f)])),
+  // Charmed for 30 days, a year with a 7th- or 8th-level slot, with a 9th-level one until a spell ends it (lasting.ts endsSpell).
+  // The 5d10 psychic for acting against the command, once a day, is the GM's to call: `effect.defied` (services/spellResults.ts).
+  geas: {
+    name: 'Geas', source: { kind: 'spell', name: 'Geas' }, duration: { rounds: 30 * 14400 }, tone: 'harmful',
+    modifiers: [{ kind: 'condition', condition: 'charmed' }],
+    upcast: { base: 5, rounds: [{ from: 7, rounds: 365 * 14400 }], endless: 9 },
+  },
+  // Intelligence and Charisma become 1, no spells, no magic items, no language, until a save every 30 days or a spell ends it. On a
+  // character it is a lasting change of the sheet, where the scores are read (lasting.ts LASTING_RESULTS); this is a creature's.
+  feeblemind: {
+    name: 'Feeblemind', source: { kind: 'spell', name: 'Feeblemind' }, duration: { until: 'manual' }, tone: 'harmful',
+    modifiers: LASTING_RESULTS.feeblemind.modifiers,
+  },
   // "1d4 + 4 temporary hit points for the duration" (1 hour).
   'false life': {
     name: 'False Life', source: { kind: 'spell', name: 'False Life' }, duration: { rounds: 600 },
@@ -149,11 +186,16 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
     modifiers: [{ kind: 'conditionImmunity', conditions: ['frightened'] }],
     hooks: [{ at: 'turnStart', of: 'target', action: { tempHp: { ability: 'cha' } } }],
   },
-  // "Roll a d20 at the end of each of your turns": only said. Up to 1 minute.
+  // A d20 at the end of each of its turns: 11 or more takes the creature to the Ethereal Plane until its next turn starts (services/planes.ts). 1 minute.
   blink: {
     name: 'Blink', source: { kind: 'spell', name: 'Blink' }, duration: { rounds: 10 },
     modifiers: [],
-    hooks: [{ at: 'turnEnd', of: 'target', action: { prompt: 'roll a d20. On 11 or higher you vanish to the Ethereal Plane and return at the start of your next turn' } }],
+    hooks: [{ at: 'turnEnd', of: 'target', action: { blink: 'away' } }, { at: 'turnStart', of: 'target', action: { blink: 'back' } }],
+  },
+  // On the Ethereal Plane for up to 8 hours, or until its creature comes back with an action: the effect is ended then. More creatures for a higher slot are the caster's to pick.
+  etherealness: {
+    name: 'Etherealness', source: { kind: 'spell', name: 'Etherealness' }, duration: { rounds: 4800 }, tone: 'beneficial',
+    modifiers: [{ kind: 'knack', does: 'ethereal' }],
   },
   // "If at the end of your turn the bead has not yet detonated, the damage increases by 1d6" (base 12d6): only said. Up to 1 minute, concentration; put it on the caster.
   'delayed blast fireball': {
@@ -575,6 +617,7 @@ const SPELL_TAKES: Readonly<Record<string, { types: readonly string[] } | { notT
   'dominate beast': { types: ['beast'] },
   'dominate person': { types: ['humanoid'] },
   'flesh to stone': { types: [] },
+  geas: { types: [] },
   'hideous laughter': { types: [] },
   'hold monster': { notTypes: ['undead'] },
   'hold person': { types: ['humanoid'] },

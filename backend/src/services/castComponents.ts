@@ -133,9 +133,9 @@ export async function voiceOf(campaignId: string, mapId: string, token: Token, s
  * in `auto` and warned in `suggest`, the DM is warned. The words never say what keeps it from speaking. What only the DM
  * knows of changes nothing for a player, whose answer would tell of it: the DM is told instead (`forDm`).
  */
-export function spokenProblem(spell: string, { shown, kept }: Voice, { effects, gm }: Pick<CastComponentsAsk, 'effects' | 'gm'>): { refusal?: string; warning?: string; forDm?: true } {
+export function spokenProblem(spell: string, { shown, kept }: Voice, { effects, gm }: Pick<CastComponentsAsk, 'effects' | 'gm'>, /** What it says in place of the voice's words (spellResults.ts mindOf). */ said?: string): { refusal?: string; warning?: string; forDm?: true } {
   if (effects === 'manual' || !(shown || kept)) return {};
   if (!gm && !shown) return { forDm: true };
-  const words = `${spell} has a verbal component, and the caster cannot speak now`;
+  const words = said ?? `${spell} has a verbal component, and the caster cannot speak now`;
   return gm || effects === 'suggest' ? { warning: words } : { refusal: words };
 }

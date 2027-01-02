@@ -18,6 +18,8 @@ import { clearOffers } from '../../services/reactions';
 import { takeSpellSlot } from '../../utils/featureSpend';
 import { pastCombatEvents } from '../../services/combatEvents';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
+import { lastingChanges } from '../../utils/rules/effects/lasting';
+import { sheetAbilityScore } from '../../utils/rules/fifthEdition';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
@@ -684,6 +686,93 @@ describe('what somebody changed since', () => {
     await put(tokens().filter((t) => t.id !== 'orc'));
     expect(await undo(id)).toEqual({ ok: true });
     expect(last('gm', id)!.targets[0].ranOn).toEqual([expect.stringContaining('Orc is no longer there')]);
+  });
+});
+
+describe('what lasts, and another plane', () => {
+  const until = async (is: () => Promise<boolean>) => { for (let i = 0; i < 60 && !(await is()); i++) await quiet(50); };
+  const spell = (name: string, targetTokenIds: string[], ability: string, slotLevel: number) => ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: 'pc', targetTokenIds, ability, dc: 35, spell: { name, slotLevel } });
+
+  it('Feeblemind, on a sheet and on a creature without one: gone with the cast, and back with the same again', async () => {
+    const borne = async () => lastingChanges(await sheetNow(rogueId)).map((e) => e.name);
+    const mind = async () => sheetAbilityScore(await sheetNow(rogueId), 'intelligence', 16);
+    const { eventId } = await spell('Feeblemind', ['bob', 'orc'], 'int', 8);
+    expect(await ask('gm', 'combat.resolve', { eventId })).toMatchObject({ ok: true });
+    await until(async () => (await borne()).length === 1 && (await rows()).length === 1);
+    const [entry] = lastingChanges(await sheetNow(rogueId));
+    expect(await undo(eventId!)).toEqual({ ok: true });
+    expect([await borne(), await mind(), await rows()]).toEqual([[], 16, []]);
+    expect(last('gm', eventId!)!.targets.map((t) => [t.takenBack, t.leftAsIs, t.ranOn])).toEqual([[true, undefined, undefined], [true, undefined, undefined]]);
+    expect(await undo(eventId!, { again: true })).toEqual({ ok: true });
+    expect([await mind(), await rows()]).toEqual([1, [['Feeblemind', 'orc']]]);
+    expect(lastingChanges(await sheetNow(rogueId))).toEqual([entry]);
+  });
+
+  it('Contagion: gone with its saves, and back with them', async () => {
+    const { eventId } = await spell('Contagion (seizure)', ['orc'], 'con', 5);
+    await until(async () => (await rows()).length === 1);
+    const was = await prisma.activeEffect.findFirstOrThrow({ where: { campaignId } });
+    expect(JSON.stringify(was.effect)).toContain('"save"');
+    expect(await undo(eventId!)).toEqual({ ok: true });
+    expect(await rows()).toEqual([]);
+    expect(await undo(eventId!, { again: true })).toEqual({ ok: true });
+    expect(await prisma.activeEffect.findFirstOrThrow({ where: { campaignId } })).toMatchObject({ id: was.id, targetTokenId: 'orc', remainingRounds: was.remainingRounds, effect: was.effect });
+  });
+
+  describe('Etherealness', () => {
+    const go = async () => {
+      const { eventId } = await ask('gm', 'combat.request', { kind: 'effect', mapId, actorTokenId: 'pc', targetTokenIds: ['bob'], spell: { name: 'Etherealness', slotLevel: 7 } });
+      await until(async () => (await token('bob')).layer === 'spirit');
+      const [{ id }] = await prisma.activeEffect.findMany({ where: { campaignId } });
+      expect(await token('bob')).toMatchObject({ layer: 'spirit', away: { by: id } });
+      return { eventId: eventId!, id };
+    };
+
+    it('back in the world with the undo, and away with the same again', async () => {
+      const { eventId, id } = await go();
+      expect(await undo(eventId)).toEqual({ ok: true });
+      await until(async () => (await token('bob')).layer === 'token');
+      expect(await rows()).toEqual([]);
+      expect(await token('bob')).toMatchObject({ layer: 'token', position: { x: 2, y: 1 } });
+      expect((await token('bob')).away).toBeUndefined();
+      expect(last('gm', eventId)!.targets[0]).toMatchObject({ takenBack: true });
+      expect(last('gm', eventId)!.targets[0].ranOn).toBeUndefined();
+      expect(last('gm', eventId)!.targets[0].leftAsIs).toBeUndefined();
+      expect(await undo(eventId, { again: true })).toEqual({ ok: true });
+      await until(async () => (await token('bob')).layer === 'spirit');
+      expect(await token('bob')).toMatchObject({ layer: 'spirit', away: { by: id } });
+      expect(await undo(eventId)).toEqual({ ok: true });
+      await until(async () => (await token('bob')).layer === 'token');
+      expect(await token('bob')).toMatchObject({ layer: 'token' });
+    });
+
+    it('beside who stands there since, without the damage of a spell that ends', async () => {
+      const { eventId } = await go();
+      await put(readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).map((t) => (t.id === 'orc' ? { ...t, position: { x: 2, y: 1 } } : t)));
+      expect(await undo(eventId)).toEqual({ ok: true });
+      await until(async () => (await token('bob')).layer === 'token');
+      await quiet();
+      const back = await token('bob');
+      expect(back.layer).toBe('token');
+      expect(Math.max(Math.abs(back.position.x - 2), Math.abs(back.position.y - 1))).toBe(1);
+      expect((await sheetNow(rogueId)).hp.current).toBe(30);
+    });
+
+    it('on the same square in a closed closet somebody else stands in, never behind its wall', async () => {
+      const { eventId } = await go();
+      const wall = (id: string, x1: number, y1: number, x2: number, y2: number) => ({ id, x1, y1, x2, y2, type: 'wall' });
+      // Around the square at 2, 1: rows count from the bottom, pixels from the top.
+      const closet = [wall('left', 100, 400, 100, 450), wall('right', 150, 400, 150, 450), wall('top', 100, 400, 150, 400), wall('bottom', 100, 450, 150, 450)];
+      const now = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens);
+      await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson(closet), tokens: toJson(now.map((t) => (t.id === 'orc' ? { ...t, position: { x: 2, y: 1 } } : t))) } });
+      try {
+        expect(await undo(eventId)).toEqual({ ok: true });
+        await until(async () => (await token('bob')).layer === 'token');
+        expect(await token('bob')).toMatchObject({ layer: 'token', position: { x: 2, y: 1 } });
+      } finally {
+        await prisma.map.update({ where: { id: mapId }, data: { wallSegments: [] } });
+      }
+    });
   });
 });
 
