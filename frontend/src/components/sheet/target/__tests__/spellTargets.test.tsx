@@ -10,7 +10,7 @@ import { queryClient } from '@/lib/queryClient';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
 import { casterEffect } from '@/utils/castEffect';
 import { useGameStore } from '@/stores/gameStore';
-import { MAY_BE_CAST, WITHOUT_TARGET, placeTargetArea, pressTarget, tableSeen, useTargets } from '@/stores/targetStore';
+import { CAST_UNROLLED, MAY_BE_CAST, WITHOUT_TARGET, placeTargetArea, pressTarget, tableSeen, useTargets } from '@/stores/targetStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import type { Character, Token } from '@/types';
 import type { SpellSummary } from '@/types/spells';
@@ -435,7 +435,7 @@ describe('what is asked before', () => {
     const tiefling = caster({}, { race: 'Tiefling', featuresAndTraits: [{ name: 'Infernal Legacy' }] });
     await open(tiefling);
     await press('Hellish Rebuke');
-    expect(useTargets.getState()).toMatchObject({ choice: null, refusal: { text: WITHOUT_TARGET } });
+    expect(useTargets.getState()).toMatchObject({ choice: null, refusal: { text: CAST_UNROLLED } });
     expect(cast).toHaveBeenCalledTimes(1);
     cleanup();
     cast.mockClear();
@@ -653,7 +653,7 @@ describe('as before', () => {
     await open();
     await press('Magic Missile');
     await waitFor(() => expect(cast).toHaveBeenCalledTimes(1));
-    expect(useTargets.getState()).toMatchObject({ choice: null, refusal: { text: WITHOUT_TARGET } });
+    expect(useTargets.getState()).toMatchObject({ choice: null, refusal: { text: CAST_UNROLLED } });
   });
 
   it('the DM casts for a player with the sheet\'s own save DC', async () => {

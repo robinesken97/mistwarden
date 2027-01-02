@@ -184,6 +184,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- On the 5E sheet a spell that cannot be aimed on the map, such as Magic Missile, no longer says its damage was rolled when it was not. A spell that was refused offers **Try again** in place of **Cast on 0**, and Slow reads −2 AC, not +-2.
 - A new blank 5E sheet works Armor Class and speed out from the scores and the armor filled in. It kept Armor Class 10 as if somebody had typed it, until **Back to Armor Class** was pressed.
 - A character sheet whose species and class only just fit beside the head's buttons no longer trembles: the head measured itself again in every frame, which also cost battery.
 - A menu that opens upwards near the lower edge of the screen no longer covers the row or button it belongs to, in the Party and on the character sheet.

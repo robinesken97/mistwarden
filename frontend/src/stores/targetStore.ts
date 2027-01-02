@@ -105,6 +105,8 @@ const { getState: get, setState: set } = useTargets;
 
 /** Said after an action whose plain roll was made in place of an event. */
 export const WITHOUT_TARGET = 'Rolled without a target.';
+/** Said after a spell that deals damage was cast that way: the sheet rolls none of it with the cast. */
+export const CAST_UNROLLED = 'Cast without a target. Its damage is not rolled yet: open the spell and press the dice.';
 
 export const MAY_BE_CAST = 'No answer came, so it may have counted. Send it at the same target again, it counts once.';
 /** As long as the server knows a request again by its id (backend services/combatEvents.ts ANSWER_TTL_MS). */

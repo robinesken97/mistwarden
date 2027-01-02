@@ -576,7 +576,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
       const taken = await live?.cast({ ...build(slotLevelOf(choice), spend ?? spendsAt(choice, picked, overchanneled), keep, { metamagic: picked, overchannel: overchanneled }), ...poolOf(choice), ...(!effect && { noEffect: true }), ...((lacks || owed) && { agreed: true }), ...(aim?.area && !keep && { takenLater: offerArea }) });
       if (taken !== false && !keep) offerArea();
       // After the cast, which puts away what the bar said.
-      if (decision?.way === 'plain' && decision.hint) saidWithoutTarget();
+      if (decision?.way === 'plain' && decision.hint) saidWithoutTarget(!!linked?.damage && !linked.healing);
     });
   };
   /** A lasting area is offered to be placed once its cast is taken (Web). */

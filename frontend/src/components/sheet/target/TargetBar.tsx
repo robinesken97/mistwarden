@@ -195,7 +195,7 @@ const Bar: FC<BarProps & { id: string; openHit?: CombatEventSent }> = ({ props, 
               {choice.without && (!levels || marks.length === 0) && <Button variant="soft" className="flex-1 basis-0 bg-fill-on!" onClick={rollWithoutTarget}>{choice.withoutWord ?? 'Without target'}</Button>}
               {(need.kind === 'several' || need.kind === 'rays') && (!levels || marks.length > 0) && (
                 <Button variant="soft-accent" className="flex-1 basis-0" disabled={!targetsComplete(useTargets.getState())} onClick={() => void sendTargets()}>
-                  {words ? `${words.done} ${marks.length}` : need.kind === 'rays' ? `Cast ${marks.length} of ${need.count}` : `Cast on ${marks.length}`}
+                  {words ? `${words.done} ${marks.length}` : need.kind === 'rays' ? `Cast ${marks.length} of ${need.count}` : need.max === 0 ? 'Try again' : `Cast on ${marks.length}`}
                 </Button>
               )}
             </>}

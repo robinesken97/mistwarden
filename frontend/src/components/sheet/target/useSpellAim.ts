@@ -10,7 +10,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { CastRequest } from '@/components/character-sheets/fifth-edition/sheetLive';
 import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import api from '@/services/api';
-import { WITHOUT_TARGET, cancelTargets, chooseTargets, useTargets, type TargetChoice, type TargetNeed } from '@/stores/targetStore';
+import { CAST_UNROLLED, WITHOUT_TARGET, cancelTargets, chooseTargets, useTargets, type TargetChoice, type TargetNeed } from '@/stores/targetStore';
 import { spellIgnores, spellRangeOf, type Metamagic } from '@/utils/rules/effects';
 import { charismaCount } from '@/utils/rules/effects/castingOptions';
 import type { CombatCasting } from '@/utils/rules/effects/combatEvent';
@@ -142,4 +142,4 @@ export function useSpellAim(props: SheetProps, core: SheetCore): SpellAim | null
 }
 
 /** Said once a spell that rolls was cast as before though a map was there: no event can say it. Not over a cast the server refused, which stays open. */
-export const saidWithoutTarget = () => { if (!useTargets.getState().choice) useTargets.setState({ refusal: { text: WITHOUT_TARGET, anyway: false } }); };
+export const saidWithoutTarget = (unrolled: boolean) => { if (!useTargets.getState().choice) useTargets.setState({ refusal: { text: unrolled ? CAST_UNROLLED : WITHOUT_TARGET, anyway: false } }); };
