@@ -14,6 +14,8 @@ import { CAMERA, DISTANCE, FULL_WIDTH, lookAt, type Played, type ShownDie } from
 const GOLD = '255,196,92';
 const SPARKS = 34;
 const SHADOW = 0.3;
+/** WebGL worked out by the processor: the light of the room alone would freeze the whole table for seconds. */
+const SOFTWARE = /swiftshader|llvmpipe|softpipe|basic render/i;
 
 interface Drawn { group: Group; body: Mesh<BufferGeometry, MeshStandardMaterial>; spot: Mesh<PlaneGeometry, MeshBasicMaterial>; crack: Mesh<PlaneGeometry, MeshBasicMaterial> | null; color: Color }
 
@@ -22,8 +24,14 @@ const bodyLook = (p: { map: Texture; depth: Texture }) => ({ map: p.map, emissiv
 export function createThreeView(host: HTMLElement): DiceView {
   const canvas = document.createElement('canvas');
   canvas.className = 'dice-gl';
-  // Throws without WebGL; the simple view then takes over.
+  // Throws without WebGL, and below without a graphics card; the simple view then takes over.
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true });
+  const gl = renderer.getContext(), named = gl.getExtension('WEBGL_debug_renderer_info');
+  if (SOFTWARE.test(String(gl.getParameter(named ? named.UNMASKED_RENDERER_WEBGL : gl.RENDERER)))) {
+    renderer.dispose();
+    renderer.forceContextLoss();
+    throw new Error('Software WebGL');
+  }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;

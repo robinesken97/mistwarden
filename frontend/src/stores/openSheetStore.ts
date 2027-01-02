@@ -17,6 +17,8 @@ export interface SheetRef {
 export interface ShownCharacter {
   name: string;
   player: boolean;
+  /** The colour round the panel while the sheet has the character's picture (DesktopTable). */
+  edge?: string;
 }
 
 interface OpenSheetState {
