@@ -507,7 +507,7 @@ export function SpellForm({ initial, campaignName, isAdmin, isGM, onSave, onClos
           <Hint id={`${id}-for`}>All campaigns means every campaign on this server.</Hint>
         </Block>
       )}
-      <div className="field-row grid grid-cols-[2fr_3fr] gap-x-2">
+      <div className="field-row grid grid-cols-2 gap-x-2">
         <EditorField label="Level">
           <Select aria-label="Level" value={draft.level} onChange={(e) => set('level', e.target.value)} className={SELECT_BOX}>
             {LEVELS.map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}

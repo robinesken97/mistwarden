@@ -30,7 +30,7 @@ function Panel({ live, core, name, onMaximum, onClose }: { live: SheetLive; core
   const saves = core.down !== 'Dying' && (core.data.deathSaves?.successes || core.data.deathSaves?.failures) ? core.data.deathSaves : undefined;
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; button: HTMLButtonElement; byKeyboard: boolean } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; above: number; button: HTMLButtonElement; byKeyboard: boolean } | null>(null);
   const [showSaves, setShowSaves] = useState(false);
   // On where the table's last damage roll was a critical hit, until the player says otherwise.
   const rolledCrit = useLastDamageWasCrit();
@@ -77,12 +77,12 @@ function Panel({ live, core, name, onMaximum, onClose }: { live: SheetLive; core
             // The menu is 16 rem wide (the sketch's), its right edge on the button's, 4 px under it.
             const at = e.currentTarget.getBoundingClientRect();
             const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-            setMenu({ x: at.right - 16 * rem, y: at.bottom + 4, button: e.currentTarget, byKeyboard: e.detail === 0 });
+            setMenu({ x: at.right - 16 * rem, y: at.bottom + 4, above: at.top - 4, button: e.currentTarget, byKeyboard: e.detail === 0 });
           }}>
           <MoreHorizontal className="size-4.5" aria-hidden="true" />
         </Button>
       </div>
-      {menu && <CharacterContextMenu x={menu.x} y={menu.y} items={items} title="Hit points" autoFocus={menu.byKeyboard} className="w-64!" onClose={closeMenu} />}
+      {menu && <CharacterContextMenu x={menu.x} y={menu.y} above={menu.above} items={items} title="Hit points" autoFocus={menu.byKeyboard} className="w-64!" onClose={closeMenu} />}
       {core.form && <p className="mt-3 text-sm text-ink-muted">{`Damage past 0 goes to ${name}, and the form ends.`}</p>}
       {atZero && (
         <div className="mt-3 flex items-center gap-3">

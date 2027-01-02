@@ -72,7 +72,7 @@ const SKETCH: RosterMember[] = [
 
 const ROSTER: RosterMember[] = query.has('sketch') ? SKETCH : [
   ...(NO_DM ? [] : [person('dm', 'Arlo', CampaignRole.GM)]),
-  person('p1', 'Ilse', CampaignRole.PLAYER, [hero('char-aria', 'Aria', 'p1', { current: 27, max: 31, temp: 0 }, { tokenImageUrl: picture('#3a6a7a'), icon: 'wizard' })]),
+  person('p1', 'Ilse', CampaignRole.PLAYER, [hero('char-aria', 'Aria', 'p1', { current: 27, max: 31, temp: 0 }, { tokenImageUrl: picture('#3a6a7a'), icon: 'wizard', classes: [{ name: 'Wizard', level: 5 }], level: 5 })]),
   person('p2', 'Tomas', CampaignRole.PLAYER, [hero('char-borin', 'Borin', 'p2', { current: 38, max: 44, temp: 5 }, { icon: 'fighter' })]),
   person('p3', 'Mara', CampaignRole.PLAYER, [
     hero('char-cael', 'Cael', 'p3', { current: 6, max: 22, temp: 0 }, { tokenImageUrl: picture('#6a3a5a'), icon: 'cleric' }),
