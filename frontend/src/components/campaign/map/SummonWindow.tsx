@@ -70,7 +70,7 @@ export interface SummonWindowProps {
 
 const ROW_IN_COLUMNS = 'col-span-full grid-cols-subgrid!';
 // 6 px more beside the word, so the longest name keeps the chevron at the usual distance; every spell symbol 18 px, the room "pl-8.5" holds for none.
-const SELECT_IN_COLUMN = `${GHOST_IN_ROW} flex-1 [&>span]:px-1.5 [&>svg:first-child]:size-4.5`;
+const SELECT_IN_COLUMN = `${GHOST_IN_ROW} flex-1 [&>span]:px-1.5 [&>svg:first-child]:size-4.5!`;
 
 export default function SummonWindow({ campaignId, cast, onPlace, onClose }: SummonWindowProps) {
   const sheet = useSheetOf(cast.spell === null ? cast.casterCharacterId : null);

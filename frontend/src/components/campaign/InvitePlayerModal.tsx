@@ -263,13 +263,13 @@ export default function InvitePlayerModal({
             {/* A list of matches ends in its last row's own 12 px of air, a text in none. */}
             <BlockRows ruleFirst className={cn('shrink-0', !searching && users.length > 0 && !hasMore && '-mt-3!')}>
               <SettingsRow
-                stacked={isAdmin ? 'phone' : undefined}
+                stacked={isAdmin}
                 label="No account yet?"
                 hint={linkMakesAccounts
                   ? (isAdmin ? 'Send them the invitation link, or make the account for them here.' : 'Send them the invitation link, or ask the administrator for an account.')
                   : (isAdmin ? 'The invitation link creates no accounts on this server. Make one for them here, or switch on "Invitation links may create accounts" in the Admin Panel.' : 'The invitation link creates no accounts on this server. Ask the administrator for one.')}
               >
-                {isAdmin && <Button type="button" variant="soft" icon={UserPlus} onClick={() => setCreating(true)} disabled={sending}>Create an account</Button>}
+                {isAdmin && <Button type="button" variant="soft" icon={UserPlus} className="w-full" onClick={() => setCreating(true)} disabled={sending}>Create an account</Button>}
               </SettingsRow>
               {/* Email is opt-in. The invitation shows up on the player's dashboard
                   regardless, so most of the time telling them yourself is enough.

@@ -144,23 +144,25 @@ export default function InvitationLink({ campaignId, onMade, onAccounts }: {
 
         {link !== undefined && (
           <>
-            <BlockRows ruleFirst={!!link} className={link ? 'mt-3' : 'mt-6'}>
-              {waiting > 0 && (
-                <SettingsRow label={<span role="status">{waiting} {waiting === 1 ? 'waits' : 'wait'} for approval</span>} hint={isAdmin ? undefined : 'An administrator approves new accounts.'}>
-                  {isAdmin && <Button type="button" variant="soft" onClick={() => navigate('/admin', { state: { tab: 'users' } })}>Open Users</Button>}
+            <div className={link ? 'mt-3' : 'mt-6'}>
+              <BlockRows ruleFirst={!!link}>
+                {waiting > 0 && (
+                  <SettingsRow label={<span role="status">{waiting} {waiting === 1 ? 'waits' : 'wait'} for approval</span>} hint={isAdmin ? undefined : 'An administrator approves new accounts.'}>
+                    {isAdmin && <Button type="button" variant="soft" onClick={() => navigate('/admin', { state: { tab: 'users' } })}>Open Users</Button>}
+                  </SettingsRow>
+                )}
+                <SettingsRow label={link ? 'New link valid for' : 'Valid for'} hint={link ? 'A new link ends this one.' : undefined}>
+                  <Select aria-label="Valid for" value={String(days)} disabled={busy !== null} onChange={(e) => setDays(Number(e.target.value))} className={GHOST_IN_ROW}>
+                    {DAYS.map((d) => <option key={d} value={d}>{d === 1 ? '1 day' : `${d} days`}</option>)}
+                  </Select>
                 </SettingsRow>
-              )}
-              <SettingsRow label={link ? 'New link valid for' : 'Valid for'} hint={link ? 'A new link ends this one.' : undefined}>
-                <Select aria-label="Valid for" value={String(days)} disabled={busy !== null} onChange={(e) => setDays(Number(e.target.value))} className={GHOST_IN_ROW}>
-                  {DAYS.map((d) => <option key={d} value={d}>{d === 1 ? '1 day' : `${d} days`}</option>)}
-                </Select>
-              </SettingsRow>
-              <SettingsRow label="For how many people">
-                <Select aria-label="For how many people" value={String(people)} disabled={busy !== null} onChange={(e) => setPeople(Number(e.target.value))} className={GHOST_IN_ROW}>
-                  {Array.from({ length: MAX_PEOPLE }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
-                </Select>
-              </SettingsRow>
-            </BlockRows>
+                <SettingsRow label="For how many people">
+                  <Select aria-label="For how many people" value={String(people)} disabled={busy !== null} onChange={(e) => setPeople(Number(e.target.value))} className={GHOST_IN_ROW}>
+                    {Array.from({ length: MAX_PEOPLE }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
+                  </Select>
+                </SettingsRow>
+              </BlockRows>
+            </div>
             <div className="mt-4 flex gap-2 *:flex-1">
               {link && <Button type="button" variant="soft" loading={busy === 'end'} disabled={busy !== null} onClick={() => void run('end')}>Turn off</Button>}
               <Button type="button" variant={link ? 'soft' : 'soft-accent'} loading={busy === 'make'} disabled={busy !== null} onClick={() => void run('make')}>{link ? 'New link' : 'Create link'}</Button>
