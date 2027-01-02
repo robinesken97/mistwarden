@@ -167,7 +167,7 @@ function readSpell(block: Block, doc: DocWords): SpellBlockRow {
   const descriptionLines = block.body.slice(i);
   const strayCastingTime = descriptionLines.find((l) => isCastingTime(l.text));
   if (strayCastingTime) errors.push(`Line ${strayCastingTime.line}: a second Casting Time in the text, so a spell's heading is missing`);
-  if (!levelLine) errors.push('No level and school line, such as *3rd-level evocation* or *Evocation cantrip*');
+  if (!levelLine) errors.push('The line with level and school is missing, such as *3rd-level evocation* or *Evocation cantrip*');
   for (const [label, key] of Object.entries(FIELDS)) {
     if (fields[key] === undefined && key !== 'castingTime' && key !== 'classes') warnings.push(`No ${label[0].toUpperCase()}${label.slice(1)} field`);
   }

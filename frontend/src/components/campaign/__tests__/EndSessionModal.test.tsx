@@ -48,6 +48,19 @@ describe('EndSessionModal', () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
+  it('asks before it drops a typed recap', async () => {
+    const { onClose } = open();
+    fireEvent.change(screen.getByLabelText(/Recap for everyone/), { target: { value: 'The ford held.' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onClose).not.toHaveBeenCalled();
+    await userEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(/Recap for everyone/)).toHaveValue('The ford held.');
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('names the session and how long it has run, and offers no saving of the game state', () => {
     open();
     expect(screen.getByText('Session 4')).toBeTruthy();

@@ -49,10 +49,8 @@ const TAG = /^[a-z0-9][a-z0-9-]{0,31}$/;
 
 /** What a report brings: new, changed, unchanged and kept rows; skipped and refused ones are not the book's. */
 const found = (r: BookImportReport) => r.counts.imported + r.counts.updated + (r.counts.unchanged ?? 0) + (r.counts.kept ?? 0);
-/** The most warnings the check shows; the rest are counted. */
-const MAX_WARNINGS_SHOWN = 300;
-/** The most refused entries it names with their reason; the rest are counted. */
-const MAX_REFUSED_SHOWN = 3;
+/** The most refused entries, and the most warnings, the check shows with their reason; the rest are counted. */
+const MAX_SHOWN = 300;
 
 interface Check {
   /** Per file, the kinds it holds. */
@@ -67,15 +65,27 @@ interface Check {
   refused: Array<{ name: string; where: string; text: string }>;
 }
 
+/** Fields the rules write in their own way; any other is its key in words ("hitPoints": "hit points"). */
+const FIELD_WORDS: Record<string, string> = { ac: 'Armor Class', armorClass: 'Armor Class', hp: 'hit points', cr: 'challenge rating', str: 'STR score', dex: 'DEX score', con: 'CON score', int: 'INT score', wis: 'WIS score', cha: 'CHA score' };
+const TYPE_WORDS: Record<string, string> = { string: 'text', int: 'a whole number', array: 'a list', record: 'a list', boolean: 'yes or no' };
+
 /** A reason as a sentence; a field's path and the validator's words ("hitPoints: Invalid input: expected number, ...") as a reader says them. */
-function reasonSentence(reason: string): string {
+export function reasonSentence(reason: string): string {
   const field = /^([a-z]\w*(?:\.\w+)*): (.+)$/.exec(reason);
   let text = reason;
   if (field) {
-    const key = field[1].split('.').filter((part) => !/^\d+$/.test(part)).pop()!.replace(/([A-Z])/g, (c) => ` ${c.toLowerCase()}`);
-    const expected = /expected (\w+)/.exec(field[2]);
-    text = `${key.charAt(0).toUpperCase()}${key.slice(1)}${/received undefined/.test(field[2]) ? ' is missing' : expected && /^Invalid/.test(field[2]) ? ` must be ${/^[aeiou]/.test(expected[1]) ? 'an' : 'a'} ${expected[1]}` : `: ${field[2]}`}`;
+    const path = field[1].split('.').filter((part) => !/^\d+$/.test(part));
+    const key = path.pop()!;
+    const word = FIELD_WORDS[key] ?? key.replace(/([A-Z])/g, (c) => ` ${c.toLowerCase()}`);
+    const plural = word.endsWith('s') && !word.endsWith('ss');
+    const expected = /^Invalid.*expected (\w+)/.exec(field[2])?.[1];
+    text = path.includes('speed') ? 'Speed needs a distance in feet'
+      : /received undefined/.test(field[2]) ? `The ${word} ${plural ? 'are' : 'is'} missing`
+        : expected ? `The ${word} must be ${TYPE_WORDS[expected] ?? `a ${expected}`}`
+          : `The ${word} cannot be read: ${field[2]}`;
   }
+  // "No Armor Class": what is missing, said whole.
+  text = text.replace(/^No ([\w ]+)$/, 'The $1 is missing');
   return /[.!?]$/.test(text) ? text : `${text}.`;
 }
 
@@ -307,8 +317,8 @@ export default function ImportBookDialog({ open, sources, onClose, onImported }:
                 <PictureGroup
                   name="Refused"
                   count={check.refused.length}
-                  more={check.refused.length - MAX_REFUSED_SHOWN}
-                  rows={check.refused.slice(0, MAX_REFUSED_SHOWN).map((r, i) => ({
+                  more={check.refused.length - MAX_SHOWN}
+                  rows={check.refused.slice(0, MAX_SHOWN).map((r, i) => ({
                     id: String(i), lead: <RingSymbol><FileX /></RingSymbol>, title: r.name, line: <span className="break-words">{r.where}: {r.text}</span>,
                   }))}
                 />
@@ -324,8 +334,8 @@ export default function ImportBookDialog({ open, sources, onClose, onImported }:
                 <PictureGroup
                   name="Warnings"
                   count={check.warnings.length}
-                  more={check.warnings.length - MAX_WARNINGS_SHOWN}
-                  rows={check.warnings.slice(0, MAX_WARNINGS_SHOWN).map((w, i) => ({
+                  more={check.warnings.length - MAX_SHOWN}
+                  rows={check.warnings.slice(0, MAX_SHOWN).map((w, i) => ({
                     id: String(i), lead: <RingSymbol><TriangleAlert /></RingSymbol>, title: w.name, line: <span className="break-words">{w.where}: {w.text}</span>,
                   }))}
                 />

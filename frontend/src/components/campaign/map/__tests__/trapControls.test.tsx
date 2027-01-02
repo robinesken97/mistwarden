@@ -36,7 +36,7 @@ describe('a trap on its card', () => {
     expect(socket.setTrapState).toHaveBeenLastCalledWith({ areaId: 'a1', hidden: false });
     // The card waits for the area as the server sends it.
     expect(screen.getByText('Hidden')).toBeTruthy();
-    await press('Disable');
+    await press('Turn off');
     expect(socket.setTrapState).toHaveBeenLastCalledWith({ areaId: 'a1', disabled: true });
   });
 
@@ -46,7 +46,7 @@ describe('a trap on its card', () => {
     expect(screen.queryByRole('button', { name: 'Disarm' })).toBeNull();
     await press('Hide');
     expect(socket.setTrapState).toHaveBeenLastCalledWith({ areaId: 'a1', hidden: true });
-    await press('Arm');
+    await press('Turn on');
     expect(socket.setTrapState).toHaveBeenLastCalledWith({ areaId: 'a1', disabled: false });
   });
 
@@ -97,14 +97,14 @@ describe('a trap on its card', () => {
     socket.setTrapState.mockResolvedValueOnce({ ok: false, error: 'That trap is gone' });
     show();
     await press('Show');
-    expect(await screen.findByText('That trap is gone')).toBeTruthy();
+    expect(await screen.findByText('That trap is gone.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Show' })).toBeEnabled();
   });
 
   it('is not on the card of a member who is not handed it', () => {
     const move = { reach: null, armed: false, refused: false, words: null, ready: true, busy: false, go: vi.fn(async () => undefined) };
     render(<ToastProvider><AreaCard area={trap()} covers={[]} move={move} onClose={() => undefined} /></ToastProvider>);
-    for (const name of ['Show', 'Disable', 'Who notices', 'Disarm']) expect(screen.queryByRole('button', { name })).toBeNull();
+    for (const name of ['Show', 'Turn off', 'Who notices', 'Disarm']) expect(screen.queryByRole('button', { name })).toBeNull();
     expect(document.body.textContent).not.toContain('DC 15');
   });
 });
