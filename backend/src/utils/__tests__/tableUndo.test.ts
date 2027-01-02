@@ -42,14 +42,25 @@ describe('the words of a step', () => {
     [token('visible', true, false), 'Goblin hidden', 'Goblin is shown again.'],
     [token('hp.current', 12, 7), 'Goblin: 12 to 7 hit points', 'Goblin is back at 12 hit points.'],
     [[{ table: 'token' as const, rowId: 'g', mapId: 'm', was: { id: 'g' }, is: null }], 'Goblin deleted', 'Goblin is back on the map.'],
-    [[{ table: 'token' as const, rowId: 'g', mapId: 'm', differences: [{ path: ['conditions'], gone: [], came: ['Poisoned'] }] }], 'Goblin: Poisoned set', 'Goblin has the conditions it had before.'],
-    [[{ table: 'effect' as const, rowId: 'e', was: null, is: { effect: { name: 'Bless' } } }], 'Bless put on Goblin', 'Bless on Goblin is ended again.'],
+    [[{ table: 'token' as const, rowId: 'g', mapId: 'm', differences: [{ path: ['conditions'], gone: [], came: ['poisoned'] }] }], 'Goblin: Poisoned added', 'Goblin has the conditions it had before.'],
+    [[{ table: 'effect' as const, rowId: 'e', was: null, is: { effect: { name: 'Bless' } } }], 'Goblin: Bless added', 'Bless on Goblin is ended again.'],
     [[{ table: 'sheet' as const, rowId: 'g', differences: [{ path: ['experiencePoints'], was: 0, is: 300 }] }], 'Goblin: 0 to 300 XP', 'Goblin is back at 0 XP.'],
   ])('%#', (changes, label, back) => {
     expect(wordsOf(goblin, changes)).toMatchObject({ label, back });
   });
   it('names nobody where the name is not told', () => {
-    expect(wordsOf({ rowId: 'g', name: '' }, [{ table: 'effect', rowId: 'e', was: null, is: { effect: { name: 'Bless' } } }])).toEqual({ label: 'Bless put on', back: 'Bless is ended again.', again: 'Bless is there again.' });
+    expect(wordsOf({ rowId: 'g', name: '' }, [{ table: 'effect', rowId: 'e', was: null, is: { effect: { name: 'Bless' } } }])).toEqual({ sign: { kind: 'effect', name: 'Bless' }, label: 'Bless added', back: 'Bless is ended again.', again: 'Bless is there again.' });
+  });
+  it('says how far, for several moved together too, and on how many', () => {
+    const moved = token('position', { x: 1 }, { x: 2 });
+    expect(wordsOf({ ...goblin, feet: 30 }, moved)).toMatchObject({ label: 'Goblin moved 30 feet', sign: { kind: 'move' } });
+    expect(wordsOf({ ...goblin, feet: 30, count: 3 }, moved).label).toBe('3 tokens moved 30 feet');
+    const bless = { table: 'effect' as const, rowId: 'e', was: { effect: { name: 'Bless' } }, is: null };
+    expect(wordsOf({ rowId: '', name: '', count: 3 }, [bless])).toMatchObject({ label: 'Bless ended: 3 targets', back: 'Bless on 3 targets is there again.' });
+    expect(wordsOf({ rowId: '', name: '', count: 3 }, [{ ...bless, was: null, is: bless.was }]).label).toBe('Bless: 3 targets');
+  });
+  it('says the initiative it had and has', () => {
+    expect(wordsOf({ rowId: 'a', name: 'Ogre' }, [], { was: order([one('a', 8)]), is: order([one('a', 14)]), ids: ['a'] }).label).toBe('Ogre: initiative 8 to 14');
   });
   it('says no hit points where its author is told others than are stored', () => {
     expect(JSON.stringify(wordsOf({ ...goblin, hpUnsaid: true }, token('hp.current', 918, 818)))).not.toMatch(/\d/);

@@ -121,7 +121,7 @@ beforeEach(async () => {
 describe('tokens', () => {
   it('a move goes back and again, the step is its author\'s alone, and a second press does nothing', async () => {
     const done = await step('gm', () => drop('gm', 'orc', 9));
-    expect(done.label).toBe('Orc moved');
+    expect(done.label).toBe('Orc moved 20 feet');
     await quiet();
     for (const who of ['gm2', 'alice', 'bob'] as const) expect(stepsOf(who)).toEqual([]);
     expect(await take('gm2', done.id)).toMatchObject({ ok: false, gone: true });
@@ -235,7 +235,7 @@ describe('hit points, conditions and the order', () => {
     const hurt = await step('gm', () => edit('gm', 'orc', { hp: { current: 7, max: 15, temp: 0 } }));
     expect(hurt.label).toBe('Orc: 15 to 7 hit points');
     const poisoned = await step('gm', () => edit('gm', 'orc', { conditions: ['Poisoned'] }));
-    expect(poisoned.label).toBe('Orc: Poisoned set');
+    expect(poisoned.label).toBe('Orc: Poisoned added');
     await edit('gm2', 'orc', { conditions: ['Poisoned', 'Prone'] });
     // Older steps are taken back beside newer ones.
     expect(await take('gm', hurt.id)).toEqual({ ok: true, said: 'Orc is back at 15 hit points.' });
@@ -263,14 +263,24 @@ describe('hit points, conditions and the order', () => {
   it('an effect put on and one ended by hand', async () => {
     const apply = { targets: [{ tokenId: 'orc' }], effect: { name: 'Web', source: { kind: 'manual', name: 'Web' }, modifiers: [{ kind: 'condition', condition: 'restrained' }] } };
     const on = await step('gm', async () => expect(await sockets.gm.timeout(5000).emitWithAck('effect.apply', apply)).toMatchObject({ ok: true }));
-    expect(on.label).toBe('Web put on Orc');
+    expect(on.label).toBe('Orc: Web added');
     const row = await prisma.activeEffect.findFirstOrThrow({ where: { campaignId } });
     const off = await step('gm', () => sockets.gm.timeout(5000).emitWithAck('effect.end', { id: row.id }));
-    expect(off.label).toBe('Web on Orc ended');
+    expect(off.label).toBe('Orc: Web ended');
     expect(await take('gm', off.id)).toMatchObject({ ok: true });
     expect(await prisma.activeEffect.findUnique({ where: { id: row.id } })).toEqual(row);
     expect(await take('gm', on.id)).toMatchObject({ ok: true });
     expect([await prisma.activeEffect.count({ where: { campaignId } }), (await token('orc'))!.conditions]).toEqual([0, []]);
+  });
+
+  it('a player reads how many they are sent, and a creature of another by the name it has for them', async () => {
+    const page = { campaignId, userId: ids.bob, role: 'PLAYER', socketId: sockets.bob.id! };
+    const put = (...on: string[]) => step('bob', () => recordAct(page, {}, () => prisma.$transaction(on.map((targetTokenId) => prisma.activeEffect.create({ data: { campaignId, targetTokenId, effect: { name: 'Bless', source: { kind: 'spell', name: 'Bless' }, modifiers: [] } } })))));
+    expect((await put('orc', 'hound', 'lurker')).label).toBe('Bless: 2 targets');
+    expect((await put('orc')).label).toBe('Orc: Bless added');
+    expect((await put('lurker')).label).toBe('Bless added');
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson((await list()).map((t) => (t.id === 'orc' ? { ...t, nameHidden: true } : t))) } });
+    expect((await put('orc')).label).not.toMatch(/Orc/);
   });
 
   it('who joins, leaves and where they stand, and a turn passed on', async () => {
@@ -514,7 +524,7 @@ describe('what hangs on a concentration', () => {
     expect(await take('gm', off.id, true)).toMatchObject({ ok: true });
     for (const now of [null, 'Bless'] as const) {
       await holds(now);
-      expect(await take('gm', off.id)).toEqual({ ok: false, error: 'Web hung on a concentration that is over and does not come back.', gone: true });
+      expect(await take('gm', off.id)).toEqual({ ok: false, error: 'Web cannot come back, its caster no longer concentrates.', gone: true });
       expect([await effects(), (await token('orc'))!.conditions]).toEqual([0, ['Poisoned']]);
     }
   });
@@ -532,7 +542,7 @@ describe('what hangs on a concentration', () => {
     await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'orc', appliedById: ids.gm, effect: { name: 'Marked', source: { kind: 'manual', name: 'Marked' }, modifiers: [] } } });
     const gone = await step('gm', () => http.gm.delete(url('orc')).set(from('gm')));
     await holds(null);
-    expect(await take('gm', gone.id)).toEqual({ ok: true, said: 'Orc is back on the map. Web hung on a concentration that is over and does not come back.' });
+    expect(await take('gm', gone.id)).toEqual({ ok: true, said: 'Orc is back on the map. Web was left out, its caster no longer concentrates.' });
     expect([await effects(), (await token('orc'))!.conditions]).toEqual([1, ['Poisoned']]);
     expect(await take('gm', gone.id, true)).toEqual({ ok: true, said: 'Orc is deleted again.' });
     expect([await effects(), await token('orc')]).toEqual([0, undefined]);
@@ -550,7 +560,7 @@ describe('what hangs on a concentration', () => {
     await wolf();
     const over = await remove();
     await holds(null);
-    expect(await take('gm', over.id)).toEqual({ ok: false, error: 'Wolf hung on a concentration that is over and does not come back.', gone: true });
+    expect(await take('gm', over.id)).toEqual({ ok: false, error: 'Wolf cannot come back, its caster no longer concentrates.', gone: true });
     expect([await token('wolf'), order()]).toEqual([undefined, ['bob']]);
   });
 
@@ -564,7 +574,7 @@ describe('what hangs on a concentration', () => {
       await held(null);
       return take('bob', off.id);
     };
-    expect(await ended()).toEqual({ ok: false, error: 'Web hung on a concentration that is over and does not come back.', gone: true });
+    expect(await ended()).toEqual({ ok: false, error: 'Web cannot come back, its caster no longer concentrates.', gone: true });
     expect(await effects()).toBe(0);
   });
 
