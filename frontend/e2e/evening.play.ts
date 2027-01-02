@@ -116,12 +116,17 @@ async function trackerMenu(item: RegExp): Promise<void> {
   await pages.gm.getByRole('region', { name: 'Initiative' }).getByRole('button', { name: 'More', exact: true }).last().click();
   await pages.gm.getByRole('menuitem', { name: item }).click();
 }
-/** The DM accepts what waits, and puts the cards away. */
+/** The DM accepts what waits. The card then folds into the "Undo" line, or stays with its own **Done**. */
 async function accept(): Promise<void> {
   const { gm } = pages;
-  await button(gm, /^Apply (?!again)/).first().click();
-  await expect(button(gm, 'Undo').last()).toBeVisible();
-  await button(gm, 'Done').last().click();
+  const apply = button(gm, /^Apply (?!again)/);
+  await apply.first().click();
+  await expect(apply).toHaveCount(0);
+  await putAway();
+}
+async function putAway(): Promise<void> {
+  const done = button(pages.gm, 'Done');
+  for (let left = await done.count(); left > 0; left--) await done.last().click();
 }
 const turnOf = (who: string) => expect(pages.gm.getByText(`${who}’s turn`, { exact: true })).toBeVisible();
 /** On to a creature's turn, by the DM's button. */
@@ -520,4 +525,127 @@ test('the DM takes a blow back, in one window and the other', async () => {
   for (let left = await close.count(); left > 0; left--) await close.last().click();
   await expect(whole).toHaveCount(0);
   await endFight();
+});
+
+test('a potion, a check for everyone, a short and a long rest', async () => {
+  const { gm, ada, bo, cy, di } = pages;
+  await sheetTab(cy, 'inventory');
+  await button(cy, 'Potion of Healing').click();
+  const before = await hitPoints('cy');
+  await button(cy, 'Drink Potion of Healing').click();
+  await cy.getByRole('textbox', { name: 'Total rolled' }).fill('5');
+  await button(cy, 'Done').dblclick();
+  await expect.poll(() => hitPoints('cy'), { message: '5 and the potion\'s 2, once' }).toBe(before + 7);
+  expect((await sheet('cy')).inventory.some((i) => i.name === 'Potion of Healing')).toBe(false);
+
+  await trackerMenu(/^Ask for a check/);
+  await gm.getByRole('textbox', { name: 'DC' }).fill('10');
+  await button(gm, 'Ask').click();
+  for (const page of [ada, bo, di]) await button(page, 'Roll').last().click();
+  await cy.getByRole('textbox', { name: /otal/ }).last().fill('13');
+  await button(cy, 'Use total').click();
+  await expect(gm.getByText('4 of 4 have rolled.')).toBeVisible();
+  await button(gm, 'Done').last().click();
+
+  for (const rest of ['Short rest', 'Long rest']) {
+    await openTab(gm, 'Initiative');
+    await button(gm, 'Pass time').click();
+    await gm.getByRole('dialog').getByRole('button', { name: new RegExp(`^${rest} Takes`) }).click();
+    await gm.getByRole('dialog').getByRole('button', { name: rest, exact: true }).click();
+    await expect(gm.getByRole('dialog')).toHaveCount(0);
+    for (const player of PLAYERS) {
+      const page = pages[player];
+      await expect(page.getByText(`The party takes a ${rest.toLowerCase()}.`, { exact: false })).toBeVisible();
+      await button(page, rest).last().click();
+      await page.getByRole('dialog').getByRole('button', { name: rest, exact: true }).dblclick();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
+  }
+  for (const player of PLAYERS) await expect.poll(async () => { const { hp } = await sheet(player); return hp.maximum - hp.current; }).toBe(0);
+  expect((await sheet('bo')).spellcasting!.slots['1'].expended).toBe(0);
+});
+
+test('a level up, which every list of the party shows at once', async () => {
+  const { gm, di, ada } = pages;
+  for (const page of [gm, ada]) await openTab(page, 'Party');
+  await sheetTab(di, 'sheet');
+  await button(di, 'Sheet menu').click();
+  await di.getByRole('menuitem', { name: 'Level up', exact: true }).click();
+  for (let i = 0; i < 5; i++) await button(di, /^Next:/).click();
+  await button(di, 'Advance to level 5').dblclick();
+  await expect.poll(async () => (await sheet('di')).level).toBe(5);
+  for (const page of [gm, ada]) await expect(page.getByText('Rogue 5').first()).toBeVisible();
+});
+
+test('hybrid: everyone types their save against a Fireball, the DM applies it', async () => {
+  const { gm, ada } = pages;
+  await ruleSet('Hybrid');
+  await fight(['Ogre']);
+  await nextUntil(HERO.ada);
+  const ogre = (await tokenOf('Ogre')).hp!.current;
+  const was = { ada: await hitPoints('ada'), cy: await hitPoints('cy') };
+  await sheetTab(ada, 'spells');
+  // A wizard from the builder has nothing prepared yet.
+  await button(ada, /^0\/\d+ Prepared$/).click();
+  await ada.getByRole('switch', { name: 'Prepare Fireball' }).click();
+  await button(ada, 'Done').click();
+  await button(ada, 'Cast Fireball').click();
+  await button(ada, 'Fit map').click();
+  await ada.waitForTimeout(400);
+  const middle = await place(ada, 10, 10);
+  await ada.mouse.move(...middle);
+  await ada.mouse.click(...middle);
+  // Aelin and Corin stand beside the ogre.
+  for (const [player, total] of [['ada', '16'], ['cy', '4']] as const) {
+    await pages[player].getByRole('textbox', { name: /otal/ }).last().fill(total);
+    await button(pages[player], 'Use total').click();
+  }
+  const rest = button(gm, 'Roll the rest and go on');
+  const apply = button(gm, /^Apply (?!again)/).first();
+  await expect(rest.or(apply).first()).toBeVisible();
+  if (await rest.isVisible()) await rest.click();
+  await accept();
+  const full = was.cy - (await hitPoints('cy'));
+  expect(full, '8d6').toBeGreaterThanOrEqual(8);
+  expect(was.ada - (await hitPoints('ada')), 'half on a 16 against DC 15').toBe(Math.floor(full / 2));
+  expect([full, Math.floor(full / 2)]).toContain(ogre - (await tokenOf('Ogre')).hp!.current);
+  expect((await sheet('ada')).spellcasting!.slots['3'].expended).toBe(1);
+});
+
+test('everything by hand: hit points and a fall to 0 by the DM, and nothing by itself', async () => {
+  const { gm, ada } = pages;
+  await ruleSet('Table');
+  await nextUntil('Ogre');
+  await openTab(gm, 'Party');
+  await button(gm, /hit points of Aelin/).click();
+  await gm.getByRole('textbox', { name: /Aelin/ }).fill('60');
+  await button(gm, 'Damage').first().click();
+  await expect.poll(() => hitPoints('ada')).toBe(0);
+  await sheetTab(ada, 'sheet');
+  await expect(button(ada, 'Stabilize')).toBeVisible();
+  await expect(button(ada, 'I rolled it')).toHaveCount(0);
+  expect((await sheet('ada')).deathSaves).toMatchObject({ successes: 0, failures: 0 });
+  await endFight();
+});
+
+test('a player leaves and comes back with the character', async () => {
+  const { gm, bo } = pages;
+  await button(bo, 'More').first().click();
+  await button(bo, 'Leave campaign').click();
+  await bo.getByRole('dialog').getByRole('button', { name: 'Leave campaign' }).click();
+  await expect(bo).toHaveURL(/\/dashboard$/);
+  expect((await tokenOf(HERO.bo)).name, 'the token stays for the DM').toBe(HERO.bo);
+  await openTab(gm, 'Party');
+  await button(gm, 'Invite player').click();
+  await button(gm, 'New link').click();
+  const field = gm.getByLabel('Link address');
+  await expect(field).toBeVisible();
+  await bo.goto(await field.inputValue());
+  await button(bo, 'Join campaign').click();
+  await bo.getByRole('dialog', { name: 'Choose your character' }).getByRole('button', { name: 'Bring' }).click();
+  await expect.poll(async () => (await read<{ roster: Array<{ characters: Array<{ name: string }> }> }>(`/api/campaigns/${campaignId()}/characters`)).roster.flatMap((m) => m.characters.map((c) => c.name)).sort()).toEqual(Object.values(HERO).sort());
+});
+
+test('no page had an error the whole evening', () => {
+  expect(faults).toEqual([]);
 });

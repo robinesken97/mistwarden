@@ -76,6 +76,23 @@ describe('the token card hit points block (mock ride 8 to 12)', () => {
     useGameStore.setState({ combat: { active: false, round: 0, currentTokenId: null, combatants: [] } } as never);
   });
 
+  it('deals a typed number with one press where no defense would change it, and asks for the type where one would', async () => {
+    const box = (name: string) => screen.getByLabelText(`Hit points of ${name}`);
+    const { unmount } = render(<HpDamageSlot token={token({ name: 'Goblin', statBlock: undefined })} gmView interactive docked={false} />);
+    fireEvent.change(box('Goblin'), { target: { value: '7' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Damage' }));
+    await waitFor(() => expect(socketMock.emitTokenDamage).toHaveBeenCalledTimes(1));
+    expect(socketMock.emitTokenDamage).toHaveBeenCalledWith(expect.objectContaining({ tokenId: 'tok-wight', parts: [{ amount: 7, type: 'piercing' }] }));
+    expect(box('Goblin')).toHaveValue('');
+    unmount();
+
+    render(<HpDamageSlot token={wight} gmView interactive docked={false} />);
+    fireEvent.change(box('Wight'), { target: { value: '7' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Damage' }));
+    expect(screen.getByLabelText('Amount and type')).toHaveValue(7);
+    expect(socketMock.emitTokenDamage).toHaveBeenCalledTimes(1);
+  });
+
   it('previews the resistance, names the amount on Apply and sends the typed hit', async () => {
     render(<HpDamageSlot token={wight} gmView interactive docked={false} />);
     fireEvent.click(screen.getByRole('button', { name: 'Damage' }));

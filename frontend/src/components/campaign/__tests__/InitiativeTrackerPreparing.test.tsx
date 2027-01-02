@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, act, within } from '@testing-library/react';
+import { render, screen, fireEvent, act, within, waitFor } from '@testing-library/react';
 import InitiativeTracker from '../InitiativeTracker';
 import { useGameStore } from '@/stores/gameStore';
 import type { CombatantEntry, Token } from '@/types';
@@ -69,6 +69,27 @@ describe('Add combatant while preparing', () => {
     fireEvent.click(screen.getByText('Add combatant'));
     fireEvent.click(within(screen.getByRole('dialog')).getByText('Lich'));
     expect(emitInitiativeAdd).toHaveBeenCalledWith({ tokenId: 'lich', mapId: 'map-prepared' });
+  });
+});
+
+describe('Add combatant for a whole group', () => {
+  it('stays open until Done, marks who is in the order and adds nobody twice', async () => {
+    useGameStore.getState().setTokens([token('lich', 'Lich'), token('wight', 'Wight')]);
+    render(<InitiativeTracker />);
+    fireEvent.click(screen.getByText('Add combatant'));
+    const dialog = screen.getByRole('dialog', { name: 'Add combatant' });
+    fireEvent.click(within(dialog).getByText('Lich'));
+    act(() => useGameStore.getState().setCombatState({ active: false, round: 0, currentTokenId: null, combatants: [entry('lich', 'map-prepared')] }));
+    expect(within(dialog).getByText('Lich').closest('button')).toContainElement(within(dialog).getByRole('img', { name: 'In the order' }));
+    fireEvent.click(within(dialog).getByText('Lich'));
+    fireEvent.click(within(dialog).getByText('Wight'));
+    expect(emitInitiativeAdd.mock.calls.map(([added]) => (added as { tokenId: string }).tokenId)).toEqual(['lich', 'wight']);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add combatant' })).toBeNull());
+
+    // Opened again it lists who is left alone.
+    fireEvent.click(screen.getAllByText('Add combatant')[0]);
+    expect(within(screen.getByRole('dialog', { name: 'Add combatant' })).queryByText('Lich')).toBeNull();
   });
 });
 
