@@ -74,6 +74,7 @@ import { clearRestOffers } from '../services/restOffers';
 import { clearEventPrompts } from '../services/eventPrompts';
 import { loadStandIns } from '../services/standIn';
 import { forgetReported } from '../services/trapDetection';
+import { forgetChases } from '../services/chaseState';
 import { clearEncounters } from '../services/encounters';
 import { clearAllState as clearCombatStates, loadCombatStates } from '../websocket/initiativeState';
 
@@ -1683,6 +1684,7 @@ router.post('/backups/restore', oneRestoreAtATime, takeRestoreUpload, async (req
     clearEventPrompts();
     forgetReported();
     clearEncounters();
+    forgetChases();
     // The restored database may be one that was never set up.
     forgetSetupComplete();
 
