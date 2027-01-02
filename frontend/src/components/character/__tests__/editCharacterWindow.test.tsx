@@ -118,7 +118,8 @@ describe('leaving with a change', () => {
   const reload = () => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; };
   const answer = async (name: string) => { fireEvent.click(screen.getByRole('button', { name })); await act(() => new Promise((resolve) => setTimeout(resolve, 30))); };
   const rename = () => { step('Details'); fireEvent.change(screen.getByLabelText(/^Character Name/i), { target: { value: 'Elowen' } }); };
-  beforeEach(() => { window.history.pushState({}, '', '/before'); window.history.pushState({}, '', '/sheet'); });
+  // The window of the test before gives its history entry back a moment after it is gone.
+  beforeEach(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); window.history.pushState({}, '', '/before'); window.history.pushState({}, '', '/sheet'); });
 
   it('asks as the page is reloaded or closed, only then', () => {
     open();
@@ -280,18 +281,18 @@ it('tells a player of a DM only background the character has', async () => {
 describe('the class and its level', () => {
   afterEach(() => useStandIns.setState({ held: {} }));
 
-  it('are said to a stand-in to be someone else\'s to change', () => {
+  it('are said to a stand-in to be someone else\'s to change', async () => {
     useStandIns.setState({ held: { [fifthEditionCharacter().id]: { ownerId: 'owner', userId: 'friend', until: 'manual' } } });
     open(WIZARD, { standIn: true });
     step('Class');
-    expect(screen.getByText('Only the character\'s own player or the DM can change the class and the level.')).toBeInTheDocument();
+    expect(await screen.findByText('Only the character\'s own player or the DM can change the class and the level.')).toBeInTheDocument();
     expect(screen.queryByText(/open the sheet|by hand/)).toBeNull();
   });
 
-  it('count the experience typed here', () => {
+  it('count the experience typed here', async () => {
     open({ ...WIZARD, experiencePoints: 0 }, { campaignId: 'c1', levelUpOff: (sheet) => ((sheet.experiencePoints ?? 0) >= 6500 ? undefined : 'Needs 6500 XP') });
     step('Class');
-    expect(within(window_()).getByRole('button', { name: 'Level up' })).toBeDisabled();
+    expect(await within(window_()).findByRole('button', { name: 'Level up' })).toBeDisabled();
     step('Details');
     fireEvent.change(screen.getByLabelText(/^Experience/i), { target: { value: '6500' } });
     step('Class');
@@ -299,10 +300,10 @@ describe('the class and its level', () => {
     expect(screen.queryByText(/Level up is off/)).toBeNull();
   });
 
-  it('lead to where they are written by hand, and say what is saved first only with a change', () => {
+  it('lead to where they are written by hand, and say what is saved first only with a change', async () => {
     open();
     step('Class');
-    expect(screen.getByText(/Remove level takes back Wizard 4, the last level gained\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Remove level takes back Wizard 4, the last level gained\./)).toBeInTheDocument();
     expect(screen.queryByText(/save your changes first/)).toBeNull();
     fireEvent.click(within(screen.getByText(/can be written by hand in/)).getByRole('button', { name: 'All fields' }));
     fireEvent.change(screen.getByLabelText(/^Character Name/i), { target: { value: 'Elowen' } });
