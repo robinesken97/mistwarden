@@ -274,3 +274,32 @@ describe('effect schemas', () => {
     expect([fits({ cost: { from: 'Test Dice', amount: 1 } }), fits({ save: { ability: 'str', dc: 12 } }), fits({}), fits({ on: 'natural1', cost: { from: 'Test Dice', amount: 1 } })]).toEqual([true, true, false, false]);
   });
 });
+
+describe('the last blocks for class and subclass features', () => {
+  const effect = (more: object) => ({ name: 'Test', source: { kind: 'feature', name: 'Test' }, modifiers: [], ...more });
+  const state = (more: object) => effect({ state: { key: 'bow', duration: { rounds: 100 }, ...more } });
+  const table = (rows: object[], more: object = {}) => effect({ trigger: { on: 'used', used: 'Rage', action: { table: { sides: 4, rows } }, ...more } });
+  const slot = { kind: 'chosenCost', slot: true, inForm: true, most: 9, does: { heal: { count: 1, sides: 8 } }, each: { dice: 1 }, action: 'bonus' };
+  const aura = { kind: 'placesArea', feet: 30, range: 60, lasts: { rounds: 10 }, grants: { saveAdvantage: 'all' }, tempHp: { sum: [5, { class: 'druid' }] } };
+
+  it.each([
+    ['a form of a group, changed for another, with a light', state({ group: 'form', change: { action: 'bonus', level: 10, class: 'druid' }, light: 10 })],
+    ['a state that goes with another', state({ group: 'maw', with: 'rage' })],
+    ['a table', table([{ upTo: 2, text: 'Mist', does: { modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }] } }, { upTo: 3, text: 'Nothing' }, { upTo: 4, text: 'Fire', foesWithin: 10, save: { ability: 'dex', dc: 13, half: true }, does: { damage: { count: 1, sides: 6 }, type: 'fire' } }])],
+  ])('takes %s as written', (_name, written) => { expect(effectSchema.parse(written)).toEqual(written); });
+
+  it.each([[slot], [aura], [{ kind: 'grantMore', of: 'Test Verse', ac: true }]])('takes %j', (written) => { expect(modifierSchema.parse(written)).toEqual(written); });
+
+  it.each([
+    ['a change without a group', state({ change: {} })],
+    ['a state that goes with itself', state({ with: 'bow' })],
+    ['a class without a level', state({ group: 'form', change: { class: 'druid' } })],
+    ['rows that do not go up', table([{ upTo: 3, text: 'A' }, { upTo: 2, text: 'B' }, { upTo: 4, text: 'C' }])],
+    ['a die that can show more than the last row', table([{ upTo: 1, text: 'A' }, { upTo: 3, text: 'B' }])],
+    ['a table after a hit', effect({ trigger: { on: 'hit', action: { table: { sides: 4, rows: [{ upTo: 2, text: 'A' }, { upTo: 4, text: 'B' }] } } } })],
+    ['an effect on foes without a time', table([{ upTo: 2, text: 'A', foesWithin: 10, does: { modifiers: [{ kind: 'condition', condition: 'prone' }] } }, { upTo: 4, text: 'B' }])],
+    ['a save of nobody', table([{ upTo: 2, text: 'A', save: { ability: 'dex', dc: 12 }, does: { damage: 2, type: 'fire' } }, { upTo: 4, text: 'B' }])],
+  ])('refuses %s', (_name, written) => { expect(effectSchema.safeParse(written).success).toBe(false); });
+
+  it.each([[{ ...slot, from: 'Ki' }], [{ ...aura, grants: undefined, zone: { effect: 'difficult' } }], [{ kind: 'nextHitDoubled', when: ['state:rage'] }]])('refuses %j', (written) => { expect(modifierSchema.safeParse(written).success).toBe(false); });
+});

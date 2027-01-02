@@ -382,7 +382,7 @@ async function rollOnTable(io: Server, campaignId: string, holder: MomentHolder,
   await tell(io, campaignId, holder, { name }, `${totalOf(parts)}${shown === undefined ? '' : ' (typed)'}: ${row.text}`);
   if (!row.does) return;
   const { does, duration, save, foesWithin } = row;
-  const kept = 'modifiers' in does && !duration;
+  const kept = 'modifiers' in does && !duration && !foesWithin;
   const sheet = (await sheetOf(campaignId, holder.token))?.data;
   const plan = planOf({ source: { kind: 'feature', name }, effectName: name, trigger: { on: 'used', action: does, ...(save && { save }), ...(foesWithin && { foesWithin }), ...(duration ? { duration } : kept && state ? { duration: { until: 'long' } } : {}) } }, sheet);
   if (!plan) return;

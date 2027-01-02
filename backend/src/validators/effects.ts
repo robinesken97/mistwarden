@@ -661,6 +661,7 @@ const tableRow = z.object({
   .refine((r) => !!r.does || (!r.duration && !r.foesWithin && !r.save), { path: ['does'], error: 'A row with nothing but its text has no save, no time and no reach' })
   .refine((r) => !r.duration || (!!r.does && 'modifiers' in r.does), { path: ['duration'], error: 'Only an effect lasts' })
   .refine((r) => !r.foesWithin || (!!r.does && !('heal' in r.does) && !('tempHp' in r.does)), { path: ['foesWithin'], error: 'Only what harms falls on the foes near' })
+  .refine((r) => !r.foesWithin || !r.does || !('modifiers' in r.does) || !!r.duration, { path: ['duration'], error: 'What goes on the foes near says how long it lasts: it does not hang on its holder\'s state' })
   .refine((r) => !r.save || !!r.foesWithin, { path: ['save'], error: 'The foes near save, not its holder' });
 const featureTable = z.object({ sides: diceFormula.shape.sides, rows: z.array(tableRow).min(2).max(20) }).strict()
   .refine((t) => t.rows.every((r, i) => r.upTo > (t.rows[i - 1]?.upTo ?? 0)) && t.rows[t.rows.length - 1].upTo === t.sides, { path: ['rows'], error: 'The rows go up, and the last one to what the die shows at most' });
