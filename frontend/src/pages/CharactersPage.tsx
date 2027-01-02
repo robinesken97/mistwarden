@@ -37,6 +37,7 @@ import { useTable, type CharacterRoute } from '@/hooks/useTable';
 import { draftKey, dropDraft, readDraft } from '@/utils/builderDraft';
 import { apiErrorMessage } from '@/utils/errors';
 import { canEditCharacterIn } from '@/services/permissions';
+import { onSheetEntry } from '@/components/campaign/compact/sheetHistory';
 import type { CharacterData } from '@/types';
 
 export default function CharactersPage() {
@@ -119,11 +120,11 @@ export default function CharactersPage() {
   };
 
   const handleEdit = (character: CharacterSummary) => {
-    navigate(`/characters/${character.id}/edit`, { state: { table: route.table } });
+    navigate(`/characters/${character.id}/edit`, { replace: onSheetEntry(), state: { table: route.table } });
   };
 
   const handlePlay = (character: { id: string }) => {
-    navigate(`/characters/${character.id}/play`, { state: { table: route.table } });
+    navigate(`/characters/${character.id}/play`, { replace: onSheetEntry(), state: { table: route.table } });
   };
 
   const handleCopy = async (character: CharacterSummary) => {

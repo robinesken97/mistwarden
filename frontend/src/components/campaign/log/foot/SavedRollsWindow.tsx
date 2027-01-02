@@ -17,6 +17,7 @@ import ConfirmDialog from '@/components/common/ConfirmDialog';
 import type { useDiceMacros } from '@/hooks/useDiceMacros';
 import { MAX_MACRO_CHARACTER_NAME_LENGTH, MAX_MACRO_PURPOSE_LENGTH } from '@/constants/diceLimits';
 import type { DiceMacro } from '@/types';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 const EMPTY = { name: '', expression: '', characterName: '', purpose: '' };
 const FIELDS = [
@@ -48,6 +49,11 @@ export default function SavedRollsWindow({ open, onClose, saved, initialExpressi
 
   const reset = () => { setEditing(null); setFields(EMPTY); setError(null); };
   const close = () => { reset(); onClose(); };
+  // The dice field's own text stands here on opening, so that alone is nothing typed.
+  const before = editing
+    ? { name: editing.name, expression: editing.expression, characterName: editing.characterName ?? '', purpose: editing.purpose ?? '' }
+    : { ...EMPTY, expression: fields.expression && initialExpression.trim() };
+  const unsaved = useUnsaved(open && FIELDS.some((f) => fields[f.key] !== before[f.key]), close, { busy: saving });
   const ready = !!fields.name.trim() && !!fields.expression.trim() && !saving;
 
   const save = async () => {
@@ -67,11 +73,12 @@ export default function SavedRollsWindow({ open, onClose, saved, initialExpressi
 
   return (
     <>
-      <Modal mid open={open} onClose={close} title="Saved rolls" icon={List} panelClassName="w-full max-w-sm p-u16 border-float-edge bg-surface"
+      <Modal mid open={open} onClose={unsaved.close} title="Saved rolls" icon={List} panelClassName="w-full max-w-sm p-u16 border-float-edge bg-surface"
         fitContent
         footer={(
-          <Button type="button" variant="soft-accent" className="w-full" onClick={close}>Done</Button>
+          <Button type="button" variant="soft-accent" className="w-full" onClick={unsaved.close}>Done</Button>
         )}>
+        {unsaved.dialog}
         {/* -mt-u16: the head's own gap, so a group head brings its 28 px inside the scroll area. */}
         <div ref={scrollRef} className={cn('-mx-u16 -mt-u16 flex min-h-0 flex-col overflow-y-auto px-u16', scrollFade(more, { axis: 'y' }))}>
           {error && <p className="pt-u16 text-sm leading-5 text-danger-ink" role="alert">{error}</p>}

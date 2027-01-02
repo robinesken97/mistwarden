@@ -17,6 +17,7 @@ import { tableRulesOf } from '../utils/rules/tableRules';
 import type { ItemDrunk } from '../validators/itemUse';
 import { bestEffort } from '../websocket/utils';
 import { inForce } from './effects';
+import { minutesWaiting } from './calendar';
 import { promptAbout } from './eventPrompts';
 import type { ItemActor, Outcome } from './itemUse';
 import { itemPrompt } from './optionalPrompts';
@@ -37,7 +38,11 @@ export async function potionDrunk(io: Server, { campaignId }: ItemActor, charact
   const inEffect = rows.flatMap((r) => readEffects([r.effect]) ?? []).find((e) => e.source.kind === 'item' && POTION.test(e.source.name))?.source.name;
   // The effect of the potion just drunk may be on already: then the one before it is the clock's.
   const before = (clock && clock.minutes > 0 ? clock.source : undefined) ?? (inEffect !== itemName ? inEffect : undefined);
-  if (!OVER_AT_ONCE.test(itemName)) await prisma.timeClock.upsert({ where: id, create: { ...id.campaignId_key, minutes: WORKS_MINUTES, source: itemName }, update: { minutes: WORKS_MINUTES, source: itemName } });
+  if (!OVER_AT_ONCE.test(itemName)) {
+    // The minutes that wait to pass (services/calendar.ts) were before it was drunk.
+    const minutes = WORKS_MINUTES + await minutesWaiting(campaignId);
+    await prisma.timeClock.upsert({ where: id, create: { ...id.campaignId_key, minutes, source: itemName }, update: { minutes, source: itemName } });
+  }
   if (before) {
     // Not waited for: the time it takes would tell.
     void bestEffort('potions.mixed', async () => {

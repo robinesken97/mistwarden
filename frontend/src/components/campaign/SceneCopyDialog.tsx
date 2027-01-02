@@ -25,6 +25,7 @@ import { MAP_LIMITS } from '@/constants/mapLimits';
 import type { DuplicateMapRequest } from '@/types';
 import { cn } from '@/utils/cn';
 import { CLOSE_DRAG_SHARE } from '@/components/campaign/compact/BottomSheet';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 export type SceneCopyKind = 'duplicate' | 'duplicateTemplate' | 'saveAsTemplate';
 
@@ -58,7 +59,9 @@ export default function SceneCopyDialog({ kind, sourceName, tableName, onSubmit,
   const [drawings, setDrawings] = useState<Part>('copy');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const trapRef = useFocusTrap(true, () => { if (!busy) onClose(); });
+  const [offered] = useState(name);
+  const unsaved = useUnsaved(name !== offered, onClose, { busy });
+  const trapRef = useFocusTrap(true, unsaved.close);
   const dragFrom = useRef<number | null>(null);
 
   useEffect(() => {
@@ -83,7 +86,8 @@ export default function SceneCopyDialog({ kind, sourceName, tableName, onSubmit,
       ? `The picture, grid, walls and lights are always copied. The copy opens to prepare${tableName ? `, the table stays on ${tableName}` : ''}.`
       : 'The picture, grid, walls and lights are always copied. The copy is a template too.';
 
-  return (
+  // The question stands beside the layer: it has its own movement.
+  return (<>{unsaved.dialog}
     <FloatingLayer motion={windowMotion}>
       <div aria-hidden="true" className="fixed inset-0 z-50 bg-black/50" />
       <div className={cn('fixed inset-0 z-50 flex justify-center', phone ? 'items-end' : 'items-center p-4')}>
@@ -109,7 +113,7 @@ export default function SceneCopyDialog({ kind, sourceName, tableName, onSubmit,
                 const from = dragFrom.current;
                 dragFrom.current = null;
                 const sheetPx = trapRef.current?.getBoundingClientRect().height ?? 0;
-                if (from !== null && !busy && e.clientY - from > sheetPx * CLOSE_DRAG_SHARE) onClose();
+                if (from !== null && !busy && e.clientY - from > sheetPx * CLOSE_DRAG_SHARE) unsaved.close();
               }}
               onPointerCancel={() => { dragFrom.current = null; }}
               className="-mt-4 flex h-11 shrink-0 touch-none items-start justify-center pt-[15px]"
@@ -123,7 +127,7 @@ export default function SceneCopyDialog({ kind, sourceName, tableName, onSubmit,
               <div className="min-w-0 flex-1">
                 <DialogHeading icon={kind === 'saveAsTemplate' ? CopyPlus : Copy} title={TEXT[kind].title} subtitle={sourceName} titleId={titleId} />
               </div>
-              <button type="button" onClick={onClose} disabled={busy} aria-label="Close" title="Close" className={cn(CLOSE_BUTTON, '-my-0.5')}>
+              <button type="button" onClick={unsaved.close} disabled={busy} aria-label="Close" title="Close" className={cn(CLOSE_BUTTON, '-my-0.5')}>
                 <X className="size-[1.125rem]" aria-hidden="true" />
               </button>
             </div>
@@ -146,7 +150,7 @@ export default function SceneCopyDialog({ kind, sourceName, tableName, onSubmit,
             <Hint id={helpId} className="mt-1 text-center">{help}</Hint>
             {error && <p role="alert" className="text-center text-sm text-danger-ink">{error}</p>}
             <div className={cn(DIALOG_ACTIONS, 'mt-u8')}>
-              <Button type="button" variant="soft" onClick={onClose} disabled={busy}>Cancel</Button>
+              <Button type="button" variant="soft" onClick={unsaved.close} disabled={busy}>Cancel</Button>
               <Button type="submit" variant="soft-accent" disabled={busy || !name.trim()} aria-describedby={helpId}>
                 {TEXT[kind].submit}
               </Button>
@@ -155,5 +159,5 @@ export default function SceneCopyDialog({ kind, sourceName, tableName, onSubmit,
         </div>
       </div>
     </FloatingLayer>
-  );
+  </>);
 }

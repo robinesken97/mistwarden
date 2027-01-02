@@ -29,6 +29,7 @@ export default function FloatingLayer({ children, motion = menuMotion }: Floatin
     if (!all || !motion) return undefined;
     const ends = new Map<Element, (() => void) | undefined>();
     // React tells an observer of each element as it comes and as it goes.
+    // shortcut: also of what a portal right among the children holds, which both would move; put such a window beside the layer.
     const watch = {
       observe: (el: Element) => { ends.set(el, motion(el as HTMLElement)); },
       unobserve: (el: Element) => { ends.get(el)?.(); ends.delete(el); },

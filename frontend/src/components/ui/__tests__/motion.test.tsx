@@ -3,7 +3,7 @@ import { act, render, screen } from '@testing-library/react';
 import { StrictMode, useRef } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import FloatingLayer from '../FloatingLayer';
-import { cardMotion, hintMotion, menuMotion, useMotionRef, type Motion } from '../slideAway';
+import { cardMotion, glide, hintMotion, menuMotion, tokenCardMotion, useMotionRef, type Motion } from '../slideAway';
 
 type Run = { el: HTMLElement; frames: Keyframe[]; timing: KeyframeAnimationOptions; run: { onfinish: null | (() => void); playState: string } };
 const runs: Run[] = [];
@@ -96,4 +96,23 @@ it('comes and goes at once with reduced motion', async () => {
   await act(async () => view.rerender(<Card open={false} move={menuMotion} />));
   expect(runs).toHaveLength(0);
   expect(ghosts()).toHaveLength(0);
+});
+
+it('swaps one token card for the next without a movement', async () => {
+  const At = ({ id }: { id: string }) => <div><p key={id} ref={tokenCardMotion} data-token-hover="">{id}</p></div>;
+  const view = render(<At id="a" />);
+  await finish();
+  await act(async () => view.rerender(<At id="b" />));
+  expect(ghosts()).toHaveLength(0);
+  expect(runs.filter((r) => r.el.textContent === 'b')).toHaveLength(0);
+  await act(async () => view.unmount());
+});
+
+it('glides what stays in a stack to its new place', () => {
+  const stack = document.body.appendChild(document.createElement('div'));
+  const [a, b] = [0, 1].map(() => stack.appendChild(document.createElement('p')));
+  for (const el of [a, b]) Object.assign(el, { getAnimations: () => [], getBoundingClientRect: () => ({ top: 50 * [...stack.children].indexOf(el) }) });
+  glide(stack, () => a.remove());
+  expect(runs).toMatchObject([{ el: b, frames: [{ transform: 'translateY(50px)' }, { transform: 'none' }] }]);
+  stack.remove();
 });

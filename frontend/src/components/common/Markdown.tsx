@@ -46,6 +46,7 @@ import remarkBreaks from 'remark-breaks';
 import { RulePart } from '@/components/ui/RuleText';
 import { PICTURE_VERSION_QUERY } from '@/constants/assetLimits';
 import type { RuleFigures, RuleTextPart } from '@/utils/ruleTerms';
+import rehypeFigureColumn from '@/utils/figureColumn';
 import rehypeRuleTerms, { RULE_TERM_TAG } from '@/utils/ruleTermsMarkdown';
 
 const plugins = [remarkGfm, remarkBreaks];
@@ -86,9 +87,12 @@ const components: Components = {
       {children}
     </a>
   ),
+  // No word in a cell is ever cut, so a table wider than its text scrolls on its own.
+  table: ({ children }) => <div className="table-scroll"><table>{children}</table></div>,
 };
 
-const termPlugins = [rehypeRuleTerms];
+const plainPlugins = [rehypeFigureColumn];
+const termPlugins = [rehypeFigureColumn, rehypeRuleTerms];
 const termComponents = {
   ...components,
   [RULE_TERM_TAG]: ({ node }: { node: { part: RuleTextPart } }) => <RulePart {...node.part} />,
@@ -105,7 +109,7 @@ interface MarkdownProps {
 export default function Markdown({ children, terms = false, figures }: MarkdownProps) {
   // The same element again while the text stays, so an opened text is read once however often its row is drawn.
   return useMemo(() => (
-    <ReactMarkdown remarkPlugins={plugins} rehypePlugins={!terms ? undefined : figures ? [[rehypeRuleTerms, figures]] : termPlugins} components={terms ? termComponents : components}>
+    <ReactMarkdown remarkPlugins={plugins} rehypePlugins={!terms ? plainPlugins : figures ? [rehypeFigureColumn, [rehypeRuleTerms, figures]] : termPlugins} components={terms ? termComponents : components}>
       {children}
     </ReactMarkdown>
   ), [children, terms, figures]);

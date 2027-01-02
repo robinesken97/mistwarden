@@ -176,7 +176,7 @@ function motion(of: (el: HTMLElement) => Movement): Motion {
       if (gone || !el.isConnected) return;
       seen = true;
       const as = of(el);
-      const before = as.swaps && el.parentElement?.querySelector(`:scope > [data-window-leaving]:is(${as.swaps})`);
+      const before = as.swaps && [...(el.parentElement?.children ?? [])].find((c) => c.hasAttribute('data-window-leaving') && c.matches(as.swaps!));
       if (before) return before.remove();
       for (const part of moving(el)) {
         const run = part.animate([{ offset: 0, ...frame(part, as) }], { duration: as.into, easing: 'ease-out' });

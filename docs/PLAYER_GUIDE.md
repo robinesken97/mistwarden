@@ -674,6 +674,8 @@ When you're done, click **End turn** under **Your turn** at the panel's foot and
 
 If your DM marked your character **surprised** when the fight started, you can't move or act on your first turn and can't take reactions until it ends; just click **End turn**.
 
+If a fight breaks out in the night, whoever slept is **Asleep**, and unconscious until hurt or woken. Stand within 5 feet of them with your own character and press **Wake** in their token's menu on the map. In a fight that takes your action.
+
 **Days between adventures.** Tell your DM how your character spends them, such as crafting, training, working for pay, gambling or a night out. Your DM enters it, the coins leave or reach your purse, and the checks that were rolled for you stand in the **Dice** tab, where only you and your DM see them.
 
 **Traps in a fight.** A trap may act again in every round. Your DM says what it does. To stop it, leave its area or ask to disable it.

@@ -73,6 +73,7 @@ const TESTED: Record<string, string> = {
   'POST /api/campaigns/:campaignId/maps/:mapId/travel': 'websocket/__tests__/travelMap.integration.test.ts',
   'POST /api/campaigns/:campaignId/maps/:mapId/travel/undo': 'websocket/__tests__/travelMap.integration.test.ts',
   'POST /api/campaigns/:campaignId/maps/:mapId/travel/scene': 'websocket/__tests__/travelMap.integration.test.ts',
+  'POST /api/campaigns/:campaignId/maps/:mapId/travel/night': 'websocket/__tests__/beforeFight.integration.test.ts',
   'POST /api/campaigns/:campaignId/travel/preview': 'websocket/__tests__/campaignTravel.integration.test.ts',
   'POST /api/campaigns/:campaignId/travel/apply': 'websocket/__tests__/campaignTravel.integration.test.ts',
   'POST /api/campaigns/:campaignId/travel/confirm': 'websocket/__tests__/campaignTravel.integration.test.ts',

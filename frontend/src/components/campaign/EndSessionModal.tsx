@@ -14,10 +14,10 @@ import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import { cn } from '@/utils/cn';
 import { Block, BlockStack, Button, Hint, Modal, Textarea } from '@/components/ui';
 import { ModalLead } from '@/components/ui/Modal';
-import { UnsavedDialog } from '@/components/common/ConfirmDialog';
 import { formatDuration } from '@/utils/format';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import type { OpenSession } from '@/types';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 const FORM_ID = 'end-session-form';
 const NOTES_ID = 'end-session-notes';
@@ -51,9 +51,10 @@ export default function EndSessionModal({
   isSubmitting,
   error,
 }: EndSessionModalProps) {
-  const [notes, setNotes] = useState(session.notes ?? '');
-  const [asking, setAsking] = useState(false);
-  const requestClose = () => (notes !== (session.notes ?? '') ? setAsking(true) : onClose());
+  // As opened: `session` is live, and a recap saved meanwhile elsewhere is no change of this text.
+  const [opened] = useState(session.notes ?? '');
+  const [notes, setNotes] = useState(opened);
+  const unsaved = useUnsaved(notes !== opened, onClose, { busy: isSubmitting });
 
   const duration = formatDuration(timePlayed(session), 'words');
 
@@ -66,7 +67,7 @@ export default function EndSessionModal({
     <>
     <Modal mid
       open
-      onClose={requestClose}
+      onClose={unsaved.close}
       title="End session"
       subtitle={[`Session ${session.sessionNumber}`, <><Hourglass aria-hidden="true" className={cn('mr-1 inline-block size-4.5', ICON_ON_CAPS_18)} />{duration}</>]}
       icon={Square}
@@ -74,7 +75,7 @@ export default function EndSessionModal({
       closeDisabled={isSubmitting}
       footer={
         <>
-          <Button type="button" onClick={requestClose} disabled={isSubmitting} variant="soft">
+          <Button type="button" onClick={unsaved.close} disabled={isSubmitting} variant="soft">
             Cancel
           </Button>
           {/* The footer stands outside the form, so the one submit button names it: Enter in the form still ends the session, and only this button submits. */}
@@ -111,7 +112,7 @@ export default function EndSessionModal({
         </BlockStack>
       </form>
     </Modal>
-    <UnsavedDialog isOpen={asking} onConfirm={onClose} onCancel={() => setAsking(false)} />
+    {unsaved.dialog}
     </>
   );
 }

@@ -264,7 +264,7 @@ function OptionsLibraryContent() {
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const shownButton: ShownButton = (entryKind, entry) => (isGM && entry.dmOnly ? (
     <SheetRowButton
-      aria-label={`${entry.shownToPlayers ? 'Hide' : 'Show'} ${entry.name}`}
+      aria-label={`${entry.shownToPlayers ? 'Hide' : 'Show'} ${entry.name} ${entry.shownToPlayers ? 'from' : 'to'} players`}
       onClick={() => void toggle(entryKind, entry).then((text) => setMessage({ ok: true, text }), (err) => setMessage({ ok: false, text: apiErrorMessage(err) ?? 'Could not change who sees the entry.' }))}
     >
       {entry.shownToPlayers ? 'Hide' : 'Show'}

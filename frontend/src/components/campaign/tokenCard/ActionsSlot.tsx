@@ -3,6 +3,7 @@
 // `statActions`; no stat block is sent to them). The rows are the creature block's own (map/creature/BlockTab.tsx).
 
 import type { NpcStatBlock } from '@/types';
+import { Hint } from '@/components/ui/Block';
 import BlockTab from '../map/creature/BlockTab';
 import { CreatureFoot } from '../map/creature/CreatureBar';
 import { useCreatureAim } from '../map/creature/useCreatureAim';
@@ -18,6 +19,7 @@ function Actions({ token, onRoll }: Props) {
   const statBlock: NpcStatBlock = { ac: 0, speed: '', abilities: NONE, actions: of('action'), bonusActions: of('bonus'), reactions: of('reaction') };
   return (
     <div className="empty:hidden">
+      {token.onCommand && <Hint className="mb-3">It moves, dodges and reacts by itself. Anything else takes its owner&apos;s bonus action.</Hint>}
       <BlockTab statBlock={statBlock} onRoll={onRoll} aim={aim} />
       <CreatureFoot tokenId={token.id} />
     </div>

@@ -247,8 +247,9 @@ async function spend(using: Using, { points, target, which, typed }: FeatureUseO
     if (taken.ok && typed) await logTyped(using, holder, 'damage' in does.action ? 'damage' : 'heal', typed);
     return taken;
   };
+  const unit = collectSheetFeatures(sheet).some((f) => f.pool && baseFeatureName(f.name) === baseFeatureName(payers[0] ?? '')) ? 'point' : 'use';
   const used = await carryUse(io, member.campaignId, holder, { source: { kind: 'feature', name }, trigger: { on: 'used', ...does } }, sheet,
-    !onto ? undefined : harms ? { tokenId: onto.at.token.id } : { other: onto.at }, { pay, price: block.slot ? `a level ${points} slot` : `${points} ${payers[0]}` });
+    !onto ? undefined : harms ? { tokenId: onto.at.token.id } : { other: onto.at }, { pay, price: block.slot ? `a level ${points} slot` : `${points} ${unit}${points === 1 ? '' : 's'} of ${payers[0]}` });
   return used.ok ? done(using, used.asked && { asked: true }) : used;
 }
 
@@ -320,7 +321,7 @@ async function order(using: Using, { target, which }: FeatureUseOf<'order'>): Pr
   }
   await offerReaction(io, campaignId, token, {
     kind: 'event', reactorTokenId: token.id, mapId: mapId!, reactorName: tokenDisplayName(token), triggerTokenId: own?.token.id ?? null, triggerName: own ? tokenPublicName(own.token) : null,
-    text: `${name}: ${does}.`, mode: 'auto', options: block.does.map((d) => ({ key: d, name: d === 'attack' ? 'Attack' : 'Move' })), ...(!block.reaction && { free: true as const }),
+    title: name, text: `${name}: ${does}.`, mode: 'auto', options: block.does.map((d) => ({ key: d, name: d === 'attack' ? 'Attack' : 'Move' })), ...(!block.reaction && { free: true as const }),
   }, reactionTimeoutMs(using.settings.automation), closeOrder(campaignId, name, block), { on: `order:${randomUUID()}`, turnId: fight.turnId, turnsBegun: fight.turnsBegun?.[token.id] ?? 0, ...(!block.reaction && { free: true as const }) });
   return done(using, { asked: true });
 }

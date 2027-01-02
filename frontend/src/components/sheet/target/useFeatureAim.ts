@@ -74,7 +74,7 @@ export function useFeatureAim(props: SheetProps, core: SheetCore) {
         const { need, self } = decision.pressed;
         const reach = facts.area.shape === 'one' ? { reach: facts.area.feet } : null;
         chooseTargets({
-          ...place.ctx, source: { key, name: entry.name, symbol, sheet: sheetId }, self, reachFt: reachFtOf(reach), without: byHand,
+          ...place.ctx, source: { key, name: entry.name, symbol, sheet: sheetId }, self, side: reach ? 'foe' : undefined, reachFt: reachFtOf(reach), without: byHand,
           // An area about its user has nothing to choose: sent at once, with no creature named.
           need: need ?? { kind: 'several', min: 0, max: 0 }, send: sendPress({ pressed: decision.pressed, ask: place.ask }),
         });

@@ -79,6 +79,7 @@ import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawi
 import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
 import { afterRide, placeBeside, tellMet, tooSmall, unseenTokens } from '../services/riding';
 import { afterEncounterSettings } from '../services/encounters';
+import { releaseAsSeen } from '../services/calendar';
 import { endStealthElsewhere } from '../services/stealth';
 import { paceAtScene } from '../services/travelPace';
 import { closerToFear, fearOnMove, tellFear, type FearTold } from '../services/bindingSources';
@@ -2420,6 +2421,7 @@ export async function addTokenLocked(
 /** What the table is told once tokens were added. Of a spell's creatures the caster is one, so one plan speaks for all. */
 export async function afterTokensAdded(campaignId: string, mapId: string, userId: string, added: readonly AddedToken[]): Promise<void> {
   resendSoonIfCurrent(campaignId, mapId);
+  await releaseAsSeen(campaignId, mapId, added.map((a) => a.token as Token));
   const summoned = added.find((a) => a.summoned)?.summoned;
   if (summoned) await afterSummonMarked(campaignId, summoned);
   await askBoons(campaignId, mapId, added.map((a) => a.token as Token));
@@ -3123,6 +3125,8 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // Hidden or shown, its name decides whether the effects on its sheet go by the sheet or by the token (services/effects.ts projectEffects).
     if (updatedToken.characterId && (updatedToken.nameHidden === true) !== (existingToken.nameHidden === true)) await resendEffects(campaignId);
 
+    // A creature shown where the group is, in the night it broke off, says so itself.
+    if (existingToken.visible === false) await releaseAsSeen(campaignId, mapId, [updatedToken]);
     if ((updatedToken.visible !== false) !== (existingToken.visible !== false) || (updatedToken.obscured === true) !== (existingToken.obscured === true)) {
       await bestEffort('auras after a token was hidden or shown', () => aurasAfterShown(getSocketInstance(), campaignId, mapId, [tokenId]));
     }

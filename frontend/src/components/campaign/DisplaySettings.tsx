@@ -12,7 +12,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { MonitorCog, ScanEye } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Tooltip from '@/components/ui/Tooltip';
-import { DICE_MODES, type DiceMode } from '@/dice/mode';
+import { DICE_MODES, device, type DiceMode } from '@/dice/mode';
 import { diceSoundOn, setDiceSound } from '@/dice/sound';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { DICE_MODE_KEY, diceMode, FOG_MIST_EVENT, FOG_MIST_KEY, FOG_MIST_MODES, fogMistMode, type FogMistMode } from './DiceOverlay';
@@ -75,6 +75,7 @@ export function DisplaySettings() {
         value={dice}
         onChange={(v) => { if (!v) return; setDice(v); optionalStorage.setItem(DICE_MODE_KEY, v); }}
       />
+      {dice === '3d' && device.software && <Hint>This browser draws without a graphics card, so the dice are thrown in the simple view.</Hint>}
       <BlockRows>
         {toggle('Dice sound', 'You hear the dice of every roll you see.', sound, (v) => { setSound(v); setDiceSound(v); })}
       </BlockRows>

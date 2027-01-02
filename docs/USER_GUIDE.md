@@ -117,7 +117,7 @@ The **Activity** tab of the Admin Panel, reloaded with its **Refresh** button, h
 
 - creates, invites, approves or deletes an account;
 - makes someone an administrator, or takes the role away;
-- grants or takes away **Global assets** or **Templates** (editing anyone's character template);
+- grants or takes away **Manage global assets** (uploading files everyone can see, changing and deleting one's own) or **Edit all templates** (changing and deleting anyone's character templates);
 - changes someone else's email address, display name, avatar or bio (the line says the bio changed and keeps none of its text);
 - resets someone's password or two-factor authentication, or sends them a reset link or an invitation;
 - clears an account's sign-in lock;
@@ -137,7 +137,7 @@ The instance writes lines of its own too, such as an account locked after too ma
 | **Level** | **Info**, or **Warning** for the more serious actions, such as deleting an account or changing someone's email address. The symbol before the line shows it, and the opened line names it |
 | What changed | In the opened line, for a change to an account or to the settings: each value before and after, except a bio, which shows only "Bio: changed". Lines about the settings written by earlier versions list every setting that was sent, with its new value only |
 
-**What the log keeps, and for how long.** Lines are kept for as long as the instance exists: nothing removes them, and there is no control to clear them. A line names the account it was about by its email address, and deleting that account leaves the line as it is. The administrator's name is looked up each time the tab opens, so if their own account is deleted later, their lines stay and show **Deleted account** instead. **What a line stores about an account change.** The email address, display name and avatar address before and after, and whether Global Assets and template editing were granted or taken away. For a bio it stores only that the bio changed: none of the old or new text is kept, so nothing a person wrote about themselves stays in the log. Lines written by earlier versions, CozyVTT's included, still hold the bio text they stored. They are not rewritten. The log is part of every backup.
+**What the log keeps, and for how long.** Lines are kept for as long as the instance exists: nothing removes them, and there is no control to clear them. A line names the account it was about by its email address, and deleting that account leaves the line as it is. The administrator's name is looked up each time the tab opens, so if their own account is deleted later, their lines stay and show **Deleted account** instead. **What a line stores about an account change.** The email address, display name and avatar address before and after, and whether managing global assets and editing all templates were granted or taken away. For a bio it stores only that the bio changed: none of the old or new text is kept, so nothing a person wrote about themselves stays in the log. Lines written by earlier versions, CozyVTT's included, still hold the bio text they stored. They are not rewritten. The log is part of every backup.
 
 ### Campaign Roles
 
@@ -575,7 +575,7 @@ Click **Upload asset** to add a new asset. You'll choose:
 - The **Scope**, which is where this asset lives:
   - **Personal** — Only you can see and use it
   - **Campaign** — Belongs to a specific campaign: one you run, or, for a token picture, one you play in. Its DM sees all of it. Players and spectators do not find the token pictures and sounds of others in their asset library or when they pick a picture, since the names would tell them what is to come. They still see the tokens on the map and hear what plays. A map picture's players and spectators see it only while a table they sit at is on a map using it, or in a document shared with the campaign, and it leaves their library when the table moves on, so a map the DM is preparing stays a surprise. A player who put such a picture in their own notes, or chose it as a character's picture, may stop seeing it there once the table leaves that map, and a browser that has shown it before can go on showing it from its cache
-  - **Global** — Available platform-wide (administrators, and users an administrator gave **Global assets**)
+  - **Global** — Available platform-wide (administrators, and users an administrator gave **Manage global assets**)
 - Optional tags for easy filtering later: up to 50, each up to 50 characters
 
 *GIF pending — Uploading a new map asset.*
@@ -584,7 +584,7 @@ Click **Upload asset** to add a new asset. You'll choose:
 
 Click **Import ZIP** beside **Upload asset** to add a whole collection at once, such as a folder of token pictures downloaded as a ZIP. Every picture becomes an asset of its own, named after its file (underscores read as spaces) and tagged with the folders it sits in: `Beasts/Horses/brown_horse.png` becomes "brown horse", tagged Beasts and Horses, so searching for *Horses* finds it here and in the token picker. You choose:
 - **Tokens** or **Maps**
-- Where they go: **Personal**, **Campaign** (a campaign you run as its DM) or **Global** (administrators, and users an administrator gave **Global assets**)
+- Where they go: **Personal**, **Campaign** (a campaign you run as its DM) or **Global** (administrators, and users an administrator gave **Manage global assets**)
 - **Extra tags** given to every picture
 - **Leave out the shared top folder** (on at first): when every picture sits in one folder, usually the downloaded folder's own name, that folder does not become a tag
 - **Import duplicates too** (off at first): a picture whose name and tags an asset of that kind already has in that library is skipped otherwise
@@ -604,7 +604,7 @@ Click any asset to open its details on the right, with its preview, description 
 - an asset in your **Personal** library
 - any asset in the library of a campaign you run as its DM
 - an asset you uploaded to a campaign you play in, while you are still in it and nothing uses it but your own characters, the tokens you control and your own documents. Otherwise it is refused, and the DM can do it
-- a **Global** asset you uploaded, while you still have **Global assets**
+- a **Global** asset you uploaded, while you still have **Manage global assets**
 - any asset at all, as an administrator
 
 Just after an upgrade from a version before 1.6.0, deleting or moving an asset in a campaign you play in first checks up to 100 of the older documents of its other members for the pictures they show. While some are left unchecked, it is refused with a message saying so: try again later. If the file of such a document is missing or cannot be read, only the campaign's DM can delete or move the asset.

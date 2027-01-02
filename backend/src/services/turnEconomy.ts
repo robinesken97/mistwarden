@@ -942,7 +942,7 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
   contests.set(held.contest.id, held);
   // A grapple and a shove are attacks: they give the position away.
   await bestEffort('stealth.attack', () => endHiding(actor.campaignId, attacker, 'attack', target));
-  await tellAttackOutsideFight(io, actor.campaignId, data.mapId, attacker, target);
+  tellAttackOutsideFight(io, actor.campaignId, data.mapId, attacker, target);
   stirred(actor.campaignId, { tokenId: attacker.id });
   wardsAnswered(actor.campaignId, attacker.id);
   await bestEffort('combat.ward', () => endWardOf(io, actor.campaignId, attacker, 'attack', null));

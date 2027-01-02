@@ -9,7 +9,7 @@
 // strip across the map's foot (RailCard with `strip`).
 // ============================================
 
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
 import { Ellipsis, X, type LucideIcon } from 'lucide-react';
 import { CLOSE_BUTTON } from '@/components/ui/Modal';
 import TitleTile from '@/components/ui/TitleTile';
@@ -599,7 +599,7 @@ export function RailCard({ title, line, label = title, icon: Icon, onClose, clos
 }
 
 /** A card's tabs (GM tools' Fog · Walls · Lights · Terrain): the sheet's tab bar (sheet-head/HeadTabs), a tab's count as its badge. */
-export function CardTabs<T extends string>({ label, tabs, value, onChange }: { label: string; tabs: { value: T; label: string; icon: LucideIcon; count?: number; tour?: string }[]; value: T; onChange: (value: T) => void }) {
+export function CardTabs<T extends string>({ label, tabs, value, onChange }: { label: string; tabs: { value: T; label: string; icon: ComponentType<{ className?: string }>; count?: number; tour?: string }[]; value: T; onChange: (value: T) => void }) {
   return (
     <PressedTabs
       id={useId()}

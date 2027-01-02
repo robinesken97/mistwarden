@@ -20,7 +20,7 @@ import { withMapsLocked, writersWaitingFor } from '../../utils/mapTokens';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { sendEffectsState } from '../../services/effects';
 import { clearEncounters, closeStaleEncounter, lookForEncounters, resetEncounters, type AttackOutsideFight, type EncounterClosed, type EncounterNear, type EncounterSpotted, type EncounterStarted, type SpottedPair } from '../../services/encounters';
-import { addCombatants, endCombat, forgetSentOrders, startCombat } from '../../services/initiative';
+import { addCombatants, endCombat, forgetSentOrders, removeCombatant, startCombat } from '../../services/initiative';
 import type { InitiativeAsk, InitiativeMissing } from '../../services/initiativeAsks';
 import * as rolls from '../../services/initiative';
 import { clearStealth, rollStealth } from '../../services/stealth';
@@ -440,7 +440,7 @@ describe('an attack out of hiding before the fight', () => {
     await hide('brann', 20);
     expect(await strike()).toMatchObject({ ok: true });
     await settled();
-    expect(attacks()).toEqual([{ mapId, attacker: { tokenId: 'brann', name: 'brann' }, target: { tokenId: 'goblin', name: 'goblin' } }]);
+    expect(attacks()).toMatchObject([{ mapId, attacker: { tokenId: 'brann', name: 'brann' }, target: { tokenId: 'goblin', name: 'goblin' }, surprise: { surprised: ['goblin'], unknown: [] }, surpriseWhy: expect.arrayContaining([expect.objectContaining({ tokenId: 'goblin', surprised: true })]) }]);
     for (const socket of [player, other, spec]) expect(heard.get(socket)!.filter(([e]) => e.startsWith('encounter'))).toEqual([]);
     // It hides no longer.
     expect(await call(gm, 'stealth.compare', {})).toEqual({ ok: true, hidden: [] });
@@ -478,6 +478,7 @@ describe('an attack out of hiding before the fight', () => {
   it('is over with the start of the fight, and an attack in one is told nobody', async () => {
     await hide('brann', 20);
     await strike();
+    await settled();
     await inOrder('brann', 'goblin');
     await startCombat(server.io, dm());
     expect(await suggested()).toEqual([]);
@@ -566,6 +567,25 @@ describe('when it looks', () => {
     expect(await look()).toEqual([]);
     await endCombat(server.io, dm());
     expect(closed()).toEqual(['started']);
+    expect(await look()).toEqual(['goblin<>brann']);
+  });
+
+  it.each([
+    ['its last combatant is removed', async () => { await removeCombatant(server.io, dm(), { tokenId: 'goblin' }); }],
+    ['its last combatant\'s token is deleted', async () => {
+      const agent = request.agent(createTestApp());
+      await agent.post('/api/auth/login').send({ email: email('gm'), password: TEST_PASSWORD }).expect(200);
+      await agent.delete(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/goblin`).expect(200);
+    }],
+  ])('tells anew of who is in sight once a fight is over as %s', async (_what, empty) => {
+    expect(await look()).toHaveLength(1);
+    await addCombatants(server.io, dm(), { tokenIds: ['goblin'], mapId });
+    await startCombat(server.io, dm());
+    expect(await look()).toEqual([]);
+    await empty();
+    await settled();
+    expect(getState(campaignId).active).toBe(false);
+    await place(brann(), goblin());
     expect(await look()).toEqual(['goblin<>brann']);
   });
 

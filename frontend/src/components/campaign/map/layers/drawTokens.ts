@@ -590,7 +590,7 @@ export function drawTokens(
   /** HP bars, drawn after every token as the plates are, so a token below never covers one. */
   const bars: Array<{ x: number; y: number; discPx: number; hp: { current: number; max: number; temp: number }; fill: string; alpha: number; playersSee?: boolean }> = [];
   /** The state badges, over the bars and plates as the mock layers them. */
-  const badgeRows: Array<{ x: number; y: number; box: number; radius: number; square: boolean; badges: StateBadge[]; marks: TokenMark[] }> = [];
+  const badgeRows: Array<{ x: number; y: number; box: number; radius: number; square: boolean; alpha: number; badges: StateBadge[]; marks: TokenMark[] }> = [];
   /** Where each token this viewer is drawn stands, for the links between them. */
   const placed = new Map<string, Placed>();
   /**
@@ -877,7 +877,7 @@ export function drawTokens(
     }
     // A Tiny token's compact display keeps its own dot for the states (drawCompact) and still shows its marks.
     if (compact) drawCompact(ctx, centerX, centerY, radius, zoom, scale, hpSource, hpFill, badges);
-    if (marks.length > 0 || (!compact && badges.length > 0)) badgeRows.push({ x: centerX, y: centerY, box, radius: radius * zoom, square, badges: compact ? [] : badges, marks });
+    if (marks.length > 0 || (!compact && badges.length > 0)) badgeRows.push({ x: centerX, y: centerY, box, radius: radius * zoom, square, alpha: target === 'dim' ? TARGET_DIM_ALPHA : 1, badges: compact ? [] : badges, marks });
 
     // Hover border: the mouse is over the token (a wash alone did not show on a pale picture, so the outline stays).
     if (state.hoverTokenId === token.id && !(selected && state.hoverOnSelected)) {
@@ -907,7 +907,7 @@ export function drawTokens(
         of: { x: centerX, y: centerY }, up: !!side && side.y > 0.2, r: radius, x: centerX, y: underneath, name: nameShown ? plateName : '',
         marks: {
           nameHidden: nameShown && isGM && token.nameHidden === true, tokenHidden: isGM && isHiddenFromPlayers, eye: saidOnPlate && isGM && isHiddenFromPlayers,
-          elevation: nameShown && !masked ? token.elevation : undefined, active, disposition: cue ?? undefined, outOfReach: target === 'dim',
+          elevation: nameShown && !masked ? token.elevation : undefined, active, disposition: cue ?? undefined, outOfReach: target === 'dim' && !targets!.barred.has(token.id), notFor: target === 'dim' && targets!.barred.has(token.id),
         },
       });
     }
@@ -947,6 +947,7 @@ export function drawTokens(
   }
   for (const row of badgeRows) {
     ctx.save();
+    ctx.globalAlpha = row.alpha;
     ctx.translate(row.x, row.y);
     ctx.scale(1 / zoom, 1 / zoom);
     const layout = badgeLayout(row.box, row.radius, scale, row.square);

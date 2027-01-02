@@ -36,7 +36,7 @@
 import { randomUUID } from 'crypto';
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
-import { inBackgroundAfter } from '../utils/backgroundWork';
+import { inBackground, inBackgroundAfter } from '../utils/backgroundWork';
 import logger from '../utils/logger';
 import { onMapWritten, withMapsLocked } from '../utils/mapTokens';
 import { readTokens, toJson } from '../utils/prisma-json';
@@ -44,7 +44,7 @@ import { tokenDistanceFt } from '../utils/rules/targetContext';
 import { groupsOf, within } from '../utils/tokenGroups';
 import type { EncounterStart } from '../validators/encounters';
 import type { AuthenticatedFields } from '../websocket/auth';
-import { getState } from '../websocket/initiativeState';
+import { getState, onFightEmptied } from '../websocket/initiativeState';
 import { broadcastMapData, type Token } from '../websocket/shared';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import { aurasAfterShown } from './areaZones';
@@ -53,6 +53,7 @@ import { addCombatants, askInitiative, FIGHT_RUNS, NO_FIGHT, resendInitiativeSta
 import { playedTokens } from './initiativeAsks';
 import { resendSheetHp } from './sheetHp';
 import { partyCharacters, sidesOf } from './sides';
+import { releaseAsSeen } from './calendar';
 import { anyHiding, livingOf, onStealthKept, sneaksTooFast, surpriseAmong, whoSeesWhom, type SurpriseSuggestion, type SurpriseWhy } from './stealth';
 import { campaignSettings, mapTokens, surpriseSkipsTurn, type EconomyActor, type Outcome } from './turnEconomy';
 
@@ -97,8 +98,8 @@ export const FAR_FT = 90;
 export interface NearGroup { creatures: SpottedPair['creature'][]; nearestFt: number; /** As SpottedPair's. */ isNew: boolean }
 /** `encounter.near`: the whole open hint each time, to the GMs alone. */
 export interface EncounterNear { encounterId: string; mapId: string; groups: NearGroup[] }
-/** `encounter.attack`: to the GMs alone. */
-export interface AttackOutsideFight { mapId: string; attacker: { tokenId: string; name: string }; target: { tokenId: string; name: string } }
+/** `encounter.attack`: to the GMs alone. `surprise`, `surpriseWhy`: of the two, as EncounterSpotted has them. */
+export interface AttackOutsideFight { mapId: string; attacker: { tokenId: string; name: string }; target: { tokenId: string; name: string }; surprise: SurpriseSuggestion; surpriseWhy: SurpriseWhy[] }
 
 /** Why an encounter, or the hint before it, is open no longer. */
 export type EncounterCloseReason = 'spotted' | 'sneaking' | 'gone' | 'dismissed' | 'reset' | 'started' | 'joined' | 'ended' | 'map' | 'session' | 'off';
@@ -372,17 +373,25 @@ function closeHintAsPartyHides(campaignId: string, token: Token): void {
 }
 
 /** An attack was made: where no fight runs the DMs are told who attacked whom, as `encounter.start` takes them. */
-export async function tellAttackOutsideFight(io: Server, campaignId: string, mapId: string, attacker: Token, target: Token): Promise<void> {
+export function tellAttackOutsideFight(io: Server, campaignId: string, mapId: string, attacker: Token, target: Token): void {
   if (getState(campaignId).active) return;
-  const attack: AttackOutsideFight = { mapId, attacker: { tokenId: attacker.id, name: attacker.name }, target: { tokenId: target.id, name: target.name } };
-  await tellDms(io, campaignId, (gm) => gm.emit('encounter.attack', attack));
+  // Who is surprised takes a look at the whole map: the attack's answer does not wait for it.
+  inBackground('encounter', async () => {
+    const { suggestion, why } = await surpriseAmong(campaignId, [attacker, target].map((t) => ({ tokenId: t.id, mapId })));
+    if (getState(campaignId).active) return;
+    const attack: AttackOutsideFight = { mapId, attacker: { tokenId: attacker.id, name: attacker.name }, target: { tokenId: target.id, name: target.name }, surprise: suggestion, surpriseWhy: why };
+    await tellDms(io, campaignId, (gm) => gm.emit('encounter.attack', attack));
+  });
 }
 
 let unhook: (() => void) | null = null;
-/** Look after every write to a map, once per process. */
+/** Look after every write to a map, and forget who met as a fight's last token is deleted; once per process. */
 export function registerEncounterHooks(): void {
   if (unhook) return;
-  const stops = [onMapWritten(lookSoon), onStealthKept(closeHintAsPartyHides)];
+  const stops = [
+    onMapWritten(lookSoon), onStealthKept(closeHintAsPartyHides),
+    onFightEmptied((campaignId) => inBackground('encounter', () => forgetEncounters(getSocketInstance(), campaignId, 'ended'))),
+  ];
   unhook = () => stops.forEach((stop) => stop());
 }
 
@@ -448,6 +457,8 @@ async function showTokens(io: Server, campaignId: string, mapId: string, tokenId
   });
   if (shown.length === 0) return [];
   const ids = shown.map((t) => t.id);
+  // Where the players see what broke their rest they may know the time.
+  await releaseAsSeen(campaignId, mapId, shown.map((t) => ({ ...t, visible: true })));
   await bestEffort('the map after an encounter was shown', () => broadcastMapData(io, campaignId, { id: mapId }));
   await resendInitiativeState(io, campaignId);
   await bestEffort('auras after an encounter was shown', () => aurasAfterShown(io, campaignId, mapId, ids));

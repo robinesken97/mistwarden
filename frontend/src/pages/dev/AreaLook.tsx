@@ -192,7 +192,7 @@ function paint(ctx: CanvasRenderingContext2D, map: HTMLImageElement, s: Scene, s
     for (const t of tokens) if (areaHitsToken(outline, FRAME, t, areaHitFor(aimed, FRAME))) marks.set(t.id, 'can');
   }
 
-  const tokenState = tokenDraw(tokens, s, marks.size ? { shade: false, marks, rays: null } : null);
+  const tokenState = tokenDraw(tokens, s, marks.size ? { shade: false, marks, rays: null, barred: new Map<string, string>() } : null);
   ctx.save();
   drawTokens(ctx, tokenState, vp);
   ctx.restore();

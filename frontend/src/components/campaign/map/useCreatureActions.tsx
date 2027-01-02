@@ -10,8 +10,9 @@
 import { useState, type ReactNode } from 'react';
 import { api } from '@/services/api';
 import type socketClient from '@/services/socket';
+import { useBeforeFight } from '@/stores/beforeFightStore';
 import { useGameStore } from '@/stores/gameStore';
-import type { Campaign, Token } from '@/types';
+import type { Campaign, CampaignMap, Token } from '@/types';
 import type { WeaknessAck } from '@/types/creatureActions';
 import { playedGameSystem } from '@/constants/game-systems';
 import { apiErrorMessage } from '@/utils/errors';
@@ -19,10 +20,11 @@ import { asSentence } from '@/utils/format';
 import { recklessEffect } from '@/utils/rules/effects/attacks';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import AfflictionDialog from '@/components/campaign/AfflictionDialog';
-import { creatureMenuView, type CreatureMenuView } from './creatureMenu';
+import { hideWithStealth, stopHiding } from '../sneaking';
+import { creatureMenuView, sleeps, wakerOf, type CreatureMenuView } from './creatureMenu';
 import type { TokenMenuActions } from './tokenMenuItems';
 
-type Socket = Pick<typeof socketClient, 'rollInitiativeGroup' | 'setInLair' | 'markOutOfBreath' | 'setOffWeakness' | 'emitEffectApply' | 'emitEffectEnd'>;
+type Socket = Pick<typeof socketClient, 'rollInitiativeGroup' | 'setInLair' | 'markOutOfBreath' | 'setOffWeakness' | 'emitEffectApply' | 'emitEffectEnd' | 'rollStealthGroup' | 'clearStealth' | 'wake'>;
 
 /** What a weakness did, for the DM: the damage, what is left to do by hand, the end of the creature. */
 export function weaknessWords(name: string, answer: Extract<WeaknessAck, { ok: true }>): string {
@@ -35,23 +37,35 @@ export function weaknessWords(name: string, answer: Extract<WeaknessAck, { ok: t
   ].filter(Boolean).join(' ');
 }
 
-export function useCreatureActions({ campaign, mapId, isGM, socket, selected, say }: {
+export function useCreatureActions({ campaign, mapId, map, isGM, own, socket, selected, say }: {
   campaign: Pick<Campaign, 'id' | 'gameSystem' | 'characters'> | null | undefined;
   mapId: string | undefined;
+  map?: CampaignMap | null;
   isGM: boolean;
+  /** The viewer controls this token. */
+  own: (token: Token) => boolean;
   socket: Socket | null | undefined;
   /** The selected tokens the screen draws. */
   selected: () => Token[];
   say: (message: string, type: 'success' | 'error') => void;
-}): { view: (token: Token) => CreatureMenuView | undefined; actions: Partial<TokenMenuActions>; dialog: ReactNode } {
+}): { view: (token: Token) => CreatureMenuView | undefined; mayWake: (token: Token) => boolean; actions: Partial<TokenMenuActions>; dialog: ReactNode } {
   const [afflicting, setAfflicting] = useState<string[] | null>(null);
+  const { hiding: { hidden }, night } = useBeforeFight();
 
   const view = (token: Token) => {
     if (!isGM) return undefined;
     const { combat, effects } = useGameStore.getState();
     const system = (token.characterId && campaign?.characters?.find((c) => c.id === token.characterId)?.gameSystem) || campaign?.gameSystem;
-    return creatureMenuView(token, { combat, effects, selected: selected(), fifthEdition: (playedGameSystem(system) ?? 'FIFTH_EDITION') === 'FIFTH_EDITION' });
+    return creatureMenuView(token, { combat, effects, selected: selected(), hiding: new Set(hidden.map((h) => h.tokenId)), fifthEdition: (playedGameSystem(system) ?? 'FIFTH_EDITION') === 'FIFTH_EDITION' });
   };
+
+  const waker = (token: Token) => {
+    const { effects, tokens, combat } = useGameStore.getState();
+    return map && sleeps(token, effects) ? wakerOf(token, { tokens: Object.values(tokens), effects, map, own, combat }) : undefined;
+  };
+  const mayWake = (token: Token) => (isGM
+    ? sleeps(token, useGameStore.getState().effects, night?.asleep.map((a) => a.characterId))
+    : !!waker(token));
 
   const refused = (answer: { ok: boolean; error?: string }) => { if (!answer.ok && answer.error) say(asSentence(answer.error), 'error'); };
 
@@ -76,6 +90,16 @@ export function useCreatureActions({ campaign, mapId, isGM, socket, selected, sa
       if (answer.ok) say(weaknessWords(tokenDisplayName(token), answer), 'success');
       else refused(answer);
     },
+    hide: (tokenIds) => { if (socket) void hideWithStealth(socket, tokenIds, say); },
+    stopHiding: (tokenIds) => { if (socket) void stopHiding(socket, tokenIds, say); },
+    // The DM's word is enough; a player's creature does it, in a fight with its action.
+    wake: async (token) => {
+      if (!socket || !token.characterId) return;
+      const by = isGM ? undefined : waker(token)?.id;
+      const answer = await socket.wake({ characterId: token.characterId, ...(by && { tokenId: by }) });
+      if (!answer.ok) return refused(answer);
+      say([`${tokenDisplayName(token)} is awake.`, answer.warning && asSentence(answer.warning)].filter(Boolean).join(' '), 'success');
+    },
     // Opened on one of several selected creatures, it takes them all.
     afflict: (token) => setAfflicting(view(token)?.groupIds ?? [token.id]),
     setHeight: async (token, feet) => {
@@ -89,5 +113,5 @@ export function useCreatureActions({ campaign, mapId, isGM, socket, selected, sa
     },
   };
 
-  return { view, actions, dialog: isGM && afflicting ? <AfflictionDialog initialTargetIds={afflicting} onClose={() => setAfflicting(null)} /> : null };
+  return { view, mayWake, actions, dialog: isGM && afflicting ? <AfflictionDialog initialTargetIds={afflicting} onClose={() => setAfflicting(null)} /> : null };
 }
