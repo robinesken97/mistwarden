@@ -238,15 +238,16 @@ describe('a price that is chosen, and what grows with it', () => {
     expect(await pay(1, { typed: { total: 4 } })).toMatchObject({ ok: false, error: expect.stringContaining('no dice') });
   });
 
-  it('tells a typed total only to who is sent the creature that used it', async () => {
+  it('tells a typed total only to who is sent the creature that used it, its own player here', async () => {
     await surge({ does: { damage: { count: 1, sides: 4 }, type: 'fire' }, to: 'one', feet: 30, each: { dice: 1 } });
     await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: true } });
     try {
       sent.other.length = 0;
-      expect(await pay(3, { target: { tokenId: 'orc' }, typed: { total: 9 } }, gm)).toMatchObject({ ok: true });
+      expect(await pay(3, { target: { tokenId: 'hero' }, typed: { total: 9 } })).toMatchObject({ ok: true });
       await settled();
       expect(await prisma.diceRoll.findFirst({ where: { campaignId }, orderBy: { rolledAt: 'desc' } })).toMatchObject({ expression: '9', secret: true });
-      expect(sent.other.filter((line) => line.includes('(typed)'))).toEqual([]);
+      expect(sent.other.filter((line) => line.startsWith('["dice.rolled'))).toEqual([]);
+      expect(sent.player.filter((line) => line.startsWith('["dice.rolled') && line.includes('(typed)'))).toHaveLength(1);
     } finally {
       await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false } });
     }
