@@ -53,7 +53,7 @@ export const useUndo = create<UndoState>()((set, get) => ({
     const run = async () => {
       const [from, to] = again ? (['undone', 'steps'] as const) : (['steps', 'undone'] as const);
       const list = get()[from];
-      const step = id === undefined ? list.at(-1) : list.find((s) => s.id === id);
+      const step = id === undefined ? list[list.length - 1] : list.find((s) => s.id === id);
       if (!step) return null;
       const taken = await (again ? step.redo! : step.undo)().catch((): Taken => ({ ok: false, error: 'That could not be taken back. Try again.' }));
       // Cleared meanwhile: another campaign's list is not added to.

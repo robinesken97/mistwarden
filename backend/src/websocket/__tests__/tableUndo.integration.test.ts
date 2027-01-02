@@ -288,7 +288,7 @@ describe('hit points, conditions and the order', () => {
 });
 
 describe('the slot of a cast that its sheet spends (castEventId)', () => {
-  const caster = (expended: number) => ({ ...rogue, spellcasting: { slots: { 1: { total: 4, expended } }, spells: [] } });
+  const caster = (expended: number) => ({ ...rogue, spellcasting: { slots: Object.fromEntries(Array.from({ length: 9 }, (_, i) => [i + 1, i === 0 ? { total: 4, expended } : { total: 0, expended: 0 }])), spells: [] } });
   const slots = async () => ((await sheet()) as unknown as ReturnType<typeof caster>).spellcasting.slots[1].expended;
   const save = (body: object) => http.bob.put(`/api/characters/${rogueId}`).set(from('bob')).send(body).then((r) => expect(r.status).toBe(200));
   const undo = (eventId: string, again = false) => sockets.gm.timeout(15000).emitWithAck('combat.undo', { eventId, ...(again && { again }) }) as Promise<Answer>;

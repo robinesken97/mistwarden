@@ -602,7 +602,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
     let done: Array<() => void> = [];
     let reserved: ReservedMove | null = null;
     /** The feet it cost, once it is written. */
-    let paid: ReservedMove | null = null;
+    let feetSpent: ReservedMove | null = null;
     const carried = trail && trail.tokenId === data?.tokenId && trail.mapId === data.mapId ? trail.points : null;
     if (carried) trail = null;
     try {
@@ -981,7 +981,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         if ('refused' in dropped) return;
         // Written: the feet are spent, whatever the sends below do.
         spent = reserved !== null;
-        paid = reserved;
+        feetSpent = reserved;
         reserved = null;
         await tellDrop(dropped, turn);
       });
@@ -1023,7 +1023,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         // Placed anyway is a correction or a shove: areas notice it, no reach is left by it (services/reactions.ts).
         await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, ...(way?.tokenId === t.id && { path: way.path }), byUserId: socket.userId, kind: placeAnyway ? 'drop' : 'move', group, groupFrom, tokens: dropped.stored.tokens });
       }
-      await moveDone(pageOf(socket), mapId, before, dropped.stored.tokens, { leads: dropped.leads, held: tokenId, carried, reserved: paid });
+      await moveDone(pageOf(socket), mapId, before, dropped.stored.tokens, { leads: dropped.leads, held: tokenId, carried, reserved: feetSpent });
       if (spent) await resendInitiativeState(io, campaignId, unchanged);
       await tellMove(campaignId, told);
       await tellFear(frightened);

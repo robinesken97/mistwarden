@@ -17,8 +17,8 @@ export interface FightChange { was: CombatState; is: CombatState; ids?: readonly
 /** A step in words: in the list, once it is taken back, and once it is done again. */
 export interface StepWords { label: string; back: string; again: string }
 
-/** Whom an act was about, by the name its author may read. `count`: of several moved together. */
-export interface Subject { rowId: string; name: string; count?: number }
+/** Whom an act was about, by the name its author may read. `count`: of several moved together. `hpUnsaid`: its stored hit points are not what its author is told. */
+export interface Subject { rowId: string; name: string; count?: number; hpUnsaid?: boolean }
 
 const listOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 /** What stands at a key before and after, by its differences. */
@@ -27,7 +27,7 @@ function aroundKey(differences: readonly Difference[], key: string): { was?: unk
   return d ? ('gone' in d ? { was: d.gone.map((g) => g.item), is: d.came } : d) : null;
 }
 
-export function wordsOf({ rowId, name, count }: Subject, changes: readonly RowChange[], fight?: FightChange): StepWords {
+export function wordsOf({ rowId, name, count, hpUnsaid }: Subject, changes: readonly RowChange[], fight?: FightChange): StepWords {
   const own = changes.find((c) => c.rowId === rowId && (c.table === 'token' || c.table === 'sheet'));
   if (own && !('differences' in own)) {
     return own.is ? { label: `${name} added`, back: `${name} is off the map again.`, again: `${name} is on the map again.` }
@@ -46,6 +46,7 @@ export function wordsOf({ rowId, name, count }: Subject, changes: readonly RowCh
       : { label: `${name} shown`, back: `${name} is hidden again.`, again: `${name} is shown again.` };
   }
   const hp = aroundKey(all, 'hp.current') ?? aroundKey(all, 'hp.form.current');
+  if (hp && hpUnsaid) return { label: `${name}: hit points changed`, back: `${name} has the hit points it had before.`, again: `${name}: hit points changed again.` };
   if (hp && typeof hp.was === 'number' && typeof hp.is === 'number') {
     return { label: `${name}: ${hp.was} to ${hp.is} hit points`, back: `${name} is back at ${hp.was} hit points.`, again: `${name} is at ${hp.is} hit points again.` };
   }

@@ -51,4 +51,7 @@ describe('the words of a step', () => {
   it('names nobody where the name is not told', () => {
     expect(wordsOf({ rowId: 'g', name: '' }, [{ table: 'effect', rowId: 'e', was: null, is: { effect: { name: 'Bless' } } }])).toEqual({ label: 'Bless put on', back: 'Bless is ended again.', again: 'Bless is there again.' });
   });
+  it('says no hit points where its author is told others than are stored', () => {
+    expect(JSON.stringify(wordsOf({ ...goblin, hpUnsaid: true }, token('hp.current', 918, 818)))).not.toMatch(/\d/);
+  });
 });

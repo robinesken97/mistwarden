@@ -40,7 +40,7 @@ describe('the table\'s Undo', () => {
     expect(await screen.findByText('Orc is moved again.')).toBeInTheDocument();
     expect(heard.take.mock.calls).toEqual([['Orc'], ['Orc', true]]);
     expect(labels()).toEqual(['Goblin moved', 'Orc moved']);
-    expect(screen.queryByRole('button', { name: 'Redo' })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Redo' })).toBeNull());
   });
 
   it('two quick presses take two steps, one after the other', async () => {

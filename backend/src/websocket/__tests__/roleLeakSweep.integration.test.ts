@@ -3923,7 +3923,7 @@ describe('a secret door beside a plain wall', () => {
     await until(() => to.every((who) => of(who, 'wall:updated').length > 0), 'the wall after its edit');
   });
   /** With both ids, the places and the rows taken out. */
-  const alike = (value: unknown) => JSON.parse(JSON.stringify(value).replaceAll(WALL, 'ID').replaceAll(DOOR, 'ID'), (key, v: unknown) => (['x1', 'y1', 'x2', 'y2', 'y', 'updatedAt', 'timestamp', 'opId'].includes(key) ? 0 : v)) as unknown;
+  const alike = (value: unknown) => JSON.parse(JSON.stringify(value).replaceAll(WALL, 'ID').replaceAll(DOOR, 'ID').replace(/("undo\.step",\{"id":)"[^"]+"/g, '$1"ID"'), (key, v: unknown) => (['x1', 'y1', 'x2', 'y2', 'y', 'updatedAt', 'timestamp', 'opId'].includes(key) ? 0 : v)) as unknown;
   const put = (id: string) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'pc' ? { ...t, position: { x: 5, y: ROW[id] } } : t))) } });
 
   beforeAll(async () => {

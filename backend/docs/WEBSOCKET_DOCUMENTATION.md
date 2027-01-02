@@ -847,6 +847,7 @@ Three things decide what a player's map shows, and each has one source of truth.
 | `effect.apply`, `effect.end`, `effect.accept`, `effect.hide`, `condition.source` | 50 a second, each | `error` once; through the acknowledgement when there is one |
 | `economy.use`, `economy.set`, `economy.equip`, `contest.start`, `contest.roll`, `stealth.roll.group`, `stealth.ask.party`, `stealth.clear`, `stealth.compare`, `surprise.suggest`, `encounter.start`, `encounter.join`, `encounter.dismiss`, `encounter.reset`, `initiative.ask.all`, `chase.start`, `chase.add`, `chase.remove`, `chase.edit`, `chase.complication`, `chase.escape`, `chase.settle`, `chase.end`, `chase.move`, `chase.endTurn`, `chase.undo`, `rest.wake`, `travel.pace.clear`, `reaction.resolve`, `ready.fire`, `token.teleport`, `token.push`, `area.move` | 50 a second, each | `error` once; through the acknowledgement when there is one |
 | `item.ammo.spend`, `item.ammo.recover`, `item.charges.cast`, `item.scroll.read`, `item.use`, `item.drunk`, `item.burning` | 50 a second, each | `error` once; through the acknowledgement when there is one |
+| `undo.take` | 50 a second | `error` once; through the acknowledgement when there is one |
 | `item.identify.ask` | 5 every ten seconds | `error` once; through the acknowledgement when there is one |
 | `effect.escape` | 5 a second | `error` once; through the acknowledgement when there is one |
 | `check.roll`, `stealth.roll`, `chase.search`, `chase.initiative` | 50 a second and 200 a minute, each | `error` once; through the acknowledgement when there is one |

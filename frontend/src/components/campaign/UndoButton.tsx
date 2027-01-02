@@ -15,7 +15,7 @@ export default function UndoButton() {
   const ofTool = useUndo((s) => (s.tool?.undo ? s.tool.what : null));
   const { undo, redo } = useTableUndo();
   const button = useRef<HTMLButtonElement>(null);
-  const newest = steps.at(-1);
+  const newest = steps[steps.length - 1];
 
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     const key = e.key.toLowerCase();

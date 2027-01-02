@@ -51,7 +51,7 @@ import { releaseMove, turnOf, type ReservedMove } from './movement';
 import { canControlToken, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from './permissions';
 import { dropMootOpportunities } from './reactions';
 import { readConditionSource } from './areaConditions';
-import { emitHitPoints, resendSheetHp, sheetControlChanged, sheetHpReaders } from './sheetHp';
+import { emitHitPoints, hitPointsSent, resendSheetHp, sheetControlChanged, sheetHpReaders } from './sheetHp';
 import { primeCopies } from './takeBack';
 import { afterTokenMoved, changedPositions } from './tokenMoved';
 import { openPlaces } from './travelMap';
@@ -76,7 +76,7 @@ interface Step extends StepWords {
   name: string;
   changes: RowChange[];
   fight?: FightChange;
-  move?: { leads: readonly string[]; held: string; carried: readonly Pt[] | null; reserved: ReservedMove | null; /** Its turn's economy as the undo found it and as it left it. */ paid?: { before: TurnEconomy; after: TurnEconomy; turn: string } };
+  move?: { leads: readonly string[]; held: string; carried: readonly Pt[] | null; reserved: ReservedMove | null; /** Its turn's economy as the undo found it and as it left it. */ counted?: { before: TurnEconomy; after: TurnEconomy; turn: string } };
   /** A turn passed on: the turn that began by it. */
   turn?: { id: string; before: string };
   undone: boolean;
@@ -203,10 +203,20 @@ async function keepStep(page: Page, about: About, changes: RowChange[], fight?: 
   const name = !own ? '' : token ? tokenDisplayName(token) : sheet?.name ?? '';
   const words: StepWords = more.turn
     ? { label: `${name}'s turn ended`, back: `It is ${name}'s turn again. What the turns set off stays.`, again: `${name}'s turn is over again.` }
-    : wordsOf({ rowId: about.tokenId ?? characterId ?? '', name, ...(more.move && { count: more.move.leads.length }) }, changes, fight);
+    : wordsOf({ rowId: about.tokenId ?? characterId ?? '', name, ...(more.move && { count: more.move.leads.length }), hpUnsaid: page.role !== 'GM' && !!characterId && await hpCapped(page.campaignId, characterId) },
+      // What the DM hides is not named to a player.
+      page.role === 'GM' ? changes : changes.filter((c) => !(c.table === 'effect' && 'was' in c && (c.is ?? c.was)!.hidden)), fight);
   const step: Step = { id: randomUUID(), role: page.role, about: { ...about, ...(characterId && { characterId }) }, name, changes, undone: false, ...(fight && { fight }), ...words, ...more };
   steps.set(keyOf(page), [...(steps.get(keyOf(page)) ?? []), step].slice(-STEPS_MAX));
   getSocketInstance().to(page.socketId).emit('undo.step', { id: step.id, label: step.label });
+}
+
+/** Whether players are told other hit points of this sheet than it keeps, as a hidden effect raises its maximum (sheetHp.ts hitPointsSent). */
+async function hpCapped(campaignId: string, characterId: string): Promise<boolean> {
+  const sheet = await prisma.character.findFirst({ where: { id: characterId, campaignId }, select: { id: true, gameSystem: true, data: true } });
+  if (!sheet) return false;
+  const sent = await hitPointsSent(campaignId, [sheet]);
+  return !isDeepStrictEqual(sent(characterId, true), sent(characterId, false));
 }
 
 /** The token an act was about, as it stands or as it went. */
@@ -384,9 +394,9 @@ class Taking {
     if (!move) return;
     if (!canMoveTokensNow(role, campaign.status)) throw new Stopped(PAUSED_MOVE_REFUSAL, false);
     // Feet already walked are given back in their turn only: a later one has its own.
-    const paid = this.again ? move.paid?.turn : move.reserved?.turn;
-    if (paid && paid !== turnOf(getState(campaignId))) throw new Stopped('That turn is over.');
-    if (this.again && move.paid && !isDeepStrictEqual(this.economy(), move.paid.after)) throw new Stopped(`${this.step.name} has used its turn otherwise since.`);
+    const counted = this.again ? move.counted?.turn : move.reserved?.turn;
+    if (counted && counted !== turnOf(getState(campaignId))) throw new Stopped('That turn is over.');
+    if (this.again && move.counted && !isDeepStrictEqual(this.economy(), move.counted.after)) throw new Stopped(`${this.step.name} has used its turn otherwise since.`);
   }
 
   private economy(): TurnEconomy | undefined {
@@ -502,12 +512,12 @@ class Taking {
     if (!move?.reserved) return;
     if (!this.again) {
       const before = this.economy();
-      delete move.paid;
+      delete move.counted;
       if (!before || move.reserved.turn !== turn) return;
       releaseMove(move.reserved);
-      move.paid = { before, after: this.economy()!, turn };
-    } else if (move.paid?.turn === turn && isDeepStrictEqual(this.economy(), move.paid.after)) {
-      const { before } = move.paid;
+      move.counted = { before, after: this.economy()!, turn };
+    } else if (move.counted?.turn === turn && isDeepStrictEqual(this.economy(), move.counted.after)) {
+      const { before } = move.counted;
       changeEconomy(this.actor.campaignId, move.reserved.tokenId, () => before);
     }
   }

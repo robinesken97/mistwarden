@@ -210,7 +210,10 @@ export default function TopBarMenu({
     if (!open || sheet) return;
     const measure = () => {
       const at = button.current!.getBoundingClientRect();
-      const next = { top: at.bottom, side: align === 'right' ? document.documentElement.clientWidth - at.right : at.left };
+      const width = document.documentElement.clientWidth;
+      // A list wider than what is left of the page beside its button (the Undo arrow on a phone) moves over, 8 px from the edge.
+      const room = Math.max(0, width - (list.current?.offsetWidth ?? 0) - 8);
+      const next = { top: at.bottom, side: Math.min(room, align === 'right' ? width - at.right : at.left) };
       setPlace((was) => (was.top === next.top && was.side === next.side ? was : next));
     };
     measure();
