@@ -36,9 +36,9 @@ const WORDS = { action: 'an action', bonus: 'a bonus action' } as const;
 
 /**
  * What a use takes: said before it is pressed. `short`: too little is left for it. `limit`: it is the feature's own uses that are gone where another
- * feature pays, which the server refuses the DM too. `paid`: it is short for another reason (the wrong shape), so the DM who goes on is charged all the same. `payer`: whose counter it is taken from, where one counts it. `unit`: what the counter counts.
+ * feature pays, which the server refuses the DM too. `charged`: it is short for another reason (the wrong shape), so the DM who goes on is charged all the same. `payer`: whose counter it is taken from, where one counts it. `unit`: what the counter counts.
  */
-export interface Price { text?: string; short: boolean; limit?: true; paid?: true; payer?: string; unit: Unit; /** Another feature that pays, by its place in the list, and how many it gives for the least of it, and the price in words. */ from?: { index: number; amount: number; takes: string } }
+export interface Price { text?: string; short: boolean; limit?: true; charged?: true; payer?: string; unit: Unit; /** Another feature that pays, by its place in the list, and how many it gives for the least of it, and the price in words. */ from?: { index: number; amount: number; takes: string } }
 export type Unit = 'point' | 'use';
 
 /** Whether a use can go on: the server lets the DM go on without a price that is short, and says so. */
@@ -124,7 +124,7 @@ export const SLOTS = 'the spell slots';
 function chosenPrice(sheet: Sheet, feature: FeatureEntry, block: ChosenCost, points?: number): Price {
   const { from, slot, least = 1, action } = block;
   const most = Math.max(least, formulaValue(block.most, sheet));
-  const shaped = (cost: Price): Price => (!cost.limit && needsShape(sheet, block) ? { ...cost, text: `Used only in ${shapeWord(sheet)}.`, ...(!cost.short && { paid: true }), short: true } : cost);
+  const shaped = (cost: Price): Price => (!cost.limit && needsShape(sheet, block) ? { ...cost, text: `Used only in ${shapeWord(sheet)}.`, ...(!cost.short && { charged: true }), short: true } : cost);
   if (!slot) return shaped(price(sheet, feature, named(from, feature), points ?? least, action, points ?? most));
   const own = price(sheet, feature, [], 0, action, 0, points ? `a level ${points} slot` : 'a spell slot');
   const cost = { ...own, payer: own.payer ? `${SLOTS} and ${own.payer}` : SLOTS };

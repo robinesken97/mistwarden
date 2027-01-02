@@ -193,6 +193,17 @@ describe('the contest and reaction cards', () => {
     }
   });
 
+  it('says what the reaction does, with a shield for one that guards', async () => {
+    const offer: ReactionOffer = {
+      id: 'r1', kind: 'event', eventId: 'ev', reactorTokenId: 'brann', mapId: 'm1', reactorName: 'Brann', triggerTokenId: 'fanatic', triggerName: 'Cult Fanatic', text: "Cult Fanatic's attack hits Mira.", mode: 'auto', expiresAt: null,
+      options: [{ key: 'a>mira', name: 'Warding Guard: Mira' }],
+    };
+    const guard = { ...SHEET, classes: [{ name: 'Cleric', level: 5 }], featuresAndTraits: [{ name: 'Warding Guard', origin: { kind: 'class', owner: 'Cleric' }, effects: [{ name: 'Warding Guard', source: { kind: 'feature', name: 'Warding Guard' }, modifiers: [{ kind: 'reaction', reaction: { on: 'allyHit', do: 'halve' } }] }] }] } as unknown as FifthEditionCharacterData;
+    const { container } = wrap(<ReactionCard offer={offer} isGm={false} />, guard);
+    expect(await screen.findByText('Half the damage')).toBeTruthy();
+    expect(container.querySelector('.library-row .lucide-shield')).toBeTruthy();
+  });
+
   it('lists what a reactor can do for several creatures in a menu, none taken by a slip', async () => {
     const offer: ReactionOffer = {
       id: 'r1', kind: 'event', eventId: 'ev', reactorTokenId: 'brann', mapId: 'm1', reactorName: 'Brann', triggerTokenId: 'fanatic', triggerName: 'Cult Fanatic', text: "Cult Fanatic's attack hits creatures near you.", mode: 'auto', expiresAt: null,

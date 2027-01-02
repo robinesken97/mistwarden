@@ -57,7 +57,7 @@ type Taken = Extract<FeatureUseAck, { ok: true }>;
 const useStudied = create<Record<string, { tokenId: string; shown: NonNullable<Taken['shown']> }>>(() => ({}));
 
 /** Who was charged: nobody where the DM went on with too little left. */
-const chargedTo = ({ short, paid, payer }: Price): string | undefined => (short && !paid ? undefined : payer);
+const chargedTo = ({ short, charged, payer }: Price): string | undefined => (short && !charged ? undefined : payer);
 
 /** Sends a use, and says at its place why it was refused, or what it took: no price is given back by the app, so the toast says where. */
 function useBlock({ table, feature, index, icon, block, which }: BlockProps & { block: Of<BlockKind>; which?: number }) {

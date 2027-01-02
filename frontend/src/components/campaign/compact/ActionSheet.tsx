@@ -32,7 +32,7 @@ import { submenuRows, type MenuItem, type MenuSubmenu } from '@/components/ui/me
 import { cn } from '@/utils/cn';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { SIDEWAYS_QUERY } from '@/constants/layout';
-import { SHEET_WIDTH, SheetBackdrop, useSheet, useSheetMotion } from './BottomSheet';
+import { SheetBackdrop, useSheet, useSheetMotion } from './BottomSheet';
 import SheetMenuRows, { SHEET_ROW } from './SheetMenuRows';
 import { CLOSE_BUTTON_FLUSH } from '@/components/ui/Modal';
 import { BlockHeader } from '@/components/ui/Block';
@@ -129,7 +129,8 @@ export default function ActionSheet({ open, title, items, onClose, subtitle, lea
           'fixed z-50 pointer-events-none',
           sideways
             ? 'inset-y-0 right-0 w-88 max-w-full py-2 pl-2 pr-[calc(0.5rem+env(safe-area-inset-right))]'
-            : `inset-x-0 bottom-0 px-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] ${SHEET_WIDTH}`
+            // The card is as wide as a tablet's panel (30 rem), with the sheet's 8 px beside it.
+            : 'inset-x-0 bottom-0 px-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] mx-auto w-full max-w-[31rem]'
         )}
         // A held Enter that opened the menu must not press its first item,
         // which takes the focus as the sheet opens; as the popover's guard.

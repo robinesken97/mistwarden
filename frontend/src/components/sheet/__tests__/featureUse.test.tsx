@@ -582,7 +582,7 @@ describe('the states of features', () => {
     await userEvent.click(button('Open Test Form'));
     // Under the shared group head, each with what it does.
     expect(screen.getByRole('heading', { name: 'Choose one' })).toBeInTheDocument();
-    expect(screen.getAllByText('Cup').at(-1)!.closest('p')).toHaveTextContent('Cup: +1 to WIS save.');
+    expect(screen.getAllByText('Cup').pop()!.closest('p')).toHaveTextContent('Cup: +1 to WIS save.');
     await userEvent.click(button('Use Test Form (Cup)'));
     expect(socket.emitEffectApply).toHaveBeenCalledWith(expect.objectContaining({ effect: expect.objectContaining({ name: 'Test Form (Cup)' }) }));
     unmount();
