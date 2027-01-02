@@ -65,8 +65,8 @@ export default function LogHeadActions({ role, hasSecret, showSecret, onShowSecr
           label="Secret"
           onClick={() => onShowSecret(!showSecret)}
           aria-pressed={showSecret}
-          // The sketch's head symbols: 18 px, at every pointer.
-          className={cn('[&>svg]:size-[18px]', !showSecret && 'bg-fill text-brand-ink')}
+          // The sketch's head symbols: 18 px, at every pointer. As wide as the head's other buttons, where the line under the title has the room.
+          className={cn('min-[375px]:size-11! [&>svg]:size-[18px]', !showSecret && 'bg-fill text-brand-ink')}
           title={showSecret ? 'Hide secret rolls in this list (only affects your view).' : 'Show secret rolls in this list (only affects your view).'}
         />
       )}

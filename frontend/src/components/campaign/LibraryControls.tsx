@@ -148,7 +148,7 @@ export function LibrarySegments<T extends string>({ label, id, value, options, o
     requestAnimationFrame(() => document.getElementById(tabId(options[next][0]))?.focus());
   };
   return (
-    <div className="px-4 pt-3">
+    <div className="px-4 pt-6">
       <div ref={strip} role="tablist" aria-label={label} onKeyDown={onKeyDown} className={cn('flex overflow-x-auto', SEGMENT_TRACK, 'gap-0.5!')}>
         {options.map(([v, text]) => {
           const on = v === value;

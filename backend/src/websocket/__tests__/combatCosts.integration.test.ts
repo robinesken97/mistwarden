@@ -810,7 +810,7 @@ describe('a spell of a class\'s list, with a row that preparing wrote or with no
   const cast = (name: string, extra: Extra = {}, socket = player) => castSpell(name, { ...extra, spell: { name: `${name} ${runId}`, id: ids[name], slotLevel: 1, ...(extra.spell as Extra) } }, socket);
 
   beforeAll(async () => {
-    for (const [name, extra] of [['Mend', {}], ['Sense', { ritual: true }], ['Gem', { components: 'V, S, M (a diamond worth at least 300 gp)' }], ['Gift', { classes: ['Wizard'] }]] as Array<[string, Extra]>) {
+    for (const [name, extra] of [['Mend', {}], ['Sense', { ritual: true }], ['Gem', { components: 'V, S, M (a diamond worth at least 300 gp)' }], ['Gift', { classes: ['Wizard'] }], ['Vigil', { castingTime: '1 minute' }]] as Array<[string, Extra]>) {
       ids[name] = (await prisma.spellTemplate.create({ data: { campaignId, name: `${name} ${runId}`, level: 1, castingTime: '1 action', classes: ['Cleric'], ...extra } })).id;
     }
     await prisma.featureMapping.create({ data: { kind: 'subclass', owner: `domain ${runId}`, name: 'test spells', source: 'custom', mapping: { alwaysSpells: [{ level: 1, spells: [`Gift ${runId}`, `Mend ${runId}`, `Sense ${runId}`] }] } } });
@@ -883,8 +883,35 @@ describe('a spell of a class\'s list, with a row that preparing wrote or with no
     fight();
     await setSheet({ ...cleric(domain), spellcasting: { ability: 'wisdom', spells: [], slots: { 1: { total: 2, expended: 0 } } } });
     const ready = (name: string) => call(player, 'economy.use', { tokenId: 'brann', action: 'ready', trigger: 'it moves', spell: { name: `${name} ${runId}`, id: ids[name], slotLevel: 1 } });
-    expect((await ready('Gem')).error).toContain('is not among this character');
     expect((await ready('Mend')).error).toBeUndefined();
+  });
+
+  it('is readied without a row with the same note, and its slot is spent', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: toJson({ standardActions: 'auto', slotsOnCast: 'auto' }) } });
+    const ready = (name: string) => call(player, 'economy.use', { tokenId: 'brann', action: 'ready', trigger: 'it moves', spell: { name: `${name} ${runId}`, id: ids[name], slotLevel: 1 } });
+    const slots = { 1: { total: 2, expended: 0 } };
+    await setSheet({ ...cleric(), spellcasting: { ability: 'wisdom', spells: [], slots } });
+    fight();
+    expect(await ready('Mend')).toMatchObject({ ok: true, warning: expect.stringContaining(told('Mend')) });
+    expect((await prisma.character.findUniqueOrThrow({ where: { id: charId } })).data).toMatchObject({ spellcasting: { slots: { 1: { total: 2, expended: 1 } } } });
+    await until(() => hooks.some((h) => h.to === 'gm' && h.text.includes(told('Mend'))), (there) => there);
+    expect(hooks.filter((h) => h.text.includes(told('Mend')))).toEqual([{ to: 'gm', text: expect.any(String) }]);
+    // On no list of the cleric's: refused as ever. So is a row marked as not prepared.
+    fight();
+    expect((await ready('Gift')).error).toContain('is not among this character');
+    await setSheet({ ...cleric(), spellcasting: { ability: 'wisdom', spells: [{ name: `Mend ${runId}`, level: 1, prepared: false, ritual: false, concentration: false, class: 'Cleric' }], slots } });
+    fight();
+    expect(await ready('Mend')).toMatchObject({ ok: false, error: told('Mend') });
+  });
+
+  it('is readied, and begun as a long casting, with the note on Manual too', async () => {
+    await automation('manual');
+    for (const [action, name] of [['ready', 'Mend'], ['castLong', 'Vigil']]) {
+      fight();
+      await setSheet(cleric({ spellcasting: { ability: 'wisdom', spells: [], slots: { 1: { total: 2, expended: 0 } } } }));
+      const answer = await call(player, 'economy.use', { tokenId: 'brann', action, ...(action === 'ready' && { trigger: 'it moves' }), spell: { name: `${name} ${runId}`, id: ids[name], slotLevel: 1 } });
+      expect(answer).toMatchObject({ ok: true, warning: expect.stringContaining(told(name)) });
+    }
   });
 
   it('is left to the sheet in a 2024 campaign', async () => {

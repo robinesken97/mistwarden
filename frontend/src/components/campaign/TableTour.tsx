@@ -428,11 +428,11 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
             aria-expanded={!folded}
             aria-controls={bodyId}
             title={folded ? 'Show the step' : 'Fold the step away'}
-            className={cn('inline-flex size-11 shrink-0 items-center justify-center rounded-ui text-ink-secondary hover:text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand', !folded && '-mr-u8')}
+            className={cn('inline-flex size-11 shrink-0 items-center justify-center rounded-ui text-ink-secondary hover:text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand', !folded && '-my-0.5 -mr-u8')}
           >
             {folded ? <ChevronUp className="h-5 w-5" aria-hidden="true" /> : <ChevronDown className="h-5 w-5" aria-hidden="true" />}
           </button>
-          <button type="button" onClick={end} aria-label="End tour" title="End tour" className={folded ? 'inline-flex size-11 shrink-0 items-center justify-center rounded-ui text-ink-secondary hover:text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand' : CLOSE_BUTTON_IN_ROW}>
+          <button type="button" onClick={end} aria-label="End tour" title="End tour" className={folded ? 'inline-flex size-11 shrink-0 items-center justify-center rounded-ui text-ink-secondary hover:text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand' : cn(CLOSE_BUTTON_IN_ROW, '-my-0.5')}>
             <X className="size-5" aria-hidden="true" />
           </button>
         </div>
