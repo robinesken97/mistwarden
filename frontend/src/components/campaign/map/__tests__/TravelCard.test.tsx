@@ -6,11 +6,14 @@ import { TokenType, type Token } from '@/types';
 import type { MapTravel } from '@/types/travel';
 
 const SCENES = [{ id: 'inn', name: 'Inn' }, { id: 'pond', name: 'Pond' }, { id: 'wood', name: 'Wood', isTemplate: true }, { id: 'valley', name: 'Valley', feetPerSquare: 1320 }];
-const h = vi.hoisted(() => ({ maps: [] as unknown[], calendar: null as unknown }));
+const h = vi.hoisted(() => ({ maps: [] as unknown[], calendar: null as unknown, pass: vi.fn(), toast: vi.fn() }));
 vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ campaign: { id: 'c1', maps: h.maps, calendar: h.calendar } }) }));
 vi.mock('@/hooks/useCampaignCharacters', () => ({ useCampaignCharacters: () => ({ isSuccess: true, characters: [{ id: 'a', npc: false }, { id: 'keeper', npc: true }, { id: 'b', npc: false }] }) }));
+vi.mock('@/services/socket', () => ({ default: { emitTimePass: h.pass } }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: h.toast }) }));
 vi.mock('../../TravelDay', async (original) => ({ ...(await original<object>()), default: () => null }));
 
+import { NOTHING_BEFORE, useBeforeFight } from '@/stores/beforeFightStore';
 import { newTravelDay } from '../../TravelDay';
 import TravelCard from '../TravelCard';
 import type { TravelRoute } from '../useTravelRoute';
@@ -25,9 +28,9 @@ const show = (journey: object, over: Partial<TravelRoute> = {}, tokens: Token[] 
   } as unknown as TravelRoute} />,
 );
 const press = (name: string) => act(async () => { fireEvent.click(screen.getByRole('button', { name })); });
-const buttons = () => screen.getAllByRole('button').map((b) => b.textContent).filter((t) => /^(Go on|Fight|Travel|Undo|Go on today|March on, forced march|Long rest, then on in the morning|Show place|Open scene)$/.test(t ?? ''));
+const buttons = () => screen.getAllByRole('button').map((b) => b.textContent).filter((t) => /^(Go on|Go on resting|Travel on|Fight|Travel|Undo|Go on today|March on, forced march|Long rest, then on in the morning|Show place|Open scene)$/.test(t ?? ''));
 
-beforeEach(() => { vi.clearAllMocks(); h.maps = SCENES; h.calendar = null; });
+beforeEach(() => { vi.clearAllMocks(); h.maps = SCENES; h.calendar = null; useBeforeFight.setState(NOTHING_BEFORE); });
 
 it('offers the fight on the scene used last, with the party and what was rolled', async () => {
   show({ trail: [], lastSceneId: 'pond', stop: { encounter: WOLVES } });
@@ -73,6 +76,22 @@ it('goes on without a rest once the calendar shows a new day', async () => {
   expect(screen.getByText('A new day has begun')).toBeTruthy();
   await press('Go on');
   expect(travel.go).toHaveBeenCalledWith(['a', 'b']);
+});
+
+it('puts a broken long rest first, before a new day and the night\'s own rest', async () => {
+  useBeforeFight.setState({ night: { restMinutes: 480, restedMinutes: 60, brokenMinutes: 0, awake: [], asleep: [] } });
+  h.pass.mockResolvedValue({ ok: true, ended: 0, offered: 2 });
+  for (const newDay of [false, true]) {
+    const { unmount } = show({ trail: [], stop: { night: true, why: 'day' } }, { newDay });
+    expect(buttons()).toEqual(['Go on resting', 'Travel on']);
+    expect(screen.getByText('7 hours of rest to go')).toBeTruthy();
+    unmount();
+  }
+  show({ trail: [], stop: { night: true } });
+  await press('Go on resting');
+  expect(h.pass).toHaveBeenCalledWith({ rest: 'long', resume: true });
+  expect(h.toast).toHaveBeenCalledWith('The long rest is over. 2 characters have a rest card.', 'success');
+  expect(travel.go).not.toHaveBeenCalled();
 });
 
 it('opens the scene of the place reached', async () => {

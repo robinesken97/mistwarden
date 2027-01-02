@@ -12,7 +12,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
 import { AttackStrip, NearStrip, NightCard, NightStrip } from '@/components/campaign/combat/BeforeFightStrips';
 import { InitiativePromptCard, InitiativeWaitCard, SpottedCard, SpottedStrip, type InitiativeWaitCardProps } from '@/components/campaign/combat/EncounterCards';
-import { useAsk } from '@/components/campaign/combat/TableCards';
+import { useAsk, useGoOnResting } from '@/components/campaign/combat/TableCards';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useBeforeFight } from '@/stores/beforeFightStore';
@@ -21,7 +21,7 @@ import { useTableChrome } from '@/stores/tableChromeStore';
 import type { Campaign, CombatantEntry } from '@/types';
 import type { HiddenCreature } from '@/types/initiativeTools';
 import type { EncounterAttackEvent, EncounterClosedEvent, EncounterNearEvent, EncounterSpottedEvent, EncounterStartEvent, InitiativeAskEvent, InitiativeMissingEvent } from '@/types/encounters';
-import { nearWords, restWords, tooFast } from '@/utils/beforeFight';
+import { nearWords, tooFast } from '@/utils/beforeFight';
 import { areSurprised, initiativeAdds, failedWords, LOOK_AGAIN, meetWords, metCharacters, metCreatures, nobodySurprised, NO_CHANGES, type EncounterChanges } from '@/utils/encounterCard';
 import { focusTheMap } from '@/utils/focusTheMap';
 import { listed } from '@/utils/listed';
@@ -51,6 +51,7 @@ function DmEncounters({ campaign }: { campaign: TableCampaign | null | undefined
   const { socket, joinedEpoch } = useWebSocket();
   const { showToast } = useToast();
   const { busy, ask } = useAsk();
+  const { resting, resume } = useGoOnResting(socket);
   const { combatants, active, ready } = useOrder();
   /** The party's tokens on the map. */
   const party = useGameStore(useShallow((s) => Object.values(s.tokens).filter((t) => t.type === 'player').map((t) => t.id)));
@@ -212,10 +213,7 @@ function DmEncounters({ campaign }: { campaign: TableCampaign | null | undefined
   }
   if (night && !(nightAt?.as === 'away' && nightAt.rested === night.restedMinutes)) {
     const as = (next: 'away' | 'card' | null) => setNightAt(next && { rested: night.restedMinutes, as: next });
-    const props = { night, busy, onResume: () => void ask(socket.emitTimePass({ rest: 'long', resume: true })).then((answer) => {
-      const came = answer && restWords(answer);
-      if (came) showToast(came, 'success');
-    }) };
+    const props = { night, busy: busy || resting, onResume: resume };
     return (
       <Told said="The night is broken.">
         {nightAt?.as === 'card'

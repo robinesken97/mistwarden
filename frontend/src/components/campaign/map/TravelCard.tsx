@@ -12,14 +12,18 @@ import { useCampaign } from '@/contexts/CampaignContext';
 import { useCampaignCharacters } from '@/hooks/useCampaignCharacters';
 import { facts } from '@/components/common/rowParts';
 import { TokenSheetPicture } from '@/components/campaign/compact/tokenSheetHeader';
+import { useGoOnResting } from '@/components/campaign/combat/TableCards';
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import TravelDay, { newTravelDay } from '@/components/campaign/TravelDay';
 import { BlockRows, Hint } from '@/components/ui/Block';
 import Button from '@/components/ui/Button';
 import { Row } from '@/components/ui/Row';
 import { Select } from '@/components/ui/Select';
+import socket from '@/services/socket';
+import { useBeforeFight } from '@/stores/beforeFightStore';
 import { TokenDisposition, TokenType, type CampaignMap, type Token } from '@/types';
 import type { TravelSceneRequest } from '@/types/travel';
+import { clock as span } from '@/utils/beforeFight';
 import { advanceDate, clockOf, dateWords, gameDateOf } from '@/utils/calendar';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { fiveMinutes, hoursWords, isTravelMap, MARCH_HOURS, milesWords, stoppedHours } from '@/utils/travelRoute';
@@ -57,6 +61,8 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
 }) {
   const { campaign } = useCampaign();
   const people = useCampaignCharacters(campaign?.id ?? '');
+  const night = useBeforeFight((s) => s.night);
+  const { resting, resume } = useGoOnResting(socket);
   const { plan, cells, journey } = travel;
   const { draft } = travel.day;
   const now = gameDateOf(campaign?.calendar);
@@ -183,6 +189,15 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
         {reached.sceneId && <CardButton primary onClick={() => enter({ sceneId: reached.sceneId! })} disabled={travel.busy || !people.isSuccess}>Open scene</CardButton>}
       </>
     ), <Hint className="mt-u12">Draw on from the party to travel further.</Hint>);
+    // An encounter broke the long rest: it goes on first, before any way on that would give it up.
+    if (stop && night && !chooses) return stopped('The long rest is broken', (
+      <>
+        <Row title={`${span(night.restMinutes - night.restedMinutes)} of rest to go`} line={now && `Now ${clockOf(now.minute)}`} />
+        {wayOn}
+      </>
+    ), goOn(false, 'Travel on'), <Hint className="mt-u12">Travelling on gives this rest up. Nobody gets the long rest.</Hint>, (
+      <CardButton primary onClick={resume} disabled={resting || travel.busy}>Go on resting</CardButton>
+    ));
     // The calendar has gone on since: nothing of the new day is walked.
     if (stop?.night && travel.newDay) return stopped(clock ? `Stopped at ${clock}` : 'Stopped', (
       <>

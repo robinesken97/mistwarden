@@ -53,6 +53,7 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import type { CampaignAutomation } from '@/types/librarySources';
 import type { TableRoll } from '@/types/rollTables';
 import { appliedWords, doesWords } from '@/utils/tableResults';
+import { restWords } from '@/utils/beforeFight';
 import { asSentence } from '@/utils/format';
 import type { CheckOutcome, CheckPrompt, CheckState, EventAsks, EventPromptCard, LairNotice, LegendaryNotice, RestOffer, UndeadTurnCard, UndeadTurned } from '@/types/tableCards';
 import { apiErrorMessage } from '@/utils/errors';
@@ -91,6 +92,17 @@ export function useAsk() {
     return null;
   };
   return { busy, ask };
+}
+
+/** The broken long rest goes on from where it was: the night's strip and card, and the travel card. */
+export function useGoOnResting(socket: Pick<typeof socketClient, 'emitTimePass'>) {
+  const { showToast } = useToast();
+  const { busy, ask } = useAsk();
+  const resume = () => void ask(socket.emitTimePass({ rest: 'long', resume: true })).then((answer) => {
+    const came = answer && restWords(answer);
+    if (came) showToast(came, 'success');
+  });
+  return { resting: busy, resume };
 }
 
 /** A creature's symbol: its token's, or its name's letter where the token is not on this screen. */
