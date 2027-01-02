@@ -48,7 +48,7 @@ Print a 5E character as a sheet and a spellbook, with an inventory to fill in by
 
 ### Your own books
 
-SRD creatures, spells and items come from Open5e, and each campaign adds its own. An administrator can import books from Markdown files and check what was read before anything is saved.<br clear="right"><br>
+A new server fetches the SRD creatures, spells and items from Open5e by itself, and each campaign adds its own. An administrator can import books from Markdown files and check what was read before anything is saved.<br clear="right"><br>
 
 <img src="docs/images/devices.webp" alt="The table on an iPad held upright and a character sheet on a phone" align="right" width="400"><picture><source media="(min-width: 1012px)" srcset="docs/images/space-85.svg"><img src="docs/images/space-1.svg" alt=""></picture>
 
@@ -58,13 +58,13 @@ The same table in the browser on every screen, with touch gestures and a home-sc
 
 ## Automatic, but you decide
 
-In a 5E campaign most rules, from attack and damage to concentration and death saves, can run on their own (**Auto**), only propose (**Suggest**) or stay with the table (**By hand**); a few know only two of these, and damage resistances are always applied to a hit that names its damage type. Start from **Digital**, **Hybrid** or **Table**, change any line, and type over any number: the result of a player's attack or spell always waits for the DM's **Apply**.
+In a 5E campaign most rules, from attack and damage to concentration and death saves, can run on their own (**Auto**), only propose (**Suggest**) or stay with the table (**By hand**). A few know only two of these, and damage resistances are always applied to a hit that names its damage type. Start from **Digital**, **Hybrid** or **Table**, change any line, and type over any number. The result of a player's attack or spell waits for the DM's **Apply**, unless **Player results** is set to **Apply at once**.
+
+Hidden tokens, the DM's notes and stat blocks are sent to the DM alone. A player who controls a creature gets its actions from the stat block. A player is not sent other creatures under the fog of war, and with dynamic lighting only the tokens their characters can see.
 
 Also in the box: several campaigns per server with DM, player and spectator roles, scenes with folders and templates, Polymorph and the like with the creature chosen after the saving throw, square and hex grids, Universal VTT import, handouts, notes and whispers, session recaps, campaign export, and a practice campaign with guided tours. The [DM guide](docs/GM_GUIDE.md) and the [user guide](docs/USER_GUIDE.md) describe all of it.
 
 ## Quick start (Docker)
-
-Hidden tokens, the DM's notes and stat blocks never leave the server. A player is not sent other creatures under the fog of war, and with dynamic lighting only the tokens their characters can see.
 
 > **You run it, you secure it.** Mistwarden is community software under the AGPL-3.0, with no warranty and no central support. Work through the [hardening checklist](docs/DEPLOYMENT.md#hardening-checklist) before you put it on the internet; otherwise keep it on your LAN or a VPN. Report security issues as described in [SECURITY.md](SECURITY.md).
 
@@ -102,7 +102,9 @@ An [MCP server](mcp/README.md) lets an AI assistant build scenes from your notes
 | Configure | [Environment Configuration](docs/DEPLOYMENT.md#environment-configuration) |
 | Public address, HTTPS, reverse proxy | [Deployment guide](docs/DEPLOYMENT.md) |
 | Install without Docker | [Manual Deployment](docs/DEPLOYMENT.md#manual-deployment) |
-| Play | [DM guide](docs/GM_GUIDE.md), [Player guide](docs/PLAYER_GUIDE.md), [User guide](docs/USER_GUIDE.md) |
+| Start as the DM | [From an empty server to the first fight](docs/GM_GUIDE.md#from-an-empty-server-to-the-first-fight) |
+| Start as a player | [From the invitation to the first roll](docs/PLAYER_GUIDE.md#from-the-invitation-to-the-first-roll) |
+| Look something up | [DM guide](docs/GM_GUIDE.md), [Player guide](docs/PLAYER_GUIDE.md), [User guide](docs/USER_GUIDE.md) |
 | Develop | React and TypeScript over Express, Socket.io and PostgreSQL: [Development](docs/DEVELOPMENT.md), [Architecture](docs/ARCHITECTURE.md), [Contributing](docs/CONTRIBUTING.md), [API reference](docs/API_REFERENCE.md) |
 | What changed, what is next | [Changelog](CHANGELOG.md), [Roadmap](docs/FUTURE_FEATURES.md) |
 
