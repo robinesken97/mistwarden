@@ -51,7 +51,7 @@ Click **Create campaign** and you're taken directly to the campaign page.
 Once inside the campaign, choose **Campaign settings** in the top bar (a gear, on a phone **⋯ › Campaign settings**) to open the page over the table. It has two tabs, **Campaign** and **Rules**, and saves every change at once, a text or a number when you leave its box. **Campaign** holds:
 
 - **General** — the **Name** and **Description**
-- **Chat and players** — **Message cooldown**, off by default, makes everyone, you included, wait between messages, for the **Seconds between messages** you set (1 to 300). While someone waits, a line above their message box counts down, such as "Wait 5 s before sending another message." **Players may use AI writing help** can be switched on when the server has an AI set up, with a limit of **Drafts per player per day**
+- **Chat and players** — **Show older messages to new players** decides whether players and spectators read the chat and dice log from before they joined. It is off in a new campaign and on in one from before this setting. Whoever left and comes back always reads what they wrote, rolled and were whispered, and you read everything. **Message cooldown**, off by default, makes everyone, you included, wait between messages, for the **Seconds between messages** you set (1 to 300). While someone waits, a line above their message box counts down, such as "Wait 5 s before sending another message." **Players may use AI writing help** can be switched on when the server has an AI set up, with a limit of **Drafts per player per day**
 - **Members** — everyone in the campaign, with **Invite player** as the last row, the role picker that makes a member a **Player** or a **Spectator** (see [Changing a member's role](#changing-a-members-role)), and a **⋯** menu with **Make DM**, which hands the DM seat on (see [Handing the game to someone else](#handing-the-game-to-someone-else)), and **Remove** (see [Removing a Player](#removing-a-player)). The ring round each member's picture is their color (laser pointer, pings, new drawings): everyone gets one of their own on joining, and you can change any of them with **Color** in their **⋯** menu (a player changes their own under **⋯ › Members**)
 - **Invitations** — the players you have invited who have not answered yet, each with an **×** to withdraw the invitation. Point at a row for the date it runs out
 - **Export** — **Export campaign**, with or without the audio (see [Exporting a Campaign](#exporting-a-campaign))
@@ -263,7 +263,7 @@ You can change a map's **Width**, **Height** and **Grid size** later with **Edit
 | Width and Height (grid squares) | 1 | 500 |
 | Grid size (pixels per square, not necessarily whole) | 10 | 500 |
 | Grid offset X and Y (pixels) | -500 | 500 |
-| Feet per square (**Grid scale**) | 1 | 100 |
+| Feet per square (**Grid scale**) | 1 | 100, or 30 miles on a travel map |
 
 Create scene and Edit scene offer nothing outside these, and applying a **Grid detected** suggestion keeps it inside them. A Universal VTT file whose map is more than 500 squares on a side is refused when you import it. A map you draw in Mistwarden has a limit of its own besides (see [Drawing a map](#drawing-a-map)).
 
@@ -1114,7 +1114,7 @@ If you DM multiple campaigns, you can copy a saved token from one campaign to an
 
 ## Campaign Export & Import
 
-Export your campaign as a portable `.mistwarden` archive and import it on another Mistwarden instance. It is not a full backup: characters, notes, handouts and sessions are not in it (see **What's NOT included** below). For a full backup, whoever runs the server uses **Backups** in the Admin Panel.
+Export your campaign as a portable `.mistwarden` archive and import it on another Mistwarden instance. It is not a full backup: characters, the players' notes, handouts and sessions are not in it (see **What's NOT included** below). For a full backup, whoever runs the server uses **Backups** in the Admin Panel.
 
 ### Exporting a Campaign
 
@@ -1133,6 +1133,7 @@ A large campaign takes as long to export as your connection needs; nothing gives
 - All tokens placed on maps
 - Custom creatures and their stat blocks
 - Saved tokens, and the campaign's own spells, items, classes, species, backgrounds, feats and random tables
+- Your own notes, lore and session notes, unless you turn **Include my notes** off: with their folders, and which lore the players read. The pictures in their text go with them. **Whoever gets the archive can read them all**, so turn it off for a copy you give away
 - All associated asset files (map images, token images) that you can open yourself. Those in the campaign's own library and in your own **Personal** library go with their name, description and tags, so the Asset Library shows them in the imported campaign as it does here, and its search and tag chips find them as they did. A picture from another member's own library that the campaign uses, such as a player's token art, goes as its file alone, named after it in the imported campaign: what its owner called it stays theirs. A picture's or sound file's name over 255 characters, which versions of CozyVTT before 1.5.2 kept from an upload, goes shortened to 255 with its extension kept, as an upload shortens it today. A picture that has been deleted, or that someone uploaded to their own library and who has since left the campaign, is left out: the map or token that used it arrives without a picture, with everything else intact. Such a map shows "This map has no picture" until you choose one in **Edit scene**; a token without one is drawn as a plain marker until you choose one in the token editor
 - Campaign settings: name, description, game system, time of day, spirit layer, the **Chat and players** settings and everything on the **Rules** tab, **Automation** and the ability score methods included. An archive made before automation, ability score methods, the message cooldown and the AI permissions were carried imports with those at their defaults
 - With **Include audio** on, the sound files the atmosphere uses, so the ambient track plays again in the imported campaign. Without it, the imported campaign's ambient sound has no track, its playlists come without the tracks that were left out, the import window says which, and you can choose new ones in the Music panel
@@ -1140,7 +1141,7 @@ A large campaign takes as long to export as your connection needs; nothing gives
 **What's NOT included:**
 - Character sheets (player privacy)
 - Handouts: documents, gallery pictures and who sees them
-- Everyone's notes, your lore included, and saved rolls. **Download my notes** and **Download campaign notes** in the **+** menu of the **Notes** tab save yours as text files
+- Everyone else's notes, and everyone's saved rolls. **Download my notes** and **Download campaign notes** in the **+** menu of the **Notes** tab save yours as text files
 - Session records and recaps
 - Chat history and the dice log
 - Effects in force, running clocks and the initiative order
@@ -1177,7 +1178,7 @@ An archive exported by an older version imports into a newer one, with its game 
 - **Moved:** a token that is not on a whole square, or that hangs off the edge of its map, is put on the nearest whole square inside it. On a map whose tokens do not snap, a token between squares keeps its place, to a hundredth of a square.
 - **Left out on its own:** a token that Mistwarden cannot store (one with no position, for example), and any tokens past the first 1,000 on a map. The rest of the map is imported. A stat block that cannot be stored even when shortened is left off its token or template, which are kept; a creature, which needs one, is left out.
 - **Walls, doors and lights left behind:** a wall, door or light that Mistwarden cannot store, one more than 500 squares outside its map, and any past the first 5,000 walls and doors or the first 200 lights on a map are not imported. The rest of the map is. The window lists these under **Changed to fit**, as a note on the map they belonged to, and not under **Left out**.
-- **Left out whole:** a map larger than the map limits (more than 500 squares on a side, a grid size outside 10 to 500, or more than 100 feet per square). Make the map smaller on the server it came from, export again and import that.
+- **Left out whole:** a map larger than the map limits (more than 500 squares on a side, a grid size outside 10 to 500, or more than 30 miles per square). Make the map smaller on the server it came from, export again and import that.
 - **Files built too deeply:** a data file built far more deeply than any export writes, as a damaged or hand-made file can be, costs only what it holds. For a map, that map is left out; the creatures file leaves out every creature, and the token templates file every template, each listed under **Left out**. In the campaign's own files (its settings and the lists of what the archive holds) it stops the import, with a message naming the file.
 - **Pictures and sound** that are missing from the archive, larger than an upload of their kind may be, or not a format the upload window accepts, are left out, and whatever used them arrives without them. So is a picture over the size and frame limits an upload has (see [Asset Types](USER_GUIDE.md#asset-types) in the User Guide), with the limit it is over as the reason.
 
@@ -1770,6 +1771,20 @@ Both rules hold at the table, with dice rolled on screen or by hand. A sheet use
 **Travel** rolls the saves. With the campaign's effects on automatic the levels are written at once. On suggest, the window shows them and **Apply** writes them. By hand, nothing is rolled or written, and the hours do not pass. Exhaustion 6 is death and always waits for **Apply**. If a sheet was changed in the meantime, its row says so and waits for you.
 
 If the connection is lost on the way, close the window, reload the page or not: the day is kept, and pressing **Travel** again counts it once. **New day** starts another in its place. If the check could not be asked, **Ask again** sends it from the same window.
+
+### A Travel Map
+
+A map whose **Grid scale** is set to **Miles** is a travel map. The whole party is one token there, which the app puts in the middle; drag it to where they start. In a 5E campaign you draw their way from it and press **Travel**.
+
+- The party walks until the day's eight hours are over, until something comes, or until the way ends. Time passes with every walk, and the fog opens a mile and a half round their trail. Players see the trail, the party and the fog. The way ahead, the stops and the places you keep hidden are yours alone.
+- **Random encounters:** a random table of this name is rolled for each four hours begun, before they walk. A row that gives creatures always stops them. A row without creatures stops them too, unless it is empty or begins with "No", "None", "Nothing" or "Quiet".
+- **Food and water** count once a calendar day, however often they stop. Hours past eight are a forced march, counted over the whole day. Without a calendar, a day ends only with **Rest, go on**.
+- **Rest, go on** lets the night pass. The party sets out at eight the next morning, and each player gets the card for a long rest.
+- **Who travels:** the players' characters. An NPC sheet of yours comes along once you pick it under **Travelers**. In a scene it is hidden until you show it, unless the players saw its token elsewhere.
+- **Fight** puts the characters into the scene you choose and the creatures there hidden. Only you see it until you bring everyone. When the table comes back from that scene to the travel map, the encounter counts as fought.
+- **Places** are object tokens. A hidden one keeps the ground round it under the fog, one to three squares as you set it, because its name may be printed on the picture. Players can see that the fog stays there. Showing, moving or deleting the place opens that ground as far as the party has seen it.
+- **Take back the last walk** puts back the party, the trail, the fog, the date, the sheets and the effects that ran out. It works as long as nothing else has happened since. If someone changed a sheet or an effect while the party walked, you are told that this walk cannot be taken back. Lines in the log stay.
+- **Back to feet:** set **Grid scale** to feet again and the party's token and its trail go. Other tokens and their lights are as they were.
 
 ### A Rest for the Whole Party
 

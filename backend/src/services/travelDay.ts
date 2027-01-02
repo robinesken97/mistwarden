@@ -12,6 +12,9 @@
  * rolled and not written is kept in memory for an hour, so a repeat answers the same dice while the sheet's numbers stand. The time passes, and the chat line is said, in the request that is the first to store the day on any
  * sheet of the campaign. Exhaustion 6 is death and always waits for the DM's confirm.
  *
+ * A walk on a travel map (services/travelMap.ts) is a part of a day: `applyPart` takes the hours walked before it and who has eaten, and
+ * leaves the time to the walk, which has passed it by itself whatever the campaign's mode.
+ *
  * Who is told: a save is a secret roll, its character's player's and the DM's. The sheet goes out as any change of it does
  * (emitCharacterUpdated), the food count to its owner and the DM alone (utils/travelFields.ts).
  */
@@ -29,7 +32,7 @@ import { WATER_VEHICLES, type WaterVehicle } from '../utils/rules/dayRules';
 import { collectModifiers } from '../utils/rules/effects/evaluate';
 import { exhaustionLevel, exhaustionSpeed, fifthEditionOtherSpeeds, sheetAbilityModifier } from '../utils/rules/fifthEdition';
 import { diedOfExhaustion, sheetIsDead } from '../utils/rules/hitPoints';
-import { travelDistance, travelPace, type TravelPace } from '../utils/rules/worldRules';
+import { TRAVEL_DAY_HOURS, travelDistance, travelPace, type TravelPace } from '../utils/rules/worldRules';
 import { travelDay, travelNumbers, type AskSave, type TravelBy, type Traveller, type TravelNumbers, type TravelOutcome } from '../utils/travelDay';
 import type { CheckRequest } from '../validators/rollRequests';
 import { rationOf, type TravelApply, type TravelConfirm, type TravelPreview } from '../validators/travel';
@@ -39,11 +42,13 @@ import { afterMaps } from './effectConditions';
 import { passControlTime } from './effectControl';
 import { campaignEffectsMode } from './effects';
 import { passLongRests } from './longRest';
+import type { RestKind } from '../utils/rules/tableRules';
 import { passCalendar } from './calendar';
 import { setPace } from './travelPace';
 import { passSceneTime } from './sceneSaves';
 import { checkEncounters } from './timePassing';
 import { emitHitPoints, exhaustionRuleFor, hpMaxBonuses, withinMaximum } from './sheetHp';
+import { dropUndo } from './travelUndo';
 
 type Mode = Awaited<ReturnType<typeof campaignEffectsMode>>;
 
@@ -122,6 +127,17 @@ function milesOf(day: Route & { pace: TravelPace; hours: number; slowedByExhaust
   return round((slowSwim ? miles / (day.difficultTerrain ? 3 : 2) : miles) * (day.slowedByExhaustion && slowed ? slowed.share : 1));
 }
 
+/** How fast this group goes along a route: miles an hour on a road over a day of `hours`, and how often an hour of difficult ground counts. */
+export async function routeSpeed(campaignId: string, request: TravelPreview): Promise<{ milesPerHour: number; hard: number }> {
+  const { ready } = await travellersOf(campaignId, request.characterIds);
+  const allSwim = ready.every((c) => c.who.swimSpeed);
+  const slowed = request.by === 'ship' || request.by === 'mount' ? null : await slowest(campaignId, ready.map((c) => ({ name: c.name, level: c.who.exhaustionLevel })));
+  const hours = request.hours || TRAVEL_DAY_HOURS;
+  const milesIn = (difficultTerrain: boolean) => milesOf({ ...request, hours, difficultTerrain }, slowed, allSwim);
+  const open = milesIn(false), difficult = milesIn(true);
+  return { milesPerHour: open / hours, hard: difficult > 0 ? open / difficult : 1 };
+}
+
 /** What holds for the whole group: the distance and the pace's side rules, and the DM's check as `check.request` takes it. */
 async function journey(campaignId: string, request: TravelPreview, ready: readonly Found[], began?: Began) {
   const ship = request.by === 'ship' ? request.vessel ?? 'sailingShip' : null;
@@ -160,7 +176,10 @@ async function withWeather<T extends TravelPreview>(campaignId: string, request:
   return { ...request, hotWeather: request.hotWeather ?? sceneWith(map?.sceneConditions, 'hotWeather').length > 0, highAltitude: sceneWith(map?.sceneConditions, 'highAltitude').length > 0 };
 }
 
-const dayOf = (request: TravelPreview & { highAltitude?: boolean }, characterId: string) => ({ hours: request.hours, ...(request.by && { by: request.by }), hotWeather: !!request.hotWeather, highAltitude: !!request.highAltitude, ...rationOf(request.perCharacter, characterId)! });
+/** A walk on a travel map as a part of a day: the miles of its route, the hours walked before it, and who had the day's food and water. */
+export interface PartOfDay { miles: number; walkedBefore: number; fed: readonly string[] }
+
+const dayOf = (request: TravelPreview & { highAltitude?: boolean }, characterId: string, part?: PartOfDay) => ({ ...(part && { walkedBefore: part.walkedBefore, fed: part.fed.includes(characterId) }), hours: request.hours, ...(request.by && { by: request.by }), hotWeather: !!request.hotWeather, highAltitude: !!request.highAltitude, ...rationOf(request.perCharacter, characterId)! });
 const always = (passed: boolean): AskSave => () => ({ total: null, passed });
 
 /** Inventory rows that name rations ("Trail rations"), for the DM to see. Nothing is taken off. */
@@ -197,9 +216,9 @@ export async function previewTravel(campaignId: string, asked: TravelPreview) {
 
 // ── Writing ──
 
-/** One travel request of a campaign at a time, so a double press rolls once. */
+/** One travel request of a campaign at a time, so a double press rolls once. What runs in it must not ask for a turn of its own. */
 const busy = new Map<string, Promise<unknown>>();
-async function inTurn<T>(campaignId: string, work: () => Promise<T>): Promise<T> {
+export async function inTurn<T>(campaignId: string, work: () => Promise<T>): Promise<T> {
   const run = (busy.get(campaignId) ?? Promise.resolve()).catch(() => undefined).then(work);
   busy.set(campaignId, run);
   try { return await run; } finally { if (busy.get(campaignId) === run) busy.delete(campaignId); }
@@ -249,22 +268,31 @@ async function store(campaignId: string, userId: string, dayId: string, writes: 
   return { outcomes, first: first && updated.length > 0 };
 }
 
+/** The day's miles, said to the table. */
+export async function sayMiles(campaignId: string, miles: number, pace: TravelPace, by?: TravelBy): Promise<void> {
+  const manner = by === 'ship' ? 'by ship' : `${by === 'mount' ? 'mounted ' : by === 'swim' ? 'swimming ' : ''}at a ${pace} pace`;
+  await sendSystemMessage(campaignId, `The group travels ${miles} ${miles === 1 ? 'mile' : 'miles'} ${manner}.`);
+}
+
+/** Minutes pass for the effects, the scene, the long rests and the control, `rest` where they are a rest's; how many effects ended. `part`: of a broken night (services/nightWatch.ts), as passTime has it. The calendar and the encounters are the caller's. */
+export async function passHours(campaignId: string, userId: string, minutes: number, rest?: RestKind, part?: { over: boolean }): Promise<number> {
+  const ended = await passTime(getSocketInstance(), campaignId, rest ? { rest } : { minutes }, part && { minutes, ...part });
+  await passSceneTime(campaignId, minutes);
+  await passLongRests(campaignId, userId, (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } }))?.rules, minutes, rest === 'long' && part?.over !== false);
+  await passControlTime(campaignId, minutes);
+  return ended;
+}
+
 /** What follows the first store of a day: its hours pass, its miles are said. True where the time passed. */
 async function afterStore(campaignId: string, userId: string, request: { passTime?: boolean; announce?: boolean } & Route, miles: number | null, pace?: TravelPace): Promise<boolean> {
   const { hours = 0, by } = request;
   // What the pace does in the scene it leads to (services/travelPace.ts). A day without an hour of travel has none.
   if (pace && request.hours !== 0) await setPace(campaignId, by === 'ship' ? null : pace);
-  if (request.announce && pace && miles) {
-    const manner = by === 'ship' ? 'by ship' : `${by === 'mount' ? 'mounted ' : by === 'swim' ? 'swimming ' : ''}at a ${pace} pace`;
-    await sendSystemMessage(campaignId, `The group travels ${miles} ${miles === 1 ? 'mile' : 'miles'} ${manner}.`);
-  }
+  if (request.announce && pace && miles) await sayMiles(campaignId, miles, pace, by);
   const minutes = Math.round(hours * 60);
   if (!request.passTime || minutes < 1) return false;
   try {
-    await passTime(getSocketInstance(), campaignId, { minutes });
-    await passSceneTime(campaignId, minutes);
-    await passLongRests(campaignId, userId, (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } }))?.rules, minutes, false);
-    await passControlTime(campaignId, minutes);
+    await passHours(campaignId, userId, minutes);
     await passCalendar(campaignId, minutes);
     await checkEncounters(campaignId, userId, minutes);
     return true;
@@ -319,49 +347,54 @@ function beganWith(campaignId: string, day: Route & { dayId: string }): Began | 
 
 /** The day rolled, and written where the campaign's effects are `auto`. Null where the `dayId` was rolled for another day. */
 export async function applyTravel(campaignId: string, userId: string, asked: TravelApply) {
+  return inTurn(campaignId, () => applyPart(campaignId, userId, asked));
+}
+
+/** applyTravel for who has the campaign's turn already. `part`: a walk on a travel map; its time is passed and its miles are said by the walk. */
+export async function applyPart(campaignId: string, userId: string, asked: TravelApply, part?: PartOfDay) {
   const request = await withWeather(campaignId, asked);
-  return inTurn(campaignId, async () => {
-    const mode: Mode = await campaignEffectsMode(campaignId);
-    const { ready, others } = await travellersOf(campaignId, request.characterIds);
-    const results = new Map<string, TravelResult>(others);
-    const writes: Write[] = [];
-    const askedOf = (c: Found) => JSON.stringify(dayOf(request, c.id));
-    const key = (id: string) => keyOf(campaignId, request.dayId, id);
-    if (ready.some((c) => { const held = keptFor(key(c.id), travelNumbers(c.sheet)); return held && held.asked !== askedOf(c); })) return null;
-    for (const c of ready) {
-      const result = (status: TravelStatus, reasons: string[], outcome?: TravelOutcome) => results.set(c.id, { ...outcome, characterId: c.id, name: c.name, status, reasons });
-      if (c.sheet.lastTravelDay === request.dayId) { result('already-applied', [ALREADY]); continue; }
-      if (mode === 'manual') { result('by-hand', ['This campaign keeps effects by hand: the preview has the numbers']); continue; }
-      const outcome = keptFor(key(c.id), travelNumbers(c.sheet))?.outcome ?? await travelDay(c.who, dayOf(request, c.id), await saveAsker(campaignId, c));
-      if (!outcome) { result('by-hand', ['The server cannot roll its save: roll it by hand']); continue; }
-      const dies = diedOfExhaustion(outcome.after.exhaustionLevel);
-      result('waiting', dies ? [...outcome.reasons, 'Confirm it: exhaustion 6 is never written by itself'] : outcome.reasons, outcome);
-      kept.set(key(c.id), { asked: askedOf(c), outcome, expiresAt: Date.now() + KEPT_MS });
-      if (mode === 'auto' && !dies) writes.push({ characterId: c.id, next: outcome.after, from: outcome.before });
-    }
-    const began = beganWith(campaignId, request);
-    const group = await journey(campaignId, request, ready, began);
-    if (!began) {
-      const slowed = await slowest(campaignId, ready.map((c) => ({ name: c.name, level: c.who.exhaustionLevel })));
-      begun.set(JSON.stringify([campaignId, request.dayId]), { route: routeOf(request), slowed, miles: group.miles, expiresAt: Date.now() + KEPT_MS });
-    }
-    let timePassed = false;
-    if (writes.length) {
-      const { outcomes, first } = await store(campaignId, userId, request.dayId, writes);
-      for (const [id, written] of outcomes) {
-        const result = results.get(id)!;
-        // Written, or worked out from numbers the sheet no longer holds: the next apply rolls from the present ones.
-        kept.delete(key(id));
-        if (written.status === 'changed') {
-          results.set(id, { ...result, reasons: [...result.reasons, REASON.changed], present: written.present });
-          continue;
-        }
-        results.set(id, { ...result, status: written.status, reasons: written.status === 'applied' ? result.reasons : [...result.reasons, REASON[written.status]] });
+  const mode: Mode = await campaignEffectsMode(campaignId);
+  const { ready, others } = await travellersOf(campaignId, request.characterIds);
+  const results = new Map<string, TravelResult>(others);
+  const writes: Write[] = [];
+  const askedOf = (c: Found) => JSON.stringify(dayOf(request, c.id, part));
+  const key = (id: string) => keyOf(campaignId, request.dayId, id);
+  // The party has walked by now: what was rolled for another day under this id is rolled anew.
+  if (part) for (const c of ready) { const held = keptFor(key(c.id), travelNumbers(c.sheet)); if (held && held.asked !== askedOf(c)) kept.delete(key(c.id)); }
+  if (ready.some((c) => { const held = keptFor(key(c.id), travelNumbers(c.sheet)); return held && held.asked !== askedOf(c); })) return null;
+  for (const c of ready) {
+    const result = (status: TravelStatus, reasons: string[], outcome?: TravelOutcome) => results.set(c.id, { ...outcome, characterId: c.id, name: c.name, status, reasons });
+    if (c.sheet.lastTravelDay === request.dayId) { result('already-applied', [ALREADY]); continue; }
+    if (mode === 'manual') { result('by-hand', ['This campaign keeps effects by hand: the preview has the numbers']); continue; }
+    const outcome = keptFor(key(c.id), travelNumbers(c.sheet))?.outcome ?? await travelDay(c.who, dayOf(request, c.id, part), await saveAsker(campaignId, c));
+    if (!outcome) { result('by-hand', ['The server cannot roll its save: roll it by hand']); continue; }
+    const dies = diedOfExhaustion(outcome.after.exhaustionLevel);
+    result('waiting', dies ? [...outcome.reasons, 'Confirm it: exhaustion 6 is never written by itself'] : outcome.reasons, outcome);
+    kept.set(key(c.id), { asked: askedOf(c), outcome, expiresAt: Date.now() + KEPT_MS });
+    if (mode === 'auto' && !dies) writes.push({ characterId: c.id, next: outcome.after, from: outcome.before });
+  }
+  const began = beganWith(campaignId, request);
+  const group = { ...await journey(campaignId, request, ready, began), ...(part && { miles: part.miles }) };
+  if (!began) {
+    const slowed = await slowest(campaignId, ready.map((c) => ({ name: c.name, level: c.who.exhaustionLevel })));
+    begun.set(JSON.stringify([campaignId, request.dayId]), { route: routeOf(request), slowed, miles: group.miles, expiresAt: Date.now() + KEPT_MS });
+  }
+  let timePassed = false;
+  if (writes.length) {
+    const { outcomes, first } = await store(campaignId, userId, request.dayId, writes);
+    for (const [id, written] of outcomes) {
+      const result = results.get(id)!;
+      // Written, or worked out from numbers the sheet no longer holds: the next apply rolls from the present ones.
+      kept.delete(key(id));
+      if (written.status === 'changed') {
+        results.set(id, { ...result, reasons: [...result.reasons, REASON.changed], present: written.present });
+        continue;
       }
-      if (first) timePassed = await afterStore(campaignId, userId, request, group.miles, request.pace);
+      results.set(id, { ...result, status: written.status, reasons: written.status === 'applied' ? result.reasons : [...result.reasons, REASON[written.status]] });
     }
-    return { dayId: request.dayId, mode, ...group, characters: [...new Set(request.characterIds)].map((id) => results.get(id)!), timePassed };
-  });
+    if (first && !part) timePassed = await afterStore(campaignId, userId, request, group.miles, request.pace);
+  }
+  return { dayId: request.dayId, mode, ...group, characters: [...new Set(request.characterIds)].map((id) => results.get(id)!), timePassed };
 }
 
 /** The DM's numbers written, whatever the mode: their own word, dice and rules unasked. Not where the sheet no longer holds the numbers they name as `before`. */
@@ -383,6 +416,12 @@ export async function confirmTravel(campaignId: string, userId: string, request:
       if (written.status !== 'changed') kept.delete(keyOf(campaignId, request.dayId, characterId));
       return { characterId, ...(written.status !== 'not-found' && { name: row!.name }), ...written, reasons: written.status === 'applied' ? [] : [REASON[written.status]] };
     });
+    // A walk on a travel map has passed its own time and said its miles; numbers confirmed after it are no part of what it can take back.
+    const walk = await prisma.travelWalk.findUnique({ where: { campaignId_dayId: { campaignId, dayId: request.dayId } }, select: { mapId: true, day: true } });
+    if (walk) {
+      if (first) await dropUndo(campaignId, walk.mapId);
+      return { dayId: request.dayId, characters, timePassed: (walk.day as { timePassed?: unknown }).timePassed === true };
+    }
     return { dayId: request.dayId, characters, timePassed: first ? await afterStore(campaignId, userId, request, miles, pace) : false };
   });
 }

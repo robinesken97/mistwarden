@@ -7,6 +7,7 @@
 // unit-testable and reusable by the upcoming draw-layer modules.
 // ============================================
 
+import { FEET_PER_MILE, isTravelMap, milesWords } from './travelRoute';
 import { calcGridDistance, hexDistance, isHexGrid, type GridFrame } from './tokenCentre';
 
 export interface Point {
@@ -52,10 +53,10 @@ export function gridMeasure(
 /**
  * A distance as the ruler and the held token's readout write it,
  * "15 ft  (3 sq)". The two spaces part the numbers on the ruler's canvas
- * label; a page shows them as one.
+ * label; a page shows them as one. On a travel map it says miles.
  */
 export function gridDistanceLabel({ squares, feet, hexes }: GridMeasure): string {
-  return `${feet} ft  (${squares} ${hexes ? 'hex' : 'sq'})`;
+  return `${squares > 0 && isTravelMap({ feetPerSquare: feet / squares }) ? milesWords(feet / FEET_PER_MILE) : `${feet} ft`}  (${squares} ${hexes ? 'hex' : 'sq'})`;
 }
 
 /**

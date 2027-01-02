@@ -21,7 +21,7 @@ describe('token symbols', () => {
   });
 
   it('allows only the symbols it has files for', () => {
-    expect(TOKEN_ICONS).toHaveLength(27);
+    expect(TOKEN_ICONS).toHaveLength(28);
     expect(isTokenIcon('person')).toBe(true);
     expect(isTokenIcon('../../etc/passwd')).toBe(false);
   });

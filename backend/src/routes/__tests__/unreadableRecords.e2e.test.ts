@@ -164,7 +164,8 @@ describe('a record the caller may read but not change', () => {
 
   it('can be read', async () => {
     expect((await caller.get(`/api/characters/${readable.character}`)).status).toBe(200);
-    expect((await caller.get(`/api/assets/${readable.asset}`)).status).toBe(200);
+    // The DM's token picture is served to them; its details, which name it, are not (assetNamesByRole.e2e.test.ts).
+    expect(Object.keys((await caller.get(`/api/assets/framing?ids=${readable.asset}`)).body.framings)).toEqual([readable.asset]);
   });
 
   it.each(refusals)('is still refused with 403: %s', async (_label, call) => {

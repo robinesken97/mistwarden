@@ -6,6 +6,7 @@ import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import type { PoolConfig } from 'pg';
 import logger from '../utils/logger';
+import { WatchedPg } from './writeWatch';
 
 /**
  * Query parameters a Prisma database address may carry that the pg driver
@@ -123,7 +124,7 @@ export function createPrismaClient(url: string | undefined = process.env.DATABAS
   let adapter: PrismaPg;
   if (url) {
     const { pool, schema } = databaseConnectionSettings(url);
-    adapter = new PrismaPg(pool, {
+    adapter = new WatchedPg(pool, {
       schema,
       // An idle connection is dropped whenever PostgreSQL stops or restarts;
       // the pool opens a new one for the next query.

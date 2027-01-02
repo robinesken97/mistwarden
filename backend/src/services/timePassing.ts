@@ -27,6 +27,7 @@ import { carriedGearLight } from '../utils/rules/gearRules';
 import { deathSaveStatus, deathSavesMode, sheetIsDead, type DeathSaves } from '../utils/rules/hitPoints';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { withGearLight } from '../utils/tokenSenses';
+import { walksOn } from '../utils/travelMap';
 import { bestEffort } from '../websocket/utils';
 // Cycles (these import effectClock.ts, which imports this file), used at call time only.
 import { changeCharacterHitPoints } from '../websocket/handlers/characters';
@@ -219,33 +220,29 @@ export const CHECK_MINUTES = 240;
 /** One check for every 4 hours begun. None under an hour, and none over a day: that much passes between adventures. */
 export const encounterChecks = (minutes: number): number => (minutes < 60 || minutes > 1440 ? 0 : Math.ceil(minutes / CHECK_MINUTES));
 
-/** What one check came to: its line, and whether anything comes up: a row with creatures, or one that does not begin by saying that nothing does. */
-export interface EncounterCheck { text: string; comesUp: boolean }
-
-/** A row that says so by its first word: "No encounter", "Nothing", "Quiet". */
-const QUIET = /^\W*(no|none|nothing|quiet|calm)\b/i;
-
-/** How one check on the campaign's encounter table is rolled, or null where it has no such table. */
-export async function encounterRoller(campaignId: string, userId: string): Promise<(() => Promise<EncounterCheck>) | null> {
+/** The campaign's own encounter table, with the tables its rows can go on to; null where it has none. */
+export async function encounterTable(campaignId: string): Promise<{ table: StoredTable; tables: Map<string, StoredTable> } | null> {
   const tables = new Map((await prisma.campaignTable.findMany({ where: { campaignId }, orderBy: { createdAt: 'asc' } }))
     .map((t): [string, StoredTable] => [t.id, { id: t.id, name: t.name, die: t.die, rows: t.rows as unknown as TableRow[] }]));
   const table = [...tables.values()].find((t) => t.name.trim().toLowerCase() === ENCOUNTER_TABLE_NAME.toLowerCase());
-  if (!table) return null;
-  return async () => {
-    const { steps, creatures } = await rollForGm(campaignId, userId, table, tables, false);
-    const text = steps.map((s) => s.result).join(', ');
-    const with_ = creatures?.length ? ` (${creatures.map((c) => `${c.count} ${c.name}`).join(', ')})` : '';
-    return { text: `${steps[0] ? `${steps[0].roll}: ` : ''}${text || 'no row'}${with_}`, comesUp: !!creatures?.length || (/[a-z0-9]/i.test(text) && !QUIET.test(text)) };
-  };
+  return table ? { table, tables } : null;
+}
+
+/** One check on that table: its line, and whether anything comes up (utils/travelMap.ts walksOn). */
+export async function rollCheck(campaignId: string, userId: string, { table, tables }: NonNullable<Awaited<ReturnType<typeof encounterTable>>>): Promise<{ text: string; comesUp: boolean }> {
+  const { steps, creatures } = await rollForGm(campaignId, userId, table, tables, false);
+  const text = steps.map((s) => s.result).join(', ');
+  const with_ = creatures?.length ? ` (${creatures.map((c) => `${c.count} ${c.name}`).join(', ')})` : '';
+  return { text: `${steps[0] ? `${steps[0].roll}: ` : ''}${text || 'no row'}${with_}`, comesUp: !walksOn(text, creatures?.filter((c) => c.count > 0)) };
 }
 
 export async function checkEncounters(campaignId: string, userId: string, minutes: number): Promise<void> {
   await bestEffort('time.encounters', async () => {
     const checks = encounterChecks(minutes);
-    const roll = checks > 0 ? await encounterRoller(campaignId, userId) : null;
-    if (!roll) return;
+    const own = checks > 0 ? await encounterTable(campaignId) : null;
+    if (!own) return;
     const lines: string[] = [];
-    for (let n = 1; n <= checks; n++) lines.push(`${checks > 1 ? `${n}. ` : ''}${(await roll()).text}`);
+    for (let n = 1; n <= checks; n++) lines.push(`${checks > 1 ? `${n}. ` : ''}${(await rollCheck(campaignId, userId, own)).text}`);
     await tellGms(campaignId, ENCOUNTER_TABLE_NAME, `${ENCOUNTER_TABLE_NAME}: ${lines.join(' · ')}`);
   });
 }

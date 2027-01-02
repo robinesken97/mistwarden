@@ -16,7 +16,9 @@ import { effectInFormRefusal, putOnWithCast } from '../../services/combatEvents'
 import { moveMark, switchOn, undoSwitch } from '../../services/featureStates';
 import { endSheetRage, SHEET_RAGE } from '../../services/unconsciousStates';
 import { acceptEffect, endEffect, sendEffectsState, setEffectHidden, type EffectMember, type EffectsRecipient } from '../../services/effects';
-import { passHours, passNight, wakeSleeper } from '../../services/nightWatch';
+import { passCalendar } from '../../services/calendar';
+import { passHours } from '../../services/travelDay';
+import { passNight, wakeSleeper } from '../../services/nightWatch';
 import { clearPace, clearPaceOf } from '../../services/travelPace';
 import { checkEncounters } from '../../services/timePassing';
 import { dispelEffect } from '../../services/effectDispel';
@@ -266,7 +268,8 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
       // A rest is as long as the campaign's variant says, as passTime has it.
       const minutes = 'rest' in parsed.data ? restMinutes(tableRulesOf(settings.rules).restVariant, parsed.data.rest) : parsed.data.minutes;
       if (rest) await clearPace(socket.campaignId);
-      const ended = await passHours(io, passer, settings.rules, parsed.data);
+      const ended = await passHours(passer.campaignId, passer.userId, minutes, rest?.rest);
+      await passCalendar(passer.campaignId, minutes);
       await checkEncounters(socket.campaignId, socket.userId!, minutes);
       // What the rest gives back on a sheet is its player's to take (services/restOffers.ts).
       let offered: number | undefined;

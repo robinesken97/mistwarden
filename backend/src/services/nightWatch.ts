@@ -23,7 +23,7 @@ import { longRestInterrupted } from '../utils/rules/dayRules';
 import type { Effect } from '../utils/rules/effects/model';
 import { durationWords, restMinutes, tableRulesOf } from '../utils/rules/tableRules';
 import { tokenDistanceFt } from '../utils/rules/targetContext';
-import type { RestWake, TimePass } from '../validators/effects';
+import type { RestWake } from '../validators/effects';
 import { getState } from '../websocket/initiativeState';
 import { bestEffort } from '../websocket/utils';
 import { beforeFight, changeBeforeFight, type Night } from './beforeFight';
@@ -31,16 +31,13 @@ import { passCalendar } from './calendar';
 import { rollDice } from '../utils/dice-parser';
 import { tellGms, toGms } from './falls';
 import { placedTokens } from './fogCover';
-import { passLongRests } from './longRest';
 import { canControlToken } from './permissions';
 import { offerRests, restingCharacters } from './restOffers';
-import { passSceneTime } from './sceneSaves';
-import { CHECK_MINUTES, encounterChecks, encounterRoller, ENCOUNTER_TABLE_NAME } from './timePassing';
+import { CHECK_MINUTES, encounterChecks, encounterTable, ENCOUNTER_TABLE_NAME, rollCheck } from './timePassing';
 import { clearPace } from './travelPace';
 // Cycles (each reaches a file that imports this one), used at call time only.
 import { endUnconsciousBy, layUnconscious } from './bindingConditions';
-import { passTime } from './effectClock';
-import { passControlTime } from './effectControl';
+import { passHours } from './travelDay';
 import { campaignEffectsMode } from './effects';
 import { memberSent } from './forcedMove';
 import { resendInitiativeState } from './initiative';
@@ -93,15 +90,9 @@ export async function resendNight(campaignId: string, socket: { campaignId?: str
 
 // ── The rest ──
 
-/** Time passes for everything that counts it, the encounters aside. `part`: services/effectClock.ts passTime. Answers how many effects ended. */
-export async function passHours(io: Server, member: { campaignId: string; userId: string }, rules: unknown, input: TimePass, part?: { minutes: number; over: boolean }): Promise<number> {
-  const { campaignId } = member;
-  const minutes = part?.minutes ?? ('rest' in input ? restMinutes(tableRulesOf(rules).restVariant, input.rest) : input.minutes);
-  const ended = await passTime(io, campaignId, input, part);
-  await passSceneTime(campaignId, minutes);
-  await passLongRests(campaignId, member.userId, rules, minutes, 'rest' in input && input.rest === 'long' && part?.over !== false);
-  // The control an effect hands over counts its own rounds (services/effectControl.ts).
-  await passControlTime(campaignId, minutes);
+/** A part of the night passes, its last one (`over`) with what a rest ends; how many effects ended. */
+async function passPart(campaignId: string, userId: string, minutes: number, over: boolean): Promise<number> {
+  const ended = await passHours(campaignId, userId, minutes, 'long', { over });
   await passCalendar(campaignId, minutes);
   return ended;
 }
@@ -128,17 +119,17 @@ export async function passNight(io: Server, member: { campaignId: string; userId
     const length = nightMinutes(rules);
     const turns = data.watch ?? held?.turns ?? [];
     let rested = held?.rested ?? 0;
-    const roll = encounterChecks(length) > 0 ? await encounterRoller(campaignId, userId) : null;
-    for (let check = held?.checked ?? 0; roll && check < encounterChecks(length); check += 1) {
+    const table = encounterChecks(length) > 0 ? await encounterTable(campaignId) : null;
+    for (let check = held?.checked ?? 0; table && check < encounterChecks(length); check += 1) {
       const from = check * CHECK_MINUTES;
       const at = from + rollDice(`1d${Math.min(CHECK_MINUTES, length - from)}`).total - 1;
-      const { text, comesUp } = await roll();
+      const { text, comesUp } = await rollCheck(campaignId, userId, table);
       const watching = turns[Math.floor(at / (length / turns.length))] ?? [];
       const [awake, asleep] = [true, false].map((on) => resting.filter((c) => watching.includes(c.id) === on));
       const who = `${awake.length ? `Awake: ${list(awake.map((c) => c.name))}.` : 'Nobody is on watch.'}${asleep.length ? ` Asleep: ${list(asleep.map((c) => c.name))}.` : ''}`;
       const say = (more = '') => tellGms(campaignId, ENCOUNTER_TABLE_NAME, `${ENCOUNTER_TABLE_NAME}: ${text}. After ${at === 0 ? 'the first minute' : clock(at)} of the long rest. ${who}${more}`);
       if (!comesUp) { await say(); continue; }
-      const ended = at > rested ? await passHours(io, member, rules, { rest: 'long' }, { minutes: at - rested, over: false }) : 0;
+      const ended = at > rested ? await passPart(campaignId, userId, at - rested, false) : 0;
       rested = Math.max(rested, at);
       const night: Night = { turns, rested, broken: held?.broken ?? 0, checked: check + 1, asleep: asleep.map((c) => c.id) };
       await changeBeforeFight(campaignId, (now) => ({ ...now, night }));
@@ -146,7 +137,7 @@ export async function passNight(io: Server, member: { campaignId: string; userId
       await tellNight(campaignId);
       return { ok: true, ended, night: await viewOf(campaignId, night) };
     }
-    const ended = await passHours(io, member, rules, { rest: 'long' }, { minutes: length - rested, over: true });
+    const ended = await passPart(campaignId, userId, length - rested, true);
     await endNight(campaignId);
     return { ok: true, ended, offered: await offerRests(io, campaignId, 'long') };
   } finally {

@@ -114,6 +114,14 @@ export async function offerRests(io: Server, campaignId: string, rest: RestKind)
   return offered.length;
 }
 
+/** Every card offered since then is closed, on every device: the time they belong to has been taken back (services/travelUndo.ts). */
+export async function withdrawRests(io: Server, campaignId: string, since: Date): Promise<void> {
+  for (const offer of [...offers.values()].filter((o) => o.campaignId === campaignId && o.at >= since.getTime())) {
+    offers.delete(offer.characterId);
+    await sayOver(io, offer);
+  }
+}
+
 /** The open cards of a member's characters, sent again after a reconnect. */
 export async function openRestOffers(campaignId: string, role: string | undefined, userId: string | undefined): Promise<RestOffer[]> {
   if (role !== 'PLAYER' || !userId) return [];

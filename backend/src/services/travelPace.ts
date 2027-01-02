@@ -3,7 +3,8 @@
  * The pace the group last travelled at (SRD 5.1, Travel Pace), for what it does in the scene it leads to: at a fast pace -5 to the passive
  * Perception of each of them, and only at a slow one are they able to use Stealth.
  *
- * - Set by `setPace` as a day of travel is stored (services/travelDay.ts). A ship's has no effect, so it sets none.
+ * - Set by `setPace` as a day of travel is stored (services/travelDay.ts) or the party walks on a travel map (services/travelMap.ts), and gone where
+ *   that walk is taken back. A ship's has no effect, so it sets none.
  * - Kept until a scene opens without travel since the one before (`paceAtScene`), a rest begins (services/nightWatch.ts), or the DM
  *   clears it (`travel.pace.clear`). The scene a travel leads to keeps it.
  * - Who travels: the party's characters and the creatures a player controls (services/sides.ts partyCharacters).

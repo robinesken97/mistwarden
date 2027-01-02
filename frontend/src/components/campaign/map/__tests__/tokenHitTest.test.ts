@@ -166,6 +166,12 @@ describe('isTokenVisibleTo', () => {
     ).toBe(true);
   });
 
+  it("shows the party's marker on the ground of a place still under the fog, unless the DM hid it", () => {
+    const party = makeToken('party', { party: true, position: { x: 0, y: 0 } });
+    expect(isTokenVisibleTo(party, view({ revealedCells: new Set() }))).toBe(true);
+    expect(isTokenVisibleTo({ ...party, visible: false }, view({ revealedCells: new Set() }))).toBe(false);
+  });
+
   it('hides a DM-hidden token from a player', () => {
     expect(isTokenVisibleTo(makeToken('a', { visible: false }), view())).toBe(false);
   });
