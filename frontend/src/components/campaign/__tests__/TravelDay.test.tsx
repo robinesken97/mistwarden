@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 /** The DM's travel day: what is previewed, what is applied and confirmed, the check that goes with it, refusals, and nothing for a player. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -45,7 +45,8 @@ const openFromTracker = async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Pass time' }));
   await userEvent.click(await screen.findByRole('button', { name: /^Travel day/ }));
 };
-const cancel = () => userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+/** Of the Travel day: Pass time may still be fading out behind it, with a Cancel of its own. */
+const cancel = () => userEvent.click(within(screen.getByRole('dialog', { name: 'Travel day' })).getByRole('button', { name: 'Cancel' }));
 const sentDays = () => api.applyTravel.mock.calls.map((c) => c[1].dayId);
 
 const open = (initial = {}, way?: Way) => {
@@ -67,6 +68,17 @@ beforeEach(() => {
 });
 
 describe('TravelDay', () => {
+  it('asks for the first preview as soon as the characters are there, without the wait that typing has', async () => {
+    vi.useFakeTimers();
+    try {
+      open();
+      await act(() => vi.advanceTimersByTimeAsync(50));
+      expect(api.previewTravel).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('on a travel map sends the route\'s day, says its miles, and stays only for what is to confirm', async () => {
     const send = vi.fn(async (r) => applied(r, [{ ...waiting(), status: 'applied' }], { timePassed: true }));
     const onClose = open({}, { send, miles: () => 11 } as unknown as Way);

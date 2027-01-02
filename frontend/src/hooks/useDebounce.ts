@@ -18,8 +18,9 @@ import { useState, useEffect } from 'react';
  *
  * @param value - The value to debounce
  * @param delay - Milliseconds to wait after the last change (default: 300)
+ * @param blank - The value that stands for nothing yet: what comes after it is taken at once, the changes that follow wait
  */
-export function useDebounce<T>(value: T, delay = 300): T {
+export function useDebounce<T>(value: T, delay = 300, blank?: T): T {
   const [debounced, setDebounced] = useState<T>(value);
 
   useEffect(() => {
@@ -27,5 +28,9 @@ export function useDebounce<T>(value: T, delay = 300): T {
     return () => clearTimeout(timer);
   }, [value, delay]);
 
+  if (blank !== undefined && debounced === blank && value !== blank) {
+    setDebounced(value);
+    return value;
+  }
   return debounced;
 }

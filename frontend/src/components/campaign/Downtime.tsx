@@ -141,7 +141,7 @@ export default function Downtime({ campaignId, state, onState, onClose, levelTra
     })),
   };
   const now = JSON.stringify(wanted);
-  const settled = useDebounce(now);
+  const settled = useDebounce(now, 300, 'null');
   const query = useQuery({
     queryKey: ['downtime-preview', campaignId, settled],
     queryFn: () => api.previewDowntime(campaignId, JSON.parse(settled) as DowntimeRequest),
