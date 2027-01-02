@@ -219,6 +219,9 @@ describe('healing by a feature', () => {
     await userEvent.click(button('Open Test Form'));
     await userEvent.click(button('Use Test Form (Cup)'));
     expect(socket.emitEffectApply).toHaveBeenCalledWith(expect.objectContaining({ effect: expect.objectContaining({ name: 'Test Form (Cup)' }) }));
+    withEffects(on('cup', 'Test Form (Cup)', { remainingRounds: 7 }));
+    expect(screen.getByText('Cup, 7 rounds left')).toBeInTheDocument();
+    expect(button('End Test Form (Cup)')).toHaveTextContent('End');
   });
 
   // The server's answer to a use that failed after it was written (backend services/answeredOnce.ts COUNTED_ALL_THE_SAME).

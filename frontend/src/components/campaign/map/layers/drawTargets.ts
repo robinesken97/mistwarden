@@ -22,7 +22,7 @@ export interface TargetLook {
   marks: ReadonlyMap<string, TargetMark>;
   /** How many rays each token takes; null where the marks are checks. */
   rays: ReadonlyMap<string, number> | null;
-  /** Why a token is dimmed, where it is not the reach: "Not an ally". */
+  /** Why a token is dimmed, where it is not the reach ("Not an ally"): spoken to a screen reader, the bar tells the rest whom it is for. */
   barred: ReadonlyMap<string, string>;
 }
 

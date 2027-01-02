@@ -5,7 +5,7 @@
  * - use-heal `Use Lay on Hands` (target and points), use-turn `Use Channel Divinity: Preserve Life` (points for several);
  * - use-monk `Use Stillness of Mind` (the question asked back), `Use Dodge` (two ways, 1 ki);
  * - use-state: a rage that can be taken back (Undo), Sacred Weapon on in Channel Divinity's opened row (`&open=Channel Divinity`), Holy Nimbus with a round gone (End);
- * - use-forms: a feature with three forms, one on (Change), a heal for a spell slot that waits for another shape; use-balm: in that shape; use-maw: weapons that go with a rage; use-ward: a ward with points left (`&tab=effects`);
+ * - use-forms: a feature with three forms, one on (Change), a heal for a spell slot that waits for another shape; use-balm: in that shape; use-maw: weapons that go with a rage; use-blocks: points, an order, used up, dice rolled ahead (`&press=Heal Mending Light`); use-ward: a ward with points left (`&tab=effects`);
  * - use-hide `More,Use Hide` (then Stop hiding); use-sync and use-synced `Sheet menu,Update features` (rows, nothing to do).
  */
 
@@ -71,6 +71,14 @@ const maw = (name: string, key: string, sides: number, damageType: string) => ({
   state: { key, duration: { rounds: 10 }, group: 'maw', with: 'rage' }, modifiers: [{ kind: 'attack', attack: { name, abilities: ['str'], die: { count: 1, sides }, damageType }, when: [`state:${key}`] }] });
 const BALM = { name: 'Moonlit Balm', effects: [{ name: 'Moonlit Balm', source: { kind: 'feature', name: 'Moonlit Balm' }, duration: { until: 'removed' }, modifiers: [{ kind: 'chosenCost', slot: true, inForm: true, most: 9, does: { heal: { count: 1, sides: 8 } }, each: { dice: 1 }, action: 'bonus' }] }] };
 const SLOTS = { ability: 'wisdom', slots: { '1': { total: 4, expended: 1 }, '2': { total: 3, expended: 0 } }, spells: [{ name: 'Moonbeam', level: 2, prepared: true }] };
+const block = (name: string, modifier: object, entry: object = {}) => ({ name, effects: [{ name, source: { kind: 'feature', name }, modifiers: [modifier] }], ...entry });
+const BLOCKS = [
+  { name: 'Inner Well', pool: { max: 5, used: 2, recharge: 'long' } },
+  block('Mending Light', { kind: 'chosenCost', from: 'Inner Well', most: 3, does: { heal: { count: 1, sides: 8 } }, each: { dice: 1 }, to: 'one', feet: 30, action: 'bonus' }),
+  block('Battle Call', { kind: 'allyActs', does: ['attack', 'move'], half: true, feet: 60, action: 'bonus' }, uses(3, 1, 'long')),
+  block('Keen Study', { kind: 'showsDefenses', feet: 30 }, uses(2, 2)),
+  block('Glimpse Ahead', { kind: 'rollAhead', count: 2, sides: 6, does: 'add', on: ['check'] }, uses(2, 1, 'long')),
+];
 const WARD = [{ kind: 'absorb', points: 14, stays: true }];
 
 const part: DevPart = {
@@ -87,6 +95,7 @@ const part: DevPart = {
     ], { spellcasting: SLOTS }),
     own('use-balm', 'A healing for a spell slot in another shape', 'Linnea', 'Druid', 10, [{ name: 'Wild Shape', ...uses(2, 1) }, BALM],
       { spellcasting: SLOTS, hp: { current: 38, maximum: 44, temporary: 0, form: { creatureId: 'bear', name: 'Brown Bear', current: 20, maximum: 34, source: { kind: 'feature', name: 'Wild Shape' }, mind: 'own' } } }),
+    own('use-blocks', 'Buttons of features: points, an order, used up, dice rolled ahead', 'Linnea', 'Druid', 10, BLOCKS, { aheadDice: [{ id: 'a', sides: 6, value: 4, feature: 'Glimpse Ahead' }, { id: 'b', sides: 6, value: 2, feature: 'Glimpse Ahead' }] }),
     own('use-maw', 'Weapons that go with a rage', 'Korga', 'Barbarian', 5, [{ name: 'Rage', ...uses(3, 1, 'long') }, { name: 'Test Maw', effects: [maw('Fangs', 'fangs', 8, 'piercing'), maw('Claws', 'claws', 6, 'slashing'), maw('Tail', 'tail', 8, 'piercing')] }]),
     own('use-ward', 'A ward with points of its own', 'Ottilie', 'Wizard', 6, [{ name: 'Test Aegis' }]),
     own('use-heal', 'Lay on Hands at a table', 'Aldric', 'Paladin', 5, [{ name: 'Lay on Hands', pool: { max: 25, used: 5, recharge: 'long' } }]),

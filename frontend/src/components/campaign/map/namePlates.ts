@@ -236,8 +236,10 @@ export interface NamePlateMarks {
   active?: boolean;
   /** A creature's disposition as a disc with a glyph at the plate's left end; a plate with no name is the disc alone. */
   disposition?: DispositionValue;
-  /** Why it is none for the action whose targets are chosen (OUT_OF_REACH): said after the name, a short line between. */
-  dimmed?: string;
+  /** Too far for the action whose targets are chosen: said after the name, a short line between. */
+  outOfReach?: boolean;
+  /** Not one the action is for: the name alone, muted like the token. */
+  notFor?: boolean;
 }
 
 /**
@@ -256,7 +258,7 @@ export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: numbe
   const height = flying ? String(marks.elevation) : '';
   const heightW = flying ? ctx.measureText(height).width : 0;
   const mark = marks.nameHidden || marks.eye ? MARK : 0;
-  const said = marks.dimmed ? ctx.measureText(marks.dimmed).width : 0;
+  const said = marks.outOfReach ? ctx.measureText(OUT_OF_REACH).width : 0;
   /** No name to set it apart from. */
   const saidAlone = said > 0 && text === '';
   const cue = marks.disposition ? CUE_INSET + CUE + CUE_GAP - PAD_X : 0;
@@ -315,7 +317,7 @@ export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: numbe
   // low. The wings' ink box sits on the same cap band (Robin, 2026-12-13).
   ctx.textBaseline = 'alphabetic';
   const ink = marks.active ? mapRgb('bg-base', '9 9 8') : PLATE_INK;
-  ctx.fillStyle = marks.active ? ink : marks.nameHidden ? 'rgba(236, 234, 232, 0.8)' : marks.dimmed ? mapRgb('ink-muted', '177 175 167') : PLATE_INK;
+  ctx.fillStyle = marks.active ? ink : marks.nameHidden ? 'rgba(236, 234, 232, 0.8)' : marks.outOfReach || marks.notFor ? mapRgb('ink-muted', '177 175 167') : PLATE_INK;
   const nameX = left + PAD_X + cue + mark;
   if (!bare) ctx.fillText(text, nameX, cy + capHeight / 2);
   if (flying) {
@@ -331,7 +333,7 @@ export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: numbe
       ctx.fillRect(saidX - PART_GAP - 1, cy - 6, 1, 12);
     }
     ctx.fillStyle = marks.active ? ink : mapRgb('warning-ink', '232 156 24');
-    ctx.fillText(marks.dimmed!, saidX, cy + capHeight / 2);
+    ctx.fillText(OUT_OF_REACH, saidX, cy + capHeight / 2);
   }
   ctx.restore();
   return (w * scale) / zoom;

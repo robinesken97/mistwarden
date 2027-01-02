@@ -26,8 +26,8 @@ describe('what the map marks for a choice', () => {
   });
 
   it('dims who a feature is not for, and says why; a side this page does not know is left as it is', () => {
-    const party = { ...at('ally', 1), type: 'player', disposition: 'friendly' } as Token, foe = { ...at('foe', 1), type: 'enemy', disposition: 'hostile' } as Token;
-    const hero = { ...pc, type: 'player', disposition: 'friendly' } as Token;
+    const party = { ...at('ally', 1), type: 'player', disposition: 'friendly' } as unknown as Token, foe = { ...at('foe', 1), type: 'enemy', disposition: 'hostile' } as unknown as Token;
+    const hero = { ...pc, type: 'player', disposition: 'friendly' } as unknown as Token;
     const of = (side: 'ally' | 'foe') => targetLook(choice({ side, self: true }), [], [hero, party, foe], hero, map)!;
     expect([...of('ally').marks]).toEqual([['pc', 'can'], ['ally', 'can'], ['foe', 'dim']]);
     expect([...of('ally').barred]).toEqual([['foe', 'Not an ally']]);

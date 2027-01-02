@@ -25,7 +25,7 @@ import { mapRgb } from '../themeRgb';
 import { wayPoints, waySide } from '@/utils/travelRoute';
 import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
 import { drawTargetBadge, drawTargetShade, TARGET_DIM_ALPHA, type TargetLook } from './drawTargets';
-import { AIM_RING_REACH, drawHpBar, drawNamePlate, NAME_PLATE_HEIGHT, OUT_OF_REACH, furnitureScale, hpBarHeight, hpFillColour, OVER_TOKEN_GAP, TEMP_HP_PILL, UNDER_FLYING_TOKEN_GAP, UNDER_TOKEN_GAP, PLATE_INK, plateAside, clearest, coveredBy, type Obstacles, type MapBox, type NamePlateMarks, type TokenNameMode } from '../namePlates';
+import { AIM_RING_REACH, drawHpBar, drawNamePlate, NAME_PLATE_HEIGHT, furnitureScale, hpBarHeight, hpFillColour, OVER_TOKEN_GAP, TEMP_HP_PILL, UNDER_FLYING_TOKEN_GAP, UNDER_TOKEN_GAP, PLATE_INK, plateAside, clearest, coveredBy, type Obstacles, type MapBox, type NamePlateMarks, type TokenNameMode } from '../namePlates';
 import { framingSourceRect, isDefaultFraming, type Framing } from '@/utils/framing';
 
 /** How much of its opacity a token at zero hit points keeps. */
@@ -907,7 +907,7 @@ export function drawTokens(
         of: { x: centerX, y: centerY }, up: !!side && side.y > 0.2, r: radius, x: centerX, y: underneath, name: nameShown ? plateName : '',
         marks: {
           nameHidden: nameShown && isGM && token.nameHidden === true, tokenHidden: isGM && isHiddenFromPlayers, eye: saidOnPlate && isGM && isHiddenFromPlayers,
-          elevation: nameShown && !masked ? token.elevation : undefined, active, disposition: cue ?? undefined, dimmed: target === 'dim' ? targets!.barred.get(token.id) ?? OUT_OF_REACH : undefined,
+          elevation: nameShown && !masked ? token.elevation : undefined, active, disposition: cue ?? undefined, outOfReach: target === 'dim' && !targets!.barred.has(token.id), notFor: target === 'dim' && targets!.barred.has(token.id),
         },
       });
     }

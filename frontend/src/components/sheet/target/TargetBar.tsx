@@ -32,7 +32,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import {
   actorOf, barOf, cancelTargets, closeTargetResult, isOpenHit, pickTargetLevel, pickTargetMode, pressTarget, rollWithoutTarget, sendTargets, takeBackRay, targetAgain, targetsComplete, useTargets, warnResult,
-  type TargetNeed, type TargetResult,
+  type TargetChoice, type TargetNeed, type TargetResult,
 } from '@/stores/targetStore';
 import { damageWithAdditions, sentAdditions, type HitAddition } from '@/utils/combatCast';
 import type { RollMode } from '@/utils/rollModes';
