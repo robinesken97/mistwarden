@@ -253,7 +253,7 @@ function RollDetails({ of, roll, notes, label, shown, more }: { of: keyof typeof
         {faces.length === 0 && dice.length > 0 && (
           <div data-log-dice="" className={cn(dice.every((d) => d.faces === 6) ? '-mb-1' : '-mb-px', !!more && 'basis-full', '-mx-[0.1875rem] flex max-w-[calc(100%+0.375rem)] flex-wrap items-center gap-1.5 @max-[23.125rem]/log:gap-1')}><Dice dice={dice} size={32} /></div>
         )}
-        <Sentences notes={notes} lines={extras(roll)} className="basis-full [text-box:trim-end_cap_alphabetic]" />
+        <Sentences notes={notes} lines={extras(roll)} className={cn('basis-full [text-box:trim-end_cap_alphabetic]', roll && more && 'pr-10')} />
       </div>
       {!roll && more && <span className={MORE_SPOT}>{more}</span>}
     </div>
