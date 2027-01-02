@@ -101,6 +101,7 @@ describe('in words', () => {
     [{ kind: 'terrain', ignores: 'named', named: ['ice', 'snow'] }, 'No extra movement on difficult terrain named ice, snow', 'While in use'],
     [{ kind: 'chosenCost', from: 'Test Pool', most: 3, to: 'one', feet: 30, does: { damage: { count: 1, sides: 6 }, type: 'fire' }, save: { ability: 'dex', dc: 13 }, each: { dice: 1 }, action: 'action' }, 'DEX save or 1d6 fire damage, 1 more die for each point more', 'Action, for 1 to 3 of Test Pool, one creature within 30 ft'],
     [{ kind: 'chosenCost', most: 4, least: 2, per: 2, does: { tempHp: 5 }, each: { amount: 5 } }, '5 temporary hit points, 5 more for each 2 points more', 'No action, for 2 to 4 of its own points or uses'],
+    [{ kind: 'chosenCost', slot: true, inForm: true, most: 9, does: { heal: { count: 1, sides: 8 } }, each: { dice: 1 }, action: 'bonus' }, 'Regain 1d8 hit points, 1 more die for each level of the slot above the least', 'Bonus action, for a spell slot of level 1 to 9, in another shape'],
     [{ kind: 'allyActs', does: ['attack', 'move'], feet: 30, reaction: true, half: true, safe: true, action: 'bonus' }, 'An ally may attack or move half its speed at once', 'Bonus action, within 30 ft, with its reaction, without opportunity attacks'],
     [{ kind: 'absorb', points: 8, stays: true, refills: 'long' }, 'A ward that takes 8 damage first', 'While in use, waits at 0 for its refill or a long rest'],
     [{ kind: 'absorb' }, 'Takes damage before you do', 'While in use'],
@@ -108,6 +109,7 @@ describe('in words', () => {
     [{ kind: 'makesItem', item: { name: 'Test Charm', quantity: 3 }, atMost: 2, oldestGoes: true, lasts: { until: 'long' }, action: 'action' }, 'Make 3 × Test Charm', 'Action, 2 at once, or the oldest is gone, gone after a long rest'],
     [{ kind: 'showsDefenses', feet: 60, cost: { from: 'Test Pool' }, action: 'bonus' }, 'Learn what a creature is immune, resistant and vulnerable to', 'Bonus action, uses Test Pool, within 60 ft, told to you alone'],
     [{ kind: 'placesArea', feet: 10, range: 60, lasts: { rounds: 10 }, reach: 'enemies', grants: { speed: 0 }, move: { feet: 30, cost: 'bonus' }, action: 'action' }, 'Place an aura of 10 ft', 'Action, within 60 ft, for enemies, for 10 rounds, moved up to 30 ft with a bonus action'],
+    [{ kind: 'placesArea', feet: 30, range: 60, lasts: { rounds: 10 }, tempHp: { count: 1, sides: 6 }, grants: { saveAdvantage: 'all' } }, 'Place an aura of 30 ft', 'No action, within 60 ft, 1d6 temporary hit points at the start, for 10 rounds'],
     [{ kind: 'placesArea', feet: 20, range: 30, lasts: { until: 'short' }, zone: { effect: 'difficult', damage: { count: 2, sides: 6 }, type: 'cold', save: { ability: 'con', dc: 13 } } }, 'Place an area of 20 ft: 2d6 cold damage, difficult terrain', 'No action, within 30 ft, half on a CON save, until a short rest'],
   ])('%j', (m, title, line) => { expect([modifierTitle(m), modifierLine(m)]).toEqual([title, line]); });
 

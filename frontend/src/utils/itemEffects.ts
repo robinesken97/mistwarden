@@ -390,7 +390,7 @@ export function modifierTitle(m: Modifier): string | null {
     case 'chosenCost': {
       const does = triggerTitle({ on: 'used', action: m.does, ...(m.save && { save: m.save }) });
       const more = [m.each.dice && `${m.each.dice} more ${m.each.dice === 1 ? 'die' : 'dice'}`, m.each.amount && `${m.each.amount} more`, m.each.rounds && `${m.each.rounds} more ${m.each.rounds === 1 ? 'round' : 'rounds'}`].filter(Boolean).join(' and ');
-      return does && `${does}, ${more} for each ${m.per ? `${m.per} points` : 'point'} more`;
+      return does && `${does}, ${more} for each ${m.slot ? `${m.per ? `${m.per} levels` : 'level'} of the slot` : m.per ? `${m.per} points` : 'point'} ${m.slot ? 'above the least' : 'more'}`;
     }
     case 'absorb': return m.points === undefined ? 'Takes damage before you do' : `A ward that takes ${formulaText(m.points) ?? 'some'} damage first`;
     case 'rollAhead': return `Roll ${typeof m.count === 'number' ? m.count : 'some '}d${m.sides} ahead of time`;
@@ -494,7 +494,8 @@ export function modifierLine(m: Modifier): string {
   }
   if (m.kind === 'chosenCost') {
     const most = formulaText(m.most);
-    return [onAction(m.action), `for ${m.least ?? 1}${most === String(m.least ?? 1) ? '' : ` to ${most ?? 'some'}`} of ${m.from ? [m.from].flat()[0] : 'its own points or uses'}`, m.to && `one creature within ${m.feet ?? 5} ft`].filter(Boolean).join(', ');
+    if (m.slot) return [onAction(m.action), `for a spell slot of level ${m.least ?? 1}${most === String(m.least ?? 1) ? '' : ` to ${most ?? 'some'}`}`, m.to && `one creature within ${m.feet ?? 5} ft`, m.inForm && 'in another shape'].filter(Boolean).join(', ');
+    return [onAction(m.action), `for ${m.least ?? 1}${most === String(m.least ?? 1) ? '' : ` to ${most ?? 'some'}`} of ${m.from ? [m.from].flat()[0] : 'its own points or uses'}`, m.to && `one creature within ${m.feet ?? 5} ft`, m.inForm && 'in another shape'].filter(Boolean).join(', ');
   }
   if (m.kind === 'rollAhead') return [`Later one ${{ add: 'is added to a roll', subtract: 'is taken off a roll', replace: 'stands for the d20 of a roll' }[m.does]}`, m.on && `of the kind ${m.on.join(' or ')}`, m.perTurn && `${m.perTurn} a turn`].filter(Boolean).join(', ');
   if (m.kind === 'makesItem') {
@@ -507,7 +508,7 @@ export function modifierLine(m: Modifier): string {
   if (m.kind === 'showsDefenses') return [onAction(m.action), m.cost && `uses ${[m.cost.from].flat()[0]}`, `within ${m.feet} ft`, 'told to you alone'].filter(Boolean).join(', ');
   if (m.kind === 'placesArea') {
     return [
-      onAction(m.action), m.cost && `uses ${[m.cost.from].flat()[0]}`, `within ${m.range} ft`, m.reach && { allies: 'for allies', enemies: 'for enemies', all: 'for every creature', others: 'for every other creature' }[m.reach],
+      onAction(m.action), m.cost && `uses ${[m.cost.from].flat()[0]}`, `within ${m.range} ft`, m.reach && { allies: 'for allies', enemies: 'for enemies', all: 'for every creature', others: 'for every other creature' }[m.reach], m.tempHp !== undefined && `${amountOf(m.tempHp)} temporary hit points at the start`,
       m.zone?.save && `half on a ${SHORT(m.zone.save.ability)} save`, 'rounds' in m.lasts ? `for ${m.lasts.rounds} ${m.lasts.rounds === 1 ? 'round' : 'rounds'}` : `until a ${m.lasts.until} rest`, m.move && `moved up to ${m.move.feet} ft with ${m.move.cost === 'bonus' ? 'a bonus action' : 'an action'}`,
     ].filter(Boolean).join(', ');
   }

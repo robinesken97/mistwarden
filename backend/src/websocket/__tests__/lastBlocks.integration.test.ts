@@ -246,3 +246,84 @@ describe('natural weapons picked as a state begins', () => {
     expect(await keys()).toEqual(['fury', 'claws']);
   });
 });
+
+describe('a spirit placed with a start', () => {
+  const name = 'Test Spirit';
+  const spirit = (block: Extra = {}) => store([feature(name, [{ kind: 'placesArea', feet: 10, range: 60, lasts: { rounds: 10 }, tempHp: 7, grants: { saveAdvantage: 'all' }, move: { feet: 60, cost: 'bonus' }, action: 'bonus', ...block } as Modifier], uses(5))]);
+  const put = (more: Extra = {}) => use({ do: 'place', mapId, at: { x: 4 * 50 + 25, y: 9 * 50 - 25 }, ...more }, name);
+  const tempOf = async (id: string) => (await read(id)).hp.temporary;
+  const tokenTemp = async (id: string) => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === id)?.hp?.temp;
+  const friend = (x: number) => foe('pal', x, { disposition: 'friendly' });
+
+  it('gives its temporary hit points to its side in it, characters and creatures, once', async () => {
+    await spirit();
+    await place(foe('orc', 4), friend(5));
+    expect(await put()).toMatchObject({ ok: true });
+    await eventually(() => tokenTemp('pal'), (t) => t === 7);
+    expect([await tempOf(allyId), await tempOf(heroId), await tokenTemp('orc')]).toEqual([7, 0, 0]);
+    // Who comes later has the aura alone.
+    gm.emit('token.move.end', { mapId, tokenId: 'hero', x: 5, y: 1 });
+    await eventually(rows, (all) => all.some((r) => r.targetCharacterId === heroId && (r.effect as unknown as Effect).source.kind === 'area'));
+    expect(await tempOf(heroId)).toBe(0);
+  });
+
+  it('keeps the higher of what a creature has, and takes what real dice showed', async () => {
+    await spirit({ tempHp: { count: 2, sides: 4 } });
+    await place(friend(5));
+    await prisma.character.update({ where: { id: allyId }, data: { data: toJson(sheet('Oda', [], { hp: { current: 20, maximum: 40, temporary: 9 } })) } });
+    expect(await put({ typed: { total: 9 } })).toMatchObject({ ok: false, error: expect.stringContaining('2 to 8') });
+    expect(await spentOf()).toBe(0);
+    expect(await put({ typed: { total: 6 } })).toMatchObject({ ok: true });
+    expect([await eventually(() => tokenTemp('pal'), (t) => t === 6), await tempOf(allyId)]).toEqual([6, 9]);
+  });
+
+  it('asks by one card on Suggest, and is said by hand, the spirit there all the same', async () => {
+    await automation({ effects: 'suggest' });
+    await spirit();
+    await place(friend(5));
+    fight('hero', 'orc');
+    expect(await put()).toMatchObject({ ok: true, asked: true });
+    const asked = await card();
+    expect([asked.text, offers.player.length, await tempOf(allyId), await prisma.mapArea.count({ where: { mapId } })]).toEqual([expect.stringMatching(/7 temporary hit points: .*ally, pal/), 1, 0, 1]);
+    expect(await answer(asked.id)).toMatchObject({ ok: true });
+    await eventually(() => tempOf(allyId), (t) => t === 7);
+    await automation({ effects: 'manual' });
+    clearState(campaignId);
+    await prisma.character.update({ where: { id: allyId }, data: { data: toJson(sheet('Oda', [])) } });
+    await put();
+    await eventually(() => said.player, (s) => s.some((t) => t.includes('by hand')));
+    expect(await tempOf(allyId)).toBe(0);
+  });
+});
+
+describe('a spell slot spent, and another shape', () => {
+  const name = 'Test Mending';
+  const mend = (block: Extra = {}, extra: Extra = {}) => store([feature(name, [{ kind: 'chosenCost', slot: true, most: 9, does: { heal: { count: 1, sides: 8 } }, each: { dice: 1 }, action: 'bonus', ...block } as Modifier])], { spellcasting: { slots: slots([4, 1], [2, 0]) }, ...extra });
+  const spend = (points: number) => use({ do: 'spend', points }, name);
+  const form = { hp: { current: 20, maximum: 40, temporary: 0, form: { creatureId: 'x', name: 'Wolf', current: 3, maximum: 30, source: { kind: 'feature', name: 'Wild Shape' }, mind: 'own', looks: [] } } };
+
+  it('heals by the level of the slot, which it takes with the bonus action', async () => {
+    await mend();
+    fight('hero', 'orc');
+    expect(await spend(2)).toMatchObject({ ok: true });
+    const now = await eventually(read, (s) => s.hp.current > 20);
+    expect(now.hp.current).toBeGreaterThanOrEqual(22);
+    expect(now.hp.current).toBeLessThanOrEqual(36);
+    expect([now.spellcasting.slots['2'], now.spellcasting.slots['1'], economy('hero')?.bonus]).toEqual([{ total: 2, expended: 1 }, { total: 4, expended: 1 }, true]);
+  });
+
+  it('takes nothing without such a slot, nor outside another shape where it asks for one', async () => {
+    await mend();
+    expect(await spend(3)).toMatchObject({ ok: false, error: 'No level 3 slot left' });
+    await mend({ inForm: true });
+    expect(await spend(1)).toMatchObject({ ok: false, error: expect.stringContaining('another shape') });
+    expect([(await read()).spellcasting.slots['1'].expended, (await read()).hp.current]).toEqual([1, 20]);
+  });
+
+  it('heals the shape its user is in', async () => {
+    await mend({ inForm: true }, form);
+    expect(await spend(1)).toMatchObject({ ok: true });
+    const now = await eventually(read, (s) => (s.hp as unknown as { form: { current: number } }).form.current > 3);
+    expect([now.hp.current, now.spellcasting.slots['1'].expended]).toEqual([20, 2]);
+  });
+});

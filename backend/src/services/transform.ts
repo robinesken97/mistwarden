@@ -78,6 +78,9 @@ import { broadcastMapData } from '../websocket/shared';
 import { bestEffort, emitCharacterUpdated, getSocketInstance, onCharacterUpdated } from '../websocket/utils';
 import { getState as getCombatState, setState as setCombatState } from '../websocket/initiativeState';
 import { resendInitiativeState } from './initiative';
+// Cycles (each reaches this file), used at call time only.
+import { slotClaim, takeClaim } from './combatCosts';
+import { featureUser } from './featureHeal';
 import { emitHitPoints, emitToSheetHpReaders, sheetReadRule } from './sheetHp';
 import { sheetOffEffects } from './effectFollow';
 // A cycle (bindingConditions.ts reaches this file), used at call time only.
@@ -186,7 +189,7 @@ export async function trimStoredFormCopies(client: typeof prisma = prisma): Prom
 // ── A feature's limits ──
 
 /** What the sheet's transforming features allow, and the feature whose uses a start spends; null without one. */
-export function featureLimits(sheet: unknown, rows: readonly MappingRow[]): { limits: LimitsAtLevel; spends: string | null; choices: FormChoice[] } | null {
+export function featureLimits(sheet: unknown, rows: readonly MappingRow[]): { limits: LimitsAtLevel; spends: string | null; choices: FormChoice[]; action?: 'action' | 'bonus' } | null {
   const found = mappingsOnSheet(sheet, rows, (m) => !!m.transform);
   // A block that costs more and whose challenge ratings begin at a later level is not there yet: it would set no limit.
   const blocks = found.map(({ mapping }) => ({ uses: mapping.transform!.uses ?? 1, steps: !!mapping.transform!.maxCr, limits: limitsAtLevel(mapping.transform!, sheetClassLevel(sheet, mapping.transform!.class)) }))
@@ -194,13 +197,14 @@ export function featureLimits(sheet: unknown, rows: readonly MappingRow[]): { li
   const limits = widestLimits(blocks.map((b) => b.limits));
   if (!limits) return null;
   const spends = found.find(({ mapping }) => mapping.uses)?.name ?? null;
+  const action = (['bonus', 'action'] as const).find((a) => found.some(({ mapping }) => mapping.transform!.action === a));
   // What costs one use is one shape together; each block that costs more is judged by itself, cheapest first, with the
   // others' challenge rating, types, barred speeds and hours where it names none.
   const base = widestLimits(blocks.filter((b) => b.uses === 1).map((b) => b.limits));
   const costly = blocks.filter((b) => b.uses > 1).sort((a, b) => a.uses - b.uses).map(({ uses, limits: own }) => ({
     uses, rule: featureRule({ maxCr: own.maxCr ?? base?.maxCr ?? null, types: own.types ?? base?.types ?? null, noSpeeds: own.noSpeeds ?? base?.noSpeeds ?? null, hours: own.hours ?? base?.hours ?? null }),
   }));
-  return { limits, spends: spends === 'wild shape' && wildShapeUnlimited(sheet) ? null : spends, choices: [...(base ? [{ uses: 1, rule: featureRule(base) }] : []), ...costly] };
+  return { limits, spends: spends === 'wild shape' && wildShapeUnlimited(sheet) ? null : spends, choices: [...(base ? [{ uses: 1, rule: featureRule(base) }] : []), ...costly], ...(action && { action }) };
 }
 
 /** The first of the choices that allows the creature; where none does, the first, whose refusal says why. */
@@ -406,6 +410,7 @@ export async function startForm(io: Server, member: FormMember, data: FormStart)
   if (!creature) return refuse('Creature not found');
 
   let plan: FormPlan;
+  let action: 'action' | 'bonus' | undefined;
   if (data.source.kind === 'spell') {
     const spell = transformSpell(data.source.name);
     if (!spell) return refuse(`${data.source.name} is not a spell that transforms`);
@@ -420,8 +425,21 @@ export async function startForm(io: Server, member: FormMember, data: FormStart)
     if (!found) return refuse(NO_FEATURE);
     const { rule, uses } = formChoice(found.choices, creature);
     plan = { rule, source: { kind: 'feature', name: titleOf(found.spends ?? 'Wild Shape') }, spends: found.spends, uses };
+    action = found.action;
   }
-  return turnCharacter(io, member, character, creature, plan);
+  const user = action ? await featureUser(member, character.id) : null;
+  if (user && !user.ok) return user;
+  const claim = user?.own && action ? slotClaim(member.role, character.gameSystem, user.settings, action, undefined) : null;
+  const turn = claim ? takeClaim(campaignId, user!.own!.token.id, `form:${randomUUID()}`, claim) : null;
+  if (turn && !turn.ok) return refuse(turn.error);
+  let turned: Awaited<ReturnType<typeof turnCharacter>> | null = null;
+  try {
+    turned = await turnCharacter(io, member, character, creature, plan);
+  } finally {
+    if (!turned?.ok) turn?.undo?.();
+    if (turn?.undo) await resendInitiativeState(io, campaignId);
+  }
+  return turned;
 }
 
 /** The row of the table's effects that times a form on a sheet or a token. */

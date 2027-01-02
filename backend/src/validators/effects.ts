@@ -569,7 +569,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
     action: z.enum(['action', 'bonus']).optional(),
   }).strict().refine((m) => !!m.slot || !!m.points, { message: 'It trades for a slot, or a slot for points' }),
   z.object({
-    kind: z.literal('chosenCost'), from: payer.optional(), least: whole(1, 99).optional(), most: formulaSchema, per: whole(1, 99).optional(),
+    kind: z.literal('chosenCost'), from: payer.optional(), slot: z.literal(true).optional(), inForm: z.literal(true).optional(), least: whole(1, 99).optional(), most: formulaSchema, per: whole(1, 99).optional(),
     to: z.literal('one').optional(), feet: whole(5, 1000).optional(), action: z.enum(['action', 'bonus']).optional(),
     does: z.union([
       z.object({ heal: z.union([formulaSchema, diceFormula.strict()]) }).strict(), z.object({ tempHp: z.union([formulaSchema, diceFormula.strict()]) }).strict(),
@@ -578,6 +578,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
     save: z.object({ ability: abilityKey, dc: z.union([formulaSchema, z.literal('sourceSpellDC')]), half: z.literal(true).optional() }).strict().optional(), duration: z.lazy(() => duration).optional(),
     each: z.object({ dice: whole(1, 10).optional(), amount: whole(1, 20).optional(), rounds: whole(1, 14400).optional() }).strict().refine((e) => Object.values(e).some((v) => v !== undefined), { message: 'Say what grows' }),
   }).strict()
+    .refine((m) => !m.slot || (!m.from && (m.least ?? 1) <= 9), { path: ['slot'], message: 'A spell slot of 1st to 9th level is its price, and no feature\'s points' })
     .refine((m) => !m.feet || !!m.to, { path: ['feet'], message: 'Only another creature is so far off' })
     .refine((m) => !m.save || (!!m.to && ('damage' in m.does || 'modifiers' in m.does)), { path: ['save'], message: 'Only another creature that is harmed saves' })
     .refine((m) => !('damage' in m.does) || !!m.to, { path: ['to'], message: 'Damage is for another creature' })
@@ -586,7 +587,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
     .refine((m) => grows(m.does as Pick<ChosenCost, 'does'>['does'], m.each), { path: ['each'], message: 'There are no such dice, or no such number, to grow' }),
   z.object({
     kind: z.literal('placesArea'), feet: whole(5, 300), range: whole(5, 1000), lasts: z.union([z.object({ rounds: whole(1, 14400) }).strict(), z.object({ until: z.enum(['short', 'long']) }).strict()]),
-    grants: auraGrants.optional(), reach: z.enum(AURA_REACHES).optional(),
+    grants: auraGrants.optional(), reach: z.enum(AURA_REACHES).optional(), tempHp: z.union([formulaSchema, diceFormula.strict()]).optional(),
     zone: z.object({
       effect: z.enum(PLACED_ZONES).optional(), damage: z.object({ count: formulaSchema, sides: z.union([z.literal(4), z.literal(6), z.literal(8), z.literal(10), z.literal(12), z.literal(20)]) }).strict().optional(), type: damageType.optional(),
       save: z.object({ ability: abilityKey, dc: z.union([formulaSchema, z.literal('spellDC')]), class: shortText.min(1).max(40).optional() }).strict().optional(), turnEnd: z.literal(true).optional(),
@@ -595,6 +596,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
   }).strict()
     .refine((m) => !m.grants !== !m.zone, { message: 'It is an aura with grants or a zone, not both' })
     .refine((m) => !m.reach || !!m.grants, { path: ['reach'], message: 'Only an aura names its reach' })
+    .refine((m) => m.tempHp === undefined || !!m.grants, { path: ['tempHp'], message: 'Only an aura gives temporary hit points as it is placed' })
     .refine((m) => !m.grants || (PLACED_NEVER.every((key) => m.grants![key] === undefined) && !(typeof m.grants.saveDisadvantage === 'object' && 'ofHolder' in m.grants.saveDisadvantage)), { path: ['grants'], message: `An aura placed at a point has none of: ${PLACED_NEVER.join(', ')}, nor what hangs on its holder` }),
   z.object({ kind: z.literal('showsDefenses'), feet: whole(5, 1000), cost: fromReader(readFeatureCost, 'cost').optional(), action: z.enum(['action', 'bonus']).optional() }).strict(),
   z.object({

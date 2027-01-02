@@ -660,9 +660,12 @@ export interface SlotTrade {
  * A use for `least` (1 where absent) to `most` points or uses of `from`, the holder of this one where absent. `does` is what the least gives, and `each`
  * what every `per` (1) more add: so many `dice`, so much to its `amount`, so many `rounds`. It falls on its user, or with `to` on one creature
  * within `feet` (5 for a touch), which makes the `save`. It happens, is asked or is said as `automation.effects` is.
+ * `slot`: the price is one spell slot of that many levels in place of points, a pact slot too; `inForm`: only while its user is in another shape by a feature.
  */
 export interface ChosenCost {
   from?: string | string[];
+  slot?: true;
+  inForm?: true;
   least?: number;
   most: Formula;
   per?: number;
@@ -724,7 +727,8 @@ export const MADE_KINDS = ['weapon', 'armor', 'shield', 'gear', 'tool', 'wondrou
 /**
  * A sphere of `feet` about a point within `range` of its holder, for as long as it `lasts`; one of a feature at a time. An aura with `grants` for whom it
  * `reach`es, by its holder's side, or a `zone`: what it does to all in it, `damage` as they enter and start their turn there (`turnEnd`: as they end it), half on
- * the `save`. `move`: its holder moves it so far, for a bonus action or an action of its turn. Of the grants, those that hang on where the holder stands are not for it (PLACED_NEVER).
+ * the `save`. `move`: its holder moves it so far, for a bonus action or an action of its turn. `tempHp`: temporary hit points, one number worked out or rolled once, for whom its aura
+ * reaches as it is placed, and nobody later. Of the grants, those that hang on where the holder stands are not for it (PLACED_NEVER).
  */
 export interface PlacesArea {
   feet: number;
@@ -732,6 +736,7 @@ export interface PlacesArea {
   lasts: { rounds: number } | { until: 'short' | 'long' };
   grants?: AuraGrants;
   reach?: AuraReach;
+  tempHp?: Formula | DiceFormula;
   zone?: { effect?: (typeof PLACED_ZONES)[number]; damage?: DiceFormula; type?: DamageType; save?: { ability: AbilityKey; dc: Formula | 'spellDC'; class?: string }; turnEnd?: true };
   move?: { feet: number; cost: 'bonus' | 'action' };
   cost?: FeatureCost;

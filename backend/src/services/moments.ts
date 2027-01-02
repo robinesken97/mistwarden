@@ -104,8 +104,8 @@ export async function holderOfCharacter(campaignId: string, characterId: string)
 
 // ── A moment ──
 
-/** On whom a plan falls: each foe within `feet` of the holder, one creature (by its token's id), the one picked `among` several, `other` than the holder, else the holder. */
-export type Onto = { feet: number } | { tokenId: string } | { among: Token[] } | { other: MomentHolder } | undefined;
+/** On whom a plan falls: each foe within `feet` of the holder, one creature (by its token's id), the one picked `among` several, `other` than the holder, `several` (hit points alone), else the holder. */
+export type Onto = { feet: number } | { tokenId: string } | { among: Token[] } | { other: MomentHolder } | { several: MomentHolder[] } | undefined;
 interface Ready { plan: PlannedFollowUp; onto: Onto; /** Of an effect hidden from the players. */ hidden: boolean }
 
 /** Whether what this creature does to another may be told to who plays that one: they are sent it, or nobody but the DM plays the other. */
@@ -130,16 +130,19 @@ export async function carryUse(io: Server, campaignId: string, holder: MomentHol
     if (spent.ok) await leftToDm(campaignId, holder, plan, other);
     return spent;
   }
+  const among = onto && 'several' in onto ? onto.several : null;
   if (mode === 'suggest' && getState(campaignId).active && holder.mapId) {
-    await ask(io, campaignId, holder, other ? { ...plan, does: `${tokenPublicName(other.token)} ${plan.does}` } : plan, onto, about);
+    await ask(io, campaignId, holder, among ? { ...plan, does: `${plan.does}: ${namesOf(among)}` } : other ? { ...plan, does: `${tokenPublicName(other.token)} ${plan.does}` } : plan, onto, about);
     return { ok: true, asked: true };
   }
   const spent = await about.pay();
   if (!spent.ok) return spent;
   if (mode === 'auto') await bestEffort('moments.use', () => act(io, campaignId, holder, plan, onto));
-  else await tell(io, campaignId, holder, plan, `${other ? `${tokenPublicName(other.token)} ` : ''}${plan.does} (apply it by hand)`);
+  else await tell(io, campaignId, holder, plan, `${other ? `${tokenPublicName(other.token)} ` : ''}${plan.does}${among ? `: ${namesOf(among)}` : ''} (apply it by hand)`);
   return { ok: true };
 }
+
+const namesOf = (creatures: readonly MomentHolder[]): string => creatures.map((c) => tokenPublicName(c.token)).join(', ');
 
 /** What a trigger does, as what follows a hit is planned; an effect for its holder goes by the trigger's own source. */
 function planOf(sourced: SourcedTrigger, sheet: unknown, ownTurn = true): PlannedFollowUp | null {
@@ -472,6 +475,13 @@ async function act(io: Server, campaignId: string, holder: MomentHolder, plan: P
     if (!plan.effect) return act(io, campaignId, onto.other, plan, undefined);
     return (await put(io, campaignId, holder, plan.effect, [onto.other.token], 'target')) ? tell(io, campaignId, onto.other, plan, plan.does) : tell(io, campaignId, onto.other, plan, `${plan.does} (apply it by hand)`);
   }
+  if (onto && 'several' in onto) {
+    const gains = given(plan);
+    const parts = gains && await rolled(io, campaignId, holder, [{ expression: gains.expression, type: null }], gains.temp ? 'custom' : 'heal', plan.name);
+    if (!gains || !parts) return byHand();
+    for (const each of onto.several) await act(io, campaignId, each, { ...plan, gains: { ...gains, expression: String(totalOf(parts)) } }, undefined);
+    return;
+  }
   if (onto && 'tokenId' in onto) {
     const other = holder.mapId ? (await mapTokens(campaignId, holder.mapId))?.tokens.find((t) => t.id === onto.tokenId) : undefined;
     if (!other || !(await isDown(campaignId, other))) await onCreatures(io, campaignId, holder, plan, other ? [other] : []);
@@ -491,7 +501,7 @@ async function act(io: Server, campaignId: string, holder: MomentHolder, plan: P
     if (amount <= 0) return;
     const words = gainsText(amount, gains.temp);
     if (!token.characterId) {
-      const healed = !gains.temp && (await healToken(io, campaignId, token.id, amount));
+      const healed = await healToken(io, campaignId, token.id, amount, undefined, gains.temp);
       return tell(io, campaignId, holder, plan, healed ? words : `${words} (apply it by hand)`);
     }
     if (gains.temp) {
