@@ -244,6 +244,7 @@ import { drawMovePath, pastBudget, planMovePath } from './map/layers/drawMovePat
 import { drawBrushSquare, drawDifficult } from './map/layers/drawDifficult';
 import { drawTeleport } from './map/layers/drawTeleport';
 import { useTeleport } from './map/useTeleport';
+import { untilStill } from './map/untilStill';
 import { useTravelRoute } from './map/useTravelRoute';
 import TravelCard, { TRAVEL_CARD_REM } from './map/TravelCard';
 import { drawTravel, drawTravelTip, moonAt, nightMarks, travelRingAt, type NightMark } from './map/layers/drawTravel';
@@ -5011,6 +5012,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     setSelecting(true);
   };
 
+  const coverRef = useRef('');
   const OVER_THE_MAP = 'nav:has(> [data-rail-inner]), section[aria-label="Travel"]';
   useEffect(() => {
     const stage = layersRef.current;
@@ -5019,13 +5021,17 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       const from = stage.getBoundingClientRect();
       const next = [...document.querySelectorAll(OVER_THE_MAP)].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0)
         .map((r) => ({ x: r.left - from.left, y: r.top - from.top, w: r.width, h: r.height }));
-      setTravelCover((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
+      const now = JSON.stringify(next);
+      if (now === coverRef.current) return false;
+      coverRef.current = now;
+      setTravelCover(next);
+      return true;
     };
     // Again once the card has slid in and the rail has made room for it.
-    const settled = setTimeout(measure, 250);
+    const stop = untilStill(measure, 250);
     const sizes = new ResizeObserver(measure);
     for (const el of [stage, ...document.querySelectorAll(OVER_THE_MAP)]) sizes.observe(el);
-    return () => { clearTimeout(settled); sizes.disconnect(); };
+    return () => { stop(); sizes.disconnect(); };
   }, [onTravelMap, travel.open, mapCover, canvasSize]);
 
   // The Travel card lies over the map: the way it speaks of comes out from under it.
