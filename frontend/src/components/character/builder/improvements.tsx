@@ -169,7 +169,7 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, facts, feat
   const next = all.find((l) => l > (state.cls?.level ?? 0));
   const listed = all.length > 1 ? `levels ${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}` : `level ${all[0]}`;
   const note = !state.cls ? 'Choose a class first, it says when you raise abilities.'
-    : all.length ? `${capital(aClass(state.cls.name))} raises abilities${featsAllowed ? ' or takes a feat' : ''} at ${listed}. You are level ${state.cls.level}${next ? `: the next one is at level ${next}` : ''}.`
+    : all.length ? `${capital(aClass(state.cls.name))} raises abilities${featsAllowed ? ' or takes a feat' : ''} at ${listed}.${next ? ` Your next one is at level ${next}.` : ''}`
       : `${state.cls.name} lists no ability score improvements here. Use the rows below.`;
 
   return (

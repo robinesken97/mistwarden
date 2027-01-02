@@ -241,7 +241,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, className: cls
     : [
       ['Base', <PencilLine key="i" aria-hidden="true" />, `The number you give an ability here, without the ${words.one} bonus.`],
       ['Total', <Sigma key="i" aria-hidden="true" />, `Your base and the ${words.one} bonus together.`],
-      ['Modifier', <Dices key="i" aria-hidden="true" />, 'You add it to your d20 rolls. A total of 10 or 11 gives +0. Every 2 more give +1, and 8 or 9 gives\u00a0−1.'],
+      ['Modifier', <Dices key="i" aria-hidden="true" />, 'Added to d20 rolls. A total of 10 or 11 gives +0, every 2 more give +1, 8 or 9 gives\u00a0−1.'],
     ];
 
   const extras = (

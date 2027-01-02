@@ -57,11 +57,11 @@ export function HowItWorks({ title = 'How it works', rows, start }: { title?: st
   return (
     <RowGroup as="div" title={<button type="button" aria-expanded={open} onClick={() => setPressed(!open)} className="relative flex items-center gap-1.5 before:absolute before:-inset-3 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand"><span className={CAP}>{title}</span><ChevronDown className={cn('-my-1 size-4', open && 'rotate-180')} aria-hidden="true" /></button>}>
       {open && (
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-3 text-sm leading-5">
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-5 text-sm leading-5">
           {rows.map(([word, icon, text]) => (
             <Fragment key={word}>
-              <dt className="flex items-center gap-1.5 font-semibold text-ink [&_svg]:size-3.5 [&_svg]:text-ink-secondary"><span className="grid w-4 place-items-center">{icon}</span><span>{word}</span></dt>
-              <dd className="text-ink-secondary">{text}</dd>
+              <dt className="flex items-center gap-1.5 font-semibold text-ink [&_svg]:size-3.5 [&_svg]:text-ink-secondary"><span className="-my-1 grid w-4 place-items-center">{icon}</span><span className={CAP}>{word}</span></dt>
+              <dd className={cn(CAP, 'text-ink-secondary')}>{text}</dd>
             </Fragment>
           ))}
         </dl>
