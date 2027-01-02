@@ -580,6 +580,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
     .refine((m) => !!m.duration === ('modifiers' in m.does), { path: ['duration'], message: 'An effect, and nothing else, lasts' })
     .refine((m) => !m.each.rounds || (!!m.duration && 'rounds' in m.duration), { path: ['each'], message: 'Only a number of rounds grows' })
     .refine((m) => grows(m.does as Pick<ChosenCost, 'does'>['does'], m.each), { path: ['each'], message: 'There are no such dice, or no such number, to grow' }),
+  z.object({ kind: z.literal('showsDefenses'), feet: whole(5, 1000), cost: fromReader(readFeatureCost, 'cost').optional(), action: z.enum(['action', 'bonus']).optional() }).strict(),
   z.object({
     kind: z.literal('makesItem'),
     item: z.object({

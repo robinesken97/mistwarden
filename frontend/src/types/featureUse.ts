@@ -11,6 +11,8 @@ export type FeatureUseRequest = Use & (
   | { do: 'trade'; way: 'slot' | 'points'; level: number }
   /** So many points of a price that is chosen, on `target` where it falls on another creature. */
   | { do: 'spend'; points: number; target?: Creature }
+  /** The creature whose defenses the feature shows. */
+  | { do: 'study'; target: Creature }
   /** The item the feature makes. */
   | { do: 'make' }
   /** The feature's dice rolled ahead of time, anew. */
@@ -20,4 +22,4 @@ export type FeatureUseRequest = Use & (
   /** The ally that may attack or move at once: a card asks its player. */
   | { do: 'order'; target: Creature }
 );
-export type FeatureUseAck = { ok: true; warning?: string; /** A card asks first: nothing is spent yet. */ asked?: true; /** Answered from memory: the earlier use counted. */ repeated?: true } | { ok: false; error: string };
+export type FeatureUseAck = { ok: true; warning?: string; /** A card asks first: nothing is spent yet. */ asked?: true; /** What the creature studied is immune, resistant and vulnerable to, in words; for this player alone. */ shown?: Record<'immunities' | 'resistances' | 'vulnerabilities' | 'conditions', string[]>; /** Answered from memory: the earlier use counted. */ repeated?: true } | { ok: false; error: string };

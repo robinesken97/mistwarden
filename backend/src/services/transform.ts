@@ -976,8 +976,13 @@ export async function formCreatureOf(sheet: unknown, db: Prisma.TransactionClien
 export async function sheetHitAfterDefenses(
   sheet: unknown, applied: readonly Effect[], parts: readonly HitPart[], traits: HitTraits, attacker: readonly SourcedModifier[] = [], db: Prisma.TransactionClient = prisma,
 ): Promise<{ amount: number; parts: PartDefense[]; unread: string[] }> {
+  const { modifiers, unread } = await defensesOnSheet(sheet, applied, db);
+  return { ...hitAfterDefenses(parts, traits, defensesAgainst(attacker, modifiers, traits)), unread };
+}
+
+/** The modifiers a character's defenses are read from, its form's printed ones in their place while it is in one; `unread`: what of that text no rule reads. */
+export async function defensesOnSheet(sheet: unknown, applied: readonly Effect[], db: Prisma.TransactionClient = prisma): Promise<{ modifiers: SourcedModifier[]; unread: string[] }> {
   const form = await formCreatureOf(sheet, db);
   const printed = form ? statBlockDefenses(form.statBlock) : null;
-  const target = form && printed ? [...printed.modifiers, ...formSheetModifiers(sheet, form.mind, applied)] : collectModifiers({ sheet, applied });
-  return { ...hitAfterDefenses(parts, traits, defensesAgainst(attacker, target, traits)), unread: printed?.unread ?? [] };
+  return { modifiers: form && printed ? [...printed.modifiers, ...formSheetModifiers(sheet, form.mind, applied)] : collectModifiers({ sheet, applied }), unread: printed?.unread ?? [] };
 }

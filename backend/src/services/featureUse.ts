@@ -48,12 +48,13 @@ import { resendInitiativeState } from './initiative';
 import { addMade, madeSource, rowToMake } from './madeItems';
 import { afterUse, carryUse, holderOfCharacter, type MomentHolder } from './moments';
 import { canReact, endOffer, giveFreeMove, isDown, offerOpen, offerReaction, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, type EventCardClose } from './reactions';
+import { defensesShown, defensesText, type ShownDefenses } from './shownDefenses';
 import { sidesOf } from './sides';
 import { formOf } from './transform';
 import { campaignSettings, changeEconomy, mapTokens, surpriseRefusal } from './turnEconomy';
 import { noteSpent } from './turnEvents';
 
-export type FeatureUsed = { ok: true; warning?: string; asked?: true } | { ok: false; error: string };
+export type FeatureUsed = { ok: true; warning?: string; asked?: true; shown?: ShownDefenses } | { ok: false; error: string };
 const refuse = (error: string) => ({ ok: false as const, error });
 
 type User = Extract<Awaited<ReturnType<typeof featureUser>>, { ok: true }>;
@@ -90,6 +91,7 @@ const run = (using: Using): Promise<FeatureUsed> => {
     case 'trade': return trade(using, data);
     case 'spend': return spend(using, data);
     case 'order': return order(using, data);
+    case 'study': return study(using, data);
     case 'make': return make(using, data);
     case 'rollAhead': return rollAhead(using, data);
     case 'spendAhead': return spendAhead(using, data);
@@ -382,4 +384,31 @@ async function make(using: Using, { at }: FeatureUseOf<'make'>): Promise<Feature
   }
   if (made.gone.length > 0) warnings.push('The oldest is gone');
   return done(using);
+}
+
+// ── A creature's defenses (model.ts `showsDefenses`) ──
+
+/**
+ * The answer to the request alone holds them, so no one else reads them. What only an effect hidden from the players gives is left out, and the DM,
+ * who is told of each use, told of that too. Where effects are kept by hand it is the DM who says it.
+ */
+async function study(using: Using, { target, at }: FeatureUseOf<'study'>): Promise<FeatureUsed> {
+  const { member: { campaignId }, character, sheet, entry } = using;
+  const block = blocksOf(sheet, entry, 'showsDefenses')[at ?? 0];
+  if (!block) return refuse(`${entry.name} shows nothing of a creature`);
+  const named = await targetOf(using, target, block.feet);
+  if (!named.ok) return named;
+  const { token } = named.at;
+  if (token.type === 'object') return refuse(`${entry.name} is for a creature`);
+  // Read before anything is spent.
+  const { open, all, unread } = await defensesShown(campaignId, token);
+  const paid = await carryOut(using, block.action, (tx) => payUse(tx, using, block.cost), block.cost ? costPayerNames(block.cost) : []);
+  if (!paid.ok) return paid;
+  const byHand = (await campaignEffectsMode(campaignId)) === 'manual';
+  const secret = defensesText(open) !== defensesText(all);
+  await tellGms(campaignId, entry.name.slice(0, 100), [
+    `${entry.name}: ${character.name} ${byHand ? 'asks what' : 'learns what'} ${tokenDisplayName(token)} is: ${defensesText(open)}${byHand ? ' (say it by hand)' : ''}`,
+    secret && `With what is hidden from the players, left out: ${defensesText(all)}`, unread.length > 0 && `Not read by the app, and not told: ${unread.join('; ')}`,
+  ].filter(Boolean).join('. '), token.id || undefined);
+  return done(using, byHand ? {} : { shown: open });
 }

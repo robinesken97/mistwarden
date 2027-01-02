@@ -394,6 +394,7 @@ export function modifierTitle(m: Modifier): string | null {
     case 'absorb': return m.points === undefined ? 'Takes damage before you do' : `A ward that takes ${formulaText(m.points) ?? 'some'} damage first`;
     case 'rollAhead': return `Roll ${typeof m.count === 'number' ? m.count : 'some '}d${m.sides} ahead of time`;
     case 'makesItem': return `Make ${m.item.quantity && m.item.quantity > 1 ? `${m.item.quantity} × ` : ''}${m.item.name}`;
+    case 'showsDefenses': return 'Learn what a creature is immune, resistant and vulnerable to';
     case 'allyActs': return `An ally may ${m.does.map((d) => (d === 'attack' ? 'attack' : `move${m.half ? ' half its speed' : ''}`)).join(' or ')} at once`;
     case 'teleport': return m.who === 'other' ? `Teleport a willing creature ${m.feet} ft` : `Teleport ${m.feet} ft${m.who === 'swap' ? ' or swap places' : ''}`;
     default: return null;
@@ -497,6 +498,7 @@ export function modifierLine(m: Modifier): string {
       m.lasts && ('rounds' in m.lasts ? `gone after ${m.lasts.rounds} ${m.lasts.rounds === 1 ? 'round' : 'rounds'}` : m.lasts.until === 'dawn' ? 'gone at dawn' : `gone after a ${m.lasts.until} rest`),
     ].filter(Boolean).join(', ');
   }
+  if (m.kind === 'showsDefenses') return [onAction(m.action), m.cost && `uses ${[m.cost.from].flat()[0]}`, `within ${m.feet} ft`, 'told to you alone'].filter(Boolean).join(', ');
   if (m.kind === 'allyActs') return [onAction(m.action), m.cost && `uses ${[m.cost.from].flat()[0]}`, `within ${m.feet} ft`, m.reaction && 'with its reaction', m.safe && 'without opportunity attacks'].filter(Boolean).join(', ');
   if (m.kind === 'extraAttack') return EXTRA_AFTER[m.after];
   if (m.kind === 'itemGate') return 'For anyone else its effects do nothing.';

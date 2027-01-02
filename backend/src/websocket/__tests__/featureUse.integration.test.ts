@@ -551,3 +551,58 @@ describe('an item a feature makes', () => {
     expect(JSON.stringify((await read()).inventory)).not.toContain('3d12');
   });
 });
+
+describe('a creature\'s defenses shown to who asks', () => {
+  const name = 'Test Insight';
+  const insight = (entry: Extra = uses(3)) => store([feature(name, [{ kind: 'showsDefenses', feet: 30, action: 'bonus' } as Modifier], entry)]);
+  const look = (target: Extra, socket = player) => use({ do: 'study', target }, name, 0, socket);
+  const stone = foe('stone', 4, { statBlock: { ac: 10, creatureType: 'Medium construct', abilities: { str: 10 }, damageImmunities: 'poison', damageResistances: 'fire; bludgeoning, piercing, and slashing from nonmagical attacks that aren\'t adamantine', damageVulnerabilities: 'thunder', conditionImmunities: 'charmed, poisoned' } });
+  const hold = (target: Extra, modifiers: unknown[], hidden = false) => prisma.activeEffect.create({ data: { campaignId, ...target, hidden, effect: toJson({ name: 'Test Veil', source: { kind: 'spell', name: 'Test Veil' }, modifiers }) } });
+
+  it('tells its player alone what the stat block and the table\'s effects say, for its price', async () => {
+    await insight();
+    await place(stone);
+    await hold({ targetTokenId: 'stone' }, [{ kind: 'resist', damage: ['cold'], level: 'resistance' }]);
+    fight('hero', 'stone');
+    expect(await look({ tokenId: 'stone' })).toMatchObject({ ok: true, shown: {
+      immunities: ['poison'], resistances: ['cold', 'fire', 'bludgeoning, piercing, slashing from nonmagical attacks that aren\'t adamantine'], vulnerabilities: ['thunder'], conditions: ['Charmed', 'Poisoned'],
+    } });
+    expect([await spentOf(), economy('hero')?.bonus]).toEqual([1, true]);
+    await settled();
+    expect(sent.other.some((s) => /thunder|adamantine|Test Insight: /.test(s))).toBe(false);
+    expect(said.gm.some((t) => t.includes(name) && t.includes('thunder'))).toBe(true);
+  });
+
+  it('reads a character\'s own sheet', async () => {
+    await insight();
+    await prisma.character.update({ where: { id: allyId }, data: { data: toJson(sheet('Oda', [feature('Test Hide', [{ kind: 'resist', damage: ['acid'], level: 'immunity' }])])) } });
+    expect(await look({ characterId: allyId })).toMatchObject({ ok: true, shown: { immunities: ['acid'], resistances: [], vulnerabilities: [], conditions: [] } });
+  });
+
+  it('leaves out what an effect hidden from the players gives, and tells the DM', async () => {
+    await insight();
+    await place(stone);
+    await hold({ targetTokenId: 'stone' }, [{ kind: 'resist', damage: ['psychic'], level: 'immunity' }], true);
+    const told = await look({ tokenId: 'stone' });
+    expect([told.ok, JSON.stringify(told).includes('psychic')]).toEqual([true, false]);
+    await eventually(() => said.gm, (s) => s.some((t) => t.includes('psychic') && t.includes('hidden')));
+    expect(JSON.stringify([said.player, sent.player])).not.toContain('psychic');
+  });
+
+  it('names no creature its player is not sent, reaches no farther than it says, and then costs nothing', async () => {
+    await insight();
+    await place({ ...stone, id: 'lurker', visible: false }, { ...stone, id: 'far', position: { x: 20, y: 1 } });
+    expect(await look({ tokenId: 'lurker' })).toEqual(await look({ tokenId: 'nobody' }));
+    expect(await look({ tokenId: 'far' })).toMatchObject({ ok: false, error: expect.stringContaining('30 feet') });
+    expect(await spentOf()).toBe(0);
+  });
+
+  it('leaves it to the DM where effects are kept by hand', async () => {
+    await automation({ effects: 'manual' });
+    await insight();
+    await place(stone);
+    const told = await look({ tokenId: 'stone' });
+    expect([told.ok, told.shown]).toEqual([true, undefined]);
+    await eventually(() => said.gm, (s) => s.some((t) => t.includes('thunder')));
+  });
+});
