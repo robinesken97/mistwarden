@@ -34,7 +34,7 @@ import { issueMessages } from '../validators/issueMessages';
 import { getSocketInstance } from '../websocket/utils';
 import { gmRoller, rollForMember } from './dice';
 import { rollRowSave, saveTags, skillCheck } from './effectClock';
-import { applyEffect, campaignEffectsMode, endEffect, endRows } from './effects';
+import { applyEffect, campaignEffectsMode, endEffect, endRows, resendEffects } from './effects';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { tellGms } from './falls';
 import { changeInventory, characterRefusal, outcome, sheetInventory } from './itemGive';
@@ -261,10 +261,24 @@ export async function controlOwner(campaignId: string, characterId: string, inpu
   // A result by hand follows a save the item has been charged for already, or the DM's own word.
   const tried = repeat ? null : await spendControl(secret.id);
   if (tried && !tried.fresh && !result) return outcome(409, 'Conflict', CONTROL_USED);
-  if (tried && !tried.fresh && result && !result.passed) {
-    // The same failure of the same try sent again: the charm that stands is the answer, never a second one or a new time for it.
-    const stands = await standing(tried.id);
-    if (stands) return { status: 200, body: { dc, rolled: false, total: null, passed: false, hours: Math.ceil(stands.remainingRounds! / 600), applied: true, effectId: stands.id } } as const;
+  // The same try again: what stands of it is the answer, corrected where the DM corrects the die. Never a second charm.
+  const stands = tried && !tried.fresh && result ? await standing(tried.id) : null;
+  if (stands && result!.passed) {
+    const ends = (await endEffect(io, { ...gm, role: 'GM' }, stands.id)).ok;
+    await tell(`${character.name} resists after all${ends ? ': the control ends' : ': end the effect'}. It can try again after the next dawn.`);
+    return { status: 200, body: { dc, rolled: false, total: null, passed: true, ended: ends } } as const;
+  }
+  if (stands) {
+    const { duration } = stands.effect as unknown as Effect;
+    const was = duration && 'rounds' in duration ? duration.rounds : stands.remainingRounds!;
+    const now = (result!.hours ?? was / 600) * 600;
+    if (now !== was) {
+      // Other hours: the new ones count from when the charm began.
+      await prisma.activeEffect.updateMany({ where: { id: stands.id, campaignId }, data: { remainingRounds: Math.max(1, stands.remainingRounds! + now - was), effect: toJson({ ...(stands.effect as object), duration: { rounds: now } }) } });
+      await resendEffects(campaignId, io);
+      await tell(`${character.name} is charmed for ${now / 600} hours, not ${was / 600}.`);
+    }
+    return { status: 200, body: { dc, rolled: false, total: null, passed: false, hours: now / 600, applied: true, effectId: stands.id } } as const;
   }
   let passed = result?.passed;
   let total: number | null = null;

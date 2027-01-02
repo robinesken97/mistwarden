@@ -202,6 +202,35 @@ describe('the control', () => {
     expect((await charms()).map((c) => [c.id, c.remainingRounds])).toEqual([[second.effectId, 1800]]);
   });
 
+  it('a failed die corrected to a success ends the charm of that try, and no older one', async () => {
+    const id = await kept();
+    const fails = { passed: false, hours: 4 };
+    await lore('control', { secretId: id, result: fails });
+    expect(await charms()).toHaveLength(1);
+    expect((await lore('control', { secretId: id, result: { passed: true } })).body).toMatchObject({ passed: true, ended: true });
+    expect(await charms()).toEqual([]);
+    const old = (await lore('control', { secretId: id, result: fails })).body;
+    await restMinds(campaignId);
+    const fresh = (await lore('control', { secretId: id, result: { passed: true } })).body;
+    expect(fresh).toMatchObject({ passed: true });
+    expect(fresh).not.toHaveProperty('ended');
+    // Sent again, the new try still has no charm of its own to end.
+    await lore('control', { secretId: id, result: { passed: true } });
+    expect((await charms()).map((c) => c.id)).toEqual([old.effectId]);
+  });
+
+  it('the same try with other hours takes the new ones, less what has passed', async () => {
+    const id = await kept();
+    const { effectId } = (await lore('control', { secretId: id, result: { passed: false, hours: 4 } })).body;
+    await prisma.activeEffect.update({ where: { id: effectId }, data: { remainingRounds: 4 * 600 - 100 } });
+    expect((await lore('control', { secretId: id, result: { passed: false, hours: 9 } })).body).toMatchObject({ applied: true, hours: 9, effectId });
+    const [row] = await charms();
+    expect(row).toMatchObject({ id: effectId, remainingRounds: 9 * 600 - 100, effect: { duration: { rounds: 5400 } } });
+    // Once more the same, or without hours: as it stands.
+    for (const result of [{ passed: false, hours: 9 }, { passed: false }]) await lore('control', { secretId: id, result });
+    expect((await charms())[0].remainingRounds).toBe(9 * 600 - 100);
+  });
+
   it('takes a charm with no rounds left for over', async () => {
     const id = await kept();
     const first = (await lore('control', { secretId: id, result: { passed: false, hours: 2 } })).body;
