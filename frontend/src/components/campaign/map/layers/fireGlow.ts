@@ -77,6 +77,11 @@ interface Painted { picture: HTMLCanvasElement; copy: ImageBitmap | null; x: num
   paint: (() => void) | null }
 interface Layer {
   flames: Map<string, Painted>;
+  /**
+   * Canvases of flames gone out of sight, for the next that come into it: a token's step takes some away and brings others, and
+   * Safari keeps the pixels of a canvas that is dropped until it collects it. No more than were ever in use at once.
+   */
+  spare: HTMLCanvasElement[];
   /** The same in a row, for the frames. */
   row: readonly Painted[];
   /** What draws them all, in the page while there are any. */
@@ -93,7 +98,7 @@ const layers = new WeakMap<HTMLElement, Layer>();
 
 function layerOf(element: HTMLElement): Layer {
   let layer = layers.get(element);
-  if (!layer) layers.set(element, layer = { flames: new Map(), row: [], canvas: null, view: { current: { zoom: 1, pan: { x: 0, y: 0 } } }, size: { width: 0, height: 0 }, drawnAt: null, shows: false, frame: 0 });
+  if (!layer) layers.set(element, layer = { flames: new Map(), spare: [], row: [], canvas: null, view: { current: { zoom: 1, pan: { x: 0, y: 0 } } }, size: { width: 0, height: 0 }, drawnAt: null, shows: false, frame: 0 });
   return layer;
 }
 
@@ -139,14 +144,27 @@ function drawFlames(layer: Layer, now: number): void {
   }
 }
 
+/** A canvas for a flame that comes into sight, of the size it needs where one is to spare. */
+function spareOf(layer: Layer, side: number): HTMLCanvasElement {
+  const at = layer.spare.findIndex((canvas) => canvas.width === side);
+  if (at >= 0) return layer.spare.splice(at, 1)[0];
+  const other = layer.spare.pop();
+  if (other) return other;
+  const canvas = document.createElement('canvas');
+  releaseCanvas(canvas);
+  return canvas;
+}
+
 function paintPicture(picture: HTMLCanvasElement, light: LightSource, reach: Flame['reach'], r: number, gridSize: number, clip: (ctx: CanvasRenderingContext2D) => void): void {
   const side = Math.min(FLAME_PIXELS, Math.ceil(2 * r));
   // Only a new size sizes it: that drops the canvas's pixels for new ones, which Safari keeps until it collects them, and a
   // token's step paints every flame in sight again.
   const sized = picture.width === side && picture.height === side;
   if (!sized) {
-    picture.width = side;
+    // Pixels for the new size once: with the width alone changed there would be some for that too.
+    picture.width = 0;
     picture.height = side;
+    picture.width = side;
   }
   const ctx = picture.getContext('2d');
   if (!ctx) return;
@@ -191,6 +209,7 @@ function putOut(layer: Layer): void {
   layer.flames.forEach((flame) => drop(flame));
   layer.flames.clear();
   layer.row = [];
+  layer.spare.splice(0).forEach(releaseCanvas);
   if (layer.canvas) {
     layer.canvas.remove();
     releaseCanvas(layer.canvas);
@@ -233,23 +252,26 @@ export function placeFlames(
   seen: readonly unknown[] = [],
 ): void {
   const layer = layerOf(element);
-  const left = new Map(layer.flames);
-  for (const { light, reach } of flames) {
-    const r = Math.max(light.brightRadius, light.dimRadius) * gridSize;
+  const radius = ({ light }: Flame) => Math.max(light.brightRadius, light.dimRadius) * gridSize;
+  // Those that go first: what comes takes their canvases.
+  const staying = new Set(flames.filter((flame) => radius(flame) > 0).map(({ light }) => light.id));
+  for (const [id, flame] of layer.flames) {
+    if (staying.has(id)) continue;
+    drop(flame, true);
+    layer.spare.push(flame.picture);
+    layer.flames.delete(id);
+  }
+  for (const flame of flames) {
+    const { light, reach } = flame;
+    const r = radius(flame);
     if (r <= 0) continue;
-    const last = left.get(light.id);
-    left.delete(light.id);
+    const last = layer.flames.get(light.id);
     const from = [light.x, light.y, light.brightRadius, light.dimRadius, light.color, gridSize, reach, ...seen];
     if (last?.from.length === from.length && from.every((value, i) => value === last.from[i])) continue;
     if (last) drop(last, true);
-    const picture = last?.picture ?? document.createElement('canvas');
-    if (!last) releaseCanvas(picture);
+    const picture = last?.picture ?? spareOf(layer, Math.min(FLAME_PIXELS, Math.ceil(2 * r)));
     const paint = () => paintPicture(picture, light, reach, r, gridSize, clip);
     layer.flames.set(light.id, { picture, copy: null, x: light.x, y: light.y, r, ...pace(light.id), from, stale: false, paint });
-  }
-  for (const [id, flame] of left) {
-    drop(flame);
-    layer.flames.delete(id);
   }
   layer.row = [...layer.flames.values()];
   if (layer.flames.size === 0) {

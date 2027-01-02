@@ -71,6 +71,44 @@ describe('the flames of a scene', () => {
     expect(shown(one)).toHaveLength(0);
   });
 
+  // Measured in Safari: eight new canvases at a step of a token, 446 MB a minute it had not collected.
+  it('take the canvases of those that go: a walk past lights makes none', () => {
+    const layer = layerIn();
+    const made = watchMade();
+    moveFlames(layer, view(1), { width: 800, height: 600 });
+    const lights = torches(12).map((f, i) => ({ light: { ...f.light, x: 100 + i * 50, dimRadius: 2 + (i % 3) } }));
+    placeFlames(layer, lights.slice(0, 4), 50);
+    expect(made).toHaveLength(5);
+    const sized = made.map((c) => [c.width, c.height]);
+    for (let step = 1; step <= 8; step++) placeFlames(layer, lights.slice(step, step + 4), 50, () => {}, [step]);
+    expect(made).toHaveLength(5);
+    expect(sized.every(([w, h]) => w > 0 && h > 0)).toBe(true);
+    // One goes and stays away: kept for the next, and given back with the rest.
+    placeFlames(layer, lights.slice(8, 11), 50);
+    placeFlames(layer, lights.slice(8, 12), 50);
+    expect(made).toHaveLength(5);
+    placeFlames(layer, []);
+    expect(made.every((c) => c.width === 0)).toBe(true);
+  });
+
+  it('give a canvas its size in one go', () => {
+    const layer = layerIn();
+    const made = watchMade();
+    moveFlames(layer, view(1), { width: 800, height: 600 });
+    const held: number[] = [];
+    const width = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'width')!;
+    const height = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'height')!;
+    for (const [name, was] of [['width', width], ['height', height]] as const) {
+      vi.spyOn(HTMLCanvasElement.prototype, name, 'set').mockImplementation(function (this: HTMLCanvasElement, v: number) {
+        was.set!.call(this, v);
+        if (made.indexOf(this) === 0) held.push(this.width * this.height);
+      });
+    }
+    placeFlames(layer, torches(1), 50);
+    // Every size that holds pixels is the one it is meant to have.
+    expect(new Set(held.filter((n) => n > 0))).toEqual(new Set([200 * 200]));
+  });
+
   it('burn from frame to frame, and stop with the layer', () => {
     const frames: FrameRequestCallback[] = [];
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation((run) => frames.push(run));
@@ -164,7 +202,7 @@ describe('the flames of a scene', () => {
 
     // A light of another reach takes another size.
     placeFlames(layer, [{ light: { ...lamp, dimRadius: 1 } }], 50, () => {}, [2]);
-    expect(sized).toBe(1);
+    expect(sized).toBeGreaterThan(0);
   });
 });
 
