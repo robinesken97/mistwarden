@@ -28,7 +28,7 @@ import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import {
-  feetLeft, freeSprintsOf, freshTurn, hazardOf, inOrder, isIn, isOver, movedBy, nextAfter, OUT_AT, participantOf, sprintsOwed, SPRINT_DC, CHASE_PARTICIPANTS_MAX, CHASE_SPEEDS, CHASE_STEPS_MAX,
+  feetLeft, freeSprintsOf, freshTurn, hazardOf, inOrder, isIn, isOver, movedBy, nextAfter, OUT_AT, participantOf, sprintsOwed, SPRINT_DC, CHASE_HISTORY_MAX, CHASE_PARTICIPANTS_MAX, CHASE_SPEEDS, CHASE_STEPS_MAX,
   type Chase, type ChaseCheck, type ChaseCost, type ChaseParticipant, type ChaseSpeedKind, type ChaseStep,
 } from '../utils/chase';
 import { inBackground, inBackgroundAfter } from '../utils/backgroundWork';
@@ -128,7 +128,7 @@ async function keep(w: Work, held: HeldChase, before: Chase, what: string): Prom
   const open = openSteps(w.now);
   await closeAsked(w, w.now.steps.filter((s) => !open.includes(s)));
   w.now.steps = open.slice(-CHASE_STEPS_MAX);
-  held.back.push({ chase: before, what, by: w.actor.userId, did: w.did });
+  held.back = [...held.back, { chase: before, what, by: w.actor.userId, did: w.did }].slice(-CHASE_HISTORY_MAX);
   await writeChase(w.campaignId, held);
   await sendChase(w.io, w.campaignId, held);
 }
@@ -456,7 +456,8 @@ async function pass(w: Work, by?: { actor: EconomyActor; typed?: TypedRoll }, fi
   now.turnId = fight?.turnId ?? randomUUID();
   // Something in the way of the next one, which beside a fight may not be the one that acts now.
   const next = after ?? (fight ? nextAfter(now.participants, ending?.id ?? null).next : null);
-  const rolls = ending && next && !isOver(now) && w.mode !== 'manual' && now.tableId && (rules.chaseComplications === 'turn' || (rules.chaseComplications === 'round' && wraps));
+  const comes = rules.chaseComplications === 'turn' ? !!ending : rules.chaseComplications === 'round' && wraps;
+  const rolls = comes && next && !isOver(now) && w.mode !== 'manual' && now.tableId;
   if (rolls && w.mode === 'auto' && !w.byHand) await roll(w, next);
   else if (rolls) now.steps = [...now.steps.filter((s) => s.kind !== 'complication'), { id: randomUUID(), kind: 'complication', for: next.id }];
   if (!after) return;

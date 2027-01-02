@@ -9,7 +9,7 @@
 
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
-import { CHASE_HISTORY_MAX, isIn, type Chase } from '../utils/chase';
+import { isIn, type Chase } from '../utils/chase';
 import { toJson } from '../utils/prisma-json';
 import type { Token } from '../websocket/shared';
 
@@ -33,7 +33,7 @@ export async function readChase(campaignId: string): Promise<HeldChase | null> {
 }
 
 export async function writeChase(campaignId: string, held: HeldChase | null): Promise<void> {
-  await prisma.campaign.updateMany({ where: { id: campaignId }, data: { chase: held ? toJson({ now: held.now, back: held.back.slice(-CHASE_HISTORY_MAX) }) : Prisma.DbNull } });
+  await prisma.campaign.updateMany({ where: { id: campaignId }, data: { chase: held ? toJson({ now: held.now, back: held.back }) : Prisma.DbNull } });
 }
 
 const busy = new Map<string, Promise<unknown>>();
