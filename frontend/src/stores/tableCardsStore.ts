@@ -16,6 +16,10 @@ import type { CheckPrompt, CheckPurpose, CheckState, EventPromptCard, LairNotice
 /** What belongs to the turn it came in (`turnId`): it is over once another begins. */
 export interface OfTurn<T> { notice: T; turnId: string | undefined }
 
+/** A due save on the DM's card, and what has come of it so far. */
+export type DueSave = NonNullable<EffectHookEvent['saves']>[number] & { total?: number | null; passed?: boolean; /** What it did, in the server's words. */ text?: string; /** The server cannot roll it. */ byHand?: true };
+export type ToldEvent = Omit<EffectHookEvent, 'saves'> & { saves?: DueSave[] };
+
 interface TableCardsState {
   /** The checks asked of this player's creatures, by `checkKey`. */
   checks: Record<string, CheckPrompt>;
@@ -34,8 +38,8 @@ interface TableCardsState {
   /** By `turningKey`. */
   turnings: Record<string, UndeadTurnCard>;
   turned: Array<UndeadTurned & { key: number }>;
-  /** What `effect.hook` tells that is a card and no toast: what a search found. By `toldKey`, so a later word of the same takes its place. */
-  told: Record<string, EffectHookEvent>;
+  /** What `effect.hook` tells that is a card and no toast: what a search found, a light about to go out, the saves a creature owes. By `toldKey`, so a later word of the same takes its place. */
+  told: Record<string, ToldEvent>;
   checkAsked: (prompt: CheckPrompt) => void;
   checkAnswered: (requestId: string, creatureId: string) => void;
   /** Every prompt of the request goes. */
@@ -59,6 +63,8 @@ interface TableCardsState {
   turnedClosed: (key: number) => void;
   toldArrived: (event: EffectHookEvent) => void;
   toldClosed: (key: string) => void;
+  /** One due save rolled: the next of it has another id, and there is none where the affliction is over. */
+  dueRolled: (key: string, effectId: string, next: Partial<DueSave>) => void;
   /** Another turn, or no fight: what belonged to the turn before is over. */
   turnIs: (turnId: string | undefined) => void;
   /** A (re)join: what the server sends again is dropped; `all` on a campaign switch or leaving the table. */
@@ -69,7 +75,13 @@ export const checkKey = (requestId: string, creatureId: string) => `${requestId}
 /** A card with nothing to answer has no id: its cleric's next takes its place. */
 export const turningKey = (card: Pick<UndeadTurnCard, 'id' | 'clericTokenId'>) => card.id ?? `none:${card.clericTokenId}`;
 
-export const toldKey = (event: EffectHookEvent) => `${event.effect}:${event.characterId ?? event.tokenId}`;
+export const toldKey = (event: EffectHookEvent) => `${event.effect}:${event.characterId ?? event.tokenId}${event.burning ? `:${event.burning.gear}` : ''}`;
+
+/** What was rolled stays until the card is closed, and a save still owed is owed on top of the new ones. */
+function stillOwed(before: readonly DueSave[], now: readonly DueSave[]): DueSave[] {
+  const known = new Set(before.map((s) => s.effectId));
+  return [...before.map((s) => { const more = now.find((n) => n.effectId === s.effectId); return more ? { ...s, ...more, count: s.count + more.count } : s; }), ...now.filter((n) => !known.has(n.effectId))];
+}
 
 const without = <T,>(record: Record<string, T>, drop: (value: T, key: string) => boolean): Record<string, T> =>
   Object.fromEntries(Object.entries(record).filter(([key, value]) => !drop(value, key)));
@@ -112,7 +124,15 @@ export const useTableCards = create<TableCardsState>((set) => ({
   turningClosed: (key) => set((s) => ({ turnings: without(s.turnings, (_, k) => k === key) })),
   turnedArrived: (told) => set((s) => ({ turned: [...s.turned, { ...told, key: ++turnedCount }] })),
   turnedClosed: (key) => set((s) => ({ turned: s.turned.filter((t) => t.key !== key) })),
-  toldArrived: (event) => set((s) => ({ told: { ...without(s.told, (_, key) => key === toldKey(event)), [toldKey(event)]: event } })),
+  toldArrived: (event) => set((s) => {
+    const key = toldKey(event);
+    const before = s.told[key]?.saves;
+    return { told: { ...without(s.told, (_, k) => k === key), [key]: event.saves && before ? { ...event, saves: stillOwed(before, event.saves) } : event } };
+  }),
+  dueRolled: (key, effectId, next) => set((s) => {
+    const held = s.told[key];
+    return held?.saves ? { told: { ...s.told, [key]: { ...held, saves: held.saves.map((d) => (d.effectId === effectId ? { ...d, ...next } : d)) } } } : s;
+  }),
   toldClosed: (key) => set((s) => ({ told: without(s.told, (_, k) => k === key) })),
   turnIs: (turnId) => set((s) => {
     const over = (held: OfTurn<unknown> | null) => held !== null && (turnId === undefined || held.turnId !== turnId);

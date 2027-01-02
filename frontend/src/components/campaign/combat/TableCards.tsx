@@ -6,6 +6,7 @@
 // - RestOfferCard: the DM's rest, for one character: its sheet's rest window, or not now.
 // - CheckRequestCard: the DM's running request: a line a creature, a die to roll for one, End and Withdraw, then the result.
 // - EventCard: a moment of the DM's own rules: its label and whom it concerns, Ask for the save, Roll on table, Close. One about summoned creatures: what a feature gives them, Apply.
+// - SavesDueCard: the saves diseases and poisons ask for now, a row each: Roll, Roll all, or the result by hand. BurnCard: a light about to go out or burned out, for its holder and the DM.
 // - LairCard: a lair's turn at initiative count 20: its actions, the one of the round before marked. LegendaryLine: who has legendary actions left.
 // - TurningCard: Turn Undead or Turn the Unholy: the creatures to roll for. TurnedCard: what came of it, for whoever was sent it.
 // They show what the event carried and nothing worked out here. A refusal is a toast, and the card stays.
@@ -19,7 +20,7 @@ import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import { LeadWithDc, listed, PLACE, STATUS_SLOT, TargetList } from '@/components/campaign/combat/CombatCards';
 import { CheckFindings, SearchCard, type OutcomeSocket } from '@/components/campaign/combat/CheckOutcomes';
-import { outcomeOf, usedWords } from '@/components/campaign/checkPurposes';
+import { findingsOf, outcomeOf, usedWords } from '@/components/campaign/checkPurposes';
 import { useAreasOnScreen } from '@/components/campaign/map/areasOnScreen';
 import { CheckList, CheckRow, default as RadioRow, RadioList } from '@/components/character/RadioRow';
 import AbilityWord from '@/components/ui/AbilityWord';
@@ -28,6 +29,7 @@ import { creatureParts } from '@/components/campaign/identityParts';
 import { symbolPart } from '@/components/ui/nameSymbol';
 import RuleText from '@/components/ui/RuleText';
 import Button from '@/components/ui/Button';
+import { HiddenMark } from '@/components/ui/HiddenMark';
 import DcPart from '@/components/ui/DcPart';
 import { DieIcon } from '@/components/ui/DieButton';
 import { What, Who } from '@/components/ui/FeedLine';
@@ -40,7 +42,7 @@ import { Row } from '@/components/ui/Row';
 import { useToast } from '@/contexts/ToastContext';
 import type socketClient from '@/services/socket';
 import { api } from '@/services/api';
-import { checkKey, turningKey, useTableCards } from '@/stores/tableCardsStore';
+import { checkKey, turningKey, useTableCards, type DueSave, type ToldEvent } from '@/stores/tableCardsStore';
 import { askedRoll, ruledD20 } from '@/components/sheet/askedRoll';
 import { useAskRoll } from '@/components/sheet/useAskRoll';
 import { openRest } from '@/stores/openSheetStore';
@@ -64,7 +66,7 @@ import type { Ability } from '@/utils/levelUp';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 
 /** What the cards send (services/socket.ts). */
-export type TableCardSocket = Pick<typeof socketClient, 'requestCheck' | 'answerCheck' | 'closeCheck' | 'declineRest' | 'closeEventPrompt' | 'markLairAction' | 'resolveTurning' | 'grantDie' | 'on' | 'off'> & OutcomeSocket;
+export type TableCardSocket = Pick<typeof socketClient, 'requestCheck' | 'answerCheck' | 'closeCheck' | 'declineRest' | 'closeEventPrompt' | 'markLairAction' | 'resolveTurning' | 'grantDie' | 'advanceAffliction' | 'on' | 'off'> & OutcomeSocket;
 
 const CARD = cn(PLACE, 'max-w-[28rem]');
 const WIDE_CARD = cn(PLACE, 'max-w-[36rem]');
@@ -278,7 +280,7 @@ export function CheckRequestCard({ request, socket, campaignId }: { request: Che
         </TargetList>
       )}
       ruled
-      primary={open ? { label: 'End', onClick: () => void ask(socket.closeCheck(requestId), ifOver), disabled: busy, soft: true } : { label: 'Done', onClick: done }}
+      primary={open ? { label: 'End', onClick: () => void ask(socket.closeCheck(requestId), ifOver), disabled: busy, soft: true } : { label: 'Done', onClick: done, /* What was found is the thing to press. */ soft: findingsOf(outcomes).length > 0 }}
       secondary={open ? { label: 'Withdraw', onClick: () => void ask(socket.closeCheck(requestId, true), ifOver), disabled: busy } : undefined}
       aria-label={`${request.label}, ${open ? 'asked' : 'result'}`}
       className={WIDE_CARD}
@@ -577,6 +579,88 @@ export function TurnedCard({ told, onClose }: { told: UndeadTurned; onClose: () 
   );
 }
 
+// ---- as time passes ----
+
+/** The saves diseases and poisons ask for after a long rest or as time passes, of every creature on one card. What the players do not know of is marked. */
+export function SavesDueCard({ told, socket, atTable, onClose }: { told: Array<[string, ToldEvent]>; socket: Pick<TableCardSocket, 'advanceAffliction'>; /** The campaign rolls its dice at the table: the result may be given. */ atTable: boolean; onClose: () => void }) {
+  const { showToast } = useToast();
+  const [busy, setBusy] = useState(false);
+  const tokens = useGameStore((s) => s.tokens);
+  const rolled = useTableCards((s) => s.dueRolled);
+  const rows = told.flatMap(([key, event]) => (event.saves ?? []).map((due, i) => {
+    const token = Object.values(tokens).find((t) => (event.characterId ? t.characterId === event.characterId : t.id === event.tokenId));
+    // The server's line starts with the name; a character need not stand on this map.
+    return { id: `${key}:${i}`, key, due, tokenId: token?.id ?? null, name: token ? tokenDisplayName(token) : event.text.split(': ')[0] };
+  }));
+  const open = rows.filter((r) => r.due.count > 0);
+  const left = open.reduce((n, r) => n + r.due.count, 0);
+
+  /** One save; what is still owed of it, or null where the server took none. */
+  const roll = async (key: string, due: DueSave, result?: 'success' | 'failure'): Promise<DueSave | null> => {
+    const answer = await socket.advanceAffliction({ id: due.effectId, ...(result && { result }) });
+    if (!answer.ok) {
+      if (/^The server cannot roll/.test(answer.error)) rolled(key, due.effectId, { byHand: true });
+      // Rolled on the token's card or by another DM, or ended.
+      else if (/^Effect not found/.test(answer.error)) rolled(key, due.effectId, { count: 0, text: 'Rolled elsewhere or over.' });
+      else showToast(answer.error, 'error');
+      return null;
+    }
+    const next = { effectId: answer.id ?? due.effectId, count: answer.id && !answer.recovered ? due.count - 1 : 0, total: answer.save?.total, passed: answer.save?.passed, text: [...(due.text ? [due.text] : []), ...answer.text.map(asSentence)].join(' ') };
+    rolled(key, due.effectId, next);
+    return { ...due, ...next };
+  };
+  const run = async (work: () => Promise<unknown>) => { setBusy(true); await work(); setBusy(false); };
+  const rollAll = () => run(async () => {
+    for (const { key, due } of open) for (let owed: DueSave | null = due; owed && owed.count > 0;) owed = await roll(key, owed);
+  });
+  const askable = open.some((r) => !r.due.byHand);
+
+  return (
+    <PromptCard
+      title="Saves due"
+      icon={ShieldCheck}
+      lead={left === 0 ? 'Every save is rolled.' : <><What>{many(left, 'save')}</What> against diseases and poisons {left === 1 ? 'is' : 'are'} due.</>}
+      note={left === 0 ? undefined : "Not now leaves each one in the creature's effects."}
+      row={(
+        <TargetList>
+          <ul>
+            {rows.map(({ id, key, due, tokenId, name }) => {
+              const who = `${due.name} of ${name}`;
+              return (
+                <StaticLibraryRow key={id} data-save-due
+                  symbol={<CreatureSymbol tokenId={tokenId} name={name} />}
+                  name={name}
+                  parts={[due.name, ...(due.count > 0 ? [<DcPart key="dc" dc={due.dc} ability={abilityOf(due.ability)} save />] : []), ...(due.count > 1 ? [`${due.count} saves`] : []), ...(typeof due.total === 'number' ? [`Rolled ${due.total}`] : []), ...(due.hidden ? [<HiddenMark key="hidden" />] : [])]}
+                  slots={[inSlot(due.count > 0 && !due.byHand
+                    ? <Button variant="soft" aria-label={`Roll ${who}`} disabled={busy} onClick={() => void run(() => roll(key, due))}>Roll</Button>
+                    : due.count === 0 && due.passed !== undefined && <OutcomeWord outcome={due.passed ? 'success' : 'fail'} />)]}>
+                  {due.text && <Hint className="pb-3 pl-13">{due.text}</Hint>}
+                  {due.count > 0 && (atTable || due.byHand) && (
+                    <div className="flex flex-wrap items-center gap-2 pb-3 pl-13">
+                      <Hint className="min-w-0 basis-full sm:flex-1 sm:basis-0">{due.byHand ? 'The app cannot roll this one.' : 'Rolled at the table?'}</Hint>
+                      <Button variant="soft" className="flex-1 sm:flex-none" aria-label={`Success, ${who}`} disabled={busy} onClick={() => void run(() => roll(key, due, 'success'))}>Success</Button>
+                      <Button variant="soft" className="flex-1 sm:flex-none" aria-label={`Fail, ${who}`} disabled={busy} onClick={() => void run(() => roll(key, due, 'failure'))}>Fail</Button>
+                    </div>
+                  )}
+                </StaticLibraryRow>
+              );
+            })}
+          </ul>
+        </TargetList>
+      )}
+      ruled
+      primary={left === 0 || !askable ? { label: left === 0 ? 'Done' : 'Not now', onClick: onClose, disabled: busy } : { label: left === 1 ? 'Roll' : 'Roll all', onClick: () => void rollAll(), disabled: busy }}
+      secondary={left > 0 && askable ? { label: 'Not now', onClick: onClose, disabled: busy } : undefined}
+      className={WIDE_CARD}
+    />
+  );
+}
+
+/** A light from somebody's gear: ten minutes before it goes out, and when it has. */
+export function BurnCard({ event, onClose }: { event: ToldEvent; onClose: () => void }) {
+  return <PromptCard title={event.burning!.minutesLeft > 0 ? 'Light burns low' : 'Light burned out'} icon={FlameKindling} lead={asSentence(event.text)} primary={{ label: 'Done', onClick: onClose }} className={CARD} />;
+}
+
 // ---- mounted on the table page ----
 
 interface Props { socket: TableCardSocket; isGm: boolean; campaignId: string | undefined; automation: CampaignAutomation | null | undefined }
@@ -591,6 +675,7 @@ export function TableCards({ socket, isGm, campaignId, automation }: Props) {
     const round = lair!.notice.round;
     return l.used === null && !marks?.[l.tokenId]?.used?.some((u) => u.round === round) && !passed.includes(`${lair!.turnId}:${l.tokenId}`);
   });
+  const due = Object.entries(told).filter(([, event]) => event.saves);
   const passLair = (tokenId: string) => {
     if (lairs.length <= 1) { setPassed([]); lairClosed(); } else setPassed((was) => [...was, `${lair!.turnId}:${tokenId}`]);
   };
@@ -603,11 +688,13 @@ export function TableCards({ socket, isGm, campaignId, automation }: Props) {
           {campaignId && Object.values(events).map((c) => <TableNotice key={c.id} data-event-card><EventCard card={c} socket={socket} campaignId={campaignId} /></TableNotice>)}
           {Object.values(turnings).map((c) => <TableNotice key={turningKey(c)} data-turning-card><TurningCard card={c} socket={socket} /></TableNotice>)}
           {Object.entries(told).map(([key, event]) => event.outcome && <TableNotice key={key} data-search-card><SearchCard event={event} socket={socket} campaignId={campaignId} onClose={() => toldClosed(key)} /></TableNotice>)}
+          {due.length > 0 && <TableNotice data-saves-due><SavesDueCard told={due} socket={socket} atTable={automation?.dice === 'table'} onClose={() => due.forEach(([key]) => toldClosed(key))} /></TableNotice>}
           {Object.values(requests).map((r) => <TableNotice key={r.requestId} data-check-request><CheckRequestCard request={r} socket={socket} campaignId={campaignId} /></TableNotice>)}
         </>
       )}
       {!isGm && Object.values(rests).map((o) => <TableNotice key={o.offerId} data-rest-offer><RestOfferCard offer={o} socket={socket} /></TableNotice>)}
       {!isGm && Object.values(checks).map((p) => <TableNotice key={checkKey(p.requestId, p.creatureId)} data-check-prompt><CheckPromptCard prompt={p} socket={socket} atTable={automation?.dice === 'table'} /></TableNotice>)}
+      {Object.entries(told).map(([key, event]) => event.burning && <TableNotice key={key} data-burn-card><BurnCard event={event} onClose={() => toldClosed(key)} /></TableNotice>)}
       {turned.map((t) => <TableNotice key={t.key} data-turned-card><TurnedCard told={t} onClose={() => turnedClosed(t.key)} /></TableNotice>)}
     </>
   );

@@ -4,7 +4,7 @@
  * the event did not carry, and goes away when it is closed elsewhere. What comes again after a rejoin does not stand twice.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ToastContainer from '@/components/common/ToastContainer';
 import { TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
@@ -26,7 +26,7 @@ import { lairOptions, TableCards, type TableCardSocket } from '../TableCards';
 
 type Answer = { ok: true; [key: string]: unknown } | { ok: false; error: string };
 const send = () => vi.fn(async (..._: unknown[]): Promise<Answer> => ({ ok: true }));
-const socket = { requestCheck: send(), answerCheck: send(), closeCheck: send(), declineRest: send(), closeEventPrompt: send(), markLairAction: send(), resolveTurning: send(), grantDie: send(), takeStandardAction: send(), setTrapState: send(), showDoor: send(), disarmTrap: send(), on: send(), off: send() };
+const socket = { requestCheck: send(), answerCheck: send(), closeCheck: send(), declineRest: send(), closeEventPrompt: send(), markLairAction: send(), resolveTurning: send(), grantDie: send(), advanceAffliction: send(), takeStandardAction: send(), setTrapState: send(), showDoor: send(), disarmTrap: send(), on: send(), off: send() };
 const store = () => useTableCards.getState();
 const show = (isGm: boolean, dice: 'app' | 'table' = 'app') => render(
   <ToastProvider><ToastContainer /><TableNoticeHost /><TableCards socket={socket as unknown as TableCardSocket} isGm={isGm} campaignId="c1" automation={{ dice }} /></ToastProvider>,
@@ -435,6 +435,93 @@ describe('a moment of the DM\'s own rules', () => {
     expect(screen.getByRole('region')).toHaveTextContent('3 more reminders at once');
     act(() => store().eventClosed('rest'));
     expect(cards()).toHaveLength(0);
+  });
+});
+
+describe('a light that burns down', () => {
+  const low = { effect: 'Burn time', text: 'Mira: the torch goes out in 10 minutes.', characterId: 'mira', burning: { characterId: 'mira', gear: 'torch' as const, minutesLeft: 10 } };
+  const out = { ...low, text: 'Mira: the torch has burned out.', burning: { ...low.burning, minutesLeft: 0 } };
+
+  it('is one quiet card for its holder and the DM, which the end takes the place of', async () => {
+    for (const isGm of [false, true]) {
+      store().toldArrived(low);
+      const { unmount } = show(isGm);
+      expect(screen.getByRole('region')).toHaveTextContent('Mira: the torch goes out in 10 minutes.');
+      act(() => { store().toldArrived(out); store().toldArrived({ ...low, text: 'Mira: the candle goes out in 10 minutes.', burning: { ...low.burning, gear: 'candle' } }); });
+      expect(cards()).toHaveLength(2);
+      expect(cards()[0]).toHaveTextContent('Mira: the torch has burned out.');
+      for (const left of [1, 0]) { await userEvent.click(screen.getAllByRole('button', { name: 'Done' })[0]); await waitFor(() => expect(cards()).toHaveLength(left)); }
+      unmount();
+    }
+  });
+});
+
+describe('the saves that are due', () => {
+  const save = (effectId: string, over: object = {}) => ({ effectId, affliction: 'cackle-fever', name: 'Cackle Fever', ability: 'con' as const, dc: 13, count: 1, hidden: true, ...over });
+  const due = (characterId: string, name: string, ...saves: ReturnType<typeof save>[]) => ({ effect: 'Save due', text: `${name}: save due against x.`, characterId, saves });
+  const rows = () => [...document.querySelectorAll('[data-save-due]')].map((r) => r.textContent);
+
+  it('stand on one card for the DM alone, a row a save, with the hidden ones marked', () => {
+    store().toldArrived(due('mira', 'Mira', save('e1')));
+    store().toldArrived(due('odo', 'Odo', save('e2', { affliction: 'pale-tincture', name: 'Pale Tincture', dc: 16, hidden: false, count: 2 })));
+    const { unmount } = show(true);
+    expect(cards()).toHaveLength(1);
+    expect(screen.getByRole('region')).toHaveTextContent('3 saves against diseases and poisons are due.');
+    expect(rows()[0]).toMatch(/Mira.*Cackle Fever.*DC 13.*Hidden/);
+    expect(rows()[1]).toMatch(/Odo.*Pale Tincture.*DC 16.*2 saves/);
+    expect(rows()[1]).not.toContain('Hidden');
+    unmount();
+    show(false);
+    expect(document.body.textContent).not.toMatch(/Cackle|Mira|save/);
+  });
+
+  it('are rolled one by one or all at once, each save of the same by the id the one before gave', async () => {
+    store().toldArrived(due('mira', 'Mira', save('e1')));
+    store().toldArrived(due('odo', 'Odo', save('e2', { affliction: 'pale-tincture', name: 'Pale Tincture', count: 2 })));
+    socket.advanceAffliction
+      .mockResolvedValueOnce({ ok: true, recovered: true, save: { total: 15, passed: true }, text: ['Recovers from Cackle Fever'] })
+      .mockResolvedValueOnce({ ok: true, recovered: false, id: 'e3', save: { total: 4, passed: false }, text: ['Failed save. It takes 3 (1d6) poison damage.'] })
+      .mockResolvedValueOnce({ ok: true, recovered: false, id: 'e4', save: { total: 18, passed: true }, text: ['Successful saves: 1 of 7.'] });
+    show(true);
+    await press('Roll Cackle Fever of Mira');
+    expect(rows()[0]).toMatch(/Rolled 15.*success.*Recovers from Cackle Fever\./);
+    expect(screen.getByRole('region')).toHaveTextContent('2 saves');
+    await press('Roll all');
+    await waitFor(() => expect(screen.getByRole('region')).toHaveTextContent('Every save is rolled.'));
+    expect(socket.advanceAffliction.mock.calls).toEqual([[{ id: 'e1' }], [{ id: 'e2' }], [{ id: 'e3' }]]);
+    // What an earlier of several did is not lost: a failed one's damage is put on by hand.
+    expect(rows()[1]).toMatch(/It takes 3 \(1d6\) poison damage\. Successful saves: 1 of 7\./);
+    await press('Done');
+    expect(cards()).toHaveLength(0);
+  });
+
+  it('take the result by hand at a table with real dice, and where the server cannot roll', async () => {
+    store().toldArrived(due('mira', 'Mira', save('e1')));
+    const { unmount } = show(true, 'table');
+    socket.advanceAffliction.mockResolvedValueOnce({ ok: true, recovered: false, id: 'e2', save: { total: null, passed: false }, text: ['Failed saves: 1.'] });
+    await press('Fail, Cackle Fever of Mira');
+    expect(socket.advanceAffliction).toHaveBeenLastCalledWith({ id: 'e1', result: 'failure' });
+    await waitFor(() => expect(rows()[0]).toMatch(/fail.*Failed saves: 1\./));
+    unmount();
+    store().reset(true);
+    store().toldArrived(due('odo', 'Odo', save('e5')));
+    socket.advanceAffliction.mockResolvedValueOnce({ ok: false, error: 'The server cannot roll this save: roll it and send the result' });
+    show(true);
+    await press('Roll Cackle Fever of Odo');
+    socket.advanceAffliction.mockResolvedValueOnce({ ok: true, recovered: true, text: [] });
+    await press('Success, Cackle Fever of Odo');
+    expect(socket.advanceAffliction).toHaveBeenLastCalledWith({ id: 'e5', result: 'success' });
+  });
+
+  it('a new night adds to what is still owed, and one rolled elsewhere is over', async () => {
+    store().toldArrived(due('odo', 'Odo', save('e1')));
+    store().toldArrived(due('odo', 'Odo', save('e1')));
+    show(true);
+    expect(rows()[0]).toContain('2 saves');
+    socket.advanceAffliction.mockResolvedValueOnce({ ok: false, error: 'Effect not found' });
+    await press('Roll all');
+    await waitFor(() => expect(rows()[0]).toContain('Rolled elsewhere or over.'));
+    expect(socket.advanceAffliction).toHaveBeenCalledTimes(1);
   });
 });
 

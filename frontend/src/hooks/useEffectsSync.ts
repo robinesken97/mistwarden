@@ -61,6 +61,8 @@ export function useEffectsSync() {
     };
     const refused = (why: string) => { showToast(why, 'error'); };
     const handleHook = (event: EffectHookEvent) => {
+      // A light about to go out, and the saves a creature owes: a card that waits, for whoever the server tells.
+      if (event.burning || event.saves) return void useTableCards.getState().toldArrived(event);
       if (event.outcome && dm.current.isGm) {
         // An asked check has its own card (`check.state`).
         if (event.effect !== 'Search') return;

@@ -22,7 +22,7 @@
 // ============================================
 
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
-import { useContext, useId, useRef, type ReactElement, type ReactNode } from 'react';
+import { Children, useContext, useId, useRef, type ReactElement, type ReactNode } from 'react';
 import { ChevronRight, type LucideIcon } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import Button from './Button';
@@ -159,7 +159,7 @@ export default function PromptCard({ title, icon, countdown, lead, note, row, ru
         <Button variant={primary.soft ? 'soft' : 'soft-accent'} onClick={primary.onClick} disabled={primary.disabled} loading={primary.loading}>{primary.label}</Button>
       </div>
       {/* The notes under the buttons: 12 px of ink from them, not the card's 16, and from each other. */}
-      {children && <div hidden={folded} className="flex shrink-0 flex-col gap-3">{children}</div>}
+      {Children.toArray(children).length > 0 && <div hidden={folded} className="flex shrink-0 flex-col gap-3">{children}</div>}
     </section>
   );
 }

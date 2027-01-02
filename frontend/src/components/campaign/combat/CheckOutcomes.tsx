@@ -99,7 +99,7 @@ export function CheckFindings({ outcomes, socket, campaignId }: { outcomes: Read
     const words = sent[areaId] ?? (applied || (success && area?.disabled) ? disarmWords({ disabled: success, setOff }) : null);
     return (
       <FindingRow key={f.key} lead={<HandoutRing icon={Bomb} />} title={trapName(area)}
-        line={problem ? <span className="text-danger-ink">{asSentence(problem)}</span> : success ? 'The check is enough to disarm it.' : goesOff ? 'The check fails. A failure sets it off.' : 'The check fails. The trap stays armed.'}
+        line={problem ? <span className="text-danger-ink">{asSentence(problem)}</span> : success ? 'The check is enough.' : goesOff ? 'The check fails. A failure sets it off.' : 'The check fails. The trap stays armed.'}
         act={(success || goesOff) && (disarm || words !== null) ? { label: success ? 'Disarm' : 'Set it off' } : undefined} done={words} doneLabel={success ? 'Disarmed' : setOff || goesOff ? 'Set off' : undefined}
         run={async () => {
           const answer = await socket.disarmTrap(disarm!);
@@ -116,6 +116,6 @@ export function CheckFindings({ outcomes, socket, campaignId }: { outcomes: Read
 export function SearchCard({ event, socket, campaignId, onClose }: { event: EffectHookEvent; socket: OutcomeSocket; campaignId: string | undefined; onClose: () => void }) {
   return (
     <PromptCard title="Search" icon={Search} lead={asSentence(event.text)} row={<TargetList><CheckFindings outcomes={[event.outcome]} socket={socket} campaignId={campaignId} /></TargetList>} ruled
-      primary={{ label: 'Done', onClick: onClose }} className={cn(PLACE, 'max-w-[36rem]')} />
+      primary={{ label: 'Done', onClick: onClose, soft: findingsOf([event.outcome]).length > 0 }} className={cn(PLACE, 'max-w-[36rem]')} />
   );
 }
