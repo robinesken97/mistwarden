@@ -131,11 +131,12 @@ describe('the box of what can be seen', () => {
   it('holds the line of sight, the own square and blindsight, which goes through walls', () => {
     const room = [wall('n', 130, 150, 370, 150), wall('s', 130, 350, 370, 350), wall('e', 350, 130, 350, 370), wall('w', 150, 130, 150, 370)];
     const box = (token: Token) => { const { tokenSight } = createVisionCache().compute([token], [], room, view()); return sightBox([token], tokenSight, view()); };
-    const plain = box(viewer(4, 4));
+    // Squares count from the foot of the map: its middle is at 225, 225.
+    const plain = box(viewer(4, 15));
     expect(plain).toMatchObject({ width: 1000, height: 1000 });
     for (const [side, at] of [['left', 150], ['top', 150], ['right', 350], ['bottom', 350]] as const) expect(plain[side]).toBeCloseTo(at, -1);
     // Six squares round its middle at 225.
-    expect(box(viewer(4, 4, { blindsightRadius: 6 }))).toMatchObject({ left: -75, top: -75, right: 525, bottom: 525 });
-    expect(sightBox([viewer(4, 4, { visionEnabled: false })], [], view())).toMatchObject({ left: 200, right: 250, top: 200, bottom: 250 });
+    expect(box(viewer(4, 15, { blindsightRadius: 6 }))).toMatchObject({ left: -75, top: -75, right: 525, bottom: 525 });
+    expect(sightBox([viewer(4, 15, { visionEnabled: false })], [], view())).toMatchObject({ left: 200, right: 250, top: 200, bottom: 250 });
   });
 });
