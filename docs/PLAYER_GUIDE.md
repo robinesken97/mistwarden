@@ -179,7 +179,7 @@ The sheet is split into sections depending on the system. Take your time: you ca
 
 ### Step 3: Add a Profile Image (Optional)
 
-Want your token on the map to look like your character? The sheet editor has a token picture (**Token picture** under **Character** in the 5E editor): pick one, and it is uploaded when you save. It becomes your token's art when your DM places you on the map, and a token already there changes with it. The picture you add in the **Guided** steps is the portrait on the sheet, not the token's.
+Want your token on the map to look like your character? The sheet editor has a token picture (**Token picture** under **Character** in the 5E editor): pick one, and it is uploaded when you save. It becomes your token's art when your DM places you on the map, and a token already there changes with it. The picture you add in the **Guided** steps is the portrait on the sheet, not the token's. Under the two pictures, **Picture in the card** sets how the picture is cut at the top of your sheet and your token's card: it is there for a saved picture that you uploaded.
 
 ### Step 4: Assign to Your Campaign
 
@@ -244,7 +244,7 @@ On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a deskto
 - From top to bottom, the rail on the map's right edge has **Measure**, **Spell area**, **Ping**, **Draw**, **Laser pointer** and **Select tokens**, then **Grid**, **Zoom out**, **Zoom in** and **Fit map**. The top cell, **Hide tools** (an arrow up), folds the rail away; **Show tools** brings it back. Folded, only that cell stands there, plus the cell of a tool that is on or of a card or popover that is open. The choice is kept on this device. On a short screen it becomes two columns, the tools on the inside.
 - **Grid** opens a small panel beside the rail; **Measure**, **Spell area** and **Draw** open their tools in a card left of the rail.
 - With a mouse, point at a cell to see its name and its key, such as **Draw (D)** (all keys are in [Keyboard Shortcuts](#keyboard-shortcuts)). On a touch screen, press and hold a cell for its name. On your first three visits a hint says "Press and hold for names.".
-- A token's card, with its picture, name, **HP** and conditions, sits at the map's bottom left while it is selected or hovered. Your own character's token opens its **Sheet** instead.
+- A token's card, with its picture, name, **HP** and conditions, sits at the map's bottom left while it is selected or hovered. Your own character's token opens its **Sheet** instead, with the same picture at its top: the sheet's portrait, or without one the picture the map shows. Tap it to see it whole.
 
 ### On a phone
 
@@ -513,7 +513,7 @@ If your token ends up underneath another one anyway — your DM can place tokens
 
 ### Pointing at a token
 
-Hover any token and a card appears in the bottom-left with a large view of its picture, its **HP**, any **conditions** it has, and its **Initiative** if it is in the current fight. It stays useful while you are carrying a token: the card follows the square under your cursor, so you can see who is already standing where you are about to land. A click or a tap on a token selects it, and its card stays: it shows what you may see of the creature, and for a creature you summoned its actions, ready to roll. Its attack asks for the target on the map, as your own does. Press the picture at the top of the card to see it whole, unless your DM shows only a part of it. Taps on the rest of the card's head still reach the map. Close it with the cross (✕). It shows again the next time you tap or click a token. Your own character's token opens its **Sheet** instead of the card. On a phone or an upright tablet only a small head with name and hit points shows at the foot. Tap that for the whole sheet.
+Hover any token and a card appears in the bottom-left with a large view of its picture (a character's sheet has it at its top too), its **HP**, any **conditions** it has, and its **Initiative** if it is in the current fight. It stays useful while you are carrying a token: the card follows the square under your cursor, so you can see who is already standing where you are about to land. A click or a tap on a token selects it, and its card stays: it shows what you may see of the creature, and for a creature you summoned its actions, ready to roll. Its attack asks for the target on the map, as your own does. Press the picture at the top of the card to see it whole, unless your DM shows only a part of it. Taps on the rest of the card's head still reach the map. Close it with the cross (✕). It shows again the next time you tap or click a token. Your own character's token opens its **Sheet** instead of the card. On a phone or an upright tablet only a small head with name and hit points shows at the foot. Tap that for the whole sheet.
 
 When you select a token of yours, a small bar of buttons stands over it with what you can do from its menu, such as turning it; **⋯** opens the rest of the menu.
 
@@ -681,6 +681,8 @@ If your DM marked your character **surprised** when the fight started, you can't
 **Potions and scrolls.** Open a healing potion in your sheet's Inventory and press **Drink**, or **Give** and choose a creature within 5 feet of you: one at 0 hit points wakes up. At 0 hit points you cannot drink one yourself: another player gives it, or your DM uses it for you. The app rolls the healing. With real dice, type the total with the potion's bonus. The log says what it healed. Where your campaign keeps **Ammunition and charges** on **By hand**, the potion heals and stays on your list: take one off by hand. Your DM may play with optional rules for a potion drunk while another still works, or for a Spell Scroll that fails. Your sheet works as before and your DM tells you what happens.
 
 **Lights.** Open a torch, candle, lamp or hooded lantern in your Inventory and press **Light**: your token on the map gives light, and **Put out** ends it. A hooded lantern also has **Hood down** (dim light for 5 feet) and **Hood up**. Where your DM lets time pass in the app, the row says how long it still burns, a card tells you ten minutes before it goes out, and a torch or candle that has burned out is taken off your list.
+
+**Packs.** Open an equipment pack, such as an explorer's pack, in your sheet's **Inventory** tab and press **Unpack**. Each thing in it becomes an item of its own, and what you carry already gets more. **Undo** in the message puts the pack back together.
 
 **Gear on others.** Open a healer's kit in your sheet's **Inventory** tab, press **Use on** and press the creature on the map. **Without target** opens a list instead. An antitoxin works the same way, but only for your own characters. **Coat a weapon** puts an injury poison, such as basic poison or Serpent Venom, on a weapon or ammunition you carry. When you then hit a target with it, the creature makes its save and the poison does its work by itself. Basic poison lasts a minute. Any other is gone with the hit that delivers it, and coated ammunition is gone once it is shot. Mistwarden counts the use. To find out what an item is, choose **Ask DM** in its **...**.
 

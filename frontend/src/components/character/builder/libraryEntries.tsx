@@ -20,6 +20,7 @@ import { itemDisplayName, itemSymbol, itemType, rangeInBrief, spellSymbol } from
 import { levelInWords } from '@/utils/spells';
 import { srdArmorByName } from '@/utils/rules/fifthEdition';
 import { srdWeaponByName } from '@/utils/rules/effects/attacks';
+import { gearNamed } from '@/utils/gearNames';
 import { cn } from '@/utils/cn';
 import type { ItemSummary } from '@/types/items';
 import type { BuilderItem, BuilderSpell } from '@/utils/characterBuilder';
@@ -28,10 +29,14 @@ import { OPENED, BUTTON_ROW } from './lists';
 /** "A pouch of 10 darts (spare)" → "pouch of 10 darts": no article, count or note. */
 const plainName = (name: string) => name.toLowerCase().replace(/\(.*?\)/g, '').replace(/^(?:an?|the|\d+|one|two|three|four|five|ten|twenty)\s+/, '').trim();
 
-/** The library item of that name, singular or plural. */
+/** The library item of that name (utils/gearNames.ts), as it is written, then without its count, singular or plural. A class's "bolts" are a crossbow's. */
 export function libraryItem(items: ItemSummary[], name: string): ItemSummary | undefined {
-  const want = plainName(name);
-  return items.find((i) => i.name.toLowerCase() === want) ?? items.find((i) => i.name.toLowerCase() === want.replace(/s$/, ''));
+  const want = plainName(name).replace(/^bolts?$/, 'crossbow bolts');
+  for (const form of [name, want, want.replace(/s$/, ''), want.replace(/es$/, '')]) {
+    const item = gearNamed(items, form);
+    if (item) return item;
+  }
+  return undefined;
 }
 
 /** A row's second line, its parts set apart. */

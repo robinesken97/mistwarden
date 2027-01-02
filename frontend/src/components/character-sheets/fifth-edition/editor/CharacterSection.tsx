@@ -13,6 +13,7 @@ import { FIELD_BOX, NUMBER_BOX } from '@/components/campaign/npcEditor/shared';
 import { SHEET_NAME_MAX, SHEET_SHORT_TEXT_MAX } from '@/constants/sheetLimits';
 import { cn } from '@/utils/cn';
 import PortraitNotes from '../../PortraitNotes';
+import CardPicture from './CardPicture';
 import { COLOR_PRESETS } from '../colorPresets';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { elementSymbol } from '@/components/ui/nameSymbol';
@@ -117,6 +118,7 @@ export default function CharacterSection({ form, standsIn, pictures, colour, onL
           </Picture>
         </div>
       )}
+      {pictures.allowed && <CardPicture src={pictures.portrait || pictures.token} name={data.characterName || 'Character'} />}
 
       <TextEntry label="Name" id={`${id}-name`} aria-label="Character name" placeholder="Character Name" maxLength={SHEET_NAME_MAX} disabled={standsIn}
         value={data.characterName || ''} onChange={(value) => update('characterName', value)} error={errors.characterName}

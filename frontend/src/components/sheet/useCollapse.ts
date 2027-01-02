@@ -16,7 +16,8 @@ const SCROLLED = 24;
 /** The collapsed head's height, what the body gains less is scrolled away. */
 const SHRUNK = 60;
 
-export function useCollapse(tab: SheetTabId, hold: boolean, wide: boolean, head: RefObject<HTMLDivElement | null>) {
+/** `more`: how much taller than a plain head a picture makes it. */
+export function useCollapse(tab: SheetTabId, hold: boolean, wide: boolean, head: RefObject<HTMLDivElement | null>, more = 0) {
   const root = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement | null>(null);
   const [short, setShort] = useState(false);
@@ -30,14 +31,14 @@ export function useCollapse(tab: SheetTabId, hold: boolean, wide: boolean, head:
     const el = root.current!;
     const measure = () => {
       setShort(el.clientHeight > 0 && el.clientHeight < SHORT);
-      setLow(el.clientHeight > 0 && el.clientHeight < LOW);
+      setLow(el.clientHeight > 0 && el.clientHeight < LOW + more);
     };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const watch = new ResizeObserver(measure);
     watch.observe(el);
     return () => watch.disconnect();
-  }, []);
+  }, [more]);
 
   // The tab's own place again, once it is shown, and after a turn of the screen (before the frame brings the focus into sight).
   useLayoutEffect(() => {
