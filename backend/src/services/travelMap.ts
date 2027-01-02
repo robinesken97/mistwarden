@@ -48,7 +48,7 @@ import { endNight } from './nightWatch';
 import { clearPace, setPace } from './travelPace';
 import { applyPart, inTurn, passHours, routeSpeed, sayMiles, type PartOfDay } from './travelDay';
 import { afterTokenMoved, onTokenMoved } from './tokenMoved';
-import { forgetSceneOn, scenesNaming } from './travelScenes';
+import { forgetScenesOn, scenesNaming } from './travelScenes';
 import { dropUndo, takeBackWalk, travelHash, WalkWrites } from './travelUndo';
 
 export type Refused = { refused: string; status: 400 | 404 | 409 };
@@ -365,8 +365,8 @@ export function registerPlaceMoves(): void {
 
 /** A scene is deleted: what named it is told to the DM. */
 export async function forgetScene(campaignId: string, sceneId: string): Promise<void> {
-  for (const mapId of await scenesNaming(prisma, campaignId, sceneId)) {
-    await withMapsLocked([mapId], (tx) => forgetSceneOn(tx, mapId, sceneId));
+  for (const mapId of await scenesNaming(prisma, campaignId, [sceneId])) {
+    await withMapsLocked([mapId], (tx) => forgetScenesOn(tx, mapId, [sceneId]));
     await tellGmsTravel(campaignId, mapId);
   }
 }

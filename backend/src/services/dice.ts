@@ -145,6 +145,8 @@ export interface RollSent extends RollFacts {
   label: string | null;
   timestamp: string;
   secret: boolean;
+  /** GMs' copies only, of a roll stored secret: members are sent it as well, by sight (RollAudience). */
+  toMembers?: true;
   /** GMs' copies only: the token's own name, where `characterName` hides it. */
   realName?: string | null;
   /** The combat event the roll belongs to (services/combatEvents.ts), where it has one. */
@@ -780,7 +782,8 @@ export async function rollForMember(
     const copy = { ...(reader.role === 'GM' ? gmData : rollData), ...(cast && !cast.untold(reader) && { combatEventId: cast.id }), ...rollFactsSentTo({ userId: roller.userId, breakdown: facts }, reader.userId, reader.role === 'GM') };
     const named = { ...copy, ...wordsFor?.(reader) };
     if (namedTo && !namedAll && unnamedTo({ userId: roller.userId, breakdown: { namedTo } }, reader.userId, reader.role === 'GM')) return withoutNames(named, [storedName, characterName, sheet?.name, ...(combat?.alsoNames ?? [])]);
-    if (!toMembers || reader.role === 'GM') return named;
+    if (!toMembers) return named;
+    if (reader.role === 'GM') return { ...named, toMembers: true };
     const shape = !!reader.userId && reader.userId !== roller.userId && audience!.shapeOnly.includes(reader.userId);
     return { ...named, secret: false, ...(shape && { characterName: UNKNOWN_CREATURE, userId: null, userName: null }) };
   };
