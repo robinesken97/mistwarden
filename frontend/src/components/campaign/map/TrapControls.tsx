@@ -129,7 +129,7 @@ export default function TrapControls({ area, tokens, who }: TrapControlsProps) {
               <SettingsRow label="Failure sets it off"><OnOff label="Failure sets it off" checked={setsOff} onChange={setSetsOff} /></SettingsRow>
             </BlockRows>
             <div className="grid grid-cols-2 gap-3 *:only:col-span-2">
-              {disableDc !== null && <Button type="button" variant="soft" disabled={!creature || busy} onClick={() => setAsking(creature!.id)}>Ask the player</Button>}
+              {disableDc !== null && <Button type="button" variant={ready ? 'soft' : 'soft-accent'} disabled={!creature || busy} onClick={() => setAsking(creature!.id)}>Ask the player</Button>}
               <Button type="submit" variant="soft-accent" disabled={!ready || busy}>Check</Button>
             </div>
           </form>
