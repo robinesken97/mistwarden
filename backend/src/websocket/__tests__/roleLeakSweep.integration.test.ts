@@ -3566,6 +3566,72 @@ describe('a broken night, the travel pace and a second group in a fight', () => 
 });
 
 /**
+ * The clock of a broken night and the painted fog (services/calendar.ts releaseAsSeen, 2027-01-02): a creature the GM shows under the fog lets no date move, as
+ * that would tell of it; lifting the fog does. And the line of a surprised turn, which names the creature to the GM and to who plays it.
+ */
+describe('a creature shown under the fog in a broken night, and a surprised turn', () => {
+  const SHADE = `Shade ${runId}`;
+  const EVENING = { day: 4712, minute: 1200 };
+  const LATER = { day: 4712, minute: 1260 };
+  const LINE = 'Aldra is surprised: no move, no action and no reaction this turn.';
+  const calm = {} as Record<Who, Array<[string, unknown]>>;
+  const seen = {} as Record<Who, Array<[string, unknown]>>;
+  const turned = {} as Record<Who, Array<[string, unknown]>>;
+  let fight: ReturnType<typeof getState>;
+  let before: Prisma.MapGetPayload<object>;
+  const snap = async (into: typeof calm) => { await backgroundWork.finished(); await barrier(); for (const who of WHO) { into[who] = [...heard[who]]; heard[who] = []; } };
+
+  beforeAll(async () => {
+    before = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    fight = structuredClone(getState(campaignId));
+    clearState(campaignId);
+    const { gridSize, width, height } = before;
+    await prisma.map.update({ where: { id: mapId }, data: {
+      tokens: toJson([...tokens().filter((t) => ['pc', 'bob'].includes(t.id)), { ...base, id: 'shade', name: SHADE, position: { x: 4, y: 2 }, controlledBy: null, type: 'npc', disposition: 'hostile', visible: false }]),
+      lightingEnabled: false, fogEnabled: true, fogData: toJson({ fogCols: width, fogRows: height, cellPx: gridSize, revealed: Array.from({ length: width * height }, () => false) }),
+    } });
+    const held = { date: EVENING, userId: ids.gm, waiting: [{ at: Date.now(), minutes: 60, lights: {} }] };
+    await prisma.campaign.update({ where: { id: campaignId }, data: { calendar: toJson(LATER), beforeFight: toJson({ night: { turns: [], rested: 60, broken: 0, checked: 1, asleep: [], held } }) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const agent = request.agent(app);
+    await agent.post('/api/auth/login').send({ email: email('gm'), password: TEST_PASSWORD }).expect(200);
+    await agent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/shade`).send({ visible: true }).expect(200);
+    await snap(calm);
+    await agent.post(`/api/campaigns/${campaignId}/maps/${mapId}/fog/operation`).send({ op: 'reveal_all' }).expect(200);
+    await snap(seen);
+
+    await ask('gm', 'encounter.start', { mapId, tokenIds: ['pc'] });
+    sockets.gm.emit('initiative.start', { surprised: ['pc'] });
+    await until(() => of('gm', 'effect.hook').some((h) => (h as { effect: string }).effect === 'Surprised'), 'the surprised turn');
+    await snap(turned);
+  });
+
+  afterAll(async () => {
+    sockets.gm.emit('initiative.end');
+    await until(() => !getState(campaignId).active, 'the end of the fight');
+    await backgroundWork.finished();
+    clearEncounters(campaignId);
+    clearState(campaignId);
+    setState(campaignId, fight);
+    await prisma.campaign.update({ where: { id: campaignId }, data: { beforeFight: Prisma.DbNull, calendar: Prisma.DbNull } });
+    const { tokens: was, lightingEnabled, fogEnabled, fogData } = before;
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(was), lightingEnabled, fogEnabled, fogData: fogData === null ? Prisma.DbNull : toJson(fogData) } });
+  });
+
+  it.each(MEMBERS)('%s learns neither the hour nor the creature before the fog is lifted', (who) => {
+    expect(JSON.stringify(calm[who])).not.toMatch(new RegExp(`${SHADE}|calendar\\.updated`));
+    expect(seen[who].filter(([e]) => e === 'calendar.updated').map(([, p]) => (p as { calendar: unknown }).calendar)).toEqual([LATER]);
+    expect(JSON.stringify(seen[who])).toContain(SHADE);
+  });
+
+  it.each(WHO)('%s reads the line of the surprised turn only as the GM or who plays it', (who) => {
+    const lines = turned[who].filter(([e, p]) => e === 'effect.hook' && (p as { effect: string }).effect === 'Surprised').map(([, p]) => (p as { text: string }).text);
+    expect(lines).toEqual(who === 'gm' || who === 'alice' ? [LINE] : []);
+  });
+});
+
+/**
  * A chase (services/chase.ts, 2027-01-02): Aldra and Brannoc flee from the orc and the hidden creature.
  * The same chase runs twice, without and with that one, the DM's notes and what is coming: the members hear the same of both, live and as a page joins.
  */

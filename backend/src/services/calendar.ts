@@ -5,7 +5,7 @@
  *
  * While a broken night waits (services/nightWatch.ts) the DMs' date alone moves, as its hour tells of an encounter: the players keep the date they
  * had, in what a page loads with too, and for everything that counts time the minutes wait (HeldClock). They pass once a fight begins, the night is over,
- * the DM sets a date or shows a creature on the group's map, and the players are told the date then. A night that goes on passes as one.
+ * the DM sets a date or the group sees a creature on its map, and the players are told the date then. A night that goes on passes as one.
  */
 
 import { Prisma } from '@prisma/client';
