@@ -16,8 +16,11 @@ export const ROWS_AT_ONCE = 25;
 const ROW_MIN = 44;
 /** As many rows as the screen can hold. */
 export const firstRows = () => Math.ceil(window.innerHeight / ROW_MIN);
-/** How far under the part on screen the next rows are drawn: about a screen, so that scrolling meets no end. */
-const AHEAD = '1000px';
+/**
+ * How far under the part on screen the next rows are drawn: as far as a strong flick goes at once. One that meets the end stops
+ * there, and the browser then holds on to that end while the next rows come in above it, a long way from where the flick went.
+ */
+const AHEAD = '3000px';
 /** How long nobody has typed before they are, ms. */
 const PAUSE = 200;
 
