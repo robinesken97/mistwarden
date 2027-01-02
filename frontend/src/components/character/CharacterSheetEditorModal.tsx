@@ -6,28 +6,29 @@
 import { CLOSE_BUTTON_FLUSH } from '@/components/ui/Modal';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, AlertTriangle, ScrollText } from 'lucide-react';
-import { DialogHeading } from '@/components/ui/Modal';
-import { cn } from '@/utils/cn';
+import { X, ScrollText } from 'lucide-react';
+import Modal from '@/components/ui/Modal';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { useLeaveGuard } from '@/hooks/useLeaveGuard';
 import { useUnsavedWorkGuard } from '@/hooks/useUnsavedWorkGuard';
 import { useToast } from '@/contexts/ToastContext';
 import { api } from '@/services/api';
 import type { Character } from '@/types';
-import ConfirmDialog from '@/components/common/ConfirmDialog';
+import { UnsavedDialog } from '@/components/common/ConfirmDialog';
 import SignedOutNotice from '@/components/common/SignedOutNotice';
 import { CharacterSheetErrorBoundary } from '../character-sheets/ErrorBoundary';
 import { SHEET_SHELL_DIALOG, SHEET_SHELL_OVERLAY } from './sheetShell';
 
 // Import editor components
 import FifthEditionCharacterEditor, { type TabId } from '../character-sheets/fifth-edition/FifthEditionCharacterEditor';
+import type { EditHost } from '../character-sheets/fifth-edition/editor/EditWindow';
 import FantasyD20CharacterEditor from '../character-sheets/fantasy-d20/FantasyD20CharacterEditor';
 import HorrorD100CharacterEditor from '../character-sheets/horror-d100/HorrorD100CharacterEditor';
 import { FlexibleCharacterSheetEdit } from '../character-sheets/flexible/FlexibleCharacterSheetEdit';
 import { UnsupportedSystemSheet } from '../character-sheets/UnsupportedSystemSheet';
 import { isSupportedOrNoSystem } from '@/constants/game-systems';
 import { apiErrorMessage, apiValidationIssues, errorSummary } from '@/utils/errors';
-import { refusedSaveMessage } from '@/utils/sheetSaveRefusal';
+import { bonusesStayed, refusedSaveMessage } from '@/utils/sheetSaveRefusal';
 import { isStaleCharacterSave } from '@/utils/staleCharacter';
 import { useStaleSaveReapply } from './StaleSaveDialog';
 import { isSignedOutSave, SIGNED_OUT_NOT_SAVED } from '@/utils/signedOut';
@@ -40,8 +41,10 @@ interface CharacterSheetEditorModalProps {
   onClose: () => void;
   onSaved?: () => void; // Optional callback after save
   sectionState?: [TabId, (section: TabId) => void];
-  /** As CharacterSheetProps. */
+  /** Whether the viewer is the DM of the character's campaign: a 5E sheet's ability score bonuses are theirs to change. Left out on the campaign page, which knows. */
   isDm?: boolean;
+  /** What the 5E window takes from the sheet around it: its open step, and the level-up's windows. */
+  edit?: Omit<EditHost, 'notice' | 'unsaved' | 'standsIn'>;
 }
 
 export default function CharacterSheetEditorModal({
@@ -50,6 +53,7 @@ export default function CharacterSheetEditorModal({
   onSaved,
   sectionState,
   isDm,
+  edit,
 }: CharacterSheetEditorModalProps) {
   const [saving, setSaving] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
@@ -71,12 +75,17 @@ export default function CharacterSheetEditorModal({
   // existing image.)
   const handleSave = async (data: CharacterData, _showToast?: boolean, tokenImageUrl?: string | null) => {
     const picture = tokenImageUrl !== undefined ? { tokenImageUrl } : {};
+    const store = async (sheet: CharacterData, updatedAt: string) => {
+      const { character: stored, scoreBonusesKept } = await api.updateCharacter(character.id, { data: sheet, updatedAt, ...picture });
+      if (scoreBonusesKept?.length) showToast(bonusesStayed(scoreBonusesKept), 'warning');
+      return stored;
+    };
     try {
       setSaving(true);
       let saved: Character;
       let carriedOver = false;
       try {
-        ({ character: saved } = await api.updateCharacter(character.id, { data, updatedAt: loadedAt, ...picture }));
+        saved = await store(data, loadedAt);
       } catch (error) {
         // Saving over a newer version would undo it. The editor stays open,
         // the player's changes are carried onto the newest version, and that
@@ -89,8 +98,7 @@ export default function CharacterSheetEditorModal({
           fetchLatest: async () => (await api.getCharacter(character.id)).character,
           // The sheet behind loads it too, and the Characters page with it.
           onLatest: () => onSaved?.(),
-          save: async (merged, updatedAt) =>
-            (await api.updateCharacter(character.id, { data: merged, updatedAt, ...picture })).character,
+          save: store,
         });
         if (!stored) throw error;
         saved = stored;
@@ -154,9 +162,26 @@ export default function CharacterSheetEditorModal({
     setConfirmClose(true);
   };
 
+  // A reload, a closed tab, the browser's Back and the page's own ways out ask the same question.
+  const leaving = useRef<((leave: boolean) => void) | null>(null);
+  // While a save runs all of them wait, as the X and Escape do.
+  const askToLeave = () => new Promise<boolean>((resolve) => {
+    if (saving) { resolve(false); return; }
+    leaving.current = resolve;
+    setConfirmClose(true);
+  });
+  useLeaveGuard(hasUnsavedChanges, askToLeave, { holdBack: true });
+  const answerLeaving = (leave: boolean) => {
+    leaving.current?.(leave);
+    leaving.current = null;
+  };
+
+  // The 5E editor is a window of its own (editor/EditWindow.tsx), with its own way out.
+  const fifth = character.gameSystem === 'FIFTH_EDITION';
+
   // Escape does what Cancel does. While a question is up, Escape is its to
   // answer, so this one stands aside.
-  const modalRef = useFocusTrap(true, confirmClose || staleSave.asking ? undefined : handleCancel);
+  const modalRef = useFocusTrap(!fifth, confirmClose || staleSave.asking ? undefined : handleCancel);
 
   // Render appropriate character sheet editor based on game system
   const renderCharacterEditor = () => {
@@ -175,6 +200,7 @@ export default function CharacterSheetEditorModal({
             onDone={onClose}
             sectionState={sectionState}
             isDm={isDm}
+            edit={{ ...edit, unsaved: hasUnsavedChanges, notice: signedOut && <div className="shrink-0 pt-4"><SignedOutNotice /></div> }}
           />
         );
       case 'FANTASY_D20':
@@ -211,20 +237,23 @@ export default function CharacterSheetEditorModal({
     }
   };
 
-  // The 5E editor is as narrow as the app's other editors (EditorWindow); its fields stand in the middle.
-  const fifth = character.gameSystem === 'FIFTH_EDITION';
-
   // Portaled to the body, as the sheet it is opened over is (sheetShell.ts).
   return (
     <>
-    {createPortal(
+    {fifth ? (
+      <CharacterSheetErrorBoundary fallback={(
+        <Modal open onClose={onClose} title="Error loading character sheet" icon={ScrollText} size="sm">
+          <p className="text-base text-ink-secondary">This sheet could not be drawn in the editor. Your data is safe.</p>
+        </Modal>
+      )}>{renderCharacterEditor()}</CharacterSheetErrorBoundary>
+    ) : createPortal(
     <div ref={windowMotion} className={SHEET_SHELL_OVERLAY}>
       <div
         ref={modalRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="character-sheet-editor-title"
-        className={cn(SHEET_SHELL_DIALOG, fifth && 'bg-surface sm:max-w-[24rem]')}
+        className={SHEET_SHELL_DIALOG}
       >
         {/* Close button, in flow rather than absolute. It used to be
             `absolute top-4 right-4`, but the dialog is not a positioned
@@ -234,12 +263,6 @@ export default function CharacterSheetEditorModal({
             button, which sits at the same offset inside the sheet header. A
             flow row keeps it clear of the sheet's controls at every width. */}
         <div className="flex items-center justify-end gap-u8 px-3 py-2 border-b border-hairline shrink-0">
-          {/* The other editors' head, drawn here; the dialog's name is the hidden title below. */}
-          {fifth && (
-            <div aria-hidden="true" className="mr-auto min-w-0 pl-1">
-              <DialogHeading icon={ScrollText} title="Edit character" subtitle={character.name} />
-            </div>
-          )}
           <button type="button" onClick={handleCancel} aria-label="Close dialog" className={CLOSE_BUTTON_FLUSH} disabled={saving}>
             <X />
           </button>
@@ -259,8 +282,7 @@ export default function CharacterSheetEditorModal({
         {/* Editor Content. A sheet the editor cannot draw fails here, inside
             the dialog, and not across the whole page. Not reset when the
             character is refreshed: that would throw away the edits. */}
-        {/* The 5E editor scrolls inside itself, its buttons under the scroll area; the others scroll here. */}
-        <div className={fifth ? 'flex min-h-0 flex-1 flex-col' : 'flex-1 overflow-y-auto'}>
+        <div className="flex-1 overflow-y-auto">
           <CharacterSheetErrorBoundary>{renderCharacterEditor()}</CharacterSheetErrorBoundary>
         </div>
       </div>
@@ -269,16 +291,11 @@ export default function CharacterSheetEditorModal({
     )}
     {/* The question is a Modal on the overlay layer (z-60), portaled to the
         body after this dialog, so it is drawn over it. */}
-    <ConfirmDialog
+    <UnsavedDialog
       isOpen={confirmClose}
-      title="Discard changes?"
-      icon={AlertTriangle}
-      message="Are you sure you want to cancel? Any unsaved changes will be lost."
-      confirmLabel="Discard"
-      cancelLabel="Keep Editing"
-      variant="warning"
-      onConfirm={onClose}
-      onCancel={() => setConfirmClose(false)}
+      // The guard hears the answer before the window goes: once it is gone nothing would leave the page.
+      onConfirm={() => { answerLeaving(true); queueMicrotask(onClose); }}
+      onCancel={() => { answerLeaving(false); setConfirmClose(false); }}
     />
     {staleSave.dialog}
     </>

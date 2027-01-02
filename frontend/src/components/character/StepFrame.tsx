@@ -64,8 +64,6 @@ export interface StepFrameProps {
   onCreateNow?: () => void;
   /** Editing a stored character: `finish` stands beside Next on every step and saves. */
   onSave?: () => void;
-  /** A head button of the flow's own (editing: the way to every field). */
-  extra?: { label: string; icon?: LucideIcon; onClick: () => void };
   onClose: () => void;
   /** Closing leads to the table one came from: the close button says so, and the first step's Back does it too. */
   toTable?: boolean;
@@ -98,14 +96,14 @@ const LOW = {
  * A step's body: one or two columns that scroll on their own, under `top`; a phone has one column. In a low window `top` and the
  * columns scroll as one, by CSS alone: an on-screen keyboard makes a window low, and a field drawn anew would lose it.
  */
-export function StepColumns({ children, aside, top, halves }: { children: ReactNode; aside?: ReactNode; top?: ReactNode; /** Two equal columns, not a list beside its detail. */ halves?: boolean }) {
+export function StepColumns({ children, aside, top, halves, wide }: { children: ReactNode; aside?: ReactNode; top?: ReactNode; /** Two equal columns, not a list beside its detail. */ halves?: boolean; /** The detail holds rows of numbers: as wide on a tablet as on a desktop. */ wide?: boolean }) {
   const phone = useMediaQuery('(max-width: 639px)');
   const body = useScrollMore<HTMLDivElement>(undefined, 'y', 8);
   if (phone) return <Column>{top}{children}{aside}</Column>;
   return (
     <div ref={body.ref} data-step-body="" className={cn('-mx-3 flex min-h-0 flex-1 flex-col px-3', !!top && LOW.body, (body.more === 'end' || body.more === 'both') && FADE)}>
       {top && <div className="shrink-0 pt-4">{top}</div>}
-      <div className={cn('grid min-h-0 flex-1 grid-cols-1', aside ? cn('gap-x-6', halves ? 'grid-cols-[minmax(0,1fr)_1px_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)_1px_312px] lg:grid-cols-[minmax(0,1fr)_1px_360px]') : '', !!top && LOW.columns)}>
+      <div className={cn('grid min-h-0 flex-1 grid-cols-1', aside ? cn('gap-x-6', halves ? 'grid-cols-[minmax(0,1fr)_1px_minmax(0,1fr)]' : cn('lg:grid-cols-[minmax(0,1fr)_1px_22.5rem]', wide ? 'grid-cols-[minmax(0,1fr)_1px_22.5rem]' : 'grid-cols-[minmax(0,1fr)_1px_19.5rem]')) : '', !!top && LOW.columns)}>
         <Column>{children}</Column>
         {/* Two columns with different jobs are parted by a hairline in the middle of the gap. */}
         {aside && <span aria-hidden="true" data-divider="" className="my-6 bg-hairline" />}
@@ -127,8 +125,9 @@ function Badge({ count, mark }: { count?: number; mark?: 'done' | 'skipped' }) {
   );
 }
 
-export default function StepFrame({ title, icon, steps, index, marks, open = {}, facts, onStep, backOnly = false, onNext, onSkip, finish, finishing, busy = false, nextDisabled = false, onCreateNow, onSave, extra, onClose, toTable = false, problem, note, children }: StepFrameProps) {
-  const frame = useFocusTrap(true, onClose);
+export default function StepFrame({ title, icon, steps, index, marks, open = {}, facts, onStep, backOnly = false, onNext, onSkip, finish, finishing, busy = false, nextDisabled = false, onCreateNow, onSave, onClose, toTable = false, problem, note, children }: StepFrameProps) {
+  // Escape waits for a running save, as the X does.
+  const frame = useFocusTrap(true, busy ? undefined : onClose);
   const [stepsOpen, setStepsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const rail = useFocusTrap(stepsOpen, () => setStepsOpen(false)) as RefObject<HTMLElement | null>;
@@ -140,12 +139,6 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
   const last = index >= track.length - 1;
   const previous = steps[index - 1];
   const editing = !!onSave;
-  const phone = useMediaQuery('(max-width: 639px)');
-  const extraButton = extra && (
-    <Button type="button" variant="soft-ghost" disabled={busy} onClick={extra.onClick}>
-      {extra.icon && <extra.icon className="ink-gap size-4 shrink-0" aria-hidden="true" />}<span className={CAP}>{extra.label}</span>
-    </Button>
-  );
 
   // A change of step puts the keyboard and a screen reader at the new step's head.
   useEffect(() => {
@@ -162,8 +155,8 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
         {stepsOpen && <div className="absolute inset-0 z-10 sm:hidden" onClick={() => setStepsOpen(false)} />}
         <nav ref={rail} aria-label="Steps" onKeyDown={moveFocus}
           className={cn(TABLE_CARD, 'shrink-0 self-start p-1 sm:w-[5.375rem] sm:max-h-full sm:overflow-y-auto', stepsOpen ? cn('max-sm:absolute max-sm:right-2 max-sm:z-20 max-sm:w-60 max-sm:overflow-y-auto',
-            // Editing, the facts take several lines: the menu opens between two of them, never through one.
-            editing ? 'max-sm:top-[57px] max-sm:max-h-[calc(100%_-_65px)]' : 'max-sm:top-[68px] max-sm:max-h-[calc(100%_-_76px)]') : 'max-sm:hidden')}>
+            // Editing, the facts stand under the title: the menu opens over them, never through a line.
+            editing ? 'max-sm:top-[53px] max-sm:max-h-[calc(100%_-_61px)]' : 'max-sm:top-[68px] max-sm:max-h-[calc(100%_-_76px)]') : 'max-sm:hidden')}>
           <ol className="flex flex-col gap-1">
             {steps.map((s, i) => (
               <li key={s.id} className={cn(s.apart && 'mt-1 border-t border-hairline pt-2')}>
@@ -186,13 +179,13 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
         </nav>
 
         <div className={cn(TABLE_CARD, 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-sm:rounded-none max-sm:border-0')}>
-          <header className={cn('flex shrink-0 items-center gap-3 border-b border-hairline p-4 max-sm:gap-2 short:py-1.5', editing && 'max-sm:flex-wrap max-sm:items-start')}>
+          <header className={cn('flex shrink-0 items-center gap-3 border-b border-hairline p-4 max-sm:gap-2 short:py-1.5', editing && 'max-sm:flex-wrap')}>
             <TitleTile icon={icon} className="rounded-lg short:hidden" />
             {/* A low window (a phone on its side): head and foot are one line high each, for the step itself. */}
-            {/* On a phone the text still starts where the rows' text does, 12 px after the tile. */}
-            <div className="flex min-w-0 flex-1 flex-col gap-3 max-sm:ml-1 short:flex-row short:items-center short:gap-4">
-              <h1 className={cn(CAP, CARD_TITLE_CLASS, 'leading-5 short:shrink-0')}>{title}</h1>
-              {facts.length > 0 && <p data-facts className="min-w-0 overflow-x-clip text-sm leading-5 whitespace-nowrap text-ink-muted">
+            {/* On a phone the text still starts where the rows' text does, 12 px after the tile. Editing, the facts have a row of their own under it. */}
+            <div className={cn('flex min-w-0 flex-1 flex-col gap-3 max-sm:ml-1 short:flex-row short:items-center short:gap-4', editing && 'max-sm:contents')}>
+              <h1 className={cn(CAP, CARD_TITLE_CLASS, 'leading-5 short:shrink-0', editing && 'max-sm:ml-1 max-sm:min-w-0 max-sm:flex-1')}>{title}</h1>
+              {facts.length > 0 && <p data-facts className={cn('min-w-0 overflow-x-clip text-sm leading-5 whitespace-nowrap text-ink-muted', editing && 'max-sm:order-last max-sm:mt-1 max-sm:basis-full')}>
                 {/* Pulled left by a separator's width, so that the one at the start of a line is clipped away. */}
                 <span className="flex items-center max-sm:-ml-[9px] max-sm:flex-wrap max-sm:gap-y-3">
                   {facts.map((fact, i) => (
@@ -202,17 +195,14 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
                 </span>
               </p>}
             </div>
-            {editing ? <IconButton ghost size="hit" icon={List} label="Steps" aria-expanded={stepsOpen} className="sm:hidden [&>svg]:size-5" onClick={() => setStepsOpen((o) => !o)} />
-              : <Button type="button" variant="soft-ghost" className="!px-2 sm:hidden" aria-expanded={stepsOpen} aria-label="Steps" onClick={() => setStepsOpen((o) => !o)}>
+            <Button type="button" variant="soft-ghost" className="-my-0.5 !px-2 sm:hidden" aria-expanded={stepsOpen} aria-label="Steps" onClick={() => setStepsOpen((o) => !o)}>
               <List className={cn('size-4 shrink-0', !onCreateNow && 'ink-gap')} aria-hidden="true" />{/* With the menu beside it, a phone has no room for the word too. */}<span className={cn(CAP, onCreateNow && 'sr-only')}>Steps</span>
-            </Button>}
-            <div className="sm:-my-0.5 flex shrink-0 items-center gap-3 sm:gap-3.5">
-              {!phone && extraButton}
+            </Button>
+            <div className="-my-0.5 flex shrink-0 items-center gap-3 sm:gap-3.5">
               {onCreateNow && <Button type="button" variant="soft-ghost" className="max-sm:hidden" disabled={busy} onClick={onCreateNow}>Create as it is</Button>}
               {onCreateNow && <IconButton ghost size="hit" icon={MoreHorizontal} label="More" aria-haspopup="menu" aria-expanded={menuOpen} className="sm:hidden [&>svg]:size-5" onClick={() => setMenuOpen((o) => !o)} />}
               <IconButton ghost size="hit" icon={X} label={toTable ? 'Back to the table' : 'Close'} disabled={busy} onClick={onClose} className="-mr-[2px] sm:-mr-[7px] [&>svg]:size-5" />
             </div>
-            {phone && extra && <div className="-ml-4 w-full">{extraButton}</div>}
           </header>
 
           {menuOpen && (

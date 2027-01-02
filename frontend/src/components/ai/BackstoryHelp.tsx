@@ -8,7 +8,7 @@ import { useOriginWords } from '@/hooks/useOriginWords';
 import { useEffect, useId, useState } from 'react';
 import { Flag, Sparkles, User, Shield, Swords, ScrollText } from 'lucide-react';
 import api from '@/services/api';
-import ConfirmDialog from '@/components/common/ConfirmDialog';
+import { UnsavedDialog } from '@/components/common/ConfirmDialog';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { Input } from '@/components/ui/Input';
 import { CAP, FieldLabel, TRACK_SEG } from '@/components/ui/SettingsBlocks';
@@ -108,13 +108,9 @@ export default function BackstoryHelp({ campaignId, fieldId, facts, onUse, onWri
         </AiHelpPanel>
       )}
       {asking && (
-        <ConfirmDialog
+        <UnsavedDialog
           isOpen
-          title="Discard the draft?"
           message="It has not been put into your backstory. If you close now, it is lost."
-          confirmLabel="Discard draft"
-          cancelLabel="Keep editing"
-          variant="quiet"
           onConfirm={done}
           onCancel={() => setAsking(false)}
         />
