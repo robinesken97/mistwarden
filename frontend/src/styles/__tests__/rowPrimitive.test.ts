@@ -328,4 +328,21 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(src('TokenManager')).not.toMatch(/<label[^>]*text-xs text-stone-gray font-medium block mb-u4/);
     expect(src('TokenVisionField')).not.toMatch(/text-xs text-stone-gray|text-xs medium|mt-u4|mt-1/);
   });
+
+  it('draws no line of its own over a settings row: BlockRows does', () => {
+    const offenders = Object.entries(SOURCES).filter(([, source]) => /<div[^<]*\bborder-t\b[^<]*>\s*<SettingsRow\b/.test(source)).map(([file]) => file);
+    expect(offenders).toEqual([]);
+  });
+
+  it('gives the selects at the end of rows one width, with the word in its middle', () => {
+    const style = document.createElement('style');
+    style.textContent = Object.values(STYLESHEETS).join('\n').match(/^\.row > \.row-trail > \[role=combobox\]:first-child.*$/m)![0];
+    document.head.append(style);
+    document.body.innerHTML = '<div class="row"><span class="row-trail"><button role="combobox" id="alone"></button><select hidden></select></span></div>'
+      + '<div class="row"><span class="row-trail"><button role="combobox" id="beside"></button><select hidden></select><input></span></div>';
+    const width = (id: string) => getComputedStyle(document.getElementById(id)!).minWidth;
+    expect(width('alone')).toBe('112px');
+    expect(width('beside')).not.toBe('112px');
+    style.remove();
+  });
 });

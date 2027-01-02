@@ -33,7 +33,7 @@ import DcPart, { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
 const capitalised = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 const ON_SAVE = [['half', 'Half'], ['none', 'None'], ['full', 'Full']] as const;
 /** Names of any length (a door's label) wrap inside the row. */
-const WIDE = `${GHOST_IN_ROW} max-w-44`;
+const WIDE = `${GHOST_IN_ROW} max-w-44 [--select-col:11rem]`;
 
 /** A number box with its unit or sign beside it, so that every figure says what it is. */
 function Num({ label, value, onChange, unit, before, min = 0, max }: { label: string; value: number; onChange: (n: number) => void; unit?: ReactNode; before?: ReactNode; min?: number; max?: number }) {

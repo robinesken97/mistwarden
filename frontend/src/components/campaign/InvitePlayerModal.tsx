@@ -21,6 +21,7 @@ import { PlatformRole, type InvitableUser } from '@/types';
 import CreateUserDialog from '@/components/admin/CreateUserDialog';
 import { Block, BlockStack, Button, Hint, Modal, SCROLL_TO_EDGE, Field } from '@/components/ui';
 import { SearchBox } from '@/components/ui/SearchBox';
+import { BlockRows } from '@/components/ui/Block';
 import { RowGroup } from '@/components/ui/Row';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import RadioRow, { RadioList } from '@/components/character/RadioRow';
@@ -182,7 +183,7 @@ export default function InvitePlayerModal({
       {/* The list of matches scrolls in itself (RadioList `scrolls`) at four rows, so the note about more matches and the email switch under it stay near; the outer box scrolls where the window is lower than all of it, as on a phone once a link is made, and nothing in it shrinks; 12 px of room each side for a row's fill, 4 above and below. */}
       <Block className="min-h-0 flex-1">
       <div ref={bodyRef} className={cn('-ml-3 -my-1 flex min-h-0 flex-1 flex-col scroll-py-12 overflow-y-auto pl-3 py-1', SCROLL_TO_EDGE, scrollFade(more, { axis: 'y' }))}>
-        <BlockStack className="shrink-0 gap-4!">
+        <BlockStack className="shrink-0">
           {/* First, since somebody new has no account to search for. */}
           <InvitationLink campaignId={campaignId} onMade={() => setLinkMade(true)} onAccounts={setLinkMakesAccounts} />
 
@@ -239,65 +240,58 @@ export default function InvitePlayerModal({
                 Showing the first {INVITE_SEARCH_MAX_RESULTS} matches. Type more of the name to narrow it down.
               </Hint>
             )}
+
+            {searching && (
+              <div className="flex shrink-0 items-center justify-center py-4" aria-live="polite">
+                <Loader2 className="w-6 h-6 text-brand-ink animate-spin" aria-label="Searching" />
+              </div>
+            )}
+
+            {showNoMatches && wholeNameOnly && (
+              <Hint>
+                No one called &quot;{term}&quot; can be invited. Type {INVITE_SEARCH_MIN_LENGTH} or more letters to search for part of a name.
+              </Hint>
+            )}
+
+            {showNoMatches && !wholeNameOnly && (
+              <Hint>
+                No one by that name can be invited. They need an account on this server, and cannot
+                already be in this campaign or have an invitation waiting.
+              </Hint>
+            )}
+
+            {/* A list of matches ends in its last row's own 12 px of air, a text in none. */}
+            <BlockRows ruleFirst className={cn('shrink-0', !searching && users.length > 0 && !hasMore && '-mt-3!')}>
+              <SettingsRow
+                label="No account yet?"
+                hint={linkMakesAccounts
+                  ? (isAdmin ? 'Send them the invitation link, or make the account for them here.' : 'Send them the invitation link, or ask the administrator for an account.')
+                  : (isAdmin ? 'The invitation link creates no accounts on this server. Make one for them here, or switch on "Invitation links may create accounts" in the Admin Panel.' : 'The invitation link creates no accounts on this server. Ask the administrator for one.')}
+              >
+                {isAdmin && <Button type="button" variant="soft" icon={UserPlus} onClick={() => setCreating(true)} disabled={sending}>Create an account</Button>}
+              </SettingsRow>
+              {/* Email is opt-in. The invitation shows up on the player's dashboard
+                  regardless, so most of the time telling them yourself is enough.
+                  Note the label cannot name their email address — the invitable-users
+                  endpoint withholds addresses so a DM cannot harvest them. */}
+              <SettingsRow
+                label="Also email them an invitation"
+                hint={emailAvailable
+                  ? "They'll see the invitation on their dashboard either way."
+                  : 'Email is not set up on this server, so only the dashboard invitation will appear.'}
+                hintId="invite-email-hint"
+              >
+                <OnOff
+                  label="Also email them an invitation"
+                  checked={sendEmail && emailAvailable}
+                  onChange={setSendEmail}
+                  disabled={sending || !emailAvailable}
+                  describedBy="invite-email-hint"
+                />
+              </SettingsRow>
+            </BlockRows>
           </Block>
           </RowGroup>
-
-          {searching && (
-            <div className="flex shrink-0 items-center justify-center py-4" aria-live="polite">
-              <Loader2 className="w-6 h-6 text-brand-ink animate-spin" aria-label="Searching" />
-            </div>
-          )}
-
-          {showNoMatches && wholeNameOnly && (
-            <Hint>
-              No one called &quot;{term}&quot; can be invited. Type {INVITE_SEARCH_MIN_LENGTH} or more letters to search for part of a name.
-            </Hint>
-          )}
-
-          {showNoMatches && !wholeNameOnly && (
-            <Hint>
-              No one by that name can be invited. They need an account on this server, and cannot
-              already be in this campaign or have an invitation waiting.
-            </Hint>
-          )}
-
-          {/* Email is opt-in. The invitation shows up on the player's dashboard
-              regardless, so most of the time telling them yourself is enough.
-              Note the label cannot name their email address — the invitable-users
-              endpoint withholds addresses so a DM cannot harvest them. */}
-          <div className="shrink-0">
-            <SettingsRow
-              bare
-              label="No account yet?"
-              hint={linkMakesAccounts
-                ? (isAdmin ? 'Send them the invitation link, or make the account for them here.' : 'Send them the invitation link, or ask the administrator for an account.')
-                : (isAdmin ? 'The invitation link creates no accounts on this server. Make one for them here, or switch on "Invitation links may create accounts" in the Admin Panel.' : 'The invitation link creates no accounts on this server. Ask the administrator for one.')}
-            >
-              {isAdmin && <Button type="button" variant="soft" icon={UserPlus} onClick={() => setCreating(true)} disabled={sending}>Create an account</Button>}
-            </SettingsRow>
-          </div>
-
-          <div
-            // Under the matches the line stands right at the last row's foot, under a text 16 px below it.
-            className={cn('shrink-0 border-t border-hairline pt-3', !searching && users.length > 0 && !hasMore && '-mt-4')}
-          >
-            <SettingsRow
-              bare
-              label="Also email them an invitation"
-              hint={emailAvailable
-                ? "They'll see the invitation on their dashboard either way."
-                : 'Email is not set up on this server, so only the dashboard invitation will appear.'}
-              hintId="invite-email-hint"
-            >
-              <OnOff
-                label="Also email them an invitation"
-                checked={sendEmail && emailAvailable}
-                onChange={setSendEmail}
-                disabled={sending || !emailAvailable}
-                describedBy="invite-email-hint"
-              />
-            </SettingsRow>
-          </div>
         </BlockStack>
       </div>
 

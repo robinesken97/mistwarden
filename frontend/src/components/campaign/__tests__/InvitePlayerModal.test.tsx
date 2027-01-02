@@ -60,6 +60,13 @@ describe('InvitePlayerModal', () => {
     expect(screen.getByText('The link part').compareDocumentPosition(searchBox()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it('rules the two rows under the search as one list, a line over the first too', () => {
+    open();
+    const rows = ['No account yet?', 'Also email them an invitation'].map((label) => screen.getByText(label).closest('.row')!);
+    expect(rows[0].parentElement).toBe(rows[1].parentElement);
+    expect(rows[0].parentElement!.className).toContain('row-list-ruled');
+  });
+
   it('finds someone whose whole name is one letter', async () => {
     listInvitableUsers.mockResolvedValue({ users: [{ id: 'u-j', displayName: 'J', avatarUrl: null }], hasMore: false });
     open();

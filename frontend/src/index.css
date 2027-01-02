@@ -1079,6 +1079,9 @@ select:not([multiple], [size]) {
 .card-trail .row > .row-trail > * { position: relative; }
 /* A ghost select (no fill) in the trailing slots gives its 44 px back down to 28, under any text block (one line 34, two lines about 33), so it never sets the row height. */
 :is(.row > .row-trail, .library-row-cell) > [role=combobox]:not(.bg-fill) { margin-block: -.5rem; }
+/* A row's select alone at its end: values under each other share one line, each word in the middle between the fill's left edge and the chevron's slot.
+   A list with longer words sets --select-col. */
+.row > .row-trail > [role=combobox]:first-child:nth-last-child(2):not(.bg-fill) { min-width: var(--select-col, 7rem); text-align: center; }
 /* The controls under the text, 12 px of ink apart: always, or on a phone only (beside it from the tablet up). */
 .row.row-stack { grid-template-columns: minmax(0, 1fr); row-gap: var(--row-in); }
 .row.row-stack > .row-trail { justify-content: flex-start; }

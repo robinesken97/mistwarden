@@ -205,7 +205,7 @@ export default function Downtime({ campaignId, state, onState, onClose, levelTra
             </SettingsRow>
           </div>
         )}
-        <div className="mt-3">
+        <div className="mt-3 [--select-col:10.5rem]">
           <SettingsRow label="Days"><UnitNumber label="Days" value={draft.days} onChange={(days) => set({ days })} min={1} max={DAYS_MAX} /></SettingsRow>
           <SettingsRow label="Lifestyle">
             <Select aria-label="Lifestyle" value={draft.lifestyle} onChange={(e) => set({ lifestyle: e.target.value as Lifestyle })}>

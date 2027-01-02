@@ -23,6 +23,10 @@ import { copyText } from '@/utils/clipboard';
 import { apiErrorMessage } from '@/utils/errors';
 import { dayText } from '@/utils/format';
 import { inviteLinkCount } from '@/utils/inviteLinkText';
+import { GHOST_IN_ROW } from './map/cardParts';
+
+/** 44 px to press, in a row that stays 44 px tall. */
+const SMALL_SELECT = `${GHOST_IN_ROW} -my-3!`;
 
 const DAYS = [1, 7, 30] as const;
 const DEFAULT_DAYS = 7;
@@ -31,9 +35,6 @@ const DEFAULT_PEOPLE = 6;
 
 /** How often the count is read again while the window is open. */
 const RECOUNT_MS = 10_000;
-
-/** 44 px to press, in a row that stays 44 px tall. */
-const SMALL_SELECT = '-my-3! min-h-11! w-auto min-w-24';
 
 export default function InvitationLink({ campaignId, onMade, onAccounts }: {
   campaignId: string;

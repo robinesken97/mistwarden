@@ -53,7 +53,7 @@ const renderPage = () =>
 it('lays the eight tabs out four to a line on a phone, so the page never scrolls sideways', () => {
   renderPage();
   const bar = screen.getByRole('tablist', { name: 'Admin tabs' });
-  expect(classes(bar)).toContain('max-sm:grid-cols-4!');
+  expect(classes(bar)).toContain('max-sm:grid-cols-[repeat(4,auto)]!');
   expect(screen.getAllByRole('tab')).toHaveLength(8);
   // A tab is 56 px tall, more than a finger needs, and may shrink with its column.
   for (const tab of screen.getAllByRole('tab')) expect(classes(tab)).toEqual(expect.arrayContaining(['h-14', 'min-w-0']));
