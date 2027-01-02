@@ -174,6 +174,8 @@ export interface DieRow {
   key: string;
   label: string;
   use: DieUse;
+  /** The sides of a die rolled already, whose label says what it showed. */
+  sides?: number;
   /** On a granted die: the words of the button that gives it up unrolled. */
   drop?: string;
 }
@@ -208,7 +210,7 @@ export function dieRows(sheet: Sheet, kind: RerollRollKind | null, expression: s
     const rule = aheadRule(sheet, d);
     if (!rule || (rule.on && !rule.on.includes(kind)) || (rule.does === 'replace' && !plainD20)) return [];
     const text = { add: `Add ${d.value}`, subtract: `Subtract ${d.value}`, replace: `Use ${d.value} as the d20` }[rule.does];
-    return [{ key: `ahead-${d.id}`, label: `${text} (${d.feature}, rolled ahead)`, use: { type: 'ahead', id: d.id } }];
+    return [{ key: `ahead-${d.id}`, label: `${text} (${d.feature}, rolled ahead)`, sides: d.sides, use: { type: 'ahead', id: d.id } }];
   });
   return [...actions, ...granted, ...extra, ...ahead];
 }

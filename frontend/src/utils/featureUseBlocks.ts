@@ -28,12 +28,21 @@ export function blocksOf<K extends Modifier['kind']>(sheet: unknown, entry: Pick
   return own.length > 0 ? own : sheetModifiers(sheet).flatMap(({ source, modifier }) => (is(modifier) && baseFeatureName(source.name) === name ? [modifier] : []));
 }
 
+/** The blocks a feature's row carries out, in the order it lists them. */
+export const BLOCK_KINDS = ['slotTrade', 'chosenCost', 'allyActs', 'placesArea', 'showsDefenses', 'makesItem', 'rollAhead'] as const;
+export type BlockKind = typeof BLOCK_KINDS[number];
+
 const WORDS = { action: 'an action', bonus: 'a bonus action' } as const;
 
-/** What a use takes: said before it is pressed. `short`: too little is left for it. `payer`: whose counter it is taken from, where one counts it. */
-/** `unit`: what the counter counts. */
-export interface Price { text?: string; short: boolean; payer?: string; unit: Unit }
+/**
+ * What a use takes: said before it is pressed. `short`: too little is left for it. `limit`: it is the feature's own uses that are gone where another
+ * feature pays, which the server refuses the DM too. `payer`: whose counter it is taken from, where one counts it. `unit`: what the counter counts.
+ */
+export interface Price { text?: string; short: boolean; limit?: true; payer?: string; unit: Unit }
 export type Unit = 'point' | 'use';
+
+/** Whether a use can go on: the server lets the DM go on without a price that is short, and says so. */
+export const canPay = ({ short, limit }: Price, dm: boolean): boolean => !short || (dm && !limit);
 
 /** `amount` (up to `most`, where it is chosen) of the first of `names` on the sheet, one of the feature's own uses where those limit it, and the action. */
 function price(sheet: Sheet, feature: FeatureEntry, names: readonly string[], amount: number, action?: 'action' | 'bonus', most = amount): Price {
@@ -47,14 +56,14 @@ function price(sheet: Sheet, feature: FeatureEntry, names: readonly string[], am
   // A feature that counts uses of its own and costs another's points has those uses as its limit.
   const own = feature.uses && !names.some(same(feature.name)) ? feature.uses.max - feature.uses.used : undefined;
   const counter = left !== undefined ? payer!.name : own !== undefined ? feature.name : undefined;
+  if (own === 0) return { text: 'Needs 1 use, 0 left.', short: true, limit: true, payer: counter, unit };
   if (names.length > 0 && (left ?? 0) < amount) {
     return { text: left === undefined ? `Needs ${amount} of ${payer?.name ?? names[0]}, which the sheet does not count.` : `Needs ${amount} ${word(amount)}${of}, ${left} left.`, short: true, payer: counter, unit };
   }
-  if (own === 0) return { text: 'No uses left.', short: true, payer: counter, unit };
   const upTo = Math.min(most, left ?? most);
   const parts = [
-    left !== undefined && `${upTo > amount ? `${amount} to ${upTo}` : amount} of ${left} ${word(left)}${of}`,
-    own !== undefined && `1 of ${own} use${own === 1 ? '' : 's'}`,
+    left !== undefined && `${upTo > amount ? `${amount} to ${upTo}` : amount} ${word(upTo)}${of}`,
+    own !== undefined && '1 use',
     action && WORDS[action],
   ].filter((p): p is string => !!p);
   return { ...(parts.length > 0 && { text: `Costs ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]}.` }), short: false, payer: counter, unit };
@@ -135,4 +144,13 @@ export const aheadOf = (sheet: Sheet, feature: Pick<FeatureEntry, 'name'>): Ahea
 export function aheadRule(sheet: Sheet, die: Pick<AheadDie, 'feature' | 'sides'>): RollAhead | undefined {
   return collectSheetFeatures(sheet).filter((f) => baseFeatureName(f.name) === baseFeatureName(die.feature))
     .flatMap((f) => blocksOf(sheet, f, 'rollAhead')).find((m) => m.sides === die.sides);
+}
+
+/** Whether any of a feature's blocks can be used now, or a die it rolled ahead is left: else its row's "Use" is off. */
+export function canUseBlocks(sheet: Sheet, feature: FeatureEntry, dm: boolean): boolean {
+  const pays = (block: Of<BlockKind>): boolean => {
+    if (block.kind === 'slotTrade') return (['slot', 'points'] as const).some((way) => tradeLevels(sheet, feature, block, way).some((l) => !l.no));
+    return canPay(block.kind === 'chosenCost' ? spendPrice(sheet, feature, block) : priceOf(sheet, feature, block.kind === 'rollAhead' ? {} : block), dm);
+  };
+  return aheadOf(sheet, feature).length > 0 || BLOCK_KINDS.some((kind) => blocksOf(sheet, feature, kind).some(pays));
 }

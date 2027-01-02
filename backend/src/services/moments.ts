@@ -376,7 +376,7 @@ async function ask(io: Server, campaignId: string, holder: MomentHolder, plan: P
   const other = onto && 'tokenId' in onto ? (await mapTokens(campaignId, mapId!))?.tokens.find((t) => t.id === onto.tokenId) : undefined;
   const named = other ? ` on ${tokenPublicName(other)}` : '';
   await offerReaction(io, campaignId, token, {
-    kind: 'event', reactorTokenId: token.id, mapId: mapId!, reactorName: tokenDisplayName(token), triggerTokenId: about.creature?.tokenId ?? null, triggerName: null,
+    kind: 'event', reactorTokenId: token.id, mapId: mapId!, reactorName: tokenDisplayName(token), triggerTokenId: about.creature?.tokenId ?? null, triggerName: null, title: plan.name,
     text: `${plan.name}${named}: ${plan.does}?`, mode: 'suggest', options: among ? among.map((t) => ({ key: t.id, name: `${plan.name}: ${tokenPublicName(t)}` })) : [{ key: plan.name, name: `${plan.name}${price}` }],
   }, reactionTimeoutMs(automation), closeAsk(campaignId, plan, onto, about), { on: `moment:${randomUUID()}`, turnId: fight.turnId, turnsBegun: fight.turnsBegun?.[token.id] ?? 0, free: true });
 }

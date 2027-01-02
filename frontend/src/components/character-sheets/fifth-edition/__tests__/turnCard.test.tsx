@@ -401,6 +401,15 @@ describe('a reaction with a choice', () => {
     text: 'Cult Fanatic\'s attack hits you.', mode: 'auto', expiresAt: null, options: [{ key: 'dodge', name: 'Uncanny Dodge' }, { key: 'shield', name: 'Shield', slotLevels: [1, 3] }],
   };
 
+  it('asks about a feature just used in its name, not as a reaction', () => {
+    fight({ action: false, bonus: false, reaction: false, movementFt: 0 });
+    wrap(<><TableNoticeHost /><TableTurnPrompts userId="u1" isGm={false} /></>);
+    act(() => useCombatEvents.getState().offerArrived({ ...offer, id: 'r5', title: 'Test Gift', text: 'Test Gift: heal 8?', options: [{ key: 'Test Gift', name: 'Test Gift (1 point)' }] }));
+    expect(screen.getByRole('heading', { name: 'Test Gift' })).toBeInTheDocument();
+    expect(screen.queryByText('Reaction')).toBeNull();
+    act(() => useCombatEvents.getState().reset());
+  });
+
   it('comes up at the table and is answered where no event stands behind it: a turn that starts near the reactor', async () => {
     fight({ action: false, bonus: false, reaction: false, movementFt: 0 });
     const { eventId: _event, ...moment } = { ...offer, id: 'r4', text: 'Cult Fanatic starts its turn near you.', options: [{ key: 'ward', name: 'Test Ward' }] };

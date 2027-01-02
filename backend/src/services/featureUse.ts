@@ -223,22 +223,24 @@ async function spend(using: Using, { points, target, which, typed }: FeatureUseO
     warnings.push(spent.error);
     return limit;
   }, payers);
+  const holder = own ?? (await holderOfCharacter(member.campaignId, character.id))!;
+  const name = entry.name.slice(0, 100);
   // A card is used later than it was asked for: the creature may have gone, or be farther off by then.
   const pay = async () => {
     const now = onto ? await featureUser(member, character.id) : null;
     if (now && !now.ok) return now;
     const there = now ? await targetOf({ ...using, ...now, warnings: [] }, target, block.feet ?? 5) : null;
-    return there?.ok === false ? there : take();
+    if (there?.ok === false) return there;
+    const taken = await take();
+    // No dice are left to roll in it, so nothing else puts the total in the log: said as it is paid for, on a card later than it was asked.
+    if (taken.ok && typed) await rollForMember(io, member, {
+      expression: typedExpression(typed), kind: 'damage' in does.action ? 'damage' : 'heal', purpose: `${name}${typedWords(typed)}`, label: name, characterName: character.name,
+      ...(holder.mapId ? { tokenId: holder.token.id, mapId: holder.mapId } : { sheetId: character.id }), ...(holder.token.visible === false && { secret: true }),
+    });
+    return taken;
   };
-  const holder = own ?? (await holderOfCharacter(member.campaignId, character.id))!;
-  const name = entry.name.slice(0, 100);
   const used = await carryUse(io, member.campaignId, holder, { source: { kind: 'feature', name }, trigger: { on: 'used', ...does } }, sheet,
     !onto ? undefined : harms ? { tokenId: onto.at.token.id } : { other: onto.at }, { pay, price: `${points} ${payers[0]}` });
-  // No dice are left to roll in it, so nothing else puts the total in the log. One a card asks about first stands on the card.
-  if (used.ok && typed && !used.asked) await rollForMember(io, member, {
-    expression: typedExpression(typed), kind: 'damage' in does.action ? 'damage' : 'heal', purpose: `${name}${typedWords(typed)}`, label: name, characterName: character.name,
-    ...(holder.mapId ? { tokenId: holder.token.id, mapId: holder.mapId } : { sheetId: character.id }), ...(holder.token.visible === false && { secret: true }),
-  });
   return used.ok ? done(using, used.asked && { asked: true }) : used;
 }
 
@@ -396,7 +398,7 @@ async function spendAhead(using: Using, { die: id }: FeatureUseOf<'spendAhead'>)
     return taken.character;
   }).catch((error: unknown) => { back(); throw error; });
   if (!made.ok) { back(); return made; }
-  const what = { add: `${die.value} is added to another creature's roll`, subtract: `${die.value} is taken off another creature's roll`, replace: `${die.value} stands for the d20 of another creature's roll` }[rule.does];
+  const what = { add: `${die.value} is added to a roll`, subtract: `${die.value} is taken off a roll`, replace: `${die.value} stands for the d20 of a roll` }[rule.does];
   await say(io, campaignId, character, entry.name.slice(0, 100), `${what} (change it by hand)`, own?.token.visible === false);
   return done(using);
 }

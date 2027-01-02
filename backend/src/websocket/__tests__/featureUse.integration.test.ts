@@ -268,6 +268,18 @@ describe('a price that is chosen, and what grows with it', () => {
     expect([await spentOf(), (await read()).hp.temporary, economy('hero')?.bonus]).toEqual([2, 6, true]);
   });
 
+  it('logs a typed total as typed where a card asks first, once it is used', async () => {
+    await automation({ effects: 'suggest' });
+    await surge({ does: { damage: { count: 1, sides: 4 }, type: 'fire' }, to: 'one', feet: 30, each: { dice: 1 } });
+    fight('hero', 'orc');
+    expect(await pay(3, { target: { tokenId: 'orc' }, typed: { total: 10 } })).toMatchObject({ ok: true, asked: true });
+    const [offer] = await eventually(() => offers.player, (o) => o.length === 1);
+    const typed = () => prisma.diceRoll.count({ where: { campaignId, expression: '10', purpose: `${name} (typed)` } });
+    expect([offer, await typed()]).toMatchObject([{ title: name }, 0]);
+    expect(await call(player, 'reaction.resolve', { id: offer.id, choice: 'use' })).toMatchObject({ ok: true });
+    expect(await typed()).toBe(1);
+  });
+
   it('looks again, as its card is used, at how far off the creature is and whether its player is sent it', async () => {
     await automation({ effects: 'suggest' });
     await surge({ does: { damage: 3, type: 'fire' }, to: 'one', feet: 10, each: { amount: 1 } });

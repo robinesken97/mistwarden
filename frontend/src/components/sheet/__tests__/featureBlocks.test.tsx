@@ -38,6 +38,8 @@ const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const press = (name: string | RegExp) => userEvent.click(button(name));
 /** The row's own "Use" opens it. */
 const open = async (data: object) => { show(data); await press(`Use ${NAME}`); };
+/** One with nothing to use: its "Use" is off, its row opens all the same. */
+const openSpent = async (data: object) => { show(data); expect(button(`Use ${NAME}`)).toBeDisabled(); await press(new RegExp(`^${NAME}`)); };
 const sent = () => socket.useFeature.mock.calls.map(([data]) => { const { requestId, characterId, featureIndex, featureName, ...what } = data; expect([typeof requestId, characterId, featureName, typeof featureIndex]).toEqual(['string', 'c1', NAME, 'number']); return what; });
 const pick = async (field: string, option: RegExp | string) => { await userEvent.click(screen.getByRole('combobox', { name: field })); await userEvent.click(await screen.findByRole('option', { name: option })); };
 /** The map's answer to the choice that is open. */
@@ -61,13 +63,13 @@ describe('a trade with the spell slots', () => {
 
   it('makes a slot: the level is asked, the price said, and the points not enough for one are off', async () => {
     await open(sheetOf([pool(3), gift(trade, {})], slots([4, 1], [2, 0])));
-    expect(screen.getByText('A slot costs 2 of 2 points of Test Pool and a bonus action.')).toBeInTheDocument();
+    expect(screen.getByText('A slot costs 2 points of Test Pool and a bonus action.')).toBeInTheDocument();
     await press('Make a slot');
     expect(socket.useFeature).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('combobox', { name: 'Spell slot' }));
     expect(await screen.findByRole('option', { name: /Level 2 slot/ })).toHaveAttribute('aria-disabled', 'true');
     await userEvent.keyboard('{Escape}');
-    await press('Make');
+    await press('Make a slot');
     expect(sent()).toEqual([{ do: 'trade', way: 'slot', level: 1 }]);
     await waitFor(() => expect(toast()).toEqual(['Level 1 slot made. To take it back, change the counter of Test Pool by hand.']));
     expect(screen.queryByRole('group', { name: 'Make a slot' })).toBeNull();
@@ -86,7 +88,7 @@ describe('a trade with the spell slots', () => {
   });
 
   it('has nothing to press where the points are full and the slots too dear', async () => {
-    await open(sheetOf([pool(0), gift({ ...trade, slot: undefined }, {})], slots([4, 1])));
+    await openSpent(sheetOf([pool(0), gift({ ...trade, slot: undefined }, {})], slots([4, 1])));
     expect(button('Make points')).toBeDisabled();
     expect(screen.getByText('Nothing is spent.')).toBeInTheDocument();
   });
@@ -97,10 +99,10 @@ describe('a price that is chosen', () => {
 
   it('heals for the points picked, with the dice thrown by the app', async () => {
     await open(sheetOf([pool(2), gift(heal, {})]));
-    expect(screen.getByText(/Costs 1 to 3 of 3 points of Test Pool\./)).toBeInTheDocument();
+    expect(screen.getByText(/Costs 1 to 3 points of Test Pool\./)).toBeInTheDocument();
     await press('Heal');
     await pick('Points', /^3/);
-    expect(screen.getByText('Costs 3 of 3 points of Test Pool.')).toBeInTheDocument();
+    expect(screen.getByText('Costs 3 points of Test Pool.')).toBeInTheDocument();
     await press('Heal');
     expect(sent()).toEqual([{ do: 'spend', points: 3 }]);
   });
@@ -111,9 +113,12 @@ describe('a price that is chosen', () => {
     await press('Heal');
     expect(button('Heal')).toBeDisabled();
     const field = screen.getByRole('textbox', { name: 'Total of 1d8' });
-    await userEvent.type(field, '4x');
-    expect(screen.getByText('A total is a whole number from -20 to 99.')).toBeInTheDocument();
-    await userEvent.clear(field);
+    for (const wrong of ['4x', '9', '0']) {
+      await userEvent.type(field, wrong);
+      expect(screen.getByText('1d8 shows 1 to 8.')).toBeInTheDocument();
+      expect(button('Heal')).toBeDisabled();
+      await userEvent.clear(field);
+    }
     await userEvent.type(field, '7{Enter}');
     expect(sent()).toEqual([{ do: 'spend', points: 1, typed: { total: 7 } }]);
   });
@@ -130,9 +135,45 @@ describe('a price that is chosen', () => {
     expect(screen.queryByRole('group', { name: 'Heal' })).toBeNull();
   });
 
+  it('keeps the points and the total as they are while the creature is chosen on the map', async () => {
+    await open(sheetOf([pool(0), gift({ ...heal, to: 'one', feet: 30 }, {})]));
+    await press('Heal');
+    await pick('Points', /^3/);
+    await press('Choose target');
+    expect(screen.getByRole('combobox', { name: 'Points' })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: 'Total of 3d8' })).toBeDisabled();
+    expect(button('Choose target')).toBeDisabled();
+    act(() => cancelTargets());
+    await pick('Points', /^4/);
+    await press('Choose target');
+    await onMap('o');
+    expect(sent()).toEqual([{ do: 'spend', points: 4, target: { tokenId: 'o' } }]);
+  });
+
+  it.each(['Cancel', 'Escape'])('%s takes the choice off the map too, so a creature pressed then spends nothing', async (way) => {
+    await open(sheetOf([pool(2), gift({ ...heal, to: 'one', feet: 30 }, {})]));
+    await press('Heal');
+    await press('Choose target');
+    const cancel = within(screen.getByRole('group', { name: `Heal: ${NAME}` })).getByRole('button', { name: 'Cancel' });
+    if (way === 'Cancel') await userEvent.click(cancel);
+    else fireEvent.keyDown(cancel, { key: 'Escape' });
+    expect(useTargets.getState().choice).toBeNull();
+    expect(screen.queryByRole('group', { name: `Heal: ${NAME}` })).toBeNull();
+  });
+
+  it('leaves the choice of another block of the same feature alone', async () => {
+    await open(sheetOf([pool(2), { ...gift({ ...heal, to: 'one', feet: 30 }, {}), effects: [{ name: NAME, source: { kind: 'feature', name: NAME }, modifiers: [{ ...heal, to: 'one', feet: 30 }, { kind: 'allyActs', does: ['attack'], feet: 60 }] }] }]));
+    await press('Give a command');
+    const other = useTargets.getState().choice;
+    await press('Heal');
+    expect(screen.getByRole('combobox', { name: 'Points' })).toBeEnabled();
+    await userEvent.click(within(screen.getByRole('group', { name: `Heal: ${NAME}` })).getByRole('button', { name: 'Cancel' }));
+    expect(useTargets.getState().choice).toBe(other);
+  });
+
   it('lets the DM go on without the points, a player not', async () => {
     const broke = sheetOf([pool(5), gift(heal, {})]);
-    await open(broke);
+    await openSpent(broke);
     expect(button('Heal')).toBeDisabled();
     expect(screen.getByText(/Needs 1 point of Test Pool, 0 left\./)).toBeInTheDocument();
     cleanup();
@@ -140,12 +181,42 @@ describe('a price that is chosen', () => {
     await open(broke);
     expect(button('Heal')).toBeEnabled();
   });
+
+  it('keeps its button off for the DM too where its own uses are gone, which the server refuses', async () => {
+    table.role = 'GM';
+    await openSpent(sheetOf([pool(0), gift(heal, { uses: { max: 1, used: 1, recharge: 'long' } })]));
+    expect(button('Heal')).toBeDisabled();
+    expect(screen.getByText(/Needs 1 use, 0 left\./)).toBeInTheDocument();
+  });
+});
+
+describe('the one button of an opened row', () => {
+  const sign = gift({ kind: 'allyActs', does: ['attack'], feet: 60 });
+
+  it('takes the place of the "Use" that opened it, and the focus', async () => {
+    await open(sheetOf([sign]));
+    expect(screen.queryByRole('button', { name: `Use ${NAME}` })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Use one' })).toBeNull();
+    expect(button('Give a command')).toHaveFocus();
+  });
+
+  it('has the correction of its counter by hand behind the "..."', async () => {
+    const set = vi.fn();
+    render(<QueryClientProvider client={new QueryClient()}><Sheet character={character(sheetOf([sign]), { campaignId: 'k1' })} onRoll={vi.fn()} onSetFeatureUses={set} live={{ slotsOnCast: 'auto' } as never} /></QueryClientProvider>);
+    await press(`Use ${NAME}`);
+    await press(`More for ${NAME}`);
+    await userEvent.click(screen.getByRole('button', { name: 'Give one back' }));
+    await press(`More for ${NAME}`);
+    await userEvent.click(screen.getByRole('button', { name: 'Use one' }));
+    expect(set.mock.calls.map(([, , used]) => used)).toEqual([0, 2]);
+    expect(socket.useFeature).not.toHaveBeenCalled();
+  });
 });
 
 describe('a command, a place and a study', () => {
   it('commands the ally chosen on the map, and the bar says the refusal', async () => {
     await open(sheetOf([gift({ kind: 'allyActs', does: ['attack'], feet: 60, action: 'bonus' })]));
-    expect(screen.getByText('An ally may attack at once. Costs 1 of 2 uses and a bonus action.')).toBeInTheDocument();
+    expect(screen.getByText('Costs 1 use and a bonus action. An ally may attack at once.')).toBeInTheDocument();
     await press('Give a command');
     socket.useFeature.mockResolvedValueOnce({ ok: false, error: 'That creature cannot react' });
     expect(await onMap('o')).toEqual({ ok: false, error: 'That creature cannot react.' });
@@ -183,7 +254,7 @@ describe('a command, a place and a study', () => {
     await press('Study');
     await onMap('o');
     const list = document.querySelector('[data-fact-list][aria-label="What Ogre is"]')!;
-    expect([...list.querySelectorAll('[data-fact]')].map((f) => f.textContent)).toEqual(['StudiedOgre', expect.stringMatching(/^Immune.*poison/i), 'ResistantNothing', expect.stringMatching(/^Vulnerable.*fire/i), 'ConditionsImmune to charmed']);
+    expect([...list.querySelectorAll('[data-fact]')].map((f) => f.textContent)).toEqual(['StudiedOgre', expect.stringMatching(/^Immune.*Poison/), 'ResistantNothing', expect.stringMatching(/^Vulnerable.*Fire/), 'ConditionsImmune to Charmed']);
   });
 });
 
@@ -238,11 +309,11 @@ describe('dice rolled ahead', () => {
     expect(sent()[1]).toEqual({ do: 'rollAhead', typed: [5, 3] });
   });
 
-  it("gives one to another creature's roll, by its id", async () => {
+  it("gives one to a roll by hand, by its id", async () => {
     await open(sheetOf([gift(ahead)], held));
     expect(screen.getByText(/The 2 left are replaced\./)).toBeInTheDocument();
     await press('Rolled ahead 2');
-    await press("Use the 2 on someone else's roll");
+    await press("Use the 2 on a roll");
     expect(sent()).toEqual([{ do: 'spendAhead', die: 'b' }]);
     await waitFor(() => expect(toast()).toEqual(['The 2 is used.']));
     expect(screen.queryByRole('button', { name: /^Enter/ })).toBeNull();
@@ -252,6 +323,7 @@ describe('dice rolled ahead', () => {
     const data = sheetOf([gift(ahead)], held) as never;
     const rows = dieRows(data, 'check', '1d20+3').filter((r) => r.use.type === 'ahead');
     expect(rows.map((r) => r.label)).toEqual([`Add 4 (${NAME}, rolled ahead)`, `Add 2 (${NAME}, rolled ahead)`]);
+    expect(rows.map((r) => r.sides)).toEqual([6, 6]);
     expect(dieRows(data, 'attack', '1d20+3').filter((r) => r.use.type === 'ahead')).toEqual([]);
     expect(tableDieRoll('c1', rows[0].use, '1d20+3', 'Athletics Check')).toEqual({ expression: '1d20+3', purpose: 'Athletics Check', kind: 'check', ahead: { characterId: 'c1', id: 'a' } });
     const given = sheetOf([gift({ ...ahead, does: 'replace', sides: 20, on: undefined })], { aheadDice: [{ id: 'd', sides: 20, value: 17, feature: NAME }] }) as never;
