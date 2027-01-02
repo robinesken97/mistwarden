@@ -9,6 +9,7 @@
 
 import type { LightSource } from '@/types/walls';
 import { releaseCanvas } from '../paint/blankPicture';
+import { keptRadialGradient } from './keptGradient';
 
 /** Warm amber, candlelight, firelight: red over green over blue, far enough apart that daylight and white are not. */
 const isFireColour = (hex: string): boolean => {
@@ -26,9 +27,7 @@ export function paintGlow(ctx: CanvasRenderingContext2D, light: LightSource, gri
   const dimPx = light.dimRadius * gridSize;
   const rgb = [1, 3, 5].map((i) => parseInt(light.color.slice(i, i + 2), 16)).join(', ');
   const disc = (inner: number, outer: number, stops: ReadonlyArray<readonly [number, number]>) => {
-    const glow = ctx.createRadialGradient(light.x, light.y, inner, light.x, light.y, outer);
-    for (const [at, alpha] of stops) glow.addColorStop(at, `rgba(${rgb}, ${+(alpha * strength).toFixed(3)})`);
-    ctx.fillStyle = glow;
+    ctx.fillStyle = keptRadialGradient(ctx, light.x, light.y, inner, outer, stops.map(([at, alpha]) => [at, `rgba(${rgb}, ${+(alpha * strength).toFixed(3)})`] as const));
     ctx.beginPath();
     ctx.arc(light.x, light.y, outer, 0, Math.PI * 2);
     ctx.fill();

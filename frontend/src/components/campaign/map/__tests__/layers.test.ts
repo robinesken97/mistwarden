@@ -1840,7 +1840,7 @@ describe('drawDynamicLighting', () => {
 
       expect(flames.children).toHaveLength(1);
       // The light's own still glow, round (75, 75); the viewer's torch glow is another.
-      const still = () => s.main.gradients.filter((g) => g[0] === 75).length;
+      const still = () => s.main.ops.filter((c) => c.method === 'arc' && c.args[0] === 75).length;
       expect(still()).toBe(0);
 
       // Reduced motion: the glow is drawn still, as without a layer.

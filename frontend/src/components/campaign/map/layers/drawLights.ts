@@ -23,6 +23,7 @@ import { BRIGHT, DIM, sensesOf } from '@/utils/visibilityRule';
 import { pointInArea, sightTest, traceArea, type AreaOutline, type Pt } from '@/utils/areaGeometry';
 import { insidePolygon } from '@/utils/raycasting';
 import { flickers, paintGlow, placeFlames, type Flame } from './fireGlow';
+import { keptRadialGradient } from './keptGradient';
 
 /** Mutable holder for a persistent offscreen canvas (a React ref works). */
 export interface CanvasHolder {
@@ -323,6 +324,10 @@ export function sightBox(myTokens: readonly Token[], tokenSight: readonly Vision
   }
   return box;
 }
+
+/** The edge of a light's zone, and the glow round a viewer's own token. */
+const ZONE_FADE = [[0, 'rgba(255, 255, 255, 0.5)'], [1, 'rgba(255, 255, 255, 0)']] as const;
+const TORCH_GLOW = [[0, 'rgba(255, 200, 100, 0.10)'], [1, 'rgba(255, 200, 100, 0)']] as const;
 
 /** Which lights glow on the map as this viewer has it: with fog, only those whose middle one of the viewers sees past it. */
 function glowingLights(state: LightingDrawState): readonly boolean[] | undefined {
@@ -737,10 +742,7 @@ function drawLighting(ctx: CanvasRenderingContext2D, state: LightingDrawState, v
       viewport.gridSize * 2,
       (token.sightRadius ?? 3) * viewport.gridSize * 0.25
     );
-    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, glowR);
-    glow.addColorStop(0, 'rgba(255, 200, 100, 0.10)');
-    glow.addColorStop(1, 'rgba(255, 200, 100, 0)');
-    ctx.fillStyle = glow;
+    ctx.fillStyle = keptRadialGradient(ctx, cx, cy, 0, glowR, TORCH_GLOW);
     ctx.beginPath();
     ctx.arc(cx, cy, glowR, 0, Math.PI * 2);
     ctx.fill();
@@ -842,10 +844,7 @@ export function drawCoverage(state: CoverageState, viewport: Viewport, size: Siz
       const band = Math.min(viewport.gridSize * 0.6, radiusPx * 0.35);
       const inner = radiusPx - band / 2;
       const outer = radiusPx + band / 2;
-      const fade = lightCtx.createRadialGradient(light.x, light.y, inner, light.x, light.y, outer);
-      fade.addColorStop(0, 'rgba(255, 255, 255, 0.5)');
-      fade.addColorStop(1, 'rgba(255, 255, 255, 0)');
-      lightCtx.fillStyle = fade;
+      lightCtx.fillStyle = keptRadialGradient(lightCtx, light.x, light.y, inner, outer, ZONE_FADE);
       lightCtx.beginPath();
       lightCtx.arc(light.x, light.y, outer, 0, Math.PI * 2);
       lightCtx.fill();
