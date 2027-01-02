@@ -20,7 +20,7 @@
  */
 
 import { DAMAGE_TYPES, SPEED_KINDS, type AbilityKey, type DamageType, type Effect, type Modifier } from './model';
-import { LASTING_RESULTS } from './lasting';
+import { LASTING_RESULTS } from './lastingResults';
 import { baseFeatureName, type FeatureMapping } from './srdFeatures';
 import { OTHERWORLDLY_WARD } from './srdFeatures.class';
 import { castSpellEffect } from './upcast';

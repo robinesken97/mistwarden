@@ -15,6 +15,7 @@
  */
 
 import { ABILITY_LABELS } from '../fifthEdition';
+import { LASTING_RESULTS } from './lastingResults';
 import type { AbilityKey, DamageType, EffectCondition, Modifier } from './model';
 
 /** How a lasting change ends: a short or long rest (`shortRest`), a long rest, one of the two spells (SRD 5.1), or only by the DM's hand. The DM may end any of them by hand. */
@@ -29,13 +30,7 @@ export const LASTING_SPELL_NAMES: Readonly<Record<LastingSpell, string>> = {
 /** The end a spell of this name is, or null. */
 export const lastingSpellOf = (name: string): LastingSpell | null => LASTING_SPELLS.find((by) => LASTING_SPELL_NAMES[by].toLowerCase() === name.trim().toLowerCase()) ?? null;
 
-/** What a failed save against a spell leaves on a character's sheet, as no table effect lowers a score: the spell's name, what it does, and the save repeated every `days`. */
-export const LASTING_RESULTS = {
-  feeblemind: {
-    name: 'Feeblemind', ability: 'int', days: 30,
-    modifiers: [{ kind: 'set', target: 'score.int', value: 1 }, { kind: 'set', target: 'score.cha', value: 1 }, { kind: 'knack', does: 'noCasting' }] as Modifier[],
-  },
-} as const satisfies Record<string, { name: string; ability: AbilityKey; days: number; modifiers: Modifier[] }>;
+export { LASTING_RESULTS };
 export type LastingResult = keyof typeof LASTING_RESULTS;
 export const LASTING_RESULT_KEYS = Object.keys(LASTING_RESULTS) as [LastingResult, ...LastingResult[]];
 /** The lasting result of a spell of this name, or null. */
