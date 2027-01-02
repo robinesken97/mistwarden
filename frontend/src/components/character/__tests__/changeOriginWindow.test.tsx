@@ -19,7 +19,7 @@ import { useSheetActions } from '../useSheetActions';
 
 type Sheet = FifthEditionCharacterData;
 /** `kept`: the species, background or subclass the DM keeps from players, which the sheet's own player is sent with the sheet alone. */
-const mocks = vi.hoisted(() => ({ showToast: vi.fn(), getCharacter: vi.fn(), updateCharacter: vi.fn(), kept: '' }));
+const mocks = vi.hoisted(() => ({ showToast: vi.fn(), getCharacter: vi.fn(), updateCharacter: vi.fn(), held: vi.fn(), kept: '' }));
 // The real toasts, every one shown noted.
 vi.mock('@/contexts/ToastContext', async (original) => {
   const real = await original<typeof import('@/contexts/ToastContext')>();
@@ -32,7 +32,7 @@ vi.mock('@/services/api', async () => {
     listCampaignClasses: async () => ({ classes: SRD_CLASSES, subclasses: SRD_SUBCLASSES.filter((s) => s.name !== mocks.kept) }),
     getCampaignClass: async (_c: unknown, id: string) => { const c = SRD_CLASSES.find((x) => (x as { id?: string }).id === id)!; return { ...c, subclasses: SRD_SUBCLASSES.filter((s) => s.className === c.name) }; },
     listCampaignCharacterOptions: async () => ({ species: SRD_SPECIES.filter((s) => s.name !== mocks.kept), backgrounds: SRD_BACKGROUNDS.filter((s) => s.name !== mocks.kept), feats: [] }),
-    getHeldEntries: async () => ({ classes: [], subclasses: SRD_SUBCLASSES.filter((s) => s.name === mocks.kept), species: SRD_SPECIES.filter((s) => s.name === mocks.kept), backgrounds: SRD_BACKGROUNDS.filter((s) => s.name === mocks.kept), feats: [], mappings: [] }),
+    getHeldEntries: async () => (await mocks.held()) ?? ({ classes: [], subclasses: SRD_SUBCLASSES.filter((s) => s.name === mocks.kept), species: SRD_SPECIES.filter((s) => s.name === mocks.kept), backgrounds: SRD_BACKGROUNDS.filter((s) => s.name === mocks.kept), feats: [], mappings: [] }),
   } as Record<string, unknown>, { get: (known, name: string) => known[name] ?? (name === 'then' ? undefined : async () => []) });
   return { api, default: api };
 });
@@ -59,6 +59,7 @@ let socket: (character: Character) => void;
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.kept = '';
+  mocks.held.mockReset();
   mocks.getCharacter.mockImplementation(async () => ({ character: stored }));
   mocks.updateCharacter.mockImplementation(async (_id: string, body: { data: Sheet; updatedAt: string }) => {
     if (body.updatedAt !== stored.updatedAt) throw Object.assign(new Error('stale'), { response: { status: 409 } });
@@ -422,6 +423,19 @@ it.each<[string, OriginChange['what'], string, RegExp, string, (sheet: Sheet) =>
   expect(foot()).toHaveTextContent(`Only your DM can bring ${was} back. This change has no Undo.`);
   await apply(other.source.slice(1));
   expect(toastAction()).toBeUndefined();
+});
+
+it('waits for what the sheet has of the DM only entries, and promises no Undo where that cannot be read', async () => {
+  mocks.kept = 'Acolyte';
+  let fail!: (error: Error) => void;
+  mocks.held.mockImplementation(() => new Promise((_, reject) => { fail = reject; }));
+  open('background', made('Fighter', 5));
+  await waitFor(() => expect(mocks.held).toHaveBeenCalled());
+  await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 50); }); });
+  expect(within(dialog()).getByText('Loading the library.')).toBeInTheDocument();
+  await act(async () => { fail(new Error('Network Error')); });
+  expect(await within(dialog()).findByText('The library could not be loaded.')).toBeInTheDocument();
+  expect(within(dialog()).queryByRole('button', { name: /^Scout/ })).toBeNull();
 });
 
 it.each([['the DM', true, 'Elf'], ['a player who has it in their library', false, '']])('%s is not', async (_who, isGm, kept) => {
