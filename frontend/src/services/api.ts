@@ -1,5 +1,6 @@
 // Modified for Mistwarden on 2026-12-04: campaign archives are exported as .mistwarden; .cozyvtt still imports.
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden.
+import type { Hoard, RolledWeather, WeatherRollRequest } from '@/types/dmRolls';
 import type { CampaignScore, MemberScores } from '@/types/scores';
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios';
 import type { DowntimeApplied, DowntimeApplyRequest, DowntimePreview, DowntimeRequest } from '@/types/downtime';
@@ -1983,6 +1984,18 @@ class ApiClient {
   /** Coins and items to several characters: every sheet or none. The same `requestId` again gives nothing more. */
   async giveLoot(campaignId: string, request: GiveLootRequest): Promise<{ characterIds: string[] }> {
     const response = await this.client.post<{ characterIds: string[] }>(`/api/campaigns/${campaignId}/loot/give`, request);
+    return response.data;
+  }
+
+  /** A hoard for a challenge rating ("1/4", 7), given to nobody yet. The DM only. */
+  async rollHoard(campaignId: string, challengeRating: string | number): Promise<Hoard> {
+    const response = await this.client.post<Hoard>(`/api/campaigns/${campaignId}/loot/hoard`, { challengeRating });
+    return response.data;
+  }
+
+  /** Weather by climate and season for a scene, which `updateMap` then keeps. The DM only. */
+  async rollWeather(campaignId: string, mapId: string, request: WeatherRollRequest): Promise<RolledWeather> {
+    const response = await this.client.post<RolledWeather>(`/api/campaigns/${campaignId}/maps/${mapId}/weather/roll`, request);
     return response.data;
   }
 

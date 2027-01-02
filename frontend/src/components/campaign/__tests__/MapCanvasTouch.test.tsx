@@ -449,6 +449,23 @@ describe('a carried token that leaves the map', () => {
 
     expect(sentOf('token.move')).toEqual([]);
   });
+
+  // One left running set the state of a map that was gone, 4 seconds later.
+  it('leaves no timer of a lifted finger running, however often one was lifted', () => {
+    const [set, clear] = [vi.spyOn(globalThis, 'setTimeout'), vi.spyOn(globalThis, 'clearTimeout')];
+    try {
+      const { unmount } = render(<MapCanvas />);
+      for (let i = 0; i < 2; i++) fireEvent.pointerOut(surface(), { pointerType: 'touch', buttons: 0, relatedTarget: document.body });
+      const timers = set.mock.results.flatMap((r, i) => (set.mock.calls[i][1] === 4000 ? [r.value] : []));
+      expect(timers).toHaveLength(2);
+      unmount();
+      const cleared = clear.mock.calls.map(([timer]) => timer);
+      expect(timers.every((timer) => cleared.includes(timer))).toBe(true);
+    } finally {
+      set.mockRestore();
+      clear.mockRestore();
+    }
+  });
 });
 
 describe('a finger carrying a token', () => {

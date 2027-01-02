@@ -604,9 +604,10 @@ test('hybrid: everyone types their save against a Fireball, the DM applies it', 
   const ogre = (await tokenOf('Ogre')).hp!.current;
   const was = { ada: await hitPoints('ada'), cy: await hitPoints('cy') };
   await sheetTab(ada, 'spells');
-  // A wizard from the builder has nothing prepared yet.
-  await button(ada, /^0\/\d+ Prepared$/).click();
-  await ada.getByRole('switch', { name: 'Prepare Fireball' }).click();
+  await button(ada, /^\d+\/\d+ Prepared$/).click();
+  const fireball = ada.getByRole('switch', { name: 'Prepare Fireball' });
+  if (!(await fireball.isChecked())) await fireball.click();
+  await expect(fireball).toBeChecked();
   await button(ada, 'Done').click();
   await button(ada, 'Cast Fireball').click();
   await button(ada, 'Fit map').click();
