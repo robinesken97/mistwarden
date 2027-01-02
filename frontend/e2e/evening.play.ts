@@ -623,7 +623,9 @@ test('hybrid: everyone types their save against a Fireball, the DM applies it', 
   const rest = button(gm, 'Roll the rest and go on');
   const apply = button(gm, /^Apply (?!again)/).first();
   await expect(rest.or(apply).first()).toBeVisible();
-  if (await rest.isVisible()) await onCard(rest);
+  // Gone by itself once the last save is in.
+  await gm.waitForTimeout(1500);
+  if (await rest.isVisible()) await rest.click();
   await accept();
   const full = was.cy - (await hitPoints('cy'));
   expect(full, '8d6').toBeGreaterThanOrEqual(8);
