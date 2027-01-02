@@ -112,6 +112,16 @@ describe('a stale save on the full-page editor', () => {
     expect(await screen.findByText('The sheet')).toBeInTheDocument();
   });
 
+  it('asks on Cancel before it drops what was typed, as the back arrow does', async () => {
+    renderPage(new QueryClient());
+    fireEvent.change(await screen.findByPlaceholderText('Character Name'), { target: { value: 'Aldra the Bold' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    const question = await screen.findByRole('dialog', { name: 'Discard changes?' });
+    expect(screen.queryByText('The sheet')).toBeNull();
+    fireEvent.click(within(question).getByRole('button', { name: 'Discard' }));
+    expect(await screen.findByText('The sheet')).toBeInTheDocument();
+  });
+
   it('saves nothing and keeps the edits when told to keep editing, and asks again on the next save', async () => {
     renderPage(new QueryClient());
 

@@ -5,7 +5,7 @@
  * sheet had to ask on every Cancel because it could not tell.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Character } from '@/types';
 import { FlexibleCharacterSheet } from '../FlexibleCharacterSheet';
@@ -50,5 +50,28 @@ describe('Flexible sheet unsaved changes', () => {
 
     await waitFor(() => expect(onSave).toHaveBeenCalled());
     await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false));
+  });
+
+  it('asks on Cancel once something is unsaved, and leaves without asking when nothing is', async () => {
+    const onDirtyChange = vi.fn();
+    const { unmount } = render(<FlexibleCharacterSheet character={flexible} mode="edit" onDirtyChange={onDirtyChange} />);
+    await addAttributesSection();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    const question = screen.getByRole('dialog', { name: 'Discard changes?' });
+    await userEvent.click(within(question).getByRole('button', { name: 'Keep Editing' }));
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Discard' }));
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+
+    unmount();
+    render(<FlexibleCharacterSheet character={flexible} mode="edit" />);
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
   });
 });

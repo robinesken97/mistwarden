@@ -9,6 +9,7 @@ import { CharacterSheetProps } from '../types';
 import type { CharacterData } from '../../../types';
 import Sheet from '@/components/sheet/Sheet';
 import { FifthEditionCharacterEditor } from './FifthEditionCharacterEditor';
+import { useCancelEdit } from '../useCancelEdit';
 
 /**
  * FifthEditionCharacterSheet - Mode switcher for 5E character sheet
@@ -25,12 +26,7 @@ export const FifthEditionCharacterSheet: React.FC<CharacterSheetProps & { printa
 
   const leaveEditor = () => (onEditEnd ? onEditEnd() : setCurrentMode('view'));
 
-  // Handle cancel - return to view mode
-  const handleCancel = () => {
-    // Discarding the edit leaves nothing outstanding for a host to warn about.
-    onDirtyChange?.(false);
-    leaveEditor();
-  };
+  const cancelEdit = useCancelEdit(onDirtyChange, leaveEditor);
 
   // Saving leaves edit mode only through the editor's onDone, which it calls
   // when nothing was typed while the save was in flight. Going back to the
@@ -44,16 +40,19 @@ export const FifthEditionCharacterSheet: React.FC<CharacterSheetProps & { printa
   // Render based on mode
   if (currentMode === 'edit') {
     return (
-      <FifthEditionCharacterEditor
-        character={character}
-        onSave={handleSave}
-        onCancel={handleCancel}
-        onDirtyChange={onDirtyChange}
-        onDone={leaveEditor}
-        allowTokenPicture={allowTokenPicture}
-        isTemplate={printable === false}
-        isDm={isDm}
-      />
+      <>
+        <FifthEditionCharacterEditor
+          character={character}
+          onSave={handleSave}
+          onCancel={cancelEdit.cancel}
+          onDirtyChange={cancelEdit.onDirtyChange}
+          onDone={leaveEditor}
+          allowTokenPicture={allowTokenPicture}
+          isTemplate={printable === false}
+          isDm={isDm}
+        />
+        {cancelEdit.dialog}
+      </>
     );
   }
 
