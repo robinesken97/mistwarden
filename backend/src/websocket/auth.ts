@@ -29,6 +29,8 @@ export interface AuthenticatedSocket extends Socket {
    * until the sweep finds it stamped in the store.
    */
   signedInAt?: number;
+  /** The characters whose dice this page's player throws by hand (`dice.hand`; services/realDice.ts). */
+  handDice?: ReadonlySet<string>;
   /** Whether this page's sound is unlocked (atmosphere.listening), for the GM's listener count. */
   audioUnlocked?: boolean;
   /** The `authenticate` in progress, so the next one on this socket waits for it (events.ts). */
@@ -60,7 +62,7 @@ export interface AuthenticatedSocket extends Socket {
  * there to read and write. Casting to this, not to a literal of its own,
  * keeps the fields declared once.
  */
-export type AuthenticatedFields = Pick<AuthenticatedSocket, 'userId' | 'campaignId' | 'role' | 'sessionId' | 'releaseHeldTokens'>;
+export type AuthenticatedFields = Pick<AuthenticatedSocket, 'userId' | 'campaignId' | 'role' | 'sessionId' | 'releaseHeldTokens' | 'handDice'>;
 
 /**
  * Whether the account has to set up two-factor authentication before it may

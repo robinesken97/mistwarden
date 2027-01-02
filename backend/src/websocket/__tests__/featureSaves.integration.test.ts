@@ -287,7 +287,7 @@ describe('Breath Weapon', () => {
     await place(tok('finn', 6, 5, { controlledBy: ids.other, characterId: friendId, type: 'player', disposition: 'friendly', hp: null, statBlock: null }));
     const answer = await breathe();
     await barrier();
-    expect(heard.other.find(([e]) => e === 'combat.save.prompt')?.[1]).toMatchObject({ feature: 'Breath Weapon', spell: null, dc: 14, ability: 'dex' });
+    expect(heard.other.find(([e]) => e === 'combat.save.prompt')?.[1]).toMatchObject({ feature: 'Breath Weapon', spell: null, dc: null, ability: 'dex' });
     expect((await ask('combat.save', { eventId: answer.eventId, tokenId: 'finn', choice: 'fail' }, 'other')).ok).toBe(true);
     expect((await eventOf(answer)).stage).toBe('resolved');
   });

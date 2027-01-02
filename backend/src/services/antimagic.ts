@@ -34,7 +34,8 @@ import { toGms } from './falls';
 import { frameOf } from './areaZones';
 import { campaignEffectsMode, inForce } from './effects';
 import { resendInitiativeState } from './initiative';
-import { isAway, placeFor } from './planes';
+import { isAway, placeFor, standingOn, tellShared } from './planes';
+import { sidesForSight } from './sides';
 
 /** The zone's effect, set on the areas read in place of the stored one; never stored. */
 export const ANTIMAGIC = 'antimagic';
@@ -79,21 +80,26 @@ export const settleAntimagic = (io: Server, campaignId: string, mapId: string, q
   const returns = (t: Token) => t.away?.by === AWAY && !quiet.has(t.id);
   const settles = tokens.some((t) => goes(t) || returns(t));
   if (!changed && !settles) return;
+  const shared: Array<[Token, ...Token[]]> = [];
   if (settles) {
     await withMapsLocked([mapId], async (tx) => {
       const fresh = await tx.map.findUnique({ where: { id: mapId } });
       if (!fresh) return;
       let tokens = readTokens(fresh.tokens);
+      const sides = await sidesForSight(async () => campaignId, tokens, tx);
       for (const t of tokens.filter((k) => goes(k) || returns(k))) {
         const { away: _away, ...rest } = t;
         const next: Token = goes(t) ? { ...t, visible: false, away: { by: AWAY, sees: 0, from: t.position, hid: true } }
-          : { ...rest, visible: true, position: placeFor(t, tokens, frameOf(fresh), (fresh.wallSegments ?? []) as unknown as WallSegment[]) };
+          : { ...rest, visible: true, position: placeFor(t, tokens, frameOf(fresh), (fresh.wallSegments ?? []) as unknown as WallSegment[], sides) };
         tokens = tokens.map((k) => (k.id === t.id ? next : k));
+        const on = returns(t) ? standingOn(next, tokens, frameOf(fresh)) : [];
+        if (on.length > 0) shared.push([next, ...on]);
       }
       await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
     });
     await broadcastMapData(io, campaignId, { id: mapId });
     await resendInitiativeState(io, campaignId);
+    for (const together of shared) await tellShared(campaignId, 'Antimagic Field', together);
   }
   const state = await antimagicList(campaignId);
   await toGms(campaignId, 'antimagic.state', (s) => s.emit('antimagic.state', state));

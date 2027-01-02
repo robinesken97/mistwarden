@@ -13,8 +13,8 @@
  *
  * Now the limit is checked before the password is, and only a wrong password,
  * a wrong code or a bad reset link adds to it. One address may have only two
- * sign-ins being checked at once (middleware/hashingPerAddress), so a third
- * at once is told to try again in a moment, and that counts for nothing.
+ * sign-ins being checked at once (middleware/hashingPerAddress); ten more
+ * wait their turn, and one beyond those is told to try again in a moment.
  *
  * The real limiter runs here (this file does not mock it), so each case uses
  * an address of its own through a trusted proxy hop, as app.ts sets up.
@@ -84,14 +84,13 @@ describe('correct sign-ins from one address', () => {
     expect(answers.map((res) => res.status)).toEqual(accounts.map(() => 200));
   });
 
-  it('eight at once are let through two at a time or told to try again', async () => {
+  it('ten at once all get in, two checked at a time', async () => {
     const address = freshAddress();
-    const accounts = await users(8);
+    const accounts = await users(10);
 
     const statuses = (await Promise.all(accounts.map((u) => signIn(address, u.email, TEST_PASSWORD)))).map((res) => res.status);
 
-    expect(statuses.filter((s) => s === 200).length).toBeGreaterThanOrEqual(2);
-    expect(statuses.filter((s) => s !== 200 && s !== 429)).toEqual([]);
+    expect(statuses).toEqual(accounts.map(() => 200));
   });
 
   it('leave the address its whole allowance for wrong passwords', async () => {
