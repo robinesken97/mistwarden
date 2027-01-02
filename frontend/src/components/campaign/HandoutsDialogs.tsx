@@ -21,6 +21,7 @@ import type { useHandouts } from '@/hooks/useHandouts';
 import type { HandoutRow } from '@/utils/handouts';
 import { FIRST_LEVEL, pictureAddress } from './map/mapPictureLevel';
 import MoveToFolderDialog from './MoveToFolderDialog';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 export type HandoutDialog =
   | { type: 'who' | 'rename' | 'remove'; key: string }
@@ -162,6 +163,7 @@ function NameDialog({ title, before, max, hint, onSubmit, onClose }: {
   const [name, setName] = useState(before);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const unsaved = useUnsaved(name !== before, onClose, { busy });
   const submit = async () => {
     const to = name.trim();
     if (!to || busy) return;
@@ -174,16 +176,17 @@ function NameDialog({ title, before, max, hint, onSubmit, onClose }: {
   return (
     <Modal mid
       open
-      onClose={onClose}
+      onClose={unsaved.close}
       title={title}
       icon={Pencil}
       size="sm"
       closeDisabled={busy}
       footer={<>
-        <Button variant="soft" onClick={onClose} disabled={busy}>Cancel</Button>
+        <Button variant="soft" onClick={unsaved.close} disabled={busy}>Cancel</Button>
         <Button variant="soft-accent" onClick={() => { void submit(); }} loading={busy} disabled={!name.trim()}>Rename</Button>
       </>}
     >
+      {unsaved.dialog}
       <form onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <Field label="Name" hint={hint} error={error}>
           {(props) => <Input {...props} value={name} onChange={(e) => setName(e.target.value)} maxLength={max} autoComplete="off" data-autofocus />}

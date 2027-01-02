@@ -3,7 +3,7 @@
 // Modal for GMs to edit an existing campaign map
 // ============================================
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { MapPin, Loader2, ZoomIn, ZoomOut, Grid3x3 } from 'lucide-react';
 import { api } from '@/services/api';
 import mapService from '@/services/map.service';
@@ -32,6 +32,7 @@ import MapDimensionField from './MapDimensionField';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { Block, BlockHeader, BlockRow, BlockRows, Hint } from '@/components/ui/Block';
 import { FIELD, FieldLabel, OnOff, SCENE_SEG, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 const DIAGONAL_CHOICES = [['flat', 'Flat'], ['alternating', 'Alternating']] as const;
 
@@ -276,7 +277,28 @@ export default function EditMapModal({
 
   const canSubmit = !!mapAssetId && name.trim().length > 0 && !isSubmitting;
 
-  const handleClose = useCallback(() => onClose(), [onClose]);
+  const current: OpenedValues = {
+    name: name.trim(),
+    imageUrl: mapAssetId,
+    width,
+    height,
+    gridSize,
+    gridType,
+    gridOffsetX,
+    gridOffsetY,
+    pictureWidth,
+    pictureHeight,
+    gridLinesHidden,
+    feetPerSquare,
+    diagonalRule,
+    snapTokens,
+    lightingEnabled,
+    fogEnabled,
+    globalIllumination,
+    explorationEnabled,
+  };
+  const changed = isOpen && opened.current !== null && (spiritTouched.current || nightTouched.current || Object.keys(changedFields(opened.current, current)).length > 0);
+  const unsaved = useUnsaved(changed, onClose, { busy: isSubmitting });
 
   const notice = gridChangeNotice(
     opened.current && { gridSize: opened.current.gridSize, gridType: opened.current.gridType, gridOffsetX: opened.current.gridOffsetX, gridOffsetY: opened.current.gridOffsetY, pictureWidth: opened.current.pictureWidth, pictureHeight: opened.current.pictureHeight },
@@ -290,26 +312,6 @@ export default function EditMapModal({
     setError(null);
 
     try {
-      const current: OpenedValues = {
-        name: name.trim(),
-        imageUrl: mapAssetId,
-        width,
-        height,
-        gridSize,
-        gridType,
-        gridOffsetX,
-        gridOffsetY,
-        pictureWidth,
-        pictureHeight,
-        gridLinesHidden,
-        feetPerSquare,
-        diagonalRule,
-        snapTokens,
-        lightingEnabled,
-        fogEnabled,
-        globalIllumination,
-        explorationEnabled,
-      };
       const data: UpdateMapRequest = changedFields(opened.current, current);
       if (spiritTouched.current) data.spiritLayerUrl = spiritAssetId ?? null;
       if (nightTouched.current) data.nightImageUrl = nightAssetId ?? null;
@@ -336,7 +338,7 @@ export default function EditMapModal({
     <>
       <Button
         type="button"
-        onClick={onClose}
+        onClick={unsaved.close}
         variant="soft"
         className="sm:w-40"
         disabled={isSubmitting}
@@ -357,7 +359,8 @@ export default function EditMapModal({
   );
 
   return (
-    <Modal mid open={isOpen} onClose={aligning ? () => setAligning(false) : handleClose} title={aligning ? 'Fit the grid' : 'Edit scene'} subtitle={aligning ? undefined : map.name} icon={aligning ? Grid3x3 : MapPin} panelClassName="p-u16 border-float-edge bg-surface sm:max-w-[45rem]" closeDisabled={isSubmitting} fitViewport footer={aligning ? undefined : footer}>
+    <Modal mid open={isOpen} onClose={aligning ? () => setAligning(false) : unsaved.close} title={aligning ? 'Fit the grid' : 'Edit scene'} subtitle={aligning ? undefined : map.name} icon={aligning ? Grid3x3 : MapPin} panelClassName="p-u16 border-float-edge bg-surface sm:max-w-[45rem]" closeDisabled={isSubmitting} fitViewport footer={aligning ? undefined : footer}>
+            {unsaved.dialog}
             {aligning && previewImageUrl && (
               <GridAlign
                 imageUrl={previewImageUrl}

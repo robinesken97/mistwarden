@@ -51,6 +51,7 @@ import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import Modal from '@/components/ui/Modal';
 import { RowGroup } from '@/components/ui/Row';
 import { LIBRARY_ICONS } from './libraryIcons';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 // ============================================
 // Constants
@@ -358,21 +359,26 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
   // Render
   // ============================================
 
+  // A picked picture or character names the token itself: only a name or note typed here asks.
+  const namedFor = [selectedAsset?.name, selectedAsset?.originalName, ...characters.map((c) => c.name)];
+  const unsaved = useUnsaved(isOpen && (showAdd || !!addOnly) && (tokenNotes !== '' || (tokenName.trim() !== '' && !namedFor.includes(tokenName))), () => { setTokenName(''); setTokenNotes(''); closeAdd(); }, { busy: isAdding });
+
   const addDialog = (showAdd || addOnly) && (
     <Modal mid
       open={isOpen}
-      onClose={closeAdd}
+      onClose={unsaved.close}
       size="sm"
       title="Add token"
       icon={Plus}
       subtitle={viewedMap?.name}
       footer={(
         <>
-          <Button variant="soft" onClick={closeAdd}>Cancel</Button>
+          <Button variant="soft" onClick={unsaved.close}>Cancel</Button>
           <Button onClick={handleAddToken} disabled={!canAdd} loading={isAdding}>Create</Button>
         </>
       )}
     >
+      {unsaved.dialog}
       {error && <p role="alert" className="mb-u16 text-sm text-danger-ink">{error}</p>}
       <RowGroup as="div" title="Basics">
           {/* Token Type Selector */}

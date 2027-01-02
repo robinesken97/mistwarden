@@ -15,6 +15,7 @@ import { useState } from 'react';
 import { Check, Folder, FolderInput, Loader2 } from 'lucide-react';
 import { Button, Field, Input, Modal } from '@/components/ui';
 import { Row } from '@/components/ui/Row';
+import { useUnsaved } from '@/components/common/useUnsaved';
 
 /** The longest folder path the server takes. */
 const MAX_PATH = 200;
@@ -44,6 +45,8 @@ export default function MoveToFolderDialog({ itemName, current, folders, onSubmi
   // The folder list scrolls on its own; its lower edge fades while more folders stand below.
   const { ref: listRef, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
   const chosen = path.split('/').map((p) => p.trim()).filter(Boolean).join('/');
+
+  const unsaved = useUnsaved(!pickedNone && !folders.includes(chosen) && chosen !== (current ?? ''), onClose, { busy });
 
   const submit = async () => {
     if (busy) return;
@@ -75,7 +78,7 @@ export default function MoveToFolderDialog({ itemName, current, folders, onSubmi
   return (
     <Modal mid
       open
-      onClose={onClose}
+      onClose={unsaved.close}
       title="Move to folder"
       subtitle={itemName}
       icon={FolderInput}
@@ -83,7 +86,7 @@ export default function MoveToFolderDialog({ itemName, current, folders, onSubmi
       closeDisabled={busy}
       footer={
         <>
-          <Button type="button" variant="soft" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button type="button" variant="soft" onClick={unsaved.close} disabled={busy}>Cancel</Button>
           <Button type="button" variant={chosen === (current ?? '') ? 'soft' : 'soft-accent'} onClick={() => { void submit(); }} disabled={busy || chosen === (current ?? '')}>
             {busy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
             Move
