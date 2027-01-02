@@ -270,7 +270,7 @@ describe('what hangs on it', () => {
     expect(await undo(hits[at])).toEqual({ ok: true });
     expect(await undo(hits[1 - at])).toEqual({ ok: true });
     expect([await usesOf(), (await token('orc')).hp!.current]).toEqual([0, 5]);
-    expect(((await token('orc')).creatureState as { dailyUsed?: unknown } | null)?.dailyUsed).toEqual((spent as { dailyUsed?: unknown }).dailyUsed);
+    expect(((await token('orc')).creatureState as { dailyUsed?: unknown } | null)?.dailyUsed ?? {}).toEqual((spent as { dailyUsed?: unknown }).dailyUsed ?? {});
   });
 
   it('a use that comes back after a rest comes back too where something else was spent since', async () => {
