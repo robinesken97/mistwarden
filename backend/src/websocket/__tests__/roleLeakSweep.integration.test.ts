@@ -13171,7 +13171,8 @@ describe('a d20 rolled or typed again goes where the first one went', () => {
     const sheets = await Promise.all(held().map(async (id) => (await prisma.character.findUniqueOrThrow({ where: { id } })).data));
     await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson(holder(HIDDEN_SHEET_NAME, SECRET)) } });
     await prisma.character.update({ where: { id: bobPcId }, data: { data: toJson(holder('Brannoc', BOBS, [{ on: 'hit', do: 'reroll' }])) } });
-    const dog = { ...base, id: 'dog', name: 'Hound', position: { x: 3, y: 1 }, controlledBy: ids.bob, type: 'npc', disposition: 'friendly', hp: null, statBlock: block };
+    // Its save fails whatever the die shows: with the block's own bonus a natural 17 makes the DC, and nobody is asked.
+    const dog = { ...base, id: 'dog', name: 'Hound', position: { x: 3, y: 1 }, controlledBy: ids.bob, type: 'npc', disposition: 'friendly', hp: null, statBlock: { ...block, savingThrows: { dex: 0 } } };
     const place = (spots: Record<string, object>, map: object = {}) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...tokens(), dog].map((t) => ({ ...t, ...spots[t.id] }))), lightingEnabled: false, wallSegments: toJson([]), ...map } });
     await place({ [HIDDEN_TOKEN]: { position: { x: 4, y: 1 }, disposition: 'friendly' } });
     await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'auto', attackDamage: 'suggest' } } });
