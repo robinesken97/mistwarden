@@ -94,16 +94,16 @@ describe('the table\'s Undo', () => {
     }
   });
 
-  it('says why not, and keeps the step only where it may still be taken back', async () => {
+  it('names the step and says why not, and keeps the step only where it may still be taken back', async () => {
     show();
     moved('Goblin');
     heard.take.mockResolvedValueOnce({ ok: false, error: 'You are not connected.' });
     fireEvent.click(arrow());
-    expect(await screen.findByText('You are not connected.')).toBeInTheDocument();
+    expect(await screen.findByText('Goblin moved. You are not connected.')).toBeInTheDocument();
     expect(labels()).toEqual(['Goblin moved']);
     heard.take.mockResolvedValueOnce({ ok: false, error: 'Goblin has been moved since.', gone: true });
     fireEvent.click(arrow());
-    expect(await screen.findByText('Goblin has been moved since.')).toBeInTheDocument();
+    expect(await screen.findByText('Goblin moved. Goblin has been moved since.')).toBeInTheDocument();
     expect(labels()).toEqual([]);
     expect(arrow()).toBeDisabled();
   });

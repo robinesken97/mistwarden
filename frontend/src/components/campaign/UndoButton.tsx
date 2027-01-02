@@ -12,7 +12,7 @@ import { useUndo } from '@/stores/undoStore';
 const LISTED = 10;
 
 /** The arrow's drawing leaves more air than the bar's others (rules 5: one size to the eye), so its box is tighter. */
-const Arrow = ((props: LucideProps) => <Undo2 viewBox="2.5 2 19 19" strokeWidth={1.58} {...props} />) as unknown as LucideIcon;
+const Arrow = ((props: LucideProps) => <Undo2 viewBox="2.5 2.5 19 19" strokeWidth={1.58} {...props} />) as unknown as LucideIcon;
 
 /** The table's Undo: the arrow in the top bar, its list (a long press, a right click, the menu key) and Ctrl or Cmd+Z. Each only takes back what this person did. */
 export default function UndoButton() {

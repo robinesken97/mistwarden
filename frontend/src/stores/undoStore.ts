@@ -68,7 +68,8 @@ export const useUndo = create<UndoState>()((set, get) => ({
       if ((taken.ok || taken.gone) && get()[from].includes(step)) {
         set((s) => ({ [from]: s[from].filter((kept) => kept !== step), ...(taken.ok && step.redo && { [to]: [...s[to], step].slice(-STEPS_MAX) }) }));
       }
-      return { ...taken, again: !!again, redoable: !!step.redo };
+      // A refusal names the step first: by keyboard nobody has just read which one it was.
+      return { ...(taken.ok || !taken.error ? taken : { ...taken, error: `${step.label}. ${taken.error}` }), again: !!again, redoable: !!step.redo };
     };
     const mine = line.then(run);
     line = mine;

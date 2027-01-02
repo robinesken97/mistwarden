@@ -66,6 +66,7 @@ describe('the words of a step', () => {
   });
   it('says the initiative it had and has', () => {
     expect(wordsOf({ rowId: 'a', name: 'Ogre' }, [], { was: order([one('a', 8)]), is: order([one('a', 14)]), ids: ['a'] }).label).toBe('Ogre: initiative 8 to 14');
+    expect(wordsOf({ rowId: 'a', name: 'Ogre' }, [], { was: order([one('a', null)]), is: order([one('a', 14)]), ids: ['a'] }).label).toBe('Ogre: initiative 14');
   });
   it('says no hit points where its author is told others than are stored', () => {
     expect(JSON.stringify(wordsOf({ ...goblin, hpUnsaid: true }, token('hp.current', 918, 818)))).not.toMatch(/\d/);
