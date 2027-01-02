@@ -74,7 +74,7 @@ export default function HeadShrunk({ name, hp, ac, turn, onOpen, end, creature, 
       </div>
       <div data-shrunk-figures="" className={cn('pointer-events-none flex min-w-max flex-1 items-center gap-2', wrapped && (word ? 'h-[1.84375rem]' : 'h-2.5'))}>
         {hp && (
-          <div role="img" data-tour="sheet-hp" aria-label={`Hit points ${hp.current}${temp > 0 ? `, ${temp} temporary` : ''}${hp.max === undefined ? '' : `, of ${hp.max}`}${word ? `, ${word}` : ''}`} className={cn('relative', word && 'flex flex-col items-center gap-[0.59375rem]')}>
+          <div role="img" data-tour="sheet-hp" aria-label={`Hit points ${hp.current}${temp > 0 ? `, ${temp} temporary` : ''}${hp.max === undefined ? '' : `, of ${hp.max}`}${word ? `, ${word}` : ''}`} onClick={onOpen} className={cn('pointer-events-auto relative', word && 'flex flex-col items-center gap-[0.59375rem]')}>
             <span className={cn(INK_ROW, 'gap-1.5 text-sm whitespace-nowrap')}>
               <InkIcon size={16}><Heart className={cn('size-4', word ? 'text-ink' : 'text-ink-muted')} aria-hidden="true" /></InkIcon>
               <span className={INK}>
