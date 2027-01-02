@@ -239,6 +239,9 @@ describe('what a result does to creatures', () => {
 
   it('is in a row\'s words', () => {
     expect(givesWords({ from: 1, to: 1, text: '', gives: { damage: [{ dice: '2d6', type: 'fire' }, { dice: 3 }], healing: [{ dice: '1d8' }], effects: [EFFECT] } }, () => '')).toBe('2d6 fire damage, 3 damage, 1d8 hit points back, Spore Lung');
+    // What is in the way in a chase: what gets past it, then what a failure costs.
+    expect(givesWords({ from: 1, to: 1, text: '', gives: { hindrance: { check: { kind: 'skill', skill: 'acrobatics', dc: 12 }, feet: 10 }, damage: [{ dice: '1d6' }] } }, () => '')).toBe('Acrobatics DC 12, 10 feet lost, 1d6 damage');
+    expect(givesWords({ from: 1, to: 1, text: '', gives: { hindrance: { check: { kind: 'save', ability: 'dex', dc: 10 } } } }, () => '')).toBe('Dexterity save DC 10');
   });
 
   it('waits for the DM, who picks whom, and is applied once however often the answer is lost', async () => {

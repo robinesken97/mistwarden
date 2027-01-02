@@ -5,12 +5,13 @@
  * passes the validator of its event. A field the client adds and the server's strict schema does not know fails here.
  */
 
+import { TokenFactShareSchema, TokenFactsGetSchema } from '../../services/sharedFacts';
 import fs from 'fs';
 import path from 'path';
 import type { ZodType } from 'zod';
 import { CombatDamageAnswerSchema, CombatEventIdSchema, CombatRequestSchema, CombatSaveAnswerSchema, CombatSpareSchema, CombatUndoSchema } from '../combatEvent';
 import { EconomySetSchema, EconomyUseSchema, ReactionResolveSchema } from '../economy';
-import { InitiativeEndTurnSchema, InitiativeLairSetSchema, InitiativeRollGroupSchema } from '../initiative';
+import { InitiativeEndTurnSchema, InitiativeLairSetSchema, LairRegionalGetSchema, LairRegionalRollSchema, InitiativeRollGroupSchema } from '../initiative';
 import { BreathOutSchema } from '../suffocating';
 import { UndeadWeaknessSchema } from '../turnUndead';
 import { AfflictionAdvanceSchema, AfflictionApplySchema } from '../afflictions';
@@ -47,6 +48,10 @@ const SCHEMAS: Record<string, ZodType> = {
   'surprise.suggest': PerceptionSchema,
   'initiative.rollGroup': InitiativeRollGroupSchema,
   'initiative.lair.set': InitiativeLairSetSchema,
+  'lair.regional.get': LairRegionalGetSchema,
+  'lair.regional.roll': LairRegionalRollSchema,
+  'token.facts.get': TokenFactsGetSchema,
+  'token.fact.share': TokenFactShareSchema,
   'breath.out': BreathOutSchema,
   'undead.weakness': UndeadWeaknessSchema,
   'affliction.apply': AfflictionApplySchema,

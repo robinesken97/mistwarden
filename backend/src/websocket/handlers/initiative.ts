@@ -13,6 +13,8 @@
 // operation in services/initiative.ts, which REST calls too.
 // ============================================
 
+import { markLair, regionalLairs, rollRegional, sendRegionalLairs } from '../../services/regionalEffects';
+import { getState } from '../initiativeState';
 import { Server } from 'socket.io';
 import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
@@ -45,7 +47,7 @@ import { markLairAction, setInLair } from '../../services/lairTurn';
 import { stateRequestAllowed, withinCeiling } from '../shared';
 import { ackFrom, refuseRequest } from '../ack';
 import { TypedRollSchema } from '../../validators/typedRoll';
-import { InitiativeEndSchema, InitiativeEndTurnSchema, InitiativeLairSetSchema, InitiativeLairUseSchema, InitiativePassSchema, InitiativeRollGroupSchema, InitiativeStartSchema } from '../../validators/initiative';
+import { InitiativeEndSchema, InitiativeEndTurnSchema, InitiativeLairSetSchema, LairRegionalGetSchema, LairRegionalRollSchema, InitiativeLairUseSchema, InitiativePassSchema, InitiativeRollGroupSchema, InitiativeStartSchema } from '../../validators/initiative';
 
 // Routes and tests import the senders from here.
 export { sendInitiativeState, resendInitiativeState, resendInitiative } from '../../services/initiative';
@@ -328,7 +330,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
   });
 
   /**
-   * INITIATIVE.LAIR.SET — GM says that a creature in the order is in its lair, or is not; only GMs are sent the change.
+   * INITIATIVE.LAIR.SET — GM says that a creature in the order is in its lair, or is not, and with `mapId` that the scene is its lair; only GMs are sent the change.
    */
   socket.on('initiative.lair.set', async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);
@@ -338,12 +340,58 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       if (socket.role !== 'GM') { refuseRequest(socket, ack, 'Only the DM can say which creature is in its lair'); return; }
       const parsed = InitiativeLairSetSchema.safeParse(data);
       if (!parsed.success) { refuseRequest(socket, ack, parsed.error.issues[0]?.message ?? 'That request is not valid'); return; }
-      const outcome = await setInLair(io, socket.campaignId, parsed.data);
+      const { mapId, ...mark } = parsed.data;
+      // The scene's mark stays when the fight is over; with it, a creature need not be in the order.
+      const scene = mapId ? await markLair(socket.campaignId, { ...mark, mapId }) : null;
+      const fights = getState(socket.campaignId).combatants.some((c) => c.tokenId === mark.tokenId);
+      const outcome = scene?.ok === false ? scene : scene && !(fights && (scene.acts || !mark.inLair)) ? { ok: true as const } : await setInLair(io, socket.campaignId, mark);
+      // Once the fight's mark is set too: either makes the scene its lair.
+      if (mapId && outcome.ok) await sendRegionalLairs(io, socket.campaignId, mapId);
       if (!outcome.ok) refuseRequest(socket, ack, outcome.error);
       else ack?.(outcome);
     } catch (error) {
       logger.error('initiative.lair.set failed', { err: error });
       refuseRequest(socket, ack, 'Failed to change the lair.');
+    }
+  });
+
+  /**
+   * LAIR.REGIONAL.GET — GM asks for the regional effects of the lairs on a map, with what each lets roll.
+   */
+  socket.on('lair.regional.get', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    try {
+      if (!socket.campaignId) { refuseRequest(socket, ack, 'Not authenticated to a campaign'); return; }
+      if (!withinCeiling(socket, 'lair.regional.get', ack)) return;
+      if (socket.role !== 'GM') { refuseRequest(socket, ack, 'Only the DM can see the effects of a lair'); return; }
+      const parsed = LairRegionalGetSchema.safeParse(data);
+      if (!parsed.success) { refuseRequest(socket, ack, parsed.error.issues[0]?.message ?? 'That request is not valid'); return; }
+      const lairs = await regionalLairs(socket.campaignId, parsed.data.mapId);
+      if (!lairs) refuseRequest(socket, ack, 'Map not found');
+      else ack?.({ ok: true, lairs });
+    } catch (error) {
+      logger.error('lair.regional.get failed', { err: error });
+      refuseRequest(socket, ack, 'Failed to read the effects of the lair.');
+    }
+  });
+
+  /**
+   * LAIR.REGIONAL.ROLL — GM rolls what a regional effect names, dice or a chance, in secret.
+   */
+  socket.on('lair.regional.roll', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    try {
+      if (!socket.campaignId) { refuseRequest(socket, ack, 'Not authenticated to a campaign'); return; }
+      if (!withinCeiling(socket, 'lair.regional.roll', ack)) return;
+      if (socket.role !== 'GM') { refuseRequest(socket, ack, 'Only the DM can roll the effects of a lair'); return; }
+      const parsed = LairRegionalRollSchema.safeParse(data);
+      if (!parsed.success) { refuseRequest(socket, ack, parsed.error.issues[0]?.message ?? 'That request is not valid'); return; }
+      const outcome = await rollRegional(io, { campaignId: socket.campaignId, userId: socket.userId!, role: socket.role }, parsed.data);
+      if (!outcome.ok) refuseRequest(socket, ack, outcome.error);
+      else ack?.(outcome);
+    } catch (error) {
+      logger.error('lair.regional.roll failed', { err: error });
+      refuseRequest(socket, ack, 'Failed to roll that.');
     }
   });
 
