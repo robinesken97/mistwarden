@@ -16,7 +16,7 @@ import type { SentMemory } from '../utils/exploredMemory';
 import type { Server } from 'socket.io';
 import type { AuthenticatedSocket } from './auth';
 import type { SocketAck } from './ack';
-import type { ChangedOnly } from './changedOnly';
+import { ChangedOnly } from './changedOnly';
 import type { Map as MapRow } from '@prisma/client';
 import { getSpiritVisibilityBatch, filterMapData, sameLightList, sameWallList, TIME_OF_DAY_SELECT, type MapSent } from '../utils/spirit-layer';
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
@@ -514,6 +514,7 @@ export const SOCKET_CEILINGS = {
   'combat.damage': gmEvent('damage rolls'),
   'combat.resolve': gmEvent('events resolved'),
   'combat.apply': gmEvent('events applied'),
+  'combat.undo': gmEvent('events taken back'),
   // A character's form (services/transform.ts, Mistwarden 2026-12-18): a tap each; a start writes a sheet and the maps its tokens are on.
   'character.form.start': {
     windows: [{ limit: 10, windowMs: SECOND }],
@@ -962,7 +963,7 @@ export async function broadcastMapData(
   campaignId: string,
   { id: mapId }: Pick<MapRow, 'id'>,
   audience: 'everyone' | 'players' = 'everyone',
-  changed?: Pick<ChangedOnly, 'passes'>,
+  changed: Pick<ChangedOnly, 'passes'> | undefined = ChangedOnly.now(),
   plane?: 'token' | 'spirit'
 ): Promise<void> {
   const mine: MapSend = { audience, changed, plane };

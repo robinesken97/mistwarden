@@ -58,7 +58,7 @@ interface Listed { entry: LogEntry; subject: Subject | null; lacks: boolean }
 function sumOf(all: readonly Listed[], dmOnly: boolean): LogSum | null {
   const counted = all.filter((l) => (dmOnly || !l.entry.dmOnly) && l.entry.status?.kind !== 'cancelled');
   if (counted.some((l) => l.lacks)) return null;
-  const figures = counted.flatMap((l) => l.entry.rows).flatMap(({ result }) => (result?.kind === 'figure' && result.basis === 'taken' ? [result] : []));
+  const figures = counted.flatMap((l) => l.entry.rows).flatMap(({ result }) => (result?.kind === 'figure' && result.basis === 'taken' && !result.takenBack ? [result] : []));
   // A proposed amount may still change.
   if (figures.length < 2 || figures.some((f) => !f.applied)) return null;
   const total = (of: 'damage' | 'heal') => figures.filter((f) => f.of === of).reduce((sum, f) => sum + f.value, 0);

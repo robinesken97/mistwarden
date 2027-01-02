@@ -26,6 +26,7 @@ const socket = {
   answerSave: vi.fn(async (_: CombatSaveAnswer): Promise<{ ok: true } | { ok: false; error: string }> => ok),
   resolveCombatEvent: vi.fn(async (_: string) => ok),
   applyCombatEvent: vi.fn(async (_: string) => ok),
+  undoCombatEvent: vi.fn(async (_: string, _how?: object) => ok),
 };
 const store = () => useCombatEvents.getState();
 const creature = (id: string, name: string) => ({ tokenId: id, mapId: 'm1', name });
@@ -472,5 +473,80 @@ describe('a result of several damage types', () => {
     typed([{ amount: 12, type: 'slashing' }, { amount: 10, type: 'fire' }]);
     expect(column()).toHaveTextContent(/^22\s*12 Slashing, 10 Fire damage$/);
     expect(document.querySelector('[data-damage-types]')).toBeNull();
+  });
+});
+
+describe('the DM\'s Undo of what was applied', () => {
+  const on = (id: string, name: string, over: object = {}) => ({ creature: creature(id, name), outcome: 'fail', damage: { amount: 28, applied: true }, ...over });
+  const applied = (targets: object[], over: Partial<CombatEventSent> = {}) => event({ stage: 'applied', undoable: true, targets: targets as CombatTargetSent[], ...over });
+  const open = () => userEvent.click(button('Undo Fireball'));
+
+  it('waits behind one button, and takes back all of it, then puts it on again', async () => {
+    store().eventArrived(applied([on('imp', 'Imp')]));
+    gm({ effects: 'auto' });
+    expect(screen.queryByRole('region')).toBeNull();
+    await open();
+    expect(screen.getByRole('region', { name: 'Fireball, applied' })).toHaveTextContent('Applied.');
+    await userEvent.click(button('Undo'));
+    expect(socket.undoCombatEvent).toHaveBeenLastCalledWith('e1', {});
+    act(() => store().eventArrived(applied([on('imp', 'Imp', { takenBack: true })])));
+    expect(screen.getByRole('region', { name: 'Fireball, applied' })).toHaveTextContent('Taken back.');
+    await userEvent.click(button('Apply again'));
+    expect(socket.undoCombatEvent).toHaveBeenLastCalledWith('e1', { again: true });
+  });
+
+  it('for one of several, and for the rest; a target nothing is on has none', async () => {
+    store().eventArrived(applied([on('orc', 'Grak', { takenBack: true }), on('imp', 'Imp'), { creature: creature('rat', 'Rat'), outcome: 'success' }]));
+    gm();
+    await open();
+    expect(screen.queryByRole('button', { name: /for Rat/ })).toBeNull();
+    await userEvent.click(button('Undo for Imp'));
+    expect(socket.undoCombatEvent).toHaveBeenLastCalledWith('e1', { targetTokenId: 'imp' });
+    await userEvent.click(button('Apply again for Grak'));
+    expect(socket.undoCombatEvent).toHaveBeenLastCalledWith('e1', { targetTokenId: 'orc', again: true });
+    await userEvent.click(button('Undo the rest'));
+    expect(socket.undoCombatEvent).toHaveBeenLastCalledWith('e1', {});
+  });
+
+  it('says what stayed and what ran on, and takes that back too where the DM says so', async () => {
+    store().eventArrived(applied([on('imp', 'Imp', { takenBack: true, leftAsIs: [{ what: 'Imp: hit points', now: '15', back: '23' }], ranOn: ['Bless would be over by now.'] })]));
+    gm();
+    await open();
+    expect(screen.getByRole('region', { name: 'Fireball, applied' })).toHaveTextContent('Taken back. Imp: hit points changed since, left as is: 15 now, 23 without this. Bless would be over by now.');
+    await userEvent.click(button('Undo that too'));
+    expect(socket.undoCombatEvent).toHaveBeenLastCalledWith('e1', { changedToo: true });
+  });
+
+  it('applied again, it says what the DM has to look at', async () => {
+    store().eventArrived(applied([on('imp', 'Imp', { ranOn: ['Imp: the hit points changed since by something else. Check them: 12 now.'] })]));
+    gm();
+    await open();
+    expect(screen.getByRole('region', { name: 'Fireball, applied' })).toHaveTextContent('Check them: 12 now.');
+    expect(button('Undo')).toBeInTheDocument();
+  });
+
+  it('Done closes the card for good; an event with nothing to take back has none', async () => {
+    store().eventArrived(applied([on('imp', 'Imp')]));
+    store().eventArrived(applied([on('imp', 'Imp')], { id: 'e2', undoable: undefined }));
+    gm();
+    await open();
+    await userEvent.click(button('Done'));
+    expect(screen.queryByRole('region')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
+  });
+
+  it('says what a press does, also for several', () => {
+    store().eventArrived(applied([on('imp', 'Imp')]));
+    store().eventArrived(applied([on('imp', 'Imp')], { id: 'e2' }));
+    gm();
+    expect(button('Undo one of 2 results')).toBeInTheDocument();
+  });
+
+  it('stands beside the card that waits for the DM, and never in its place', () => {
+    store().eventArrived(applied([on('imp', 'Imp')], { id: 'e0' }));
+    store().eventArrived(resolved());
+    gm();
+    expect(screen.getByRole('region', { name: 'Fireball, result' })).toBeInTheDocument();
+    expect(button('Undo Fireball')).toHaveAttribute('aria-expanded', 'false');
   });
 });

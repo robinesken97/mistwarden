@@ -87,7 +87,7 @@ import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from 
 import { sheetAsRead } from '../legacy/sheetConversion';
 import type { InitiativeEnd } from '../validators/initiative';
 import type { TypedRoll } from '../validators/typedRoll';
-import type { ChangedOnly } from '../websocket/changedOnly';
+import { ChangedOnly } from '../websocket/changedOnly';
 import { promptDeathSave } from './deathSavePrompt';
 import { onTurnChange } from './effectClock';
 import { byHand, type PassedBy } from './idleTurn';
@@ -219,7 +219,7 @@ const digest = (order: CombatState): string => createHash('sha1').update(JSON.st
  * something happened to a creature they are not sent; the given sockets are always answered. `changed`: compared with
  * their copy as it stood before the caller's change instead (websocket/changedOnly.ts).
  */
-export async function sendInitiativeState(io: Server, campaignId: string, only?: Recipient[], changed?: ChangedOnly): Promise<void> {
+export async function sendInitiativeState(io: Server, campaignId: string, only?: Recipient[], changed: ChangedOnly | undefined = only ? undefined : ChangedOnly.now()): Promise<void> {
   const state = getCombatState(campaignId);
   const version = getVersion(campaignId);
   // A send to everyone is numbered; a reply to one socket takes the number
