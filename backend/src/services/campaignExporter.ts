@@ -18,8 +18,6 @@ import type { Writable } from 'stream';
 import type { Asset, AssetType } from '@prisma/client';
 import path from 'path';
 import fs from 'fs';
-import type { HeldChase } from './chaseState';
-import { chaseForArchive } from '../utils/chase';
 import { mapRef, travelForArchive, travelFromForArchive } from './travelArchive';
 import { prisma } from '../config/database';
 import logger from '../utils/logger';
@@ -173,8 +171,8 @@ export async function prepareCampaignExport(
   // 1. Fetch campaign with all related data
   const campaign = await prisma.campaign.findUnique({
     where: { id: campaignId },
-    // Every read leaves the folder orders, the event prompts and the chase out (config/prismaClient.ts); the archive carries them.
-    omit: { sceneFolderOrder: false, galleryFolderOrder: false, eventPrompts: false, chase: false },
+    // Every read leaves the folder orders and the event prompts out (config/prismaClient.ts); the archive carries them.
+    omit: { sceneFolderOrder: false, galleryFolderOrder: false, eventPrompts: false },
     include: {
       // Oldest first, so an import makes them in the order they were made
       // and its Map Library lists them as this one does.
@@ -561,8 +559,8 @@ export async function prepareCampaignExport(
     noteFolderOrder,
     // A table is named by its id in tables/tables.json.
     eventPrompts: campaign.eventPrompts,
-    // Its creatures by their tokens' ids in the maps' files, its table as above.
-    chase: chaseForArchive((campaign.chase as unknown as HeldChase | null)?.now ?? null),
+    // A chase stays at the table it runs at.
+    chase: null,
     // Which books of the server's library it uses, and the DM only entries its players are shown, by name.
     library: await libraryChoicesForArchive(campaignId),
     // Tracks name their asset by id, as the periods do; the importer points them at its copies.

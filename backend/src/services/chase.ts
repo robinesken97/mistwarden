@@ -42,15 +42,15 @@ import { heldEffectsOn, immuneConditions, sheetWithoutHiddenConditions } from '.
 import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { holdCharacter } from '../utils/memberCharacters';
 import { walksOn } from '../utils/travelMap';
-import type { ChaseAdd, ChaseComplication, ChaseEdit, ChaseEnd, ChaseEndTurn, ChaseInitiative, ChaseJoins, ChaseMove, ChaseSearch, ChaseSettle, ChaseStart, ChaseUndo } from '../validators/chase';
+import type { ChaseAdd, ChaseComplication, ChaseEdit, ChaseEnd, ChaseEndTurn, ChaseInitiative, ChaseJoins, ChaseMove, ChaseOne, ChaseSearch, ChaseSettle, ChaseStart, ChaseUndo } from '../validators/chase';
 import type { CheckRequest } from '../validators/rollRequests';
 import type { TypedRoll } from '../validators/typedRoll';
-import { getState, onFightEmptied } from '../websocket/initiativeState';
+import { getState, onFightEmptied, type CombatState } from '../websocket/initiativeState';
 import type { Token } from '../websocket/shared';
 import { bestEffort, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
 import { changeCharacterHitPoints } from '../websocket/handlers/characters';
 import { damageToken, healToken } from '../websocket/handlers/damage';
-import { inChase, readChase, writeChase, type ChaseDid, type HeldChase } from './chaseState';
+import { chaseRuns, chaseSeenOn, inChase, readChase, stepsLeftOf, writeChase, type ChaseDid, type HeldChase } from './chaseState';
 import { chaseTable, chaseTableId } from './chaseTables';
 import { castOf, openSteps, plays, readCast, sendChase, type Cast, type CastMember } from './chaseView';
 import { gmRoller, rollForMember } from './dice';
@@ -74,8 +74,11 @@ const refuse = (error: string): { ok: false; error: string } => ({ ok: false, er
 
 export const CHASE_DM_ONLY = 'Only the DM can do that in a chase';
 export const NO_CHASE = 'No chase is running';
-/** One answer whether it is another's turn, another's creature, or nobody the player knows of. */
-export const NOT_YOUR_TURN = 'It is not the turn of a creature of yours in the chase';
+/** The one answer to anybody but a GM, whether it is another's creature, one they do not know of, a turn that is over, or no chase runs at all: it tells nothing of one. */
+export const NOT_YOURS = 'That is not yours to do in a chase now';
+/** To a GM's press that was made on an older state of the chase, a second press of the same button among them. */
+export const LOOK_AGAIN = 'Something else has happened since: look again';
+const noChase = ({ role }: EconomyActor) => refuse(role === 'GM' ? NO_CHASE : NOT_YOURS);
 const NOT_IN_IT = 'That creature is not in the chase';
 const STEP_OVER = 'That is settled already';
 const SPRINT_LABEL = 'Sprinting';
@@ -108,12 +111,25 @@ async function workOn(io: Server, actor: EconomyActor, now: Chase): Promise<Work
   };
 }
 
-/** One step: done, kept with the way back, and told. `work` refuses before it changes anything. */
-async function step<T extends object>(io: Server, actor: EconomyActor, what: string, work: (w: Work) => Promise<Outcome<T>>): Promise<Outcome<T>> {
+/** Its fight is over: it stands beside none any more, and neither does any step it can go back to. */
+function apart({ now, back }: HeldChase): void {
+  for (const chase of [now, ...back.map((b) => b.chase)]) { delete chase.linked; delete chase.ahead; }
+}
+
+/** The chase as it is now. */
+async function current(campaignId: string): Promise<HeldChase | null> {
+  const held = await readChase(campaignId);
+  if (held?.now.linked && !getState(campaignId).active) apart(held);
+  return held;
+}
+
+/** One step: done, kept with the way back, and told. `work` refuses before it changes anything. `stepsLeft`: what a GM's page had when they pressed. */
+async function step<T extends object>(io: Server, actor: EconomyActor, what: string, work: (w: Work) => Promise<Outcome<T>>, stepsLeft?: number): Promise<Outcome<T>> {
   const { campaignId } = actor;
   return inChase(campaignId, async () => {
-    const held = await readChase(campaignId);
-    if (!held) return refuse(NO_CHASE);
+    const held = await current(campaignId);
+    if (!held) return noChase(actor);
+    if (stale(actor, held, stepsLeft)) return refuse(LOOK_AGAIN);
     const before = structuredClone(held.now);
     const w = await workOn(io, actor, held.now);
     const done = await work(w);
@@ -123,12 +139,15 @@ async function step<T extends object>(io: Server, actor: EconomyActor, what: str
   });
 }
 
+const stale = ({ role }: EconomyActor, held: HeldChase, stepsLeft: number | undefined): boolean => role === 'GM' && stepsLeft !== undefined && stepsLeft !== stepsLeftOf(held);
+
 async function keep(w: Work, held: HeldChase, before: Chase, what: string): Promise<void> {
   // What waited for one who is out of it waits no longer.
   const open = openSteps(w.now);
   await closeAsked(w, w.now.steps.filter((s) => !open.includes(s)));
   w.now.steps = open.slice(-CHASE_STEPS_MAX);
-  held.back = [...held.back, { chase: before, what, by: w.actor.userId, did: w.did }].slice(-CHASE_HISTORY_MAX);
+  held.back.push({ chase: before, what, by: w.actor.userId, did: w.did });
+  held.dropped += held.back.splice(0, held.back.length - CHASE_HISTORY_MAX).length;
   await writeChase(w.campaignId, held);
   await sendChase(w.io, w.campaignId, held);
 }
@@ -137,9 +156,9 @@ async function keep(w: Work, held: HeldChase, before: Chase, what: string): Prom
 async function mayAct(w: Work, p: ChaseParticipant | undefined): Promise<string | null> {
   if (w.actor.role === 'GM') return p ? null : NOT_IN_IT;
   const member = p && castOf(w.cast, p);
-  if (w.actor.role !== 'PLAYER' || !member) return NOT_YOUR_TURN;
+  if (w.actor.role !== 'PLAYER' || !member) return NOT_YOURS;
   const seen = (await seenBy(w.campaignId, [{ userId: w.actor.userId, role: 'PLAYER' }])).get(w.actor.userId);
-  if (!plays(w.actor.userId, member, seen)) return NOT_YOUR_TURN;
+  if (!plays(w.actor.userId, member, seen)) return NOT_YOURS;
   const { status } = await prisma.campaign.findUniqueOrThrow({ where: { id: w.campaignId }, select: { status: true } });
   return canMoveTokensNow(w.actor.role, status) ? null : PAUSED_MOVE_REFUSAL;
 }
@@ -149,7 +168,7 @@ async function acting(w: Work, { participantId, turnId }: { participantId?: stri
   const p = participantOf(w.now, participantId ?? w.now.currentId);
   const no = await mayAct(w, p);
   if (no) return refuse(no);
-  if (p!.id !== w.now.currentId || turnId !== w.now.turnId || !isIn(p)) return refuse(w.actor.role === 'GM' ? 'It is not its turn in the chase' : NOT_YOUR_TURN);
+  if (p!.id !== w.now.currentId || turnId !== w.now.turnId || !isIn(p)) return refuse(w.actor.role === 'GM' ? 'It is not its turn in the chase' : NOT_YOURS);
   return { ok: true, p: p! };
 }
 
@@ -312,8 +331,14 @@ async function happens(w: Work, p: ChaseParticipant, { exhaustion = 0, feet = 0,
     p.exhaustion = Math.min(6, p.exhaustion + 1);
     let level: number | null | false = p.exhaustion;
     if (sheet) {
+      const was = hitPointsOf(await sheetData(sheet.id));
       level = sheet.gameSystem === 'FIFTH_EDITION' ? await tire(campaignId, sheet.id, { chase: true }) : null;
-      if (typeof level === 'number') did.push({ kind: 'exhaustion', characterId: sheet.id });
+      if (typeof level === 'number') {
+        // The maximum it lowers may take hit points: given back after the level is.
+        const left = hitPointsOf(await sheetData(sheet.id));
+        if (JSON.stringify(was) !== JSON.stringify(left)) did.push({ kind: 'hitPoints', characterId: sheet.id, was, left });
+        did.push({ kind: 'exhaustion', characterId: sheet.id });
+      }
       // The sheet stands at 5 already: as far as this goes.
       if (level === false) level = OUT_AT;
       if (level === null) { problems.push('its sheet keeps no exhaustion'); level = p.exhaustion; }
@@ -435,13 +460,12 @@ async function pass(w: Work, by?: { actor: EconomyActor; typed?: TypedRoll }, fi
   const ending = participantOf(now, now.currentId);
   now.begun = true;
   if (ending) {
-    const owed = w.mode === 'manual' || !isIn(ending) || !(await tires(w, ending)) ? 0 : sprintsOwed(ending, rules);
+    const owed = w.mode === 'manual' || !isIn(ending) || !(await tires(w, ending)) ? 0 : sprintsOwed(ending);
     // What is still on its way for the turn that is over is not met any more; a check that was asked still is.
     now.steps = now.steps.filter((s) => !(s.coming && s.for === ending.id));
     delete ending.complication;
     ending.turn = freshTurn();
-    const check: ChaseCheck = { kind: rules.chaseSprintSave ? 'save' : 'ability', ability: 'con' };
-    for (let n = 0; n < owed && isIn(ending); n++) await due(w, { kind: 'sprint', for: ending.id, check, dc: SPRINT_DC }, n === 0 ? by : undefined);
+    for (let n = 0; n < owed && isIn(ending); n++) await due(w, { kind: 'sprint', for: ending.id, check: { kind: 'ability', ability: 'con' }, dc: SPRINT_DC }, n === 0 ? by : undefined);
   }
   const ofFight = (tokenId: string | null) => now.participants.find((p) => p.tokenId === tokenId && isIn(p)) ?? null;
   const following = nextAfter(now.participants, ending?.id ?? null);
@@ -467,68 +491,92 @@ async function pass(w: Work, by?: { actor: EconomyActor; typed?: TypedRoll }, fi
 
 /** `chase.endTurn`. Beside a fight it is the tracker's End turn, which tells chaseFollowsFight. */
 export async function endChaseTurn(io: Server, actor: EconomyActor, data: ChaseEndTurn): Promise<Outcome<{ advanced: boolean }>> {
-  const held = await readChase(actor.campaignId);
-  if (held?.now.linked) {
-    const { now } = held;
-    const tokenId = participantOf(now, now.currentId)?.tokenId ?? null;
-    if (actor.role !== 'GM' && !tokenId) return refuse(NOT_YOUR_TURN);
-    if (actor.role === 'GM' && getState(actor.campaignId).lairStop) return refuse('The turn is held for a lair: go on in the initiative tracker');
-    if (data.typed) typedTurns.set(actor.campaignId, { turnId: data.turnId, by: { actor, typed: data.typed } });
-    try {
-      return actor.role === 'GM' ? await nextTurn(io, actor, { turnId: data.turnId, skipCards: data.skipCards }) : await endTurn(io, actor, { tokenId: tokenId!, turnId: data.turnId });
-    } finally {
-      typedTurns.delete(actor.campaignId);
-    }
-  }
+  const gm = actor.role === 'GM';
+  const held = await current(actor.campaignId);
+  if (!held) return noChase(actor);
   // Sent twice, or after the turn has passed: nothing ends.
-  if (held && held.now.turnId !== data.turnId) return { ok: true, advanced: false };
+  if (held.now.turnId !== data.turnId) return gm ? { ok: true, advanced: false } : refuse(NOT_YOURS);
+  if (held.now.linked) {
+    if (!gm) {
+      const mine = await acting(await workOn(io, actor, held.now), data);
+      if (!mine.ok) return mine;
+    }
+    if (data.typed) return refuse('Beside a fight the check is made as the turn ends: end it without a total');
+    if (!gm) return endTurn(io, actor, { tokenId: participantOf(held.now, held.now.currentId)!.tokenId!, turnId: data.turnId });
+    if (getState(actor.campaignId).lairStop) return refuse('The turn is held for a lair: go on in the initiative tracker');
+    return nextTurn(io, actor, { turnId: data.turnId, skipCards: data.skipCards });
+  }
   return step(io, actor, 'turn', async (w) => {
-    if (w.now.turnId !== data.turnId) return refuse('That turn is over');
-    const mine = actor.role === 'GM' && !w.now.currentId ? null : await acting(w, { turnId: data.turnId });
+    if (w.now.turnId !== data.turnId) return refuse(gm ? 'That turn is over' : NOT_YOURS);
     // A creature taken out of the chase on its own turn cannot end it: the DM goes on.
-    if (mine && !mine.ok && !(actor.role === 'GM' && !isIn(participantOf(w.now, w.now.currentId)))) return mine;
+    const mine = gm && !isIn(participantOf(w.now, w.now.currentId)) ? null : await acting(w, { turnId: data.turnId });
+    if (mine && !mine.ok) return mine;
     await pass(w, { actor, typed: data.typed });
     return { ok: true, advanced: true };
   });
 }
 
-/** A Constitution total typed with the end of a turn beside a fight, until the pass it belongs to is heard of. */
-const typedTurns = new Map<string, { turnId: string; by: { actor: EconomyActor; typed?: TypedRoll } }>();
-
 /**
- * The tracker's turn is another (services/initiative.ts): the chase beside the fight goes along. A turn gone back to takes back what
- * happened here since it. The fight is over: the chase goes on by itself, in the same order.
+ * The tracker's turn is another (services/initiative.ts): the chase beside the fight goes along.
+ *
+ * - One that begins: the turn passes here too (pass).
+ * - One gone back to, which the chase passed: what happened here since it is taken back.
+ * - Any other gone back to, from before the chase or too long ago: only the marker moves (align), and so it does over the turns that had begun
+ *   already, until the one the chase had come to. Nothing of a turn comes a second time.
+ * - The fight is over: the chase goes on by itself, in the same order, and so does every step it can go back to.
  */
 export async function chaseFollowsFight(io: Server, campaignId: string): Promise<void> {
-  await bestEffort('the chase beside the fight', () => inChase(campaignId, async () => {
-    const held = await readChase(campaignId);
-    if (!held?.now.linked) return;
-    const fight = getState(campaignId);
-    const { now } = held;
-    if (fight.active && (!fight.turnId || fight.turnId === now.turnId)) return;
-    const gm = await gmRoller(campaignId);
-    if (!gm) return;
-    const back = fight.active ? held.back.map((b) => b.chase.linked && b.chase.turnId).lastIndexOf(fight.turnId!) : -1;
-    if (back >= 0) {
-      while (held.back.length > back) await restore(io, gm, held);
+  await bestEffort('the chase beside the fight', async () => {
+    if (!(await chaseRuns(campaignId))) return;
+    await inChase(campaignId, async () => {
+      const held = await readChase(campaignId);
+      if (!held?.now.linked) return;
+      const fight = getState(campaignId);
+      const gm = await gmRoller(campaignId);
+      if (!gm || (fight.active && (!fight.turnId || fight.turnId === held.now.turnId))) return;
+      if (!fight.active) {
+        const { now } = held;
+        apart(held);
+        const before = structuredClone(now);
+        now.turnId = randomUUID();
+        if (!now.currentId) now.currentId = nextAfter(now.participants, null).next?.id ?? null;
+        return keep(await workOn(io, gm, now), held, before, 'fightOver');
+      }
+      const back = held.back.map((b) => b.what === 'turn' && b.chase.turnId).lastIndexOf(fight.turnId!);
+      if (back >= 0) {
+        while (held.back.length > back) await restore(io, gm, held);
+        align(held.now, fight);
+      } else if (begunBefore(fight, held.now.ahead ?? held.now.turnId, held.now.round) || held.now.ahead === fight.turnId) {
+        held.now.ahead ??= held.now.turnId;
+        align(held.now, fight);
+      } else {
+        const before = structuredClone(held.now);
+        // The turn it had come to is gone from the order.
+        delete held.now.ahead;
+        const w = await workOn(io, gm, held.now);
+        sameOrder(held.now, fight.combatants);
+        await pass(w, undefined, { round: fight.round, turnId: fight.turnId!, tokenId: fight.currentTokenId });
+        return keep(w, held, before, 'turn');
+      }
       await writeChase(campaignId, held);
       await sendChase(io, campaignId, held);
-      return;
-    }
-    const before = structuredClone(now);
-    const typed = typedTurns.get(campaignId);
-    const w = await workOn(io, typed?.by.actor ?? gm, now);
-    if (!fight.active) {
-      delete now.linked;
-      now.turnId = randomUUID();
-      if (!now.currentId) now.currentId = nextAfter(now.participants, null).next?.id ?? null;
-      await keep(w, held, before, 'fightOver');
-      return;
-    }
-    sameOrder(now, fight.combatants);
-    await pass(w, typed?.turnId === now.turnId ? typed.by : undefined, { round: fight.round, turnId: fight.turnId!, tokenId: fight.currentTokenId });
-    await keep(w, held, before, 'turn');
-  }));
+    });
+  });
+}
+
+/** Whether the fight's turn now had begun before this one, of this round. */
+function begunBefore(fight: CombatState, turnId: string, round: number): boolean {
+  const at = (turnId: string | undefined) => (fight.turns ?? []).findIndex((t) => t.turnId === turnId);
+  return fight.round < round || (at(fight.turnId) >= 0 && at(fight.turnId) < at(turnId));
+}
+
+/** The marker of the chase where the fight's is, and nothing else. */
+function align(now: Chase, fight: CombatState): void {
+  sameOrder(now, fight.combatants);
+  now.round = fight.round;
+  now.turnId = fight.turnId!;
+  now.currentId = now.participants.find((p) => p.tokenId === fight.currentTokenId && isIn(p))?.id ?? null;
+  if (now.ahead === now.turnId) delete now.ahead;
 }
 
 /** The order of the fight, its initiative with it. */
@@ -654,7 +702,7 @@ export async function startChase(io: Server, actor: EconomyActor, data: ChaseSta
       now.participants = inOrder(now.participants);
       now.currentId = now.participants[0].id;
     }
-    const held: HeldChase = { now, back: [] };
+    const held: HeldChase = { now, back: [], dropped: 0 };
     await writeChase(campaignId, held);
     await sendChase(io, campaignId, held);
     return { ok: true, id: now.id };
@@ -662,7 +710,7 @@ export async function startChase(io: Server, actor: EconomyActor, data: ChaseSta
 }
 
 /** `chase.add`: into the running chase, at their place in its order. */
-export async function addToChase(io: Server, actor: EconomyActor, data: ChaseAdd): Promise<Outcome> {
+export async function addToChase(io: Server, actor: EconomyActor, { stepsLeft, ...data }: ChaseAdd): Promise<Outcome> {
   if (actor.role !== 'GM') return refuse(CHASE_DM_ONLY);
   return step(io, actor, 'add', async (w) => {
     if (w.now.participants.length + data.participants.length > CHASE_PARTICIPANTS_MAX) return refuse(`At most ${CHASE_PARTICIPANTS_MAX} creatures take part`);
@@ -677,11 +725,11 @@ export async function addToChase(io: Server, actor: EconomyActor, data: ChaseAdd
       w.now.currentId = w.now.participants.find((p) => p.tokenId === fight.currentTokenId && isIn(p))?.id ?? null;
     } else w.now.participants = inOrder(w.now.participants);
     return measure(w, data, joined.refs);
-  });
+  }, stepsLeft);
 }
 
 /** `chase.remove`: as if it had never been in it. On its own turn the next one's begins. */
-export async function removeFromChase(io: Server, actor: EconomyActor, participantId: string): Promise<Outcome> {
+export async function removeFromChase(io: Server, actor: EconomyActor, { participantId, stepsLeft }: ChaseOne): Promise<Outcome> {
   if (actor.role !== 'GM') return refuse(CHASE_DM_ONLY);
   return step(io, actor, 'remove', async (w) => {
     const { now } = w;
@@ -697,11 +745,11 @@ export async function removeFromChase(io: Server, actor: EconomyActor, participa
     now.participants = now.participants.filter((p) => p.id !== participantId);
     now.distances = now.distances.filter((d) => d.flees !== participantId && d.follows !== participantId);
     return { ok: true };
-  });
+  }, stepsLeft);
 }
 
 /** `chase.edit`: the DM's numbers and words. */
-export async function editChase(io: Server, actor: EconomyActor, data: ChaseEdit): Promise<Outcome> {
+export async function editChase(io: Server, actor: EconomyActor, { stepsLeft, ...data }: ChaseEdit): Promise<Outcome> {
   if (actor.role !== 'GM') return refuse(CHASE_DM_ONLY);
   return step(io, actor, 'edit', async (w) => {
     const { now } = w;
@@ -736,7 +784,7 @@ export async function editChase(io: Server, actor: EconomyActor, data: ChaseEdit
     }
     if (data.note !== undefined) { if (data.note) now.note = data.note; else delete now.note; }
     return { ok: true };
-  });
+  }, stepsLeft);
 }
 
 /** By initiative again; before the first turn has passed the first in it begins. */
@@ -747,11 +795,11 @@ function reorder(now: Chase): void {
 }
 
 /** `chase.initiative`: a creature's roll, by who plays it or the DM. A player rolls once. */
-export async function rollChaseInitiative(io: Server, actor: EconomyActor, { participantId, typed }: ChaseInitiative): Promise<Outcome<{ total: number }>> {
+export async function rollChaseInitiative(io: Server, actor: EconomyActor, { participantId, typed, stepsLeft }: ChaseInitiative): Promise<Outcome<{ total: number }>> {
   return step(io, actor, 'initiative', async (w) => {
     const p = participantOf(w.now, participantId);
     const no = await mayAct(w, p);
-    if (no) return refuse(no === NOT_YOUR_TURN ? 'That is not a creature of yours in the chase' : no);
+    if (no) return refuse(no);
     if (w.now.linked) return refuse('The order is the fight\'s: roll in the initiative tracker');
     if (actor.role !== 'GM' && p!.initiative !== null) return refuse('Your initiative is rolled already. Ask the DM to change it.');
     const { token, sheet, mapId } = castOf(w.cast, p!);
@@ -774,13 +822,13 @@ export async function rollChaseInitiative(io: Server, actor: EconomyActor, { par
     p!.initiative = made.roll.result;
     reorder(w.now);
     return { ok: true, total: made.roll.result };
-  });
+  }, stepsLeft);
 }
 
 // ── A turn ──
 
 /** `chase.move`: sprint, go, or both. A player goes no farther than the turn allows; the DM's word goes past it. */
-export async function moveInChase(io: Server, actor: EconomyActor, data: ChaseMove): Promise<Outcome<{ feet: number; feetLeft: number | null; warning?: string }>> {
+export async function moveInChase(io: Server, actor: EconomyActor, { stepsLeft, ...data }: ChaseMove): Promise<Outcome<{ feet: number; feetLeft: number | null; warning?: string }>> {
   return step(io, actor, 'move', async (w) => {
     const turn = await acting(w, data);
     if (!turn.ok) return turn;
@@ -792,6 +840,7 @@ export async function moveInChase(io: Server, actor: EconomyActor, data: ChaseMo
     if (!data.sprint && feet === 0) return refuse(`${p.name} has no feet left this turn`);
     let warning: string | undefined;
     if (data.sprint) {
+      if (data.bonus && p.turn.bonus) return refuse('The bonus action is used this turn.');
       if (w.now.linked && p.tokenId) {
         // Beside a fight the sprint is its Dash, with the slot and the refusals of one.
         const dashed = await useStandardAction(io, actor, { tokenId: p.tokenId, action: 'dash', ...(data.bonus && { slot: 'bonus' as const }) });
@@ -802,17 +851,18 @@ export async function moveInChase(io: Server, actor: EconomyActor, data: ChaseMo
         if (p.turn.acted && actor.role !== 'GM') return refuse('The action is used this turn.');
         p.turn.acted = true;
       }
+      if (data.bonus) p.turn.bonus = true;
       p.sprints += 1;
       p.turn.sprints += 1;
     }
     p.turn.moved += feet;
     w.now.distances = movedBy(w.now.distances, p, feet);
     return { ok: true, feet, feetLeft: feetLeft(p), ...(warning && { warning }) };
-  });
+  }, stepsLeft);
 }
 
 /** `chase.search`: a hunter's action; its Perception total counts in place of its passive one until the round is over. */
-export async function searchInChase(io: Server, actor: EconomyActor, data: ChaseSearch): Promise<Outcome<{ total: number }>> {
+export async function searchInChase(io: Server, actor: EconomyActor, { stepsLeft, ...data }: ChaseSearch): Promise<Outcome<{ total: number }>> {
   return step(io, actor, 'search', async (w) => {
     const turn = await acting(w, data);
     if (!turn.ok) return turn;
@@ -831,13 +881,13 @@ export async function searchInChase(io: Server, actor: EconomyActor, data: Chase
     p.turn.acted = true;
     p.searched = result.total;
     return { ok: true, total: result.total };
-  });
+  }, stepsLeft);
 }
 
 // ── The DM's word on what waits ──
 
 /** `chase.complication`. Shown to the DM first but where the app does it all; its own turn has begun: it is met at once then. */
-export async function rollComplication(io: Server, actor: EconomyActor, { participantId, total }: ChaseComplication): Promise<Outcome<{ text: string; roll: number; stepId: string | null }>> {
+export async function rollComplication(io: Server, actor: EconomyActor, { participantId, total, stepsLeft }: ChaseComplication): Promise<Outcome<{ text: string; roll: number; stepId: string | null }>> {
   if (actor.role !== 'GM') return refuse(CHASE_DM_ONLY);
   return step(io, actor, 'complication', async (w) => {
     const waits = w.now.steps.find((s) => s.kind === 'complication');
@@ -847,22 +897,22 @@ export async function rollComplication(io: Server, actor: EconomyActor, { partic
     if (!made.ok) return made;
     if (made.step && w.mode === 'auto' && p.id === w.now.currentId) await meets(w, made.step);
     return { ok: true, text: made.text, roll: made.roll, stepId: made.step?.id ?? null };
-  });
+  }, stepsLeft);
 }
 
 /** `chase.escape`: one that flees tries to get away now, whoever has it in sight. */
-export async function escapeNow(io: Server, actor: EconomyActor, participantId: string): Promise<Outcome> {
+export async function escapeNow(io: Server, actor: EconomyActor, { participantId, stepsLeft }: ChaseOne): Promise<Outcome> {
   if (actor.role !== 'GM') return refuse(CHASE_DM_ONLY);
   return step(io, actor, 'escape', async (w) => {
     const p = participantOf(w.now, participantId);
     if (!p || !isIn(p) || p.side !== 'flees') return refuse('Only one that flees can get away');
     await tryToEscape(w, p);
     return { ok: true };
-  });
+  }, stepsLeft);
 }
 
 /** `chase.settle`. */
-export async function settleStep(io: Server, actor: EconomyActor, data: ChaseSettle): Promise<Outcome> {
+export async function settleStep(io: Server, actor: EconomyActor, { stepsLeft, ...data }: ChaseSettle): Promise<Outcome> {
   if (actor.role !== 'GM') return refuse(CHASE_DM_ONLY);
   return step(io, actor, 'settle', async (w) => {
     const s = w.now.steps.find((one) => one.id === data.stepId);
@@ -889,7 +939,7 @@ export async function settleStep(io: Server, actor: EconomyActor, data: ChaseSet
     if (s.coming) p.complication = s.text;
     await checkDone(w, s, { total: data.total ?? null, success: data.passed ?? data.total! >= s.dc! });
     return { ok: true };
-  });
+  }, stepsLeft);
 }
 
 // ── Back ──
@@ -954,25 +1004,24 @@ async function undone(io: Server, gm: EconomyActor, did: ChaseDid): Promise<stri
 /** `chase.undo`: the last step; for a player their own move, while nothing came after it. A turn the tracker passed goes back there. */
 export async function undoChase(io: Server, actor: EconomyActor, { stepsLeft }: ChaseUndo): Promise<Outcome<{ undone: string; warning?: string }>> {
   const { campaignId } = actor;
-  if (actor.role !== 'GM' && actor.role !== 'PLAYER') return refuse(CHASE_DM_ONLY);
-  const turnOfFight = await readChase(campaignId).then((held) => {
-    const last = held?.back[held.back.length - 1];
-    return actor.role === 'GM' && held?.now.linked && last?.chase.linked && last.chase.turnId !== held.now.turnId && (stepsLeft ?? held.back.length) === held.back.length;
-  });
-  if (turnOfFight) {
-    // The tracker's turn goes back, and the chase with it (chaseFollowsFight).
-    const back = await previousTurn(io, actor, {});
-    return back.ok ? { ok: true, undone: 'turn' } : back;
+  const isGm = actor.role === 'GM';
+  const seen = isGm ? await current(campaignId) : null;
+  if (seen && stale(actor, seen, stepsLeft)) return refuse(LOOK_AGAIN);
+  if (seen?.now.linked && seen.back[seen.back.length - 1]?.what === 'turn') {
+    // The tracker's turn goes back, and the chase with it (chaseFollowsFight): this one, so that of two presses one counts.
+    const back = await previousTurn(io, actor, { turnId: seen.now.turnId });
+    return !back.ok ? back : back.advanced ? { ok: true, undone: 'turn' } : refuse(LOOK_AGAIN);
   }
   return inChase(campaignId, async () => {
-    const held = await readChase(campaignId);
-    if (!held) return refuse(NO_CHASE);
+    const held = await current(campaignId);
+    if (!held) return noChase(actor);
+    if (stale(actor, held, stepsLeft ?? (seen ? stepsLeftOf(seen) : undefined))) return refuse(LOOK_AGAIN);
     const last = held.back[held.back.length - 1];
-    const gm = actor.role === 'GM' ? actor : await gmRoller(campaignId);
-    if (!gm || (actor.role !== 'GM' && (last?.what !== 'move' || last.by !== actor.userId))) return refuse('Only the DM can take that back now');
+    const gm = isGm ? actor : await gmRoller(campaignId);
+    if (!gm || (!isGm && (last?.what !== 'move' || last.by !== actor.userId))) return refuse(NOT_YOURS);
     if (!last) return refuse('There is nothing to take back');
-    if (actor.role === 'GM' && stepsLeft !== undefined && stepsLeft !== held.back.length) return refuse('Something else has happened since: look again');
     const problems = await restore(io, gm, held);
+    if (held.now.linked) align(held.now, getState(campaignId));
     await writeChase(campaignId, held);
     await reask(io, campaignId, held);
     await sendChase(io, campaignId, held);
@@ -981,18 +1030,18 @@ export async function undoChase(io: Server, actor: EconomyActor, { stepsLeft }: 
 }
 
 /** `chase.end`. With `fight` the order, the initiative and whoever is still in it go on as a fight; beside one it simply goes on. */
-export async function endChase(io: Server, actor: EconomyActor, { fight }: ChaseEnd): Promise<Outcome<{ started?: boolean; without?: string[] }>> {
+export async function endChase(io: Server, actor: EconomyActor, { fight, stepsLeft }: ChaseEnd): Promise<Outcome<{ started?: boolean; without?: string[] }>> {
   if (actor.role !== 'GM') return refuse(CHASE_DM_ONLY);
   const { campaignId } = actor;
   const held = await inChase(campaignId, async () => {
-    const was = await readChase(campaignId);
-    if (!was) return null;
+    const was = await current(campaignId);
+    if (!was || stale(actor, was, stepsLeft)) return was ? LOOK_AGAIN : NO_CHASE;
     await closeAsked({ io, campaignId }, was.now.steps);
     await writeChase(campaignId, null);
     await sendChase(io, campaignId, null);
     return was;
   });
-  if (!held) return refuse(NO_CHASE);
+  if (typeof held === 'string') return refuse(held);
   if (!fight || held.now.linked || getState(campaignId).active) return { ok: true };
   const cast = await readCast(campaignId, held.now.participants);
   const fighters = held.now.participants.filter((p) => isIn(p) || p.state === 'caught');
@@ -1028,10 +1077,13 @@ export async function resendChase(io: Server, campaignId: string, socket: { id: 
 }
 
 /** What players are sent of the table may be another: a token shown, hidden or moved, or another scene. */
-export const chaseAfterTable = (campaignId: string): void => inBackground('the chase as it is seen', () => inChase(campaignId, async () => {
-  const held = await readChase(campaignId);
-  if (held) await sendChase(getSocketInstance(), campaignId, held, null, true);
-}));
+export const chaseAfterTable = (campaignId: string): void => inBackground('the chase as it is seen', async () => {
+  if (!(await chaseRuns(campaignId))) return;
+  await inChase(campaignId, async () => {
+    const held = await readChase(campaignId);
+    if (held) await sendChase(getSocketInstance(), campaignId, held, null, true);
+  });
+});
 
 const looking = new Set<string>();
 let unhook: (() => void) | null = null;
@@ -1041,12 +1093,12 @@ export function registerChaseHooks(): void {
   // A fight whose last combatant was deleted is over as one the DM ends.
   const emptied = onFightEmptied((campaignId) => inBackground('the chase beside the fight', () => chaseFollowsFight(getSocketInstance(), campaignId)));
   const written = onMapWritten((mapId) => {
-    if (looking.has(mapId)) return;
-    looking.add(mapId);
+    const campaignId = chaseSeenOn(mapId);
+    if (!campaignId || looking.has(campaignId)) return;
+    looking.add(campaignId);
     inBackgroundAfter('the chase as it is seen', 250, async () => {
-      looking.delete(mapId);
-      const map = await prisma.map.findUnique({ where: { id: mapId }, select: { campaignId: true } });
-      if (map) chaseAfterTable(map.campaignId);
+      looking.delete(campaignId);
+      chaseAfterTable(campaignId);
     });
   });
   unhook = () => { emptied(); written(); };

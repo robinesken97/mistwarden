@@ -3432,9 +3432,31 @@ describe('a chase with a hidden hunter, notes and something in the way', () => {
 
   afterAll(async () => {
     await ask('gm', 'chase.end', {});
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
     await prisma.campaignTable.deleteMany({ where: { campaignId } });
     clearState(campaignId);
     setState(campaignId, fight);
+  });
+
+  it('a creature whose token is gone is unknown until the GM shows it, and then by no name its token hid', async () => {
+    await ask('gm', 'chase.end', {});
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === HIDDEN_TOKEN ? { ...t, visible: true, nameHidden: true } : t))) } });
+    await ask('gm', 'chase.start', { participants: [{ tokenId: 'pc', side: 'flees' }, { tokenId: 'orc', side: 'follows' }, { tokenId: HIDDEN_TOKEN, side: 'follows' }] });
+    const names = (who: Who) => (of(heard[who]).at(-1)?.participants as Array<{ name: string }> | undefined)?.map((p) => p.name);
+    await barrier();
+    for (const who of MEMBERS) expect(names(who)).toEqual(['Aldra', 'Orc', 'Unknown creature']);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().filter((t) => t.id !== HIDDEN_TOKEN)) } });
+    const lurker = (of(heard.gm).at(-1)!.participants as Array<{ id: string; tokenId: string }>).find((p) => p.tokenId === HIDDEN_TOKEN)!.id;
+    await ask('gm', 'chase.edit', { note: 'its token is gone' });
+    await barrier();
+    for (const who of MEMBERS) expect(names(who)).toEqual(['Aldra', 'Orc']);
+    await ask('gm', 'chase.edit', { participantId: lurker, patch: { shown: true } });
+    await barrier();
+    for (const who of MEMBERS) {
+      expect(names(who)).toEqual(['Aldra', 'Orc', 'Unknown creature']);
+      // Its token stood in sight before, so its id is no news.
+      expect(found(JSON.stringify(heard[who]), { 'token name': HIDDEN_FORMS['token name'], 'sheet name': HIDDEN_FORMS['sheet name'] })).toEqual([]);
+    }
   });
 
   it('is told to the GM whole, so what is missing below is meaningful', () => {

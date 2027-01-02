@@ -77,6 +77,7 @@ import { inventoryRowFrom } from './itemGive';
 import { endOpportunity, skipCardsOf } from './reactions';
 import { answerDamage, requestCombat } from './combatEvents';
 import { emitHitPoints } from './sheetHp';
+import { forgetChases } from './chaseState';
 import { closeUnanswered } from './unansweredCards';
 import { spellAreaJson } from './spellSeed';
 import { PRACTICE_YARD_SHEETS } from './practiceSheets';
@@ -1184,6 +1185,7 @@ export async function resetPracticeCampaign(campaignId: string, gmId: string): P
       return { reset: true, mapId };
     }, { timeout: 20_000 });
     if (!outcome.reset) await removeFiles(filesOf(stored));
+    else forgetChases(campaignId);
     return outcome;
   } catch (error) {
     await removeFiles(filesOf(stored));

@@ -172,8 +172,6 @@ export interface RuleParams {
   skillOtherAbility?: boolean;
   containerCapacity?: boolean;
   moralePrompts?: boolean;
-  chaseSprintLimit?: boolean;
-  chaseSprintSave?: boolean;
   chaseComplications?: 'turn' | 'round' | 'off';
   chaseExhaustionRest?: 'short' | 'long';
   chaseOpportunityAttacks?: boolean;

@@ -76,8 +76,6 @@ export const RulesSchema = z.object({
   skillOtherAbility: z.boolean({ error: 'skillOtherAbility must be true or false' }).optional(),
   containerCapacity: z.boolean({ error: 'containerCapacity must be true or false' }).optional(),
   moralePrompts: z.boolean({ error: 'moralePrompts must be true or false' }).optional(),
-  chaseSprintLimit: z.boolean({ error: 'chaseSprintLimit must be true or false' }).optional(),
-  chaseSprintSave: z.boolean({ error: 'chaseSprintSave must be true or false' }).optional(),
   chaseComplications: z.enum(CHASE_COMPLICATIONS, { error: 'chaseComplications must be turn, round or off' }).optional(),
   chaseExhaustionRest: z.enum(CHASE_EXHAUSTION_RESTS, { error: 'chaseExhaustionRest must be short or long' }).optional(),
   chaseOpportunityAttacks: z.boolean({ error: 'chaseOpportunityAttacks must be true or false' }).optional(),

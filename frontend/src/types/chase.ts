@@ -14,8 +14,8 @@ export type ChaseParticipantState = 'in' | 'escaped' | 'caught' | 'gaveUp' | 'sp
 export type ChaseSpeedKind = 'walk' | 'fly' | 'swim' | 'climb' | 'burrow' | 'mount';
 /** `feet` null: nobody knows it. `byHand`: the DM's number, which no sheet changes. */
 export interface ChaseSpeed { kind: ChaseSpeedKind; feet: number | null; byHand?: true }
-/** `lost`: the feet something in the way takes from this turn. `acted`: a sprint or a search used the action. */
-export interface ChaseTurn { moved: number; sprints: number; lost: number; acted?: true }
+/** `lost`: the feet something in the way takes from this turn. `acted`: a sprint or a search used the action, `bonus`: a sprint the bonus action. */
+export interface ChaseTurn { moved: number; sprints: number; lost: number; acted?: true; bonus?: true }
 /** Of two participants, by their ids. */
 export interface ChaseDistance { flees: string; follows: string; feet: number }
 
@@ -38,6 +38,8 @@ export interface ChaseParticipantForGm extends Named, Numbers {
   /** The DM's word: known to every player, or to none. Left out, to whoever was sent its token. */
   shown?: boolean;
   knownTo?: string[];
+  /** Its name is hidden from the players. */
+  masked?: true;
   /** The DM's word on whether the hunters have it in sight; left out, as the map says. */
   sight?: 'seen' | 'unseen';
   edge?: { mode: 'advantage' | 'disadvantage'; why?: string };
@@ -95,6 +97,8 @@ export interface ChaseForGm extends Common<ChaseParticipantForGm> {
   /** Nobody flees any more, or nobody follows. */
   over: boolean;
   owed: number;
+  /** What each of the DM's events that is a step names, so that a second press does nothing. */
+  stepsLeft: number;
   undo: { what: string; stepsLeft: number } | null;
 }
 export interface ChaseForPlayer extends Common<ChaseParticipantForPlayer> {
@@ -110,6 +114,9 @@ export const isGmChase = (chase: ChaseForGm | ChaseForPlayer): chase is ChaseFor
 
 // ── What the client sends ──
 
+/** On the DM's events: `stepsLeft` of the chase as it is on the page. Refused where something has happened since. */
+interface Pressed { stepsLeft?: number }
+
 type Typed = { total: number; natural?: 1 | 20 };
 type SpeedChoice = { kind?: ChaseSpeedKind; feet?: number };
 export type ChaseJoining = ({ tokenId: string } | { characterId: string }) & { side: ChaseSide; speed?: SpeedChoice; initiative?: number; shown?: boolean };
@@ -117,8 +124,8 @@ export type ChaseJoining = ({ tokenId: string } | { characterId: string }) & { s
 interface Distances { distance?: number; distances?: ChaseDistance[] }
 /** `table`: the app's own for a town or the wild, one of the campaign's by id, or none. */
 export interface ChaseStartRequest extends Distances { participants: ChaseJoining[]; table?: 'town' | 'wild' | (string & {}) | null; note?: string }
-export interface ChaseAddRequest extends Distances { participants: ChaseJoining[] }
-export interface ChaseEditRequest {
+export interface ChaseAddRequest extends Distances, Pressed { participants: ChaseJoining[] }
+export interface ChaseEditRequest extends Pressed {
   participantId?: string;
   /** `null` takes the DM's word back. */
   patch?: {
@@ -130,13 +137,15 @@ export interface ChaseEditRequest {
   table?: 'town' | 'wild' | (string & {}) | null;
   note?: string;
 }
-export interface ChaseMoveRequest { participantId: string; turnId: string; /** Left out: all it has left. */ feet?: number; sprint?: true; /** The sprint as a bonus action. */ bonus?: true }
-export interface ChaseEndTurnRequest { turnId: string; typed?: Typed; skipCards?: boolean }
-export interface ChaseSearchRequest { participantId: string; turnId: string; typed?: Typed }
-export interface ChaseInitiativeRequest { participantId: string; typed?: Typed }
-export interface ChaseComplicationRequest { participantId?: string; /** What the table's die showed. */ total?: number }
+export interface ChaseMoveRequest extends Pressed { participantId: string; turnId: string; /** Left out: all it has left. */ feet?: number; sprint?: true; /** The sprint as a bonus action. */ bonus?: true }
+export interface ChaseOneRequest extends Pressed { participantId: string }
+export interface ChaseEndRequest extends Pressed { fight?: true }
+export interface ChaseEndTurnRequest { turnId: string; /** Not beside a fight. */ typed?: Typed; skipCards?: boolean }
+export interface ChaseSearchRequest extends Pressed { participantId: string; turnId: string; typed?: Typed }
+export interface ChaseInitiativeRequest extends Pressed { participantId: string; typed?: Typed }
+export interface ChaseComplicationRequest extends Pressed { participantId?: string; /** What the table's die showed. */ total?: number }
 /** One of `skip`, `ask`, `passed`, `total` and `apply`. */
-export interface ChaseSettleRequest {
+export interface ChaseSettleRequest extends Pressed {
   stepId: string; skip?: true; ask?: true; passed?: boolean; total?: number;
   apply?: { exhaustion?: number; feet?: number; damage?: Array<{ amount: number; type: DamageType | null }>; effects?: false };
 }

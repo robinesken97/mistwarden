@@ -30,6 +30,7 @@ import { clearState, getState, setState, type CombatantEntry } from '../initiati
 import { forgetSentOrders } from '../../services/initiative';
 import { clearOffers, offerReaction } from '../../services/reactions';
 import { clearRestOffers, offerRests, openRestOffers } from '../../services/restOffers';
+import { writeChase, type HeldChase } from '../../services/chaseState';
 import { clearTurnings } from '../../services/turnUndead';
 import { propose } from '../../services/deathSaveProposals';
 import { getSocketInstance } from '../utils';
@@ -105,7 +106,7 @@ async function chase(side: 'flees' | 'follows' = 'flees', moved?: true): Promise
     id: randomUUID(), round: 1, participants: [taking(heroIn, 'hero', heroId, side), taking(foeIn, 'foe', null, side === 'flees' ? 'follows' : 'flees')],
     distances: [side === 'flees' ? { flees: heroIn, follows: foeIn, feet: 60 } : { flees: foeIn, follows: heroIn, feet: 60 }], currentId: heroIn, turnId: chaseTurn, steps: [], tableId: null,
   };
-  await prisma.campaign.update({ where: { id: campaignId }, data: { chase: toJson({ now, back: moved ? [{ chase: now, what: 'move', by: ids.player, did: [] }] : [] }) } });
+  await writeChase(campaignId, { now: now as unknown as HeldChase['now'], back: moved ? [{ chase: now as unknown as HeldChase['now'], what: 'move', by: ids.player, did: [] }] : [], dropped: 0 });
   // The map written before this test is looked at a moment later (services/chase.ts registerChaseHooks), which sends a chase put in place without a send.
   await backgroundWork.finished();
 }
@@ -344,7 +345,7 @@ beforeEach(async () => {
   // Under the map's lock: a write of the row before, still on its way, would put its own copy back.
   await withMapsLocked([mapId], (tx) => tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), wallSegments: toJson([door]) } }));
   await automation({});
-  await prisma.$executeRaw`UPDATE "Campaign" SET "chase" = NULL WHERE id = ${campaignId}`;
+  await writeChase(campaignId, null);
   for (const [id, name] of [[heroId, 'Fern'], [allyId, 'Wren']]) await prisma.character.update({ where: { id }, data: { data: toJson(sheet(name)) } });
   forgetSentOrders();
   setState(campaignId, { active: true, round: 1, currentTokenId: 'hero', turnId: 't1', combatants: [entry('hero', heroId), entry('ally', allyId), entry('foe', null)] });

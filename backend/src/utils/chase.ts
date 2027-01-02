@@ -7,10 +7,8 @@
  * come from two sides. One that flees moves away from every hunter, a hunter comes nearer to everyone it hunts, and never past them.
  */
 
-import { z } from 'zod';
 import type { RolledDamage } from '../services/randomTables';
 import type { Hindrance, TableEffect } from '../validators/randomTables';
-import type { TableRules } from './rules/tableRules';
 
 export const CHASE_SIDES = ['flees', 'follows'] as const;
 export type ChaseSide = (typeof CHASE_SIDES)[number];
@@ -31,7 +29,7 @@ export const SPRINT_DC = 10;
 export const OUT_AT = 5;
 
 /** What a creature did on the turn now, or since its last one ended (`lost`). */
-export interface ChaseTurn { moved: number; sprints: number; /** Feet a complication takes from its turn. */ lost: number; /** The action is used: a sprint or a search. */ acted?: true }
+export interface ChaseTurn { moved: number; sprints: number; /** Feet a complication takes from its turn. */ lost: number; /** The action is used: a sprint or a search. */ acted?: true; /** So is the bonus action, for a sprint. */ bonus?: true }
 
 export interface ChaseParticipant {
   id: string;
@@ -55,6 +53,8 @@ export interface ChaseParticipant {
   shown?: boolean;
   /** The players who were sent its token while the chase ran, by user id. */
   knownTo?: string[];
+  /** Its name is hidden from the players, as its token says or said before it was gone. */
+  masked?: true;
   /** The DM's word on whether those who follow have it in sight; left out, as the map says. */
   sight?: 'seen' | 'unseen';
   /** What the DM says helps or hinders it in getting away. */
@@ -107,6 +107,8 @@ export interface Chase {
   turnId: string;
   /** The fight of the initiative tracker gives the turns (`turnId` is its own). */
   linked?: true;
+  /** The tracker's turn was gone back to one from before the chase: the turn it had come to. Until then the turns that pass have begun already. */
+  ahead?: string;
   steps: ChaseStep[];
   /** The campaign's table of complications; null for none. */
   tableId: string | null;
@@ -129,8 +131,7 @@ export function feetLeft(p: Pick<ChaseParticipant, 'speed' | 'turn'>, sprints = 
 }
 
 /** How many of this turn's sprints were beyond the free ones, each of which asks for a check as the turn ends. */
-export const sprintsOwed = (p: ChaseParticipant, rules: Pick<TableRules, 'chaseSprintLimit'>): number =>
-  (rules.chaseSprintLimit ? Math.min(p.turn.sprints, Math.max(0, p.sprints - p.freeSprints)) : 0);
+export const sprintsOwed = (p: ChaseParticipant): number => Math.min(p.turn.sprints, Math.max(0, p.sprints - p.freeSprints));
 
 export const freeSprintsOf = (conModifier: number): number => Math.max(1, 3 + conModifier);
 
@@ -163,49 +164,5 @@ export function hazardOf(steps: ReadonlyArray<{ result: string; given?: { hindra
     text: steps.map((s) => s.result).join(' ').slice(0, 1000),
     ...(hindrance?.check && { check: check as ChaseCheck, dc }),
     ...(Object.keys(cost).length > 0 && { cost }),
-  };
-}
-
-// ── In a campaign archive ──
-
-const text = (max: number) => z.string().max(max);
-const count = (max: number) => z.number().int().min(0).max(max);
-const ArchivedParticipant = z.object({
-  id: text(100).min(1), side: z.enum(CHASE_SIDES), tokenId: text(100).nullable().catch(null), name: text(200), state: z.enum(CHASE_STATES),
-  initiative: z.number().min(-1000).max(1000).nullable().catch(null),
-  speed: z.object({ kind: z.enum(CHASE_SPEEDS), feet: count(10_000).nullable(), byHand: z.literal(true).optional() }).strip(),
-  freeSprints: count(100), sprints: count(1000), exhaustion: count(6),
-  turn: z.object({ moved: count(CHASE_FEET_MAX), sprints: count(100), lost: count(CHASE_FEET_MAX), acted: z.literal(true).optional() }).strip().catch(freshTurn),
-  shown: z.boolean().optional().catch(undefined), sight: z.enum(['seen', 'unseen']).optional().catch(undefined),
-  edge: z.object({ mode: z.enum(['advantage', 'disadvantage']), why: text(200).optional() }).strip().optional().catch(undefined),
-  note: text(1000).optional().catch(undefined),
-}).strip();
-const ArchivedChase = z.object({
-  round: z.number().int().min(1).max(100_000), participants: z.array(ArchivedParticipant).min(1).max(CHASE_PARTICIPANTS_MAX),
-  distances: z.array(z.object({ flees: text(100), follows: text(100), feet: count(CHASE_FEET_MAX) }).strip()).max(CHASE_PARTICIPANTS_MAX ** 2),
-  currentId: text(100).nullable().catch(null), tableId: text(100).nullable().catch(null), note: text(4000).optional().catch(undefined), begun: z.literal(true).optional().catch(undefined),
-}).strip();
-
-/** The chase as an archive carries it: no steps that wait, no way back, nobody's account, and no sheet, which an archive has none of. */
-export function chaseForArchive(chase: Chase | null): object | null {
-  if (!chase) return null;
-  const { round, participants, distances, currentId, tableId, note, begun } = chase;
-  return {
-    round, distances, currentId, tableId, ...(note && { note }), ...(begun && { begun }),
-    participants: participants.map(({ characterId: _sheet, knownTo: _known, speeds: _speeds, complication: _way, searched: _search, ...p }) => p),
-  };
-}
-
-/** An archive's chase in the import's campaign, by its tokens' and its table's new ids; null for none that can be read. A creature whose token did not come along stays by its name. */
-export function importedChase(raw: unknown, newId: () => string, tokenOf: (id: string) => string | undefined, tableOf: (id: string) => string | undefined): Chase | null {
-  const parsed = ArchivedChase.safeParse(raw);
-  if (!parsed.success) return null;
-  const { participants, distances, currentId, tableId, ...rest } = parsed.data;
-  const ids = new Map(participants.map((p) => [p.id, newId()]));
-  const sides = new Map(participants.map((p) => [p.id, p.side]));
-  return {
-    ...rest, id: newId(), turnId: newId(), steps: [], tableId: (tableId && tableOf(tableId)) || null, currentId: (currentId && ids.get(currentId)) || null,
-    participants: participants.map((p) => ({ ...p, id: ids.get(p.id)!, tokenId: (p.tokenId && tokenOf(p.tokenId)) || null, characterId: null, speeds: {}, speed: { ...p.speed, byHand: true } })),
-    distances: distances.flatMap((d) => (sides.get(d.flees) === 'flees' && sides.get(d.follows) === 'follows' ? [{ flees: ids.get(d.flees)!, follows: ids.get(d.follows)!, feet: d.feet }] : [])),
   };
 }

@@ -61,7 +61,7 @@ export function registerChaseHandlers(io: Server, socket: AuthenticatedSocket): 
   /** CHASE.REMOVE — the GM takes a creature off the list (ChaseOneSchema). */
   socket.on('chase.remove', (data: unknown, ack?: unknown) => {
     if (socket.role !== 'GM') { refused(data, ack); return; }
-    void handle('chase.remove', ChaseOneSchema, data, ack, (d) => removeFromChase(io, actor(), d.participantId));
+    void handle('chase.remove', ChaseOneSchema, data, ack, (d) => removeFromChase(io, actor(), d));
   });
 
   /** CHASE.EDIT — the GM sets a creature's numbers, its way out, who knows of it, what helps it, the distances, the table or the note by hand (ChaseEditSchema). */
@@ -79,7 +79,7 @@ export function registerChaseHandlers(io: Server, socket: AuthenticatedSocket): 
   /** CHASE.ESCAPE — the GM has one that flees try to get away now (ChaseOneSchema). */
   socket.on('chase.escape', (data: unknown, ack?: unknown) => {
     if (socket.role !== 'GM') { refused(data, ack); return; }
-    void handle('chase.escape', ChaseOneSchema, data, ack, (d) => escapeNow(io, actor(), d.participantId));
+    void handle('chase.escape', ChaseOneSchema, data, ack, (d) => escapeNow(io, actor(), d));
   });
 
   /** CHASE.SETTLE — the GM's word on a step that waits: dropped, asked, decided or applied (ChaseSettleSchema). */

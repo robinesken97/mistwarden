@@ -36,6 +36,7 @@ import { clearTurnings, openTurnCards, turnUndead } from '../../services/turnUnd
 import { tellDeath } from '../../services/deathNotice';
 import { tellCurses } from '../../services/itemCurses';
 import { tellSecretsChanged } from '../../services/itemSecrets';
+import { writeChase, type HeldChase } from '../../services/chaseState';
 import { clearEventPrompts } from '../../services/eventPrompts';
 import { clearRollRequests, openRollRequests, requestCheck } from '../../services/rollRequests';
 import { RateLimiter } from '../shared';
@@ -120,10 +121,10 @@ const MAP_CONTENTS = {
 /** A chase (services/chase.ts) put in place before each test: token A, the player's, flees from token B, and something on the chase's table waits for A. */
 const [fleeingId, huntingId, stepId, chaseTableId] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
 const taking = (id: string, tokenId: string, side: 'flees' | 'follows') => ({ id, side, tokenId, characterId: null, name: tokenId, state: 'in', initiative: null, speeds: {}, speed: { kind: 'walk', feet: 30, byHand: true }, freeSprints: 3, sprints: 0, turn: { moved: 0, sprints: 0, lost: 0 }, exhaustion: 0 });
-const chase = () => toJson({ back: [], now: {
+const chase = () => ({ back: [], dropped: 0, now: {
   id: randomUUID(), round: 1, participants: [taking(fleeingId, tokenA, 'flees'), taking(huntingId, tokenB, 'follows')], distances: [{ flees: fleeingId, follows: huntingId, feet: 60 }],
   currentId: fleeingId, turnId: randomUUID(), steps: [{ id: stepId, kind: 'hazard', for: fleeingId, coming: true, text: 'A cart', cost: { feet: 5 } }], tableId: chaseTableId,
-} });
+} }) as unknown as HeldChase;
 
 /** One payload per GM-only event, naming things that exist. */
 const PAYLOADS: Record<string, () => unknown> = {
@@ -361,7 +362,7 @@ beforeEach(async () => {
   await prisma.mapArea.create({ data: { id: trapId, mapId, authorId: userIds[0], shape: 'cube', anchorX: 525, anchorY: 525, sizeFt: 5, kind: 'trigger', hiddenFromPlayers: true, detectDc: 15, disableDc: 15 } });
   await prisma.campaignTable.deleteMany({ where: { campaignId } });
   await prisma.campaignTable.create({ data: { id: chaseTableId, campaignId, name: 'In the way', die: 'd4', rows: toJson([{ from: 1, to: 4, text: 'A cart' }]) } });
-  await prisma.campaign.update({ where: { id: campaignId }, data: { chase: chase() } });
+  await writeChase(campaignId, chase());
   await prisma.activeEffect.deleteMany({ where: { campaignId } });
   pendingEffectId = (await prisma.activeEffect.create({
     data: { campaignId, targetTokenId: tokenA, pending: true, effect: { name: 'Bane', source: { kind: 'spell', name: 'Bane' }, modifiers: [] } },
@@ -513,7 +514,7 @@ describe('the DM, sending the same payloads', () => {
     // Asks characters with a sheet alone.
     if (event === 'stealth.ask.party') await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([{ ...token(tokenD), controlledBy: userIds[1], characterId, layer: 'token' }]) } });
     beforeTheFight(event);
-    if (event === 'chase.start') { await prisma.campaign.update({ where: { id: campaignId }, data: { chase: Prisma.DbNull } }); clearState(campaignId); }
+    if (event === 'chase.start') { await writeChase(campaignId, null); clearState(campaignId); }
     // Nobody is told of the end of a chase they were sent nothing of.
     if (event === 'chase.end') { const told = waitForEvent(player, 'chase.state'); player.emit('chase.request_state'); await told; }
     // Whichever comes first: the table hearing it, or the GM being told no.
