@@ -147,7 +147,7 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
   const before = parts.length;
   for (const mod of srdSpellEffect(spell.name)?.modifiers ?? []) {
     if (mod.kind !== 'bonus' || typeof mod.amount !== 'number') continue;
-    if (mod.target === 'ac') parts.push(`+${mod.amount} AC`);
+    if (mod.target === 'ac') parts.push(`${mod.amount < 0 ? '−' : '+'}${Math.abs(mod.amount)} AC`);
     if (mod.target === 'hpMax') parts.push(`+${mod.amount} hit points`);
   }
   const numbered = parts.length > before;

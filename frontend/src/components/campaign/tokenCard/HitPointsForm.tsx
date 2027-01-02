@@ -36,7 +36,7 @@ import { useCharacterHp, useEffectsOfToken, useGameStore } from '@/stores/gameSt
 import { withAutomationDefaults } from '@/constants/automation';
 import { defendedNpcHit } from '@/utils/rules/effects/evaluate';
 import { itemHit } from '@/utils/rules/effects/attacks';
-import type { DamageType } from '@/utils/rules/effects/model';
+import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import type { PartDefense } from '@/utils/rules/effects/res';
 import { itemSymbol } from '@/utils/libraryRowContent';
 import { apiErrorMessage } from '@/utils/errors';
@@ -60,7 +60,7 @@ import { ActionDisc } from './stateTone';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { ItemPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { hpInPlay, type CharacterHpInfo } from '@/utils/characterHp';
-import { characterDamageRequest, fallRoll, turnAttacker, hitResult, previewLines, hitTraits, lastDamageType, rememberDamageType, tokenDamageRequest, TRAITS, type HandWeapon, type HitLines, type HitResult, type HpMode, type Piece, type Trait } from './handDamage';
+import { characterDamageRequest, fallRoll, turnAttacker, hitResult, previewLines, hitTraits, lastDamageType, rememberDamageType, tokenDamageRequest, traitsGoByType, TRAITS, type HandWeapon, type HitLines, type HitResult, type HpMode, type Piece, type Trait } from './handDamage';
 
 /** The most one change may be: a token's hit points and a character's temporary ones stop at 99999. */
 const AMOUNT_MAX = 99_999;
@@ -69,6 +69,9 @@ const TRAIT_NAME: Record<Trait, string> = { spell: 'Spell', magical: 'Magical', 
 const NO_TRAITS: Record<Trait, boolean> = { spell: false, magical: false, silvered: false, adamantine: false };
 /** A damage type's symbol inside running text, on the cap band of the line (as the log's, mock `.itx`). */
 const INLINE_ICON = 'ink-gap mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]';
+
+/** The form's buttons, brought into view as it opens. */
+const intoView = (foot: HTMLDivElement | null) => foot?.scrollIntoView?.({ block: 'nearest' });
 
 /** The hit points the GM changes here: a creature's on its token, a character's from the roster (a form's beside its own). Null: none to change. */
 export function useTokenHp(token: Token): CharacterHpInfo | null {
@@ -348,7 +351,8 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
       )}
       {attacker && <Hint>{`On ${attacker.name}'s turn: a kill counts as theirs.${byHand.spell ? ' A resistance their spells ignore is left out when you apply.' : ''}`}</Hint>}
       {refused && <Hint className="text-danger-ink">{refused}</Hint>}
-      <div className="grid grid-cols-2 gap-3">
+      {/* In view however long the form is: it stands in lists that scroll. */}
+      <div ref={intoView} className="grid grid-cols-2 gap-3">
         <Button variant="soft" onClick={onClose}>Cancel</Button>
         <Button variant="soft-accent" onClick={() => void apply()} disabled={!hp || typed <= 0 || (falling && !(fallDice && 'expression' in fallDice))} loading={busy} aria-label={typed > 0 ? verb : undefined}>
           {falling ? (fallDice && 'expression' in fallDice ? `Roll ${fallDice.expression}` : 'Apply') : typed > 0 ? `Apply ${mode === 'damage' ? taken : typed}` : 'Apply'}
@@ -378,8 +382,8 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
 
 /**
  * A token's hit points for the GM, on its card and in an opened initiative row: the one hit point row,
- * number | Damage | Heal | "...". Damage opens the form that asks for the type and weapon, so defenses act;
- * Heal, temporary hit points and a set value apply at once. Under it the last result line.
+ * number | Damage | Heal | "...". All of them apply at once. Damage asks first, in the form, only where the type
+ * changes what a creature takes, or with no number typed; the form is in "..." too. Under it the last result line.
  */
 export function HitPointsControl({ token, mapId: givenMapId, startMode = null, docked = false, more = [] }: {
   token: Token;
@@ -422,6 +426,26 @@ export function HitPointsControl({ token, mapId: givenMapId, startMode = null, d
     if ('temp' in what) setResult([' gains ', { what: String(what.temp) }, ' temporary hit points']);
   };
 
+  const effects = useEffectsOfToken(token);
+  const combat = useGameStore((s) => s.combat);
+  /** A typed number goes as it is and without a type, unless a defense would change it for some type of damage or a trait goes by the type: then the form asks. A character's defenses are on a sheet this screen does not hold: as in the roster, the number counts. */
+  const damage = async (amount: number, clear: () => void) => {
+    const asks = !token.characterId && (traitsGoByType(token.statBlock) || DAMAGE_TYPES.some((type) => defendedNpcHit(token.statBlock, effects.filter((e) => !e.pending).map((e) => e.effect), [{ amount, type }], NO_TRAITS).parts.some((part) => part.level)));
+    if (amount <= 0 || !hp || asks) { open('damage', amount); return; }
+    clear();
+    setRefused(null);
+    const attacker = turnAttacker(combat, token);
+    if (token.characterId) {
+      socket.emitCharacterHpUpdate({ characterId: token.characterId, delta: -amount, ...(attacker && { attackerCharacterId: attacker.characterId }) });
+      setResult([' takes ', { what: String(amount) }]);
+      return;
+    }
+    if (!mapId) { setRefused('The token\'s map is not loaded'); return; }
+    // The result line comes as `token.damaged` (useHitResult).
+    const answer = await socket.emitTokenDamage(tokenDamageRequest(mapId, token.id, amount, null, null, NO_TRAITS, attacker));
+    if (!answer.ok) setRefused(answer.error);
+  };
+
   return (
     <div className="flex flex-col gap-3" data-combatant-hp="">
       {form ? (
@@ -431,12 +455,13 @@ export function HitPointsControl({ token, mapId: givenMapId, startMode = null, d
       ) : (
         <HitPointRow
           label={`Hit points of ${name}`}
-          onDamage={(amount) => open('damage', amount)}
+          onDamage={(amount, clear) => void damage(amount, clear)}
           onHeal={(amount) => void change({ delta: amount })}
           items={(value, clear) => {
             const half = Math.floor((value ?? 0) / 2);
             return [
-              { kind: 'command', id: 'half', label: `Half damage ${half}`, disabled: half < 1, run: () => open('damage', half) },
+              { kind: 'command', id: 'half', label: `Half damage ${half}`, disabled: half < 1, run: () => void damage(half, clear) },
+              { kind: 'command', id: 'typed', label: 'Damage by type or weapon', run: () => open('damage', value) },
               // Temporary hit points do not add up: where it has some, the form says so before they are replaced.
               { kind: 'command', id: 'temp', label: 'Temporary hit points', disabled: value === null, run: () => { if (hp && hpInPlay(hp).temp > 0) open('temp', value); else { void change({ temp: value ?? 0 }); clear(); } } },
               { kind: 'command', id: 'set', label: 'Set hit points', disabled: value === null || !hp, run: () => { if (hp) void change({ current: Math.min(value ?? 0, hpInPlay(hp).max) }); clear(); } },

@@ -22,7 +22,7 @@ import {
   KIND_INK, LOG_AIR, ModeMark, OutcomeWord, RESULT_COLUMN, SYMBOL_GAP, TotalOnLine, widestTotal,
 } from '@/components/campaign/DiceResult';
 import { cn } from '@/utils/cn';
-import { combatColumns, combatEventRows, eventWord, notSetOn, type CombatColumns, type CombatEventHead, type CombatTargetRow, type RowCreature, type RowDamage } from '@/utils/combatEventRows';
+import { combatColumns, combatEventRows, dartsText, eventWord, notSetOn, type CombatColumns, type CombatEventHead, type CombatTargetRow, type RowCreature, type RowDamage } from '@/utils/combatEventRows';
 import type { Ability } from '@/utils/levelUp';
 import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES } from '@/utils/rules/fifthEdition';
 import DamageShares, { summed, type DamageShare } from '@/components/campaign/log/DamageShares';
@@ -115,6 +115,7 @@ function WaitingWord() {
 function Outcome({ row }: { row: CombatTargetRow }) {
   if (row.state === 'waiting') return <WaitingWord />;
   if (row.state === 'gmCall') return <span data-outcome="gmCall" className={cn('text-base leading-5 font-bold whitespace-nowrap text-ink-muted', CAP)}>DM&apos;s call</span>;
+  if (row.darts && row.outcome === 'miss') return <span data-outcome="stopped" className={cn('text-base leading-5 font-bold whitespace-nowrap text-ink-muted', CAP)}>Stopped</span>;
   return <OutcomeWord outcome={row.outcome} critical={row.critical} />;
 }
 
@@ -141,6 +142,8 @@ function TargetRow({ row, head, proposal, types, action }: TargetProps) {
       <div className="row-text ml-1.5">
         <div className="row-title text-base"><span className={CAP}><Name creature={row.creature} /></span></div>
         {(row.heal?.withheld || row.heal?.failed) && <div className="row-line text-sm text-ink-muted">Not healed{row.heal.withheld && `: ${row.heal.withheld}`}.</div>}
+        {row.darts && <div className="row-line text-sm text-ink-muted" data-darts="">{dartsText(row.darts)}</div>}
+        {row.passedBy && <div className="row-line text-sm text-ink-muted" data-passed-by="">{row.passedBy}</div>}
         {row.takenBack && <div className="row-line text-sm text-ink-muted" data-taken-back="">Taken back</div>}
         {head.against && !said && (
           <div className="row-line text-base text-ink-secondary">

@@ -58,9 +58,11 @@ describe('New character', () => {
     api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
     wrap(<CharacterBuilder campaign={{ ...CAMPAIGN, edition } as Campaign} onClose={() => {}} onCreated={() => {}} />);
     const dialog = screen.getByRole('dialog', { name: 'New character' });
+    // Seen, but nothing is chosen on it yet.
     expect(within(dialog).getByRole('button', { name: word })).toBeInTheDocument();
     expect(await within(dialog).findByLabelText(`Search ${many}`)).toBeInTheDocument();
     await userEvent.click(within(dialog).getByText('Elf'));
+    expect(within(dialog).getByRole('button', { name: `${word} (done)` })).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: /^Skills/ }));
     // Where a skill comes from.
     expect(within(dialog).getByText(word, { selector: 'span.w-23' })).toBeInTheDocument();

@@ -286,9 +286,9 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
   ];
 
   const open = openChoices(state, numbers, prog, grantOffers, (backgroundRow?.data.languageChoices ?? 0) + (numbers.languageChoices ?? 0), choices, preview.lessons, itemRows);
-  // Passed without a choice, or its choice has left the library: not done.
-  const empty: Partial<Record<StepId, boolean>> = { species: !state.species, class: !state.cls, background: !state.background };
-  const marks = STEPS.map((s, i) => (i === index && empty[s.id] ? undefined : skipped.has(s.id) || (visited.has(s.id) && empty[s.id]) ? 'skipped' as const : visited.has(s.id) ? 'done' as const : undefined));
+  // The steps that choose one thing are done once it is chosen, the others once they were seen.
+  const unchosen = (id: StepId) => (id === 'species' && !state.species) || (id === 'class' && !state.cls) || (id === 'background' && !state.background);
+  const marks = STEPS.map((s) => (skipped.has(s.id) ? 'skipped' as const : visited.has(s.id) && !unchosen(s.id) ? 'done' as const : undefined));
   // A phone's head names only what is chosen.
   const yet = (what: string) => (phone ? '' : `No ${what} yet`);
   const facts = [state.name.trim(), species || yet(words.one), state.cls ? `${state.cls.name} ${state.cls.level}` : yet('class'), state.background?.name || yet('background')].filter(Boolean);

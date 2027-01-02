@@ -29,6 +29,8 @@ export default defineConfig({
     { name: 'desktop', testMatch: /\.spec\.ts/, use: { ...devices['Desktop Chrome'] }, dependencies: ['setup'] },
     { name: 'phone', testMatch: /\.spec\.ts/, use: { ...devices['Pixel 10'] }, dependencies: ['setup'] },
     { name: 'iphone', testMatch: /\.spec\.ts/, use: { ...devices['iPhone 15'] }, dependencies: ['setup'] },
+    // A whole evening on an instance never set up, by hand only (docs/DEVELOPMENT.md).
+    ...(process.env.E2E_EVENING === '1' ? [{ name: 'evening', testMatch: /evening\.play\.ts/, use: { ...devices['Desktop Chrome'] } }] : []),
     { name: 'ipad', testMatch: /\.spec\.ts/, use: { ...devices['iPad Pro 11 landscape'] }, dependencies: ['setup'] },
   ],
 });

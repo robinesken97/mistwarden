@@ -64,6 +64,11 @@ export const SPELL_REACTIONS: ReadonlyMap<string, ReactionHook> = new Map<string
   ['feather fall', { on: FALL_MOMENT, do: 'float', creatures: 5, feet: 60, sees: true }],
 ]);
 
+/** The key of the reaction that is the spell Shield (ReactionOption `key`). */
+export const SHIELD_KEY = 'spell:shield';
+/** Whether Shield keeps this spell from the one who casts it: "you take no damage from magic missile", and it may be cast "when you are ... targeted by the magic missile spell" (SRD 5.1). */
+export const shieldStops = (spell: string | null | undefined): boolean => spell?.trim().toLowerCase() === 'magic missile';
+
 const rec = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 const hasRoom = (raw: unknown): boolean => {
   const slot = rec(raw);

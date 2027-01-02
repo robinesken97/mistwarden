@@ -9,7 +9,7 @@
 
 import { it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, act, waitFor, fireEvent } from '@testing-library/react';
-import { CampaignRole, type RosterMember } from '@/types';
+import { CampaignRole, GameSystem, type RosterMember } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
 
 const getCampaignCharacters = vi.fn();
@@ -84,6 +84,31 @@ it('seeds an NPC sheet\'s hit points from tokenSheets without listing it, and a 
   act(() => { handlers['roster.updated']?.(); });
   await waitFor(() => expect(useGameStore.getState().characterHp['npc-sheet']).toBeUndefined());
   expect(useGameStore.getState().characterHp['p1-char']).toMatchObject({ current: 7 });
+});
+
+it('reads the list again when a listed sheet has another level or name, and not for its other changes', async () => {
+  const hero = (level: number) => {
+    const ash = member('p1', 'Ash', 7);
+    return { ...ash, characters: [{ ...ash.characters[0], gameSystem: GameSystem.FIFTH_EDITION, classes: [{ name: 'Rogue', level }], level }] };
+  };
+  getCampaignCharacters.mockResolvedValueOnce({ roster: [hero(4)] });
+  render(<CampaignRoster />);
+  await waitFor(() => expect(document.body).toHaveTextContent(/Rogue 4/));
+  const sheet = (level: number, hp: number, name = "Ash's hero") => ({
+    characterId: 'p1-char', character: { id: 'p1-char', name, gameSystem: 'FIFTH_EDITION', data: { class: 'Rogue', level, classes: [{ name: 'Rogue', level }], hp: { current: hp, maximum: 10 } } },
+  });
+  act(() => { handlers['character.updated']?.(sheet(4, 2)); });
+  act(() => { handlers['character.updated']?.({ tokensChanged: true }); });
+  expect(getCampaignCharacters).toHaveBeenCalledTimes(1);
+
+  getCampaignCharacters.mockResolvedValueOnce({ roster: [hero(5)] });
+  act(() => { handlers['character.updated']?.(sheet(5, 2)); });
+  await waitFor(() => expect(document.body).toHaveTextContent(/Rogue 5/));
+  expect(getCampaignCharacters).toHaveBeenCalledTimes(2);
+
+  getCampaignCharacters.mockResolvedValueOnce({ roster: [hero(5)] });
+  act(() => { handlers['character.updated']?.(sheet(5, 2, 'Ash the Swift')); });
+  expect(getCampaignCharacters).toHaveBeenCalledTimes(3);
 });
 
 // Added for Mistwarden on 2026-12-20.
