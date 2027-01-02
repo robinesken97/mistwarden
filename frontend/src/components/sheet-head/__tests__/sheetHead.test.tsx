@@ -181,6 +181,29 @@ it('puts a tab’s count on the symbol’s corner, and after the word where both
   expect(screen.getByRole('tab', { name: 'Effects, 6' }).textContent).toBe('Effects6');
 });
 
+it('cuts a tab’s symbol as if it were new once the page is turned', () => {
+  const svgs = SVGElement.prototype as SVGElement & { getBBox?: () => DOMRect };
+  Object.defineProperty(svgs, 'getBBox', { configurable: true, value: () => ({ x: 5, y: 3, width: 14, height: 18 }) });
+  Object.defineProperty(SVGElement.prototype, 'viewBox', { configurable: true, get(this: SVGElement) {
+    const [x, y, width, height] = this.getAttribute('viewBox')!.split(' ').map(Number);
+    return { baseVal: { x, y, width, height } };
+  } });
+  try {
+    const tabs = [{ id: 'sheet', label: 'Sheet', icon: User }];
+    const bar = (flat: boolean) => <HeadTabs id="t" active="sheet" onSelect={() => {}} tabs={tabs} flat={flat} />;
+    const box = (root: HTMLElement) => { const svg = root.querySelector('svg')!; return [svg.getAttribute('viewBox'), svg.style.width, svg.style.height]; };
+    const fresh = render(bar(true));
+    const want = box(fresh.container);
+    fresh.unmount();
+    const turned = render(bar(false));
+    turned.rerender(bar(true));
+    expect(box(turned.container)).toEqual(want);
+  } finally {
+    delete svgs.getBBox;
+    delete (SVGElement.prototype as { viewBox?: unknown }).viewBox;
+  }
+});
+
 it('draws the line under the active tab alone, which is the one a screen reader hears as selected', () => {
   const tabs = [{ id: 'sheet', label: 'Sheet', icon: User }, { id: 'spells', label: 'Spells', icon: BookOpen }];
   const { rerender } = render(<HeadTabs id="t" active="sheet" onSelect={() => {}} tabs={tabs} />);

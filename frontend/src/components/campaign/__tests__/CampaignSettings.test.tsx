@@ -726,7 +726,7 @@ describe('the tabs by role', () => {
       memberships: [{ userId: 'dm', role: 'GM', user: { displayName: 'Dana' } }, { userId: 'pia', role: 'PLAYER', user: { displayName: 'Pia' } }, { userId: 'rok', role: 'PLAYER', user: { displayName: 'Rok' } }],
     } as unknown as Campaign;
     render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
-    // One section, no tab band.
+    // One section, no tab bar.
     expect(screen.queryByRole('tablist', { name: 'Settings sections' })).toBeNull();
     expect(screen.getByRole('heading', { level: 3, name: 'Members' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 3, name: 'General' })).toBeNull();
