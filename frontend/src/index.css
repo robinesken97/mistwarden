@@ -1081,6 +1081,10 @@ select:not([multiple], [size]) {
    press reach 4 px over the lines, its fill does not. */
 :is(.row > .row-trail, .library-row-cell) > [role=combobox]:not(.bg-fill) { margin-block: -.5rem; }
 .row:not(.row-stack, .row-lead, .row-kv) > .row-text:not(:has(> .row-line)) + .row-trail > [role=combobox]:not(.bg-fill) { margin-block: -1.0625rem; border-block: .25rem solid transparent; background-clip: padding-box; }
+/* On a touch screen it gives back no more than the row's air, so the row is as tall as its 44 px and two neighbours never share a press. */
+@media (pointer: coarse) {
+  .row:not(.row-stack, .row-lead, .row-kv) > .row-text:not(:has(> .row-line)) + .row-trail > [role=combobox]:not(.bg-fill) { margin-block: calc(-1 * var(--row-air)); }
+}
 /* A row's select at its end: values under each other share one line, each word in the middle between the fill's left edge and the chevron's slot.
    A list with longer words sets --select-col. */
 .row > .row-trail > [role=combobox]:nth-last-child(2):not(.bg-fill) { min-width: var(--select-col, 7rem); text-align: center; }

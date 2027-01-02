@@ -341,6 +341,12 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect([...document.querySelectorAll('button')].map((b) => b.matches(selector))).toEqual([true, false, false]);
   });
 
+  it('gives back only the row\'s air on a touch screen, so the row keeps the 44 px of its select', () => {
+    const css = Object.values(STYLESHEETS).join('\n');
+    const selector = css.match(/^(\.row:not\(\.row-stack, .*) \{ margin-block: -1\.0625rem;/m)![1];
+    expect(css).toContain(`@media (pointer: coarse) {\n  ${selector} { margin-block: calc(-1 * var(--row-air)); }`);
+  });
+
   it('gives the selects at the end of rows one width, with the word in its middle', () => {
     const style = document.createElement('style');
     style.textContent = Object.values(STYLESHEETS).join('\n').match(/^\.row > \.row-trail > \[role=combobox\]:nth-last-child.*$/m)![0];
