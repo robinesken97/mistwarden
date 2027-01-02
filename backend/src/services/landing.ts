@@ -19,7 +19,7 @@
  * - What landing changed is kept as the changes of an applied combat event are (services/appliedChanges.ts), under a stored event that goes to
  *   nobody (`record`), whose id is the fall's. The DM's line names it (`fall.undo`), and taking it back is that undo (services/takeBack.ts): the height, the
  *   mount, hit points with all they met, and Prone. What somebody changed since stays and is told; a second press takes that back too.
- *   shortcut: the reaction and the slot stay spent, as they are paid before it lands; the DM gives those back by hand.
+ *   shortcut: the reaction and the slot stay spent, as they go before it lands; the DM gives those back by hand.
  *
  * What is open is held in memory: after a restart the DM lands it by hand.
  */
