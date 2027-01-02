@@ -569,7 +569,7 @@ describe('at the table the change is a step of the one Undo too', () => {
 
   it('changed since: asks first, the step stays until the yes', async () => {
     await toWizard(made('Fighter', 5));
-    save((sheet) => ({ hitPoints: { ...sheet.hitPoints, current: 1 }, backstory: 'Since then', level: 6, classes: [{ ...sheet.classes![0], level: 6 }] } as never));
+    save((sheet) => ({ level: 6, classes: [{ ...sheet.classes![0], level: 6 }] }));
     await press();
     expect(question()).not.toBeNull();
     expect([labels(), now().classes![0].name]).toEqual([['Mira is now a Wizard'], 'Wizard']);
