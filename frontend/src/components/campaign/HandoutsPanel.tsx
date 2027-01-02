@@ -10,7 +10,6 @@
 // list toggle into the wrapper's.
 // ============================================
 
-import Later from '@/components/ui/Later';
 import Unfold from '@/components/ui/Unfold';
 import { memo, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
@@ -146,15 +145,11 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
       } else if (to !== row.seen) void h.setSeen(row, to as 'everyone' | 'hidden');
     },
   };
-  // Each row's place among all drawn, for those under the screen's edge to come after the first (ui/Later).
-  let place = 0;
   const list = (rows: HandoutRow[], underToday = false) => (
     <div className="row-list">
       {rows.map((row) => (
-        <Later key={row.key} index={place++}>
-          <HandoutLine row={row} said={handoutLead(row, h.isGM, nameOf)} saidToGm={h.isGM ? handoutLead(row, true, nameOf) : ''} folder={h.isGM && !inFolders ? row.folder : ''}
-            date={row.date ? handoutDate(row.date, now, underToday) : ''} isGM={h.isGM} busy={h.busyKey === row.key} menuOpen={menu?.key === row.key} onMenu={toggleMenu} acts={acts} />
-        </Later>
+        <HandoutLine key={row.key} row={row} said={handoutLead(row, h.isGM, nameOf)} saidToGm={h.isGM ? handoutLead(row, true, nameOf) : ''} folder={h.isGM && !inFolders ? row.folder : ''}
+          date={row.date ? handoutDate(row.date, now, underToday) : ''} isGM={h.isGM} busy={h.busyKey === row.key} menuOpen={menu?.key === row.key} onMenu={toggleMenu} acts={acts} />
       ))}
     </div>
   );
