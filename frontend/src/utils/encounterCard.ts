@@ -89,7 +89,7 @@ export function spottedNote(s: Surprise & { fresh: number; added?: readonly stri
   const { open, fresh, surprised, nobody, added = [], removed = [] } = s;
   return [
     open.length > 0 && youDecide(open),
-    fresh > 0 && `${fresh}\u00a0creature${fresh === 1 ? '' : 's'} just joined.`,
+    fresh > 0 && `${fresh} creature${fresh === 1 ? '' : 's'} just joined.`.replaceAll(' ', '\u00a0'),
     surprised.length > 0 && wouldBe(s),
     added.length + removed.length > 0 ? withChanges(added, removed, surprised.length) : surprised.length === 0 && open.length === 0 && nobody,
   ].filter(Boolean).join(' ');
@@ -100,34 +100,38 @@ type Joining = ReadonlyArray<Pick<MetCreature, 'name' | 'hidden' | 'underFog' | 
 const shownTo = (joining: Joining) => joining.filter((c) => !c.underFog && (c.hidden || !c.met.some((p) => p.characterSees)));
 /** Their names; '' where nobody. */
 const reveals = (joining: Joining) => few(shownTo(joining).map((c) => c.name));
-const pressReveals = (joining: Joining, who = reveals(joining)) => who && `Roll initiative shows ${who} to the players.`;
+/** The press that starts it all: before a fight, or while one runs. */
+export type EncounterPress = 'Roll initiative' | 'Add to the fight' | 'Start combat';
+export const pressOf = ({ duringFight }: Pick<EncounterSpottedEvent, 'duringFight'>): EncounterPress => (duringFight ? 'Add to the fight' : 'Roll initiative');
+const ASKS: Record<EncounterPress, string> = { 'Roll initiative': 'Roll initiative asks the players to roll.', 'Add to the fight': 'Add to the fight rolls their initiative.', 'Start combat': 'Start combat rolls their initiative.' };
+const pressReveals = (press: EncounterPress, who: string) => who && `${press} shows ${who} to the players.`;
 /** What becomes of a surprise nobody decided. */
 export const UNDECIDED = 'Anyone still undecided is not surprised.';
 
 /** What one press does, in two lines of a phone: whom it shows to the players, and who stays under the painted fog all the same. Their rows name them where they are only counted here. `brief`: one sentence, where another follows; who stays under the fog stands in its row. */
-export function pressDoes(joining: Joining, brief = false): string {
+export function pressDoes(joining: Joining, brief = false, press: EncounterPress = 'Roll initiative'): string {
   const fogged = joining.filter((c) => c.underFog).map((c) => c.name), shown = shownTo(joining).length;
-  const asks = 'Roll initiative asks the players to roll.';
-  if (brief) return shown > 0 ? `Roll initiative shows ${shown > 1 ? `${shown} creatures` : reveals(joining)}.` : asks;
+  if (brief) return pressReveals(press, shown > 1 ? `${shown} creatures` : reveals(joining)) || ASKS[press];
   const counted = shown > 0 && fogged.length > 0 && shown + fogged.length > 2;
   return [
-    pressReveals(joining, counted ? `${shown} creature${shown === 1 ? '' : 's'}` : undefined) || asks,
+    pressReveals(press, counted ? `${shown} creature${shown === 1 ? '' : 's'}` : reveals(joining)) || ASKS[press],
     fogged.length > 0 && `${counted ? fogged.length : few(fogged)} ${fogged.length === 1 ? 'stays' : 'stay'} under the fog.`,
   ].filter(Boolean).join(' ');
 }
 
 /** The strip's words, the fullest first: it takes the first that has the room. What a shorter one leaves out stands on the card. */
-export function stripNotes(s: Surprise, joining: Joining): string[] {
+export function stripNotes(s: Surprise, joining: Joining, press: EncounterPress = 'Roll initiative'): string[] {
   const { open, surprised, nobody } = s;
-  const shown = reveals(joining) && `Roll initiative shows ${reveals(joining)}.`;
-  const many = shownTo(joining).length, count = many > 1 ? `Roll initiative shows ${many} creatures.` : shown;
+  // "Roll initiative" says by itself what it does. The others say it here, where they show nobody.
+  const shown = reveals(joining) ? `${press} shows ${reveals(joining)}.` : press !== 'Roll initiative' && ASKS[press];
+  const many = shownTo(joining).length, count = many > 1 ? `${press} shows ${many} creatures.` : shown;
   const who = whoOf(s), counted = s.all || surprised.length < 3 ? who : `${surprised.length} of them`;
   const would = (whom: string) => surprised.length > 0 && `${whom} would be surprised.`;
   const [full, short, least] = open.length > 0 ? [`${youDecide(open)} ${would(who) || UNDECIDED}`, [open.length > 1 ? 'You decide who is surprised.' : youDecide(open), would(counted)].filter(Boolean).join(' ')]
     : surprised.length > 0 ? [wouldBe(s), wouldBe(s, counted), would(counted)]
     : [nobody, nobody.replace(/, so nobody is surprised\.$/, '.')];
   // With room for one it is the surprise: whom the press shows stands on the card.
-  return [...new Set([[full, pressReveals(joining)], [full, shown], [full, count], [short, shown], [short, count], [full], [short], [least]].map((parts) => parts.filter(Boolean).join(' ')))].filter(Boolean);
+  return [...new Set([[full, pressReveals(press, reveals(joining)) || shown], [full, shown], [full, count], [short, shown], [short, count], [full], [short], [least]].map((parts) => parts.filter(Boolean).join(' ')))].filter(Boolean);
 }
 
 /** Who met whom, in its three parts. */

@@ -1,4 +1,5 @@
 // Added for Mistwarden on 2026-12-12.
+import type { ResumedRestEvent, WatchedRestEvent } from './beforeFight';
 import type { LastingSpell, LastingKind } from '@/utils/rules/effects/lasting';
 import type { TypedRoll } from '@/types';
 import type { CheckOutcome, CheckRequest } from './tableCards';

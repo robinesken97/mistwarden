@@ -3273,7 +3273,7 @@ describe('a hidden creature near the party, and its attack before the fight', ()
     const near = scenes.suggest.gm.filter(([e]) => e === 'encounter.near');
     expect(near).toHaveLength(2);
     expect(near[0][1]).toMatchObject({ groups: [{ creatures: [{ tokenId: HIDDEN_TOKEN, name: HIDDEN_NAME, hidden: true }] }] });
-    expect(struck.gm.filter(([e]) => e === 'encounter.attack').map(([, p]) => p)).toEqual([{ mapId, attacker: { tokenId: HIDDEN_TOKEN, name: HIDDEN_NAME }, target: { tokenId: 'bob', name: expect.any(String) } }]);
+    expect(struck.gm.filter(([e]) => e === 'encounter.attack').map(([, p]) => p)).toMatchObject([{ mapId, attacker: { tokenId: HIDDEN_TOKEN, name: HIDDEN_NAME }, target: { tokenId: 'bob', name: expect.any(String) } }]);
   });
 
   it.each(MEMBERS)('%s hears the same as without the hint, and nothing of the creature or that it attacked before a fight', (who) => {

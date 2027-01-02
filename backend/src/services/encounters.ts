@@ -96,8 +96,8 @@ export const FAR_FT = 90;
 export interface NearGroup { creatures: SpottedPair['creature'][]; nearestFt: number; /** As SpottedPair's. */ isNew: boolean }
 /** `encounter.near`: the whole open hint each time, to the GMs alone. */
 export interface EncounterNear { encounterId: string; mapId: string; groups: NearGroup[] }
-/** `encounter.attack`: to the GMs alone. */
-export interface AttackOutsideFight { mapId: string; attacker: { tokenId: string; name: string }; target: { tokenId: string; name: string } }
+/** `encounter.attack`: to the GMs alone. `surprise`, `surpriseWhy`: of the two, as EncounterSpotted has them. */
+export interface AttackOutsideFight { mapId: string; attacker: { tokenId: string; name: string }; target: { tokenId: string; name: string }; surprise: SurpriseSuggestion; surpriseWhy: SurpriseWhy[] }
 
 /** Why an encounter, or the hint before it, is open no longer. */
 export type EncounterCloseReason = 'spotted' | 'sneaking' | 'gone' | 'dismissed' | 'reset' | 'started' | 'joined' | 'ended' | 'map' | 'session' | 'off';
@@ -369,10 +369,15 @@ function closeHintAsPartyHides(campaignId: string, token: Token): void {
 }
 
 /** An attack was made: where no fight runs the DMs are told who attacked whom, as `encounter.start` takes them. */
-export async function tellAttackOutsideFight(io: Server, campaignId: string, mapId: string, attacker: Token, target: Token): Promise<void> {
+export function tellAttackOutsideFight(io: Server, campaignId: string, mapId: string, attacker: Token, target: Token): void {
   if (getState(campaignId).active) return;
-  const attack: AttackOutsideFight = { mapId, attacker: { tokenId: attacker.id, name: attacker.name }, target: { tokenId: target.id, name: target.name } };
-  await tellDms(io, campaignId, (gm) => gm.emit('encounter.attack', attack));
+  // Who is surprised takes a look at the whole map: the attack's answer does not wait for it.
+  inBackground('encounter', async () => {
+    const { suggestion, why } = await surpriseAmong(campaignId, [attacker, target].map((t) => ({ tokenId: t.id, mapId })));
+    if (getState(campaignId).active) return;
+    const attack: AttackOutsideFight = { mapId, attacker: { tokenId: attacker.id, name: attacker.name }, target: { tokenId: target.id, name: target.name }, surprise: suggestion, surpriseWhy: why };
+    await tellDms(io, campaignId, (gm) => gm.emit('encounter.attack', attack));
+  });
 }
 
 let unhook: (() => void) | null = null;

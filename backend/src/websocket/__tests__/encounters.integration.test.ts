@@ -440,7 +440,7 @@ describe('an attack out of hiding before the fight', () => {
     await hide('brann', 20);
     expect(await strike()).toMatchObject({ ok: true });
     await settled();
-    expect(attacks()).toEqual([{ mapId, attacker: { tokenId: 'brann', name: 'brann' }, target: { tokenId: 'goblin', name: 'goblin' } }]);
+    expect(attacks()).toMatchObject([{ mapId, attacker: { tokenId: 'brann', name: 'brann' }, target: { tokenId: 'goblin', name: 'goblin' }, surprise: { surprised: ['goblin'], unknown: [] }, surpriseWhy: expect.arrayContaining([expect.objectContaining({ tokenId: 'goblin', surprised: true })]) }]);
     for (const socket of [player, other, spec]) expect(heard.get(socket)!.filter(([e]) => e.startsWith('encounter'))).toEqual([]);
     // It hides no longer.
     expect(await call(gm, 'stealth.compare', {})).toEqual({ ok: true, hidden: [] });
@@ -478,6 +478,7 @@ describe('an attack out of hiding before the fight', () => {
   it('is over with the start of the fight, and an attack in one is told nobody', async () => {
     await hide('brann', 20);
     await strike();
+    await settled();
     await inOrder('brann', 'goblin');
     await startCombat(server.io, dm());
     expect(await suggested()).toEqual([]);

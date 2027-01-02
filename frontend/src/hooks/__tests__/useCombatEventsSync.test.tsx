@@ -36,7 +36,7 @@ const client = {
   onReactionResolved: vi.fn((cb: (r: { id: string }) => void) => handlers.set('reaction.resolved', cb)),
   ...Object.fromEntries(Object.entries({
     onCombatArea: 'combat.area', onCheckPrompt: 'check.prompt', onCheckAnswered: 'check.answered', onCheckOver: 'check.over', onCheckState: 'check.state', onRestOffer: 'rest.offer', onRestOver: 'rest.over', onEventPrompt: 'event.prompt', onEventPromptClosed: 'event.prompt.close',
-    onStealthKept: 'stealth.kept', onStealthEnded: 'stealth.ended', onLairTurn: 'initiative.lair', onLegendaryActions: 'initiative.legendary', onCreatureState: 'token.creature.state', onTurnUndeadCard: 'undead.turn.card', onTurnUndeadClosed: 'undead.turn.closed', onUndeadTurned: 'undead.turned',
+    onStealthKept: 'stealth.kept', onRestNight: 'rest.night', onTravelPace: 'travel.pace', onStealthHiding: 'stealth.hiding', onStealthEnded: 'stealth.ended', onLairTurn: 'initiative.lair', onLegendaryActions: 'initiative.legendary', onCreatureState: 'token.creature.state', onTurnUndeadCard: 'undead.turn.card', onTurnUndeadClosed: 'undead.turn.closed', onUndeadTurned: 'undead.turned',
   }).map(([method, event]) => [method, (cb: (data: never) => void) => handlers.set(event, cb)])),
   on: vi.fn((event: string, cb: (data: never) => void) => handlers.set(event, cb)),
   off: vi.fn((event: string) => handlers.delete(event)),

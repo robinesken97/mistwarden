@@ -1,0 +1,134 @@
+// Added for Mistwarden on 2027-01-02.
+// ============================================
+// What the DM is told before a fight, on the encounter's strip (TableStrip) and cards:
+// - NearStrip: hostile creatures are near and nobody sees anybody yet: Ask for Stealth.
+// - AttackStrip: somebody attacked and no fight runs: Start combat, with the surprise an ambush still brings.
+// - NightStrip and NightCard: an encounter broke the long rest: who is awake, who sleeps, Wake, Go on resting, End the night.
+// They show what the events carried and call back: TableEncounters mounts them, and the sample table (/dev/themes-table?encounter=).
+// ============================================
+
+import { useState } from 'react';
+import { Footprints, Moon, Sun, Swords } from 'lucide-react';
+import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
+import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
+import { CARD, CreatureSymbol, inSlot } from '@/components/campaign/combat/TableCards';
+import TableStrip, { type TableStripProps } from '@/components/campaign/combat/TableStrip';
+import WholeRowsList from '@/components/campaign/combat/WholeRowsList';
+import { RingSymbol } from '@/components/common/ChangeList';
+import Button from '@/components/ui/Button';
+import { What, Who } from '@/components/ui/FeedLine';
+import PromptCard from '@/components/ui/PromptCard';
+import { RowGroup } from '@/components/ui/Row';
+import { useGameStore } from '@/stores/gameStore';
+import type { NightView } from '@/types/beforeFight';
+import type { EncounterAttackEvent, EncounterNearEvent, EncounterStartEvent } from '@/types/encounters';
+import { clock, nearWords, nightNotes } from '@/utils/beforeFight';
+import { cn } from '@/utils/cn';
+import { stripNotes } from '@/utils/encounterCard';
+
+/** A strip with one thing to do. Opened from a phone's folded line, its card says the same. */
+function OneAnswer(props: Omit<TableStripProps, 'onOpen'>) {
+  const [open, setOpen] = useState(false);
+  const { title, icon, lead, notes, actions, dismiss, busy } = props;
+  if (!open) return <TableStrip {...props} onOpen={() => setOpen(true)} />;
+  return <TableNotice><PromptCard title={title} icon={icon} lead={lead(false)} note={notes[0]} primary={actions[0]} secondary={{ label: 'Dismiss', ...dismiss, disabled: busy }} takesFocus className={cn(CARD, 'text-pretty')} /></TableNotice>;
+}
+
+interface StripProps { busy?: boolean; onDismiss: () => void }
+
+/** `tooFast`: why nobody can sneak now (the travel pace). */
+export function NearStrip({ event, tooFast, busy, onDismiss, onAsk }: StripProps & { event: EncounterNearEvent; tooFast?: string; onAsk: () => void }) {
+  const { who, rest } = nearWords(event);
+  return (
+    <OneAnswer
+      title="Creatures near"
+      icon={Footprints}
+      lead={() => <><What>{who}</What> {rest}</>}
+      said={`${who} ${rest}`}
+      notes={tooFast ? [tooFast] : ['Is the party sneaking? Every character rolls, in secret.', 'Is the party sneaking?']}
+      dismiss={{ title: 'It comes back when others come near.', onClick: onDismiss }}
+      busy={busy}
+      actions={[{ label: 'Ask for Stealth', onClick: onAsk, loading: busy, disabled: !!tooFast }]}
+    />
+  );
+}
+
+const START = 'Start combat';
+
+export function AttackStrip({ event, nobody, busy, onDismiss, onStart }: StripProps & { event: EncounterAttackEvent; /** Why nobody is surprised, where nobody is (nobodySurprised). */ nobody: string; onStart: (start: EncounterStartEvent) => void }) {
+  const { mapId, attacker, target, surprise } = event;
+  const tokens = useGameStore((s) => s.tokens);
+  const both = [attacker, target];
+  const hidden = both.filter((c) => tokens[c.tokenId]?.visible === false);
+  const namesOf = (ids: readonly string[]) => both.filter((c) => ids.includes(c.tokenId)).map((c) => c.name);
+  return (
+    <OneAnswer
+      title="Attack"
+      icon={Swords}
+      lead={() => <><Who>{attacker.name}</Who> attacks <What>{target.name}</What> before combat.</>}
+      said={`${attacker.name} attacks ${target.name} before combat.`}
+      notes={stripNotes({ open: namesOf(surprise.unknown), surprised: namesOf(surprise.surprised), nobody }, hidden.map((c) => ({ name: c.name, hidden: true, underFog: false, met: [] })), START)}
+      spare={START}
+      dismiss={{ title: 'The next attack is told again.', onClick: onDismiss }}
+      busy={busy}
+      actions={[{ label: START, loading: busy, onClick: () => onStart({ mapId, tokenIds: both.map((c) => c.tokenId), show: hidden.map((c) => c.tokenId), surprised: surprise.surprised }) }]}
+    />
+  );
+}
+
+interface NightProps { night: NightView; busy?: boolean; onResume: () => void }
+const nightLead = ({ restedMinutes }: NightView) => `The night is broken after ${clock(restedMinutes)}.`;
+
+export function NightStrip({ night, busy, onDismiss, onLook, onResume }: NightProps & StripProps & { onLook: () => void }) {
+  return (
+    <TableStrip
+      title="Long rest"
+      icon={Moon}
+      lead={() => nightLead(night)}
+      said={nightLead(night)}
+      notes={nightNotes(night)}
+      dismiss={{ title: 'Pass time has it too.', onClick: onDismiss }}
+      busy={busy}
+      onOpen={onLook}
+      actions={[{ label: 'Look', onClick: onLook, soft: true }, { label: 'Go on resting', onClick: onResume, loading: busy }]}
+    />
+  );
+}
+
+export function NightCard({ night, busy = false, takesFocus, onResume, onEnd, onWake, onClose }: NightProps & { takesFocus?: boolean; onEnd: () => void; onWake: (characterId: string) => void; onClose: () => void }) {
+  const tokens = useGameStore((s) => s.tokens);
+  const tokenOf = (characterId: string) => Object.values(tokens).find((t) => t.characterId === characterId)?.id ?? null;
+  const rows = (those: NightView['awake'], wake = false) => (
+    <ul>
+      {those.map(({ characterId, name }) => (
+        <StaticLibraryRow key={characterId} symbol={<CreatureSymbol tokenId={tokenOf(characterId)} name={name} />} name={name} parts={[]}
+          slots={wake ? [inSlot(<Button variant="soft" className="w-full px-0!" aria-label={`Wake ${name}`} disabled={busy} onClick={() => onWake(characterId)}>Wake</Button>)] : []} />
+      ))}
+    </ul>
+  );
+  return (
+    <PromptCard
+      title="Long rest"
+      icon={Moon}
+      lead={nightLead(night)}
+      note={`${clock(night.restMinutes - night.restedMinutes)} of rest are left. An hour of fighting or travel in all, and the rest begins anew.`}
+      row={(
+        <WholeRowsList>
+          {night.asleep.length > 0 && <RowGroup as="div" title="Asleep" count={night.asleep.length} note="Unconscious if a fight starts, until hurt or woken.">{rows(night.asleep, true)}</RowGroup>}
+          {night.awake.length > 0 && <RowGroup as="div" title="Awake" count={night.awake.length}>{rows(night.awake)}</RowGroup>}
+          <RowGroup as="div" title="Rest">
+            <ul>
+              <StaticLibraryRow symbol={<RingSymbol><Sun /></RingSymbol>} name="End the night" parts={['Nobody gets this long rest']}
+                slots={[inSlot(<Button variant="soft" className="w-full px-0!" aria-label="End the night" disabled={busy} onClick={onEnd}>End</Button>)]} />
+            </ul>
+          </RowGroup>
+        </WholeRowsList>
+      )}
+      grouped
+      primary={{ label: 'Go on resting', onClick: onResume, loading: busy }}
+      secondary={{ label: 'Close', onClick: onClose, disabled: busy }}
+      takesFocus={takesFocus}
+      className={cn(CARD, 'text-pretty')}
+    />
+  );
+}

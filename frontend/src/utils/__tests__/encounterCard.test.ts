@@ -31,7 +31,7 @@ describe('encounterCard', () => {
   });
 
   it('names an open decision before who is new and who would be surprised', () => {
-    expect(spottedNote({ open: ['wolf'], fresh: 1, surprised: ['ogre'], nobody: '' })).toBe('wolf: you decide on surprise. 1\u00a0creature just joined. ogre notices no opponent and would be surprised.');
+    expect(spottedNote({ open: ['wolf'], fresh: 1, surprised: ['ogre'], nobody: '' })).toBe('wolf: you decide on surprise. 1\u00a0creature\u00a0just\u00a0joined. ogre notices no opponent and would be surprised.');
     expect(spottedNote({ open: [], fresh: 0, surprised: ['wolf', 'ogre'], nobody: '' })).toBe('wolf and ogre notice no opponent and would be surprised.');
     const changed = (surprised: string[], added: string[], removed: string[]) => spottedNote({ open: [], fresh: 0, surprised, nobody: 'Why.', added, removed });
     expect([changed([], ['ogre'], []), changed([], [], ['wolf']), changed([], [], []), changed(['wolf'], [], ['ogre']), changed(['wolf'], ['ogre'], ['rat'])]).toEqual([
@@ -85,7 +85,7 @@ describe('encounterCard', () => {
     expect(pressDoes([c('Wolf', false, false, false), c('Ogre', false, true, false)])).toBe('Roll initiative shows Wolf to the players. Ogre stays under the fog.');
     expect(pressDoes([c('Ogre', false, true), c('Spy', true, true)])).toBe('Roll initiative asks the players to roll. Ogre and Spy stay under the fog.');
     // One sentence where another follows: more than one is counted, and the fog stands in the row.
-    expect([[c('Archer'), c('Ogre', false, true)], [c('Archer'), c('Spy')], [c('Ogre', false, true)]].map((all) => pressDoes(all, true))).toEqual(['Roll initiative shows Archer.', 'Roll initiative shows 2 creatures.', 'Roll initiative asks the players to roll.']);
+    expect([[c('Archer'), c('Ogre', false, true)], [c('Archer'), c('Spy')], [c('Ogre', false, true)]].map((all) => pressDoes(all, true))).toEqual(['Roll initiative shows Archer to the players.', 'Roll initiative shows 2 creatures to the players.', 'Roll initiative asks the players to roll.']);
     // More names than two lines hold: both are counted, the rows name them.
     expect(pressDoes([c('Archer'), c('Spy'), c('Ogre', false, true)])).toBe('Roll initiative shows 2 creatures to the players. 1 stays under the fog.');
   });

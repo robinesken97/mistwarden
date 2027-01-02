@@ -56,7 +56,7 @@ describe('SpottedCard', () => {
     expect(screen.queryByText(/Dismiss closes this/)).toBeNull();
     unmount();
     render(<LayoutProvider compact layout="phone">{card}</LayoutProvider>);
-    expect(screen.getByText('Roll initiative shows Ogre. Dismiss closes this until they meet again.')).toBeTruthy();
+    expect(screen.getByText('Roll initiative shows Ogre to the players. Dismiss closes this until they meet again.')).toBeTruthy();
   });
 });
 
@@ -72,6 +72,11 @@ describe('SpottedStrip', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(on.onDismiss).toHaveBeenCalled();
   });
+  it('adds them to a fight that runs', () => {
+    render(<SpottedStrip event={{ encounterId: 'e', mapId: 'm', duringFight: true, pairs: [pair('Wolf', 'Aria')], surprise: { surprised: [], unknown: [] }, surpriseWhy: [] }} nobody="Nobody rolled Stealth, so nobody is surprised." onStart={vi.fn()} onDismiss={vi.fn()} onLook={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Add to the fight' })).toBeTruthy();
+    expect(screen.getByText('Nobody rolled Stealth, so nobody is surprised. Add to the fight rolls their initiative.')).toBeTruthy();
+  });
 });
 
 describe('SpottedStrip with little room', () => {
@@ -81,21 +86,22 @@ describe('SpottedStrip with little room', () => {
   };
   afterEach(() => vi.restoreAllMocks());
   it('counts the characters where their names wrap, and keeps the surprise rather than whom the press shows', () => {
-    const words = (width: number) => {
+    const words = (width: number, wholeParty = false) => {
       const lines = (text: string) => Math.ceil(text.length / width);
       px({ 'row-title': lines, 'row-line': lines });
-      const { container, unmount } = render(<SpottedStrip event={{ encounterId: 'e', mapId: 'm', pairs: [pair('Wolf', 'Aria'), pair('Ogre', 'Borin', true), pair('Spy', 'Aria', true)], surprise: { surprised: ['Wolf', 'Ogre', 'Spy'], unknown: [] }, surpriseWhy: [] }} nobody="" onStart={vi.fn()} onDismiss={vi.fn()} onLook={vi.fn()} />);
+      const { container, unmount } = render(<SpottedStrip wholeParty={wholeParty} event={{ encounterId: 'e', mapId: 'm', pairs: [pair('Wolf', 'Aria'), pair('Ogre', 'Borin', true), pair('Spy', 'Aria', true)], surprise: { surprised: ['Wolf', 'Ogre', 'Spy'], unknown: [] }, surpriseWhy: [] }} nobody="" onStart={vi.fn()} onDismiss={vi.fn()} onLook={vi.fn()} />);
       const said = ['.row-title', '.row-line'].map((at) => container.querySelector(at)?.textContent);
       unmount();
       return said;
     };
     const why = 'All 3 notice no opponent and would be surprised.';
     expect(words(110)).toEqual(['3 creatures meet Aria and Borin.', `${why} Roll initiative shows Ogre and Spy to the players.`]);
-    // "to the players" alone is not worth a second line.
-    expect(words(60)).toEqual(['3 creatures meet Aria and Borin.', `${why} Roll initiative shows Ogre and Spy.`]);
+    // Whom the press shows is not worth a second line.
+    expect(words(60)).toEqual(['3 creatures meet Aria and Borin.', why]);
     expect(words(31)).toEqual(['3 creatures meet 2 characters.', why]);
-    // Narrower still: both give way once more, and the surprise stays.
-    expect(words(26)).toEqual(['3 creatures meet the party.', 'All 3 would be surprised.']);
+    expect(words(26)).toEqual(['3 creatures meet 2 characters.', 'All 3 would be surprised.']);
+    // "The party" only where all of it was met.
+    expect(words(26, true)[0]).toBe('3 creatures meet the party.');
   });
 });
 

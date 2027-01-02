@@ -3,16 +3,17 @@
 // The cards of an encounter in sight and of the initiative asked for, each on PromptCard in a table notice (types/encounters.ts):
 // - SpottedCard: the DM: which creatures met whom, how far, who sees whom, and who would be surprised. Leave creatures out, change the
 //   marks, then Roll initiative for all in one press, or Dismiss. What the server cannot say is asked first, yes or no. A creature that joins while it is open is marked "New".
-// - SpottedStrip: the same told in one small banner at the top of the map, the creatures still in sight: Roll initiative for all, or Look for the card.
+// - SpottedStrip: the same told in one small banner at the top of the map, the creatures still in sight: Roll initiative for all, or Look for the card (TableStrip).
 // - InitiativeWaitCard: the DM after the press: what did not work and who has not rolled, every total so far folded, Start combat, Call it off.
 // - InitiativePromptCard: a player asked: one big d20, their creatures, Roll, or the total typed from real dice; then what was rolled.
 // They show what the events carried and call back: TableEncounters mounts them, and the sample table (/dev/themes-table?encounter=).
 // ============================================
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { CloudFog, Plus, Swords, X, Zap } from 'lucide-react';
+import { useRef, useState, type ReactNode } from 'react';
+import { CloudFog, Plus, Swords, Zap } from 'lucide-react';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { CARD, CreatureSymbol, inSlot, many, WIDE_CARD, Word } from '@/components/campaign/combat/TableCards';
+import TableStrip from '@/components/campaign/combat/TableStrip';
 import WholeRowsList from '@/components/campaign/combat/WholeRowsList';
 import FoldHead from '@/components/campaign/npcEditor/FoldHead';
 import { CheckList, CheckRow } from '@/components/character/RadioRow';
@@ -24,19 +25,16 @@ import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { DieIcon } from '@/components/ui/DieButton';
 import { What, Who } from '@/components/ui/FeedLine';
 import { HiddenMark } from '@/components/ui/HiddenMark';
-import IconButton from '@/components/ui/IconButton';
 import { Input } from '@/components/ui/Input';
-import PromptCard, { PromptHead } from '@/components/ui/PromptCard';
-import { Row, RowGroup, RowText } from '@/components/ui/Row';
+import PromptCard from '@/components/ui/PromptCard';
+import { Row, RowGroup } from '@/components/ui/Row';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import StatusPill from '@/components/ui/StatusPill';
-import { TABLE_CARD } from '@/constants/layout';
 import { isPhoneLayout, useTableLayout } from '@/contexts/LayoutContext';
 import { useCoarsePointer } from '@/hooks/useMediaQuery';
-import { useTableChrome } from '@/stores/tableChromeStore';
 import type { EncounterSpottedEvent, EncounterStartAck, EncounterStartEvent, InitiativeMissingEvent } from '@/types/encounters';
 import { cn } from '@/utils/cn';
-import { areSurprised, encounterStart, failedWords, inQuestion, meetWords, metCharacters, metCreatures, oneSided, pressDoes, rollLabel, sightOf, spottedNote, stripNotes, surpriseReason, typedInitiative, UNDECIDED, type EncounterChanges, type MetCreature } from '@/utils/encounterCard';
+import { areSurprised, encounterStart, failedWords, inQuestion, meetWords, metCharacters, metCreatures, oneSided, pressDoes, pressOf, rollLabel, sightOf, spottedNote, stripNotes, surpriseReason, typedInitiative, UNDECIDED, type EncounterChanges, type MetCreature } from '@/utils/encounterCard';
 import { listed } from '@/utils/listed';
 
 /** A row's second line as whole parts, short hairlines between them. All of it quiet (data-plain): a symbol stands for a creature here, not for a value. */
@@ -62,72 +60,41 @@ const COMES_BACK = 'It comes back when they meet again or somebody new comes int
 /** The same under the buttons, where nobody has a tooltip. */
 const DISMISSED = 'Dismiss closes this until they meet again.';
 
-/** Who met whom, for the card's lead and the strip's. `short`: the characters are counted (1), or said in two words (2), so the strip keeps its lines for the surprise and what the press does. */
-function Meets({ creatures, characters, short = 0 }: { creatures: ReadonlyArray<{ name: string }>; characters: ReadonlyArray<{ name: string }>; short?: number }) {
+/** Who met whom, for the card's lead and the strip's. `short` stands for the characters' names, so the strip keeps its lines for the surprise and what the press does. */
+function Meets({ creatures, characters, short }: { creatures: ReadonlyArray<{ name: string }>; characters: ReadonlyArray<{ name: string }>; short?: string }) {
   const [who, verb, whom] = meetWords(creatures, characters);
-  return <><What>{who}</What> {verb} <Who>{short && characters.length > 1 ? (short > 1 ? 'the party' : many(characters.length, 'character')) : whom}</Who>.</>;
+  return <><What>{who}</What> {verb} <Who>{short ?? whom}</Who>.</>;
 }
 
 export interface SpottedProps { event: EncounterSpottedEvent; /** Why nobody is surprised, where nobody is (nobodySurprised). */ nobody: string; busy?: boolean; onStart: (start: EncounterStartEvent) => void; onDismiss: () => void }
 
-/** Over the map under the top cards and beside the tool rail, as wide as its words: the map and the rail stay where they are. */
-export function SpottedStrip({ event, nobody, busy = false, onStart, onDismiss, onLook }: SpottedProps & { onLook: () => void }) {
-  const phone = isPhoneLayout(useTableLayout());
-  const cover = useTableChrome((st) => st.mapCover);
-  const rail = useTableChrome((st) => st.rail);
-  // Under a toast in its place and a phone's video, as the notices stand; those and an open stat block begin below it (stripRoom).
-  const above = useTableChrome((st) => st.toastRoom + st.videoRoom);
-  // A phone's open panel would cut it: then it is the one line its card is too.
-  const folded = useTableChrome((st) => st.sheetUp) && phone;
-  const self = useRef<HTMLElement>(null);
+/** The strip of an encounter: while a fight runs (`duringFight`) its press adds the creatures to it. `wholeParty`: nobody of the party on the map is missing among those met. */
+export function SpottedStrip({ event, nobody, wholeParty = false, busy = false, onStart, onDismiss, onLook }: SpottedProps & { wholeParty?: boolean; onLook: () => void }) {
   const { surprise } = event;
   const creatures = metCreatures(event.pairs);
   const characters = metCharacters(event.pairs);
   const namesOf = (ids: readonly string[]) => [...creatures, ...characters].filter((c) => ids.includes(c.tokenId)).map((c) => c.name);
   const open = namesOf(surprise.unknown);
   const surprised = namesOf(surprise.surprised);
-  const notes = stripNotes({ open, surprised, nobody, all: surprised.length === creatures.length && creatures.every((c) => surprise.surprised.includes(c.tokenId)) }, creatures);
-  // Three lines at most, the lead's with them: names that wrap are counted, then words that do not fit give way to shorter ones. Measured anew for other words or another width.
-  const [room, setRoom] = useState(0);
-  const key = [room, cover.left, cover.right, rail, phone, notes[0]].join('|');
-  const [tight, setTight] = useState({ key, step: 0, short: 0 });
-  const { step, short } = tight.key === key ? tight : { step: 0, short: 0 };
-  useLayoutEffect(() => {
-    // jsdom measures nothing: NaN, so the fullest words stay.
-    const lines = (at: string) => { const el = self.current?.querySelector<HTMLElement>(at); return el ? Math.ceil(el.offsetHeight / parseFloat(getComputedStyle(el).lineHeight)) : 0; };
-    const lead = lines('.row-title'), note = lines('.row-line');
-    if (lead > 1 && short < 2 && characters.length > 1) setTight({ key, step, short: short + 1 });
-    // Beside the buttons "to the players" goes before it makes a second line: that would often hold nothing else.
-    else if (step < notes.length - 1 && (note + lead > 3 || (!phone && note > 1 && notes[step].endsWith(' to the players.')))) setTight({ key, step: step + 1, short });
-  }, [key, step, short, folded, phone, notes, characters.length]);
-  useLayoutEffect(() => {
-    const el = self.current;
-    if (!el) return;
-    const measure = () => { useTableChrome.setState({ stripRoom: el.offsetHeight + 8 }); setRoom(el.parentElement!.clientWidth); };
-    measure();
-    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    watch?.observe(el);
-    watch?.observe(el.parentElement!);
-    return () => { watch?.disconnect(); useTableChrome.setState({ stripRoom: 0 }); };
-  }, []);
-  const button = 'min-h-10 pointer-coarse:min-h-11 px-4! py-0! rounded-xl! text-sm';
+  const press = pressOf(event);
   return (
-    <section ref={self} data-table-card="" aria-label="Encounter" style={{ top: cover.top + above + 8, left: cover.left + 8, right: cover.right + rail + (rail ? 16 : 8) }}
-      className={cn(TABLE_CARD, 'absolute z-[31] mx-auto p-4 text-pretty', !folded && 'flex w-fit flex-wrap items-center gap-4')}>
-      {folded ? <PromptHead icon={Swords} title="Encounter" lead={<Meets creatures={creatures} characters={characters} />} name="Encounter" folded onOpen={onLook} /> : <>
-        <div className="min-w-0 flex-1">
-          <RowText title={<span className={cn('font-semibold text-ink', phone && 'block pr-7')}><Meets creatures={creatures} characters={characters} short={short} /></span>} line={notes[step]} />
-        </div>
-        <div className={cn('flex gap-2', phone && 'order-last grid basis-full grid-cols-2')}>
-          {!phone && <Button variant="soft" className={button} title={COMES_BACK} disabled={busy} onClick={onDismiss}>Dismiss</Button>}
-          {/* A decision is open: the answer comes first, and the card asks for it. */}
-          <Button variant={open.length > 0 ? 'soft-accent' : 'soft'} className={button} disabled={busy} onClick={onLook}>Look</Button>
-          <Button variant={open.length > 0 ? 'soft' : 'soft-accent'} className={button} loading={busy} onClick={() => onStart(encounterStart(event, new Set(), (id) => surprise.surprised.includes(id)))}>Roll initiative</Button>
-        </div>
-        {/* Its middle on the title's first line; the note runs its full width under it. */}
-        {phone && <IconButton icon={X} size="box" ghost label="Dismiss" title={COMES_BACK} disabled={busy} onClick={onDismiss} className="absolute! top-0 right-0.5" />}
-      </>}
-    </section>
+    <TableStrip
+      title="Encounter"
+      icon={Swords}
+      lead={(short) => <Meets creatures={creatures} characters={characters} short={short ? (wholeParty ? 'the party' : many(characters.length, 'character')) : undefined} />}
+      shorter={characters.length > 1}
+      said={meetWords(creatures, characters).join(' ')}
+      notes={stripNotes({ open, surprised, nobody, all: surprised.length === creatures.length && creatures.every((c) => surprise.surprised.includes(c.tokenId)) }, creatures, press)}
+      spare={press}
+      dismiss={{ title: COMES_BACK, onClick: onDismiss }}
+      busy={busy}
+      onOpen={onLook}
+      actions={[
+        // A decision is open: the answer comes first, and the card asks for it.
+        { label: 'Look', onClick: onLook, soft: open.length === 0 },
+        { label: press, onClick: () => onStart(encounterStart(event, new Set(), (id) => surprise.surprised.includes(id))), soft: open.length > 0, loading: busy },
+      ]}
+    />
   );
 }
 
@@ -140,6 +107,7 @@ export function SpottedCard({ event, nobody, takesFocus, busy = false, onStart, 
   const [everyone, setEveryone] = useState(false);
   const touch = useCoarsePointer(), noTooltip = isPhoneLayout(useTableLayout()) || touch;
   const { surprise } = event;
+  const press = pressOf(event);
   const creatures = metCreatures(event.pairs);
   const characters = metCharacters(event.pairs);
   const joining = creatures.filter((c) => !leftOut.has(c.tokenId));
@@ -210,12 +178,12 @@ export function SpottedCard({ event, nobody, takesFocus, busy = false, onStart, 
         </WholeRowsList>
       )}
       grouped
-      primary={{ label: 'Roll initiative', onClick: () => onStart(encounterStart(event, leftOut, isSurprised)), disabled: joining.length === 0, loading: busy, soft: asking }}
+      primary={{ label: press, onClick: () => onStart(encounterStart(event, leftOut, isSurprised)), disabled: joining.length === 0, loading: busy, soft: asking }}
       secondary={{ label: 'Dismiss', onClick: onDismiss, disabled: busy, title: COMES_BACK }}
       takesFocus={takesFocus}
       className={cn(WIDE_CARD, 'text-pretty')}
     >
-      {(joining.length > 0 || noTooltip) && <Hint>{[joining.length > 0 && pressDoes(joining, noTooltip), noTooltip && DISMISSED].filter(Boolean).join(' ')}</Hint>}
+      {(joining.length > 0 || noTooltip) && <Hint>{[joining.length > 0 && pressDoes(joining, noTooltip, press), noTooltip && DISMISSED].filter(Boolean).join(' ')}</Hint>}
     </PromptCard>
   );
 }
