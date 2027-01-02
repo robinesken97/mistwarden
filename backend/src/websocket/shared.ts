@@ -113,6 +113,8 @@ export interface Token {
   ignoresMagicalDarkness?: boolean;
   /** The special senses of the form its character is in, in place of its own (utils/visibilityRule.ts formSensed). */
   formSight?: FormSight;
+  /** On another plane through an effect, or out of the world in a zone without magic: what took it, how many squares it sees of the world it left and where it left it (services/planes.ts). Sent to no player, and written only by the server. */
+  away?: { by: string; sees: number; from: { x: number; y: number } };
   /** Never stored: what a player is sent in place of hit points they may not see; see utils/tokenMask.ts. */
   down?: boolean;
   /**

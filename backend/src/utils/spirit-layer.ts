@@ -352,11 +352,15 @@ export function filterTokensByRole(
   // Only the fields this recipient may see of each; a spectator is
   // nobody's controller, whatever the tokens say.
   const viewer = viewerIdFor(userRole, userId);
+  // A creature an effect took to another plane sees the world it left near it (services/planes.ts).
+  const travellers = spiritVisible && viewer ? tokensArray.filter((t) => t.layer === 'spirit' && t.away && playsToken(viewer, t)) : [];
+  // shortcut: squares counted as the king moves, on a hex map too, where it may show a hex more or less at the edge.
+  const nearAway = (token: Token): boolean => travellers.some((t) => Math.max(Math.abs(t.position.x - token.position.x), Math.abs(t.position.y - token.position.y)) <= t.away!.sees);
   const visibleTokens = tokensArray.filter((token) => {
     // Players only see tokens on their currently active layer:
     // - Spirit layer visible (player is in spirit realm): only spirit tokens
     // - Spirit layer hidden (player is on material plane): only material tokens
-    if (spiritVisible && token.layer !== 'spirit') return false;
+    if (spiritVisible && token.layer !== 'spirit' && !nearAway(token)) return false;
     if (!spiritVisible && token.layer !== 'token') return false;
 
     // Filter out hidden tokens (only GM can see invisible tokens)

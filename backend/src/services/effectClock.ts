@@ -40,6 +40,7 @@
  */
 
 import { passPotions } from './potions';
+import { blinkHook } from './planes';
 import { countSave, passGeas } from './spellResults';
 import { dueSaves, passBurning, passWaking } from './timePassing';
 import { strainNight } from './nightWatch';
@@ -256,6 +257,12 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
   }
   if ('prompt' in a) return tellIt(a.prompt);
   if ('end' in a) return endHook(io, campaignId, row, effect);
+  if ('blink' in a) {
+    // A row alone takes its creature away: nothing a stat block has by itself does.
+    const stored = await prisma.activeEffect.findFirst({ where: { id: row.id, campaignId } });
+    const text = stored && await blinkHook(io, stored, a.blink, () => rollOneDie(20));
+    return text ? tellIt(text) : undefined;
+  }
   if ('endApart' in a) return apartHook(io, campaignId, row, a.endApart, tellIt);
   if ('tempHp' in a) {
     // "Your spellcasting ability modifier": the source's sheet where there is one.

@@ -119,8 +119,8 @@ describe('the SRD spell effects', () => {
     expect(effect.hooks).toEqual([{ at: 'turnEnd', of: 'target', action: { prompt: expect.stringContaining('1d4 + 1 turns in a row') } }]);
   });
 
-  it('Blink and Delayed Blast Fireball only say their turn-end roll and growth', () => {
-    expect(srdSpellEffect('Blink')!.hooks).toEqual([{ at: 'turnEnd', of: 'target', action: { prompt: expect.stringContaining('roll a d20') } }]);
+  it('Blink goes at the end of a turn and is back at the start of the next, and Delayed Blast Fireball only says its growth', () => {
+    expect(srdSpellEffect('Blink')!.hooks).toEqual([{ at: 'turnEnd', of: 'target', action: { blink: 'away' } }, { at: 'turnStart', of: 'target', action: { blink: 'back' } }]);
     expect(srdSpellEffect('Delayed Blast Fireball')).toMatchObject({ concentration: true, hooks: [{ at: 'turnEnd', of: 'source', action: { prompt: expect.stringContaining('1d6') } }] });
   });
 

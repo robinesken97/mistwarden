@@ -639,6 +639,7 @@ const hookAction = z.union([
   z.object({ prompt: shortText.min(1) }).strict(),
   z.object({ end: z.literal(true) }).strict(),
   z.object({ endApart: apart }).strict(),
+  z.object({ blink: z.enum(['away', 'back']) }).strict(),
 ]);
 const turnHook = z.object({ at: z.enum(['turnStart', 'turnEnd']), of: z.enum(['target', 'source']), action: hookAction, atZeroHp: z.literal(true).optional(), last: z.literal(true).optional(), notOn: z.array(shortText.min(1).max(40)).min(1).max(20).optional() });
 const duration = z.union([z.object({ rounds: whole(1, EFFECT_ROUNDS_MAX) }).strict(), z.object({ until: z.enum(EFFECT_UNTIL) }).strict()]);

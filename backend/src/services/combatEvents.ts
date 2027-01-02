@@ -200,6 +200,7 @@ import { tellGms } from './falls';
 import { wardedByMark } from './markedFoes';
 import { endBySpell, giveLasting } from './lastingChanges';
 import { MINDLESS, mindOf } from './spellResults';
+import { planesApart } from './planes';
 import { lastingResultOf, lastingSpellOf } from '../utils/rules/effects/lasting';
 import { endHelp, endOnce, entryList, helpStands, objectSlot, onceStands, raysOf, slotClaim, spellRuns, takeClaim, startFrenzy, turnClaim } from './combatCosts';
 import { askOfFeature, NotPaid, type FeatureAsk, immunityNamed } from './featureSave';
@@ -1057,6 +1058,11 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   // SRD 5.1, Incapacitated: no action; the DM is told in the answer (`warning`), not refused.
   const { refusal, warning } = actor ? await incapacitatedRefusal(campaignId, member.role, actor) : {};
   if (refusal) return refuse(refusal);
+  // Nothing reaches from one plane to the other (services/planes.ts). The DM may say it does.
+  const apart = checked.named.find((t) => planesApart(actor, t));
+  if (apart && settings.automation.effects !== 'manual' && !(member.role === 'GM' && request.anyway === true)) {
+    return { ...refuse(`${member.role === 'GM' ? tokenDisplayName(apart) : tokenPublicName(apart)} is on another plane`), ...(member.role === 'GM' && { anyway: true as const }) };
+  }
   // SRD 5.1, Charmed: nothing harmful against the charmer (services/bindingSources.ts). Before the claim, so a refused attack costs nothing.
   const charm = actor ? await againstCharmer(member, actor, mapId, checked.named.map((t) => t.id), request) : {};
   if (charm.refusal) return refuse(charm.refusal);

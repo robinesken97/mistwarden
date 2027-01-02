@@ -2562,6 +2562,17 @@ Players on the spirit layer see a pulsing **Spirit layer** badge in the corner o
 
 > **A player on the spirit layer cannot see ordinary tokens — including their own.** That is the point: they have left the material plane. It has one surprising consequence, below.
 
+### Blink and Etherealness
+
+In a 5E campaign, Blink and Etherealness take a creature to the spirit layer by themselves, a player's character as well as your own creatures:
+
+- While it is away, the other players do not see it on the map or in the turn order, and attacks and spells do not reach it from the ordinary plane, nor the other way round. You can still press **anyway**.
+- Its player sees the spirit layer, and the ordinary plane up to 60 feet around their token.
+- **Blink** rolls the d20 at the end of each of its turns and brings the creature back as its next turn starts, within 10 feet of where it vanished. Its player can move the token first to choose the place.
+- **Etherealness** lasts until you or its player end the effect, or its 8 hours are over. If the place it comes back to is taken, it is moved to the nearest free one and takes 2 force damage for each foot.
+
+With **Effects on others** on **By hand**, the app only tells you, and you move the token to the spirit layer and back. On **Suggest**, Blink rolls and leaves the move to you.
+
 ### The spirit layer and dynamic lighting
 
 On a map with **Dynamic lighting** switched on, a player sees by their own token's line of sight. A player who is on the spirit layer but has no spirit-layer token has nothing to see with, so the map is completely black for them. A line at the foot of their map says they have no token on the spirit layer to see through, and to ask you for one.

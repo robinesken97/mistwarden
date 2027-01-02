@@ -438,11 +438,12 @@ export type Modifier =
  *   larger than itself. Each stands beside the rule that nobody hides from who sees it clearly (services/stealth.ts hidingPlaces);
  * - `nimble`: it moves through the space of any creature larger than itself, a foe's too (moveSpaces.ts creatureSpaces);
  * - `markMoves`: once the creature a state names falls, the state stays and may name another one (services/unconsciousStates.ts); `when` says which state.
+ * - `ethereal`: its creature is on the Ethereal Plane while the effect lasts (services/planes.ts);
  * - `noCasting`: it casts no spell, and uses no charges and no scroll of a magic item (services/castComponents.ts mindOf);
  * - `noCriticals`: a critical hit against it is a normal hit, as against who wears adamantine armor (services/combatEvents.ts resolveAttack);
  * - `guardAfterHit`: once a creature has hit it, +4 Armor Class against that one's attacks for the rest of the turn (services/combatEvents.ts resolveAttack).
  */
-export const KNACKS = ['neverSurprised', 'noUnseenAdvantage', 'quickStand', 'dimSight', 'missKeepsHidden', 'doorSense', 'kitHeals', 'bestOfThree', 'critSurprised', 'sneakAlone', 'nimble', 'guardAfterHit', 'markMoves', 'noCriticals', 'hidesInDim', 'hidesBehind', 'noCasting'] as const;
+export const KNACKS = ['neverSurprised', 'noUnseenAdvantage', 'quickStand', 'dimSight', 'missKeepsHidden', 'doorSense', 'kitHeals', 'bestOfThree', 'critSurprised', 'sneakAlone', 'nimble', 'guardAfterHit', 'markMoves', 'noCriticals', 'hidesInDim', 'hidesBehind', 'noCasting', 'ethereal'] as const;
 export type Knack = (typeof KNACKS)[number];
 /**
  * The weapon a feature names, marked on its inventory row by the field of the same name: a warlock's pact weapon, a paladin's
@@ -990,6 +991,8 @@ export type HookAction =
   | { end: true }
   /** The effect is over where the creature and the effect's source are that far apart at that moment (services/effectClock.ts). */
   | { endApart: Apart }
+  /** Blink: a d20 of 11 or more takes the creature to the Ethereal Plane (`away`), and it comes `back` (services/planes.ts). */
+  | { blink: 'away' | 'back' }
   /** That much more walking speed until the turn ends: a generic aura's alone (`speed.turnStart`), never written by hand. */
   | { speed: number }
   /** A generic aura's save as a turn starts, or by `on` as a creature enters (AuraGrants `save`), its DC worked out: likewise never written by hand. */

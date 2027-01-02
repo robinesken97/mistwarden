@@ -186,11 +186,16 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
     modifiers: [{ kind: 'conditionImmunity', conditions: ['frightened'] }],
     hooks: [{ at: 'turnStart', of: 'target', action: { tempHp: { ability: 'cha' } } }],
   },
-  // "Roll a d20 at the end of each of your turns": only said. Up to 1 minute.
+  // A d20 at the end of each of its turns: 11 or more takes the creature to the Ethereal Plane until its next turn starts (services/planes.ts). 1 minute.
   blink: {
     name: 'Blink', source: { kind: 'spell', name: 'Blink' }, duration: { rounds: 10 },
     modifiers: [],
-    hooks: [{ at: 'turnEnd', of: 'target', action: { prompt: 'roll a d20. On 11 or higher you vanish to the Ethereal Plane and return at the start of your next turn' } }],
+    hooks: [{ at: 'turnEnd', of: 'target', action: { blink: 'away' } }, { at: 'turnStart', of: 'target', action: { blink: 'back' } }],
+  },
+  // On the Ethereal Plane for up to 8 hours, or until its creature comes back with an action: the effect is ended then. More creatures for a higher slot are the caster's to pick.
+  etherealness: {
+    name: 'Etherealness', source: { kind: 'spell', name: 'Etherealness' }, duration: { rounds: 4800 }, tone: 'beneficial',
+    modifiers: [{ kind: 'knack', does: 'ethereal' }],
   },
   // "If at the end of your turn the bead has not yet detonated, the damage increases by 1d6" (base 12d6): only said. Up to 1 minute, concentration; put it on the caster.
   'delayed blast fireball': {

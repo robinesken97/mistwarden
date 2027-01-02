@@ -2373,6 +2373,60 @@ describe('a hidden creature\'s teleport by a feature', () => {
 });
 
 /**
+ * Creatures on another plane (services/planes.ts): the orc, whom every member saw, and a hidden one. Once gone neither is sent to a
+ * member, nor what took them, nor a refused attack's reason; Alice's wizard, gone too, is sent to her alone.
+ */
+describe('creatures taken to another plane', () => {
+  const live = {} as Record<Who, Array<[string, unknown]>>;
+  let refusal: Reply;
+  const ids: string[] = [];
+  const away = async (tokenId: string) => {
+    const done = await ask('gm', 'effect.apply', { targets: [{ tokenId }], effect: srdSpellEffect('etherealness'), hidden: tokenId !== 'pc' }) as Reply & { applied: string[] };
+    expect(done).toMatchObject({ ok: true });
+    ids.push(...done.applied);
+  };
+
+  beforeAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    await barrier();
+    await away('orc');
+    await away(HIDDEN_TOKEN);
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    await away('pc');
+    refusal = await ask('bob', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: '1d20' } });
+    await barrier();
+    for (const who of WHO) live[who] = [...heard[who]];
+  });
+  afterAll(async () => {
+    for (const id of ids) await ask('gm', 'effect.end', { id });
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  const maps = (who: Who) => live[who].filter(([e]) => e === 'map.changed').map(([, p]) => (p as { mapData: { tokens: Array<{ id: string }> } }).mapData.tokens.map((t) => t.id));
+
+  it('are on the GM\'s map, with what took them', () => {
+    expect(maps('gm').at(-1)).toEqual(expect.arrayContaining(['orc', HIDDEN_TOKEN, 'pc']));
+    expect(JSON.stringify(live.gm)).toContain('"away"');
+  });
+
+  it.each(MEMBERS)('%s is not sent what they may not see of it', (who) => {
+    expect(maps(who).length).toBeGreaterThan(0);
+    const seen = maps(who).at(-1)!;
+    expect(seen).not.toContain(HIDDEN_TOKEN);
+    if (who !== 'alice') for (const id of ['orc', 'pc']) expect(seen).not.toContain(id);
+    expect(JSON.stringify(live[who])).not.toMatch(/"away"|"sees"/);
+  });
+
+  it('a refused attack does not say why', () => {
+    expect(refusal.ok).toBe(false);
+    expect(JSON.stringify(refusal)).not.toMatch(/plane/i);
+  });
+});
+
+/**
  * A character in a form (services/transform.ts viewForm): its page (the printed stat block, its attacks, its Armor Class)
  * goes to whoever reads the sheet whole, as the sheet does: a PC's to every member, an NPC's to the GM alone. A spell's
  * form is its caster's and the GM's to revert (`canRevert`), here the GM's alone, not its owner's; a member who sees only the NPC's token learns nothing of its form.

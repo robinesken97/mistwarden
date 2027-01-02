@@ -135,7 +135,7 @@ describe('SRD spell effects', () => {
       'bless', 'blindness/deafness (blinded)', 'blindness/deafness (deafened)', 'blink', 'blur', 'branding smite', 'charm person', 'confusion',
       'contagion (blinding sickness)', 'contagion (filth fever)', 'contagion (flesh rot)', 'contagion (mindfire)', 'contagion (seizure)', 'contagion (slimy doom)', 'darkvision', 'delayed blast fireball', 'divine favor', 'dominate beast', 'dominate monster', 'dominate person',
       "enhance ability (bear's endurance)", "enhance ability (bull's strength)", "enhance ability (cat's grace)", "enhance ability (eagle's splendor)",
-      "enhance ability (fox's cunning)", "enhance ability (owl's wisdom)", 'enlarge/reduce (enlarge)', 'enlarge/reduce (reduce)', 'entangle', 'enthrall',
+      "enhance ability (fox's cunning)", "enhance ability (owl's wisdom)", 'enlarge/reduce (enlarge)', 'enlarge/reduce (reduce)', 'entangle', 'enthrall', 'etherealness',
       'faerie fire', 'false life', 'fear', 'feeblemind', 'fire shield (chill)', 'fire shield (warm)', 'flesh to stone', 'fly', 'foresight', 'gaseous form', 'geas', 'greater invisibility', 'haste', 'heat metal', "heroes' feast", 'heroism',
       'hideous laughter', 'hold monster', 'hold person', 'holy aura', "hunter's mark", 'hypnotic pattern', 'invisibility', 'irresistible dance', 'levitate', 'longstrider', 'mage armor', 'mind blank', 'mislead',
       'pass without trace', 'phantasmal killer', 'power word stun',

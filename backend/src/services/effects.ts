@@ -66,8 +66,9 @@ import { pointWard, readEffects, type Effect } from '../utils/rules/effects/mode
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { counting, isRunningSpell } from '../utils/rules/effects/evaluate';
 import { isPoisonOrDisease, playerSource } from '../utils/afflictions';
-// A cycle (afflictions.ts imports this file), used at call time only.
+// Cycles (each imports this file), used at call time only.
 import { diseaseImmunity } from './afflictions';
+import { startPlanes } from './planes';
 import { auraHolderOf } from '../utils/rules/effects/aura';
 import type { RollTerm } from '../utils/rules/effects/rollTerms';
 import { tempHpAfterEffectEnds, tempHpGrantOf } from '../utils/rules/effects/tempHp';
@@ -976,6 +977,7 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
 /** An effect in force that gives an aura (a generic aura from a spell), or a state an aura waits for, starts it at once (services/areaZones.ts); a Silence ends the states it silences. */
 const startAuras = (io: Server, campaignId: string, ids: readonly string[]): Promise<void> => bestEffort('areas.auras', async () => {
   if (ids.length === 0) return;
+  await startPlanes(io, campaignId, ids);
   const rows = await prisma.activeEffect.findMany({ where: { campaignId, id: { in: [...ids] } }, select: { targetCharacterId: true, targetTokenId: true, effect: true, hidden: true } });
   for (const { targetCharacterId, targetTokenId, effect, hidden } of rows) {
     if (!isSilence((effect ?? {}) as { name?: unknown })) continue;

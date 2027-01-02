@@ -141,6 +141,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - **From walls** in the sheltered areas' card marks every room that walls, windows and doors close in with one press, so that it does not rain into buildings. Walled yards and rooms behind secret doors are left out and named, and a press adds them; **Undo** takes a press back. The MCP server does the same with `shelter_rooms`, with a dry run.
 - 5E: Feeblemind, Contagion and Geas last as the rules say: lowered scores and no spells on the sheet, three saves each way, a save every 30 days, and the spells that end them.
 - Hex maps count as square maps do (5E): difficult terrain, painted or made by a spell, other creatures' spaces and the way round them, cover, flanking, and moving a Flaming Sphere or a Moonbeam. Painted terrain stays on the picture when the grid changes between squares and hexes.
+- 5E: Blink and Etherealness take a creature out of the world: nobody left behind sees or hits it, it sees 60 feet of the world, and it comes back at the nearest free place.
 
 ### Changed
 

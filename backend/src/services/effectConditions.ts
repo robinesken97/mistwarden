@@ -54,6 +54,7 @@ import { resendEffects } from './effects';
 // A cycle too (areaZones.ts imports effects.ts), used at call time only.
 import { aurasAfterEffects, zonesAfterConditions } from './areaZones';
 import { changesSize, settleSizes } from './effectSize';
+import { crosses, endPlanes } from './planes';
 import { effectChangesReach, effectTouchesAura } from '../utils/rules/effects/aura';
 // A cycle (areaConcentration.ts reaches this file), used at call time only.
 import { endConcentrationOfEffects } from './areaConcentration';
@@ -78,7 +79,7 @@ export const ENDED_ROW_SELECT = { id: true, campaignId: true, targetCharacterId:
 const givenBy = (row: Pick<EndedRow, 'effect' | 'setConditions'>): string[] => [...lower([...row.setConditions, ...effectConditions(readEffects([row.effect])?.[0])])];
 
 /** Whether an ended row still has something to do once its transaction commits: conditions to clear or to bring back, control to give back, an end hook to run, a form to end, an aura to take off, a concentration to end, a summoned creature a made item or a placed area whose time it counted. */
-export const endsWithWork = (row: EndedRow): boolean => givenBy(row).length > 0 || maySuspend(row) || changesSize(row) || row.control !== null || endHookEffect(row) !== null || isFormRow(row) || touchesAura(row) || row.concentrationOf !== null || isSummonClock(row) || countsItem(row) || placedAreaOf(row) !== null;
+export const endsWithWork = (row: EndedRow): boolean => givenBy(row).length > 0 || maySuspend(row) || changesSize(row) || crosses(row) || row.control !== null || endHookEffect(row) !== null || isFormRow(row) || touchesAura(row) || row.concentrationOf !== null || isSummonClock(row) || countsItem(row) || placedAreaOf(row) !== null;
 
 /** Whether an aura may have ended with a row: it gave its creature one (a generic aura from a spell), or a state an aura may wait for. The map's zones are worked out again once it is gone. */
 const touchesAura = (row: Pick<EndedRow, 'effect'>): boolean => { const e = readEffects([row.effect])?.[0]; return !!e && (effectTouchesAura(e) || effectChangesReach(e)); };
@@ -404,6 +405,7 @@ export async function clearEffectConditions(rows: readonly EndedRow[], opts: { e
   await settleSizes(rows[0]?.campaignId, rows.filter((r) => !r.pending));
   if (opts.concentration !== false) await endConcentrationOfEffects(rows, opts.spellOver);
   // A form the row timed ends with it (Wild Shape's hours, Polymorph's concentration).
+  if (rows.some(crosses)) await endPlanes(rows);
   if (rows.some(isFormRow)) await bestEffort('effects.forms.end', () => endFormsOfRows(getSocketInstance(), rows));
   // A summoned creature goes with the row that counted its time (services/summons.ts).
   await summonsOfEndedRows(rows);

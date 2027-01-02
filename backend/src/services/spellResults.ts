@@ -10,12 +10,13 @@
  */
 
 import type { Server } from 'socket.io';
+import type { ActiveEffect } from '@prisma/client';
 import { prisma } from '../config/database';
 import { rollDice } from '../utils/dice-parser';
 import { heldEffectsOn } from '../utils/sheetConditions';
 import { collectModifiers, hasKnack } from '../utils/rules/effects/evaluate';
 import { endsSpell, type LastingSpell } from '../utils/rules/effects/lasting';
-import { readEffects, type Effect, type HookAction } from '../utils/rules/effects/model';
+import { readEffects, type DamageType, type Effect, type HookAction } from '../utils/rules/effects/model';
 import type { Token } from '../websocket/shared';
 import { bestEffort } from '../websocket/utils';
 import { changeCharacterHitPoints } from '../websocket/handlers/characters';
@@ -68,6 +69,14 @@ export async function countSave(campaignId: string, rowId: string, of: number, p
 
 // ── Geas ──
 
+/** Deal a spell's damage to the creature of its effect, whose defenses count; false where that could not be written. */
+export async function dealTo(io: Server, campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId' | 'sourceCharacterId'>, amount: number, type: DamageType): Promise<boolean> {
+  const traits = { magical: true, spell: true };
+  if (row.targetCharacterId) return !!(await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, -amount, { type, ...traits }, row.sourceCharacterId));
+  const at = row.targetTokenId ? await mapOfToken(campaignId, row.targetTokenId) : null;
+  return !!at && !('error' in await damageToken(io, campaignId, { mapId: at.mapId, tokenId: at.token.id, parts: [{ amount, type }], traits, attackerCharacterId: row.sourceCharacterId }));
+}
+
 const GEAS_DICE = '5d10';
 const KEY = 'geas:';
 const DAY = 1440;
@@ -90,13 +99,9 @@ export async function defyGeas(io: Server, member: EffectMember, id: string): Pr
   const { count } = await prisma.timeClock.createMany({ data: [{ ...key, minutes: DAY }], skipDuplicates: true });
   if (count === 0) return { ok: false, error: 'This geas has dealt its damage for the day' };
   const damage = rollDice(GEAS_DICE).total;
-  const at = row.targetTokenId ? await mapOfToken(campaignId, row.targetTokenId) : null;
   let applied = false;
   try {
-    if ((await campaignEffectsMode(campaignId)) !== 'manual') {
-      if (row.targetCharacterId) applied = !!(await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, -damage, { type: 'psychic', magical: true, spell: true }, row.sourceCharacterId));
-      else if (at) applied = !('error' in await damageToken(io, campaignId, { mapId: at.mapId, tokenId: at.token.id, parts: [{ amount: damage, type: 'psychic' }], traits: { magical: true, spell: true }, attackerCharacterId: row.sourceCharacterId }));
-    }
+    if ((await campaignEffectsMode(campaignId)) !== 'manual') applied = await dealTo(io, campaignId, row, damage, 'psychic');
   } catch (err) {
     await prisma.timeClock.deleteMany({ where: key });
     throw err;

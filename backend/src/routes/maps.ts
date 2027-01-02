@@ -23,6 +23,7 @@ import type { AuthenticatedSocket } from '../websocket/auth';
 import { settleIncapacitated } from '../services/bindingConditions';
 import { dropMootOpportunities } from '../services/reactions';
 import { rescaleSizes, throughForm, withoutSizes } from '../services/effectSize';
+import { withoutAway } from '../services/planes';
 import { allInTrueForm, backFromCreature, creatureAtZero, formEndedAtZero, formEndedByEdit, isStatBlockCreature, rescaledForm } from '../services/creatureCombat';
 import { endConcentrationOf } from '../services/concentration';
 import { creatureHurt } from '../services/creatureConcentration';
@@ -1939,7 +1940,7 @@ export async function copyMapLocked(tx: Prisma.TransactionClient, campaignId: st
   // A plain copy is what its source is: a template's copy is a template.
   const isTemplate = kind === 'saveAsTemplate' || (kind === 'duplicate' && source.isTemplate);
   const battleFeet = readTravel(source.travel)?.battleFeet;
-  const tokens = options.tokens ? await withFormSight(tx, campaignId, copiedTokens(await withoutSizes(tx, campaignId, readTokens(source.tokens)), kind === 'duplicate', source), source.feetPerSquare) : [];
+  const tokens = options.tokens ? await withFormSight(tx, campaignId, copiedTokens(await withoutSizes(tx, campaignId, withoutAway(readTokens(source.tokens))), kind === 'duplicate', source), source.feetPerSquare) : [];
   const walls = Array.isArray(source.wallSegments) ? source.wallSegments : [];
   const lights = Array.isArray(source.lights) ? source.lights : [];
   // A map stored over a cap before it existed is not copied past it.
