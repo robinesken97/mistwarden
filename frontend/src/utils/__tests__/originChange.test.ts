@@ -2,10 +2,11 @@
 /** Another class, species or background on a sheet that is played already (utils/originChange.ts), with the SRD's rows. */
 import { describe, expect, it } from 'vitest';
 import { SRD_BACKGROUNDS, SRD_CLASSES, SRD_SPECIES, SRD_SUBCLASSES } from '@/test/srdOrigins';
+import type { HeldEntries } from '@/types/dmOnly';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
-import { buildCharacter, emptyBuilderState, previewBuild, type BuilderState } from '../characterBuilder';
+import { buildCharacter, emptyBuilderState, previewBuild, type BuilderState, type Improvement } from '../characterBuilder';
 import { levelUp, undoLastLevelUp, type LevelUpChoices } from '../levelUp';
-import { OriginChangeError, planChange, storedState, type ChangeLibrary, type ChangedRow, type OriginChange } from '../originChange';
+import { addedPick, bringsBack, hitDieLevels, leavesForGood, OriginChangeError, planChange, storedState, withHitDieRolls, type ChangeLibrary, type ChangedRow, type OriginChange } from '../originChange';
 import { readProficiencyGroups } from '../proficiencies';
 import { featureDescription } from '../levelUp';
 
@@ -121,6 +122,9 @@ describe('another class', () => {
     expect(open.find((o) => o.kind === 'grant')).toMatchObject({ field: 'grantPicks', offer: { expertise: true, count: 2 }, left: 2 });
     const bard = planChange(build('Fighter', 5), toClass('Bard'), LIBRARY).open;
     expect(bard.find((o) => o.kind === 'spells')).toMatchObject({ cantrips: { count: 3, chosen: 0 }, spells: { count: 8, chosen: 0 }, left: 11 });
+    // A wizard's book: 6 spells and 2 for each level after the first.
+    const wizard = planChange(build('Fighter', 5), toClass('Wizard'), LIBRARY).open;
+    expect(wizard.find((o) => o.kind === 'spells')).toMatchObject({ cantrips: { count: 4, chosen: 0 }, spells: { count: 14, chosen: 0 }, left: 18 });
     const done = planChange(build('Wizard', 1), toClass('Fighter', { choicePicks: { 'class:fighter:fighting style': [{ action: 'pick', feature: 'class:fighter:fighting style', option: 'defense' }] } }), LIBRARY);
     expect(features(done.sheet)).toContain('Fighting Style: Defense');
     expect(done.open.find((o) => o.kind === 'feature')).toMatchObject({ left: 0 });
@@ -631,4 +635,140 @@ it('a book’s text never reaches the sheet with a new class', () => {
   const { sheet } = planChange(build('Fighter', 1), toClass('Lamplighter', {}, null), library);
   expect(JSON.stringify(sheet)).not.toContain('The text of the book.');
   expect(JSON.stringify(sheet)).toContain(featureDescription({ ...cls('Monk'), name: 'Lamplighter', source: 'custom:book' }, 'Martial Arts'));
+});
+
+describe('the new class’s hit dice', () => {
+  it('a level on record keeps its roll, the others only move the hit points', () => {
+    // Levels 1 and 2 from the creator, 3 and 4 gained.
+    const fighter = gain(gain(build('Fighter', 2), 'Fighter', { subclass: sub('Fighter') }), 'Fighter', { asi: { strength: 2 } });
+    const { sheet } = planChange(fighter, toClass('Wizard'), LIBRARY);
+    expect(hitDieLevels(sheet, 'Wizard')).toEqual([2, 3, 4]);
+    const made = withHitDieRolls(sheet, 'Wizard', { 2: 6, 3: 1, 4: 5 });
+    // The average of a d6 is 4.
+    expect(made.hp).toMatchObject({ maximum: sheet.hp!.maximum + 2 - 3 + 1, current: sheet.hp!.current + 2 - 3 + 1 });
+    expect(made.levelUps!.map((e) => e.hpRoll)).toEqual([1, 5]);
+    const undone = undoLastLevelUp(made)!;
+    expect(undone.kept.filter((path) => path.startsWith('hp'))).toEqual([]);
+    expect(undone.sheet.hp!.maximum).toBe(undoLastLevelUp(sheet)!.sheet.hp!.maximum + 2 - 3);
+    expect(undoLastLevelUp(undone.sheet)!.sheet.hp!.maximum).toBe(undoLastLevelUp(undoLastLevelUp(sheet)!.sheet)!.sheet.hp!.maximum + 2);
+  });
+  it('a class taken later has its first level rolled too', () => {
+    const both = gain(build('Fighter', 2), 'Rogue');
+    expect(hitDieLevels(both, 'Rogue')).toEqual([1]);
+    expect(hitDieLevels(both, 'Fighter')).toEqual([2]);
+  });
+});
+
+describe('the picks a screen hands in', () => {
+  const sheet = build('Fighter', 3);
+  const stored = storedState(sheet, LIBRARY);
+  const rogue = { cls: { name: 'Rogue', level: 3, hitDie: 8 }, classSkills: [], spells: [] };
+  it('hold nothing that is no part of the change', () => {
+    expect(addedPick('species', stored, {}, { species: { name: 'Human' }, customOrigin: null, gold: 5 })).toEqual({ species: { name: 'Human' } });
+  });
+  it('the one the sheet has is no change, and another one starts anew', () => {
+    const picks = addedPick('class', stored, addedPick('class', stored, {}, rogue), { classSkills: ['Stealth'] });
+    expect(picks).toEqual({ ...rogue, classSkills: ['Stealth'] });
+    expect(addedPick('class', stored, picks, { cls: { name: 'Fighter', level: 3, hitDie: 10 } })).toEqual({});
+    expect(addedPick('class', stored, picks, { cls: { name: 'Bard', level: 3, hitDie: 8 } })).toEqual({ cls: { name: 'Bard', level: 3, hitDie: 8 } });
+    // Its subclass alone.
+    expect(addedPick('class', stored, {}, { cls: { ...stored.cls!, subclass: 'Another' } })).toMatchObject({ cls: { subclass: 'Another' } });
+  });
+});
+
+it('optional class features go with the class, and stay with another species', () => {
+  const optional = [{ name: 'Practised Eye', level: 2 }, { name: 'Other Wind', level: 2, replaces: 'Action Surge (one use)' }];
+  const library = { ...LIBRARY, classes: SRD_CLASSES.map((c) => (c.name === 'Fighter' ? { ...c, progression: { ...c.progression, optionalFeatures: optional } } : c)) } as ChangeLibrary;
+  const fighter = library.classes.find((c) => c.name === 'Fighter')!;
+  const before = levelUp(build('Fighter', 1), { cls: fighter, hp: 'average', library: [...library.classes], subclasses: SRD_SUBCLASSES, optionalFeaturesOn: true, optionalFeatures: ['Practised Eye', 'Other Wind'] }).sheet;
+  expect(features(before)).toEqual(expect.arrayContaining(['Practised Eye', 'Other Wind']));
+  expect(features(planChange(before, toClass('Wizard'), library).sheet)).not.toContain('Practised Eye');
+  expect(features(planChange(before, toSpecies('Human'), library).sheet)).toEqual(expect.arrayContaining(['Practised Eye', 'Other Wind']));
+});
+
+describe('whether a player could bring it back', () => {
+  const change = (before: Sheet, to: OriginChange, sent: Partial<ChangeLibrary> = {}) => {
+    const plan = planChange(before, to, LIBRARY);
+    return bringsBack(plan.preview, before, { what: to.what, now: to.state.cls?.name ?? '' }, { ...LIBRARY, ...sent });
+  };
+  const sub_ = (name: string, by: number) => SRD_SPECIES.map((s) => (s.name === name ? { ...s, data: { ...s.data, abilityBonuses: [{ ability: 'dexterity' as const, value: by }] } } : s));
+  const fighter = build('Fighter', 6, { improvements: { 4: { mode: 'one', abilities: ['strength'], feat: null }, 6: { mode: 'one', abilities: ['dexterity'], feat: null } } });
+  it('what the rows they are sent give, they can', () => {
+    expect(change(fighter, toSpecies('Human'))).toBe(true);
+    expect(change(fighter, toClass('Rogue'))).toBe(true);
+    expect(change(fighter, { what: 'background', state: { background: { name: 'Scout' } } }, { backgrounds: [] })).toBe(true);
+    expect(change(build('Fighter', 1, { customOrigin: { charisma: 2, wisdom: 1 } }), toSpecies('Half-Orc'))).toBe(true);
+  });
+  it('a species or class kept from them, or with other bonuses than the sheet has, they cannot', () => {
+    expect(change(fighter, toSpecies('Human'), { species: SRD_SPECIES.filter((s) => s.name !== 'Elf') })).toBe(false);
+    expect(change(fighter, toSpecies('Human'), { species: sub_('Elf', 1) })).toBe(false);
+    expect(change(fighter, toClass('Rogue'), { classes: SRD_CLASSES.filter((c) => c.name !== 'Fighter') })).toBe(false);
+    // Another subclass touches no bonus.
+    expect(change(fighter, toClass('Fighter', {}, 'Another'), { classes: SRD_CLASSES.filter((c) => c.name !== 'Fighter') })).toBe(true);
+  });
+});
+
+describe('what goes that the server lets no player bring back', () => {
+  const none: HeldEntries = { classes: [], subclasses: [], species: [], backgrounds: [], feats: [], mappings: [] };
+  const wizard = build('Wizard', 5);
+  const linked = { ...wizard, spellcasting: { ...wizard.spellcasting!, spells: [...wizard.spellcasting!.spells ?? [], { name: 'Shield', level: 1, class: 'Wizard', librarySpellId: 'book', libraryAppliedId: 'own' }] } } as Sheet;
+  const lost = (before: Sheet, to: OriginChange, sent: Partial<ChangeLibrary> = {}, held: Partial<HeldEntries> = {}) => leavesForGood(planChange(before, to, LIBRARY).preview, before, { ...LIBRARY, ...sent }, { ...none, ...held });
+  const spells = (...ids: string[]) => ({ spells: [...SPELLS, ...ids.map((id) => ({ id, name: 'Shield', level: 1, classes: ['Wizard'] }))] });
+  const SCOUT: OriginChange = { what: 'background', state: { background: { name: 'Scout' } } };
+
+  it('a spell whose library entry is not in the list they are sent', () => {
+    expect(lost(linked, toClass('Fighter'), spells('book'))).toBe(true);
+    expect(lost(linked, toClass('Fighter'), spells('book', 'own'))).toBe(false);
+    // It stays on the sheet, so nothing has to bring it back.
+    expect(lost(linked, SCOUT)).toBe(false);
+  });
+  it('an item, the hidden one they are sent for as long as they have it too', () => {
+    const gear = (row: object): Sheet => ({ ...wizard, originPicks: [{ id: 'background:acolyte:origin', names: [] }, { id: 'background:acolyte:gear', names: ['1 Prayer book'] }], inventory: [{ name: 'Prayer book', quantity: 1, ...row }] }) as Sheet;
+    const items = (row: object) => ({ items: [{ id: 'own', name: 'Prayer book', hidden: false, baseItemId: 'book', ...row }] as unknown as ChangeLibrary['items'] });
+    const one = gear({ libraryItemId: 'book', libraryAppliedId: 'own' });
+    expect(planChange(one, SCOUT, LIBRARY).preview.inventory!.map((i) => i.name)).not.toContain('Prayer book');
+    expect(lost(one, SCOUT, items({}))).toBe(false);
+    expect(lost(one, SCOUT, items({ hidden: true }))).toBe(true);
+    expect(lost(one, SCOUT)).toBe(true);
+    expect(lost(gear({ itemSpellIds: ['secret'] }), SCOUT)).toBe(true);
+    expect(lost(one, { ...SCOUT, keepGear: true })).toBe(false);
+  });
+  it('a background, subclass, species, class, feat or rule the DM keeps back', () => {
+    const named = (name: string) => [{ id: 'x', name }] as never;
+    expect(lost(wizard, SCOUT)).toBe(false);
+    expect(lost(wizard, SCOUT, {}, { backgrounds: named('Acolyte') })).toBe(true);
+    expect(lost(wizard, toSpecies('Human'), {}, { backgrounds: named('Acolyte') })).toBe(false);
+    const other = toClass('Wizard', {}, 'Another');
+    expect(lost(wizard, other)).toBe(false);
+    expect(lost(wizard, other, {}, { subclasses: named(sub('Wizard').name) })).toBe(true);
+    expect(lost(wizard, other, {}, { classes: named('Wizard') })).toBe(false);
+    expect(lost(wizard, toClass('Fighter'), {}, { classes: named('Wizard') })).toBe(true);
+    expect(lost(wizard, toClass('Fighter'), {}, { subclasses: named(sub('Wizard').name) })).toBe(true);
+    expect(lost(wizard, toSpecies('Human'), {}, { species: SRD_SPECIES.filter((s) => s.name === 'Elf') })).toBe(true);
+    expect(lost(wizard, toClass('Fighter'), {}, { mappings: [{ kind: 'class', owner: 'wizard', name: 'arcane recovery', mapping: {} as never }] })).toBe(true);
+  });
+});
+
+it('what both give is told as staying, not passed over', () => {
+  const both = (before: Sheet, to: OriginChange) => planChange(before, to, LIBRARY).rows.filter((r) => r.why === 'both').map((r) => `${r.what}: ${r.name}`);
+  const fighter = build('Fighter', 5);
+  expect(both(fighter, toSpecies('Half-Orc'))).toEqual(['feature: Darkvision', 'languages: Common']);
+  expect(both(fighter, toClass('Paladin'))).toEqual(expect.arrayContaining(['armor: All armor', 'weapons: Martial weapons']));
+  expect(both(fighter, toClass('Rogue'))).not.toContain('armor: All armor');
+});
+
+it('an improvement or feat half made is still open', () => {
+  const left = (improvement: Partial<Improvement>) => {
+    const change = toClass('Fighter', { improvements: { 6: { mode: 'one', abilities: [], feat: null, ...improvement } } });
+    const open = planChange(build('Wizard', 6), change, { ...LIBRARY, feats: [{ id: 'f', name: 'Steady', source: 'custom', data: { abilityBonus: { value: 1, from: ['strength', 'dexterity'] } } } as never] }).open;
+    return open.find((o) => o.kind === 'improvement' && o.level === 6)?.left;
+  };
+  expect(left({})).toBe(1);
+  expect(left({ abilities: ['strength'] })).toBe(0);
+  expect(left({ mode: 'two', abilities: ['strength', ''] })).toBe(1);
+  expect(left({ mode: 'two', abilities: ['strength', 'dexterity'] })).toBe(0);
+  expect(left({ mode: 'feat', feat: { name: ' ' } })).toBe(1);
+  expect(left({ mode: 'feat', feat: { name: 'My own' } })).toBe(0);
+  expect(left({ mode: 'feat', feat: { id: 'f', name: 'Steady', source: 'custom' } })).toBe(1);
+  expect(left({ mode: 'feat', feat: { id: 'f', name: 'Steady', source: 'custom', ability: 'strength' } })).toBe(0);
 });

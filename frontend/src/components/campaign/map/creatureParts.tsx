@@ -54,7 +54,7 @@ export interface CreatureView {
 /** What the card's block draws for the GM. */
 export interface CreatureParts {
   /** The buttons of an entry, whether it is used up, and the line under it. */
-  entry: (list: EntryList, item: Entry) => { buttons: RollButton[]; /** A Multiattack's steps. */ steps: string[]; spent: boolean; note?: string; /** Uses of a daily entry or a resistance. */ count?: Count; /** It belongs to another form than the creature's now. */ otherForm: boolean };
+  entry: (list: EntryList, item: Entry) => { buttons: RollButton[]; /** A Multiattack's steps. */ steps: string[]; spent: boolean; note?: string; /** Uses of a daily entry or a resistance. */ count?: Count; /** It belongs to another form than the creature's now. */ otherForm: boolean; /** A legendary action there are enough left for: count it, and take that back. */ legendary?: { spend: () => Promise<boolean>; giveBack: () => Promise<void> } };
   /** The forms it can take, the one it is in, and the change to another (null: its true one). */
   forms: { current: string | null; options: Array<{ name: string; size: string | null }>; change: (form: string | null) => void } | null;
   /** The legendary actions left of those there are. */
@@ -160,18 +160,21 @@ export function useCreatureParts(token: Token, gameSystem: GameSystem | null): C
       const resistance = list === 'traits' && /^Legendary Resistance\b/i.test(item.name) ? view.legendaryResistance : null;
       const action = list === 'legendaryActions' ? legendary?.actions.find((a) => a.name === item.name) : undefined;
       const words = action && action.cost > 1 ? `Use ${action.cost} actions` : 'Use';
+      const affordable = !!action && !view.form?.noActions && action.cost <= (legendary!.left ?? 0);
+      const spend = () => send({ legendary: { spend: action!.key } });
       return {
         steps: multiattackSteps(list, item),
         buttons: [
           ...(recharge ? rechargeButtons(recharge) : []),
           ...(daily ? countButtons(daily.key, daily, (step) => send({ daily: { key: daily.key, step } })) : []),
           ...(resistance ? countButtons('Legendary Resistance', resistance, (step) => send({ resistance: { step } })) : []),
-          ...(action ? [{ label: words, name: `${words}: ${action.key}`, disabled: view.form?.noActions || action.cost > (legendary!.left ?? 0), onClick: () => send({ legendary: { spend: action.key } }) }] : []),
+          ...(action ? [{ label: words, name: `${words}: ${action.key}`, disabled: !affordable, onClick: () => void spend() }] : []),
         ],
         spent: recharge?.ready === false || daily?.left === 0 || resistance?.left === 0,
         count: daily ?? resistance ?? undefined,
         note: recharge?.rolled ? `Rolled ${recharge.rolled}, still spent.` : undefined,
         otherForm: !!view.form?.unusable.some((e) => e.list === list && e.name === item.name),
+        ...(affordable && { legendary: { spend, giveBack: async () => { for (let i = 0; i < action!.cost; i++) await send({ legendary: { step: -1 } }); } } }),
       };
     },
     forms: view.form && { current: view.form.current, options: view.form.options, change: (form) => send({ form }) },

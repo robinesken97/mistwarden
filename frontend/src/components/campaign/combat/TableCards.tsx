@@ -263,7 +263,7 @@ export function CheckRequestCard({ request, socket, campaignId }: { request: Che
     <PromptCard
       title={request.label}
       icon={check.kind === 'save' ? ShieldCheck : Dices}
-      lead={<LeadWithDc dc={dc} ability={check.ability} save={check.kind === 'save'} beside>{duel ? (duel.result === 'tie' ? <><Who>{duel.name}</Who> and <Who>{duel.against.name}</Who> tie, nothing changes</> : <><Who>{duel.result === 'won' ? duel.name : duel.against.name}</Who> wins against <Who>{duel.result === 'won' ? duel.against.name : duel.name}</Who></>) : verdict ? <>The group <What>{verdict === 'success' ? 'succeeds' : 'fails'}</What></> : open ? <>You asked for {aOrAn(request.label)} <What>{request.label}</What></> : 'The request has ended'}</LeadWithDc>}
+      lead={<LeadWithDc dc={dc} ability={check.ability} save={check.kind === 'save'} beside>{duel ? (duel.result === 'tie' ? <><Who>{duel.name}</Who> and <Who>{duel.against.name}</Who> tie, nothing changes</> : <><Who>{duel.result === 'won' ? duel.name : duel.against.name}</Who> wins against <Who>{duel.result === 'won' ? duel.against.name : duel.name}</Who></>) : verdict ? <>The group <What>{verdict === 'success' ? 'succeeds' : 'fails'}</What></> : open && request.byApp ? <><Who>{creatures[0].name}</Who> rolls real dice and is asked for {aOrAn(request.label)} <What>{request.label}</What></> : open ? <>You asked for {aOrAn(request.label)} <What>{request.label}</What></> : 'The request has ended'}</LeadWithDc>}
       note={open && waiting.length > 0 ? `${inWords} Waiting for ${listed(waiting.map((c) => c.name))}.` : `${inWords}${nobodyHides ? ' Nobody is hiding there.' : ''}`}
       row={(
         <TargetList results={creatures.filter((c) => c.result).map((c) => c.creatureId)}>
@@ -289,12 +289,12 @@ export function CheckRequestCard({ request, socket, campaignId }: { request: Che
         </TargetList>
       )}
       ruled
-      primary={open ? { label: 'End', onClick: () => void ask(socket.closeCheck(requestId), ifOver), disabled: busy, soft: true } : { label: 'Done', onClick: done, /* What was found is the thing to press. */ soft: findingsOf(outcomes).length > 0 }}
-      secondary={open ? { label: 'Withdraw', onClick: () => void ask(socket.closeCheck(requestId, true), ifOver), disabled: busy } : undefined}
+      primary={open && request.byApp ? { label: 'I settle it by hand', onClick: () => void ask(socket.closeCheck(requestId, true), ifOver), disabled: busy, soft: true } : open ? { label: 'End', onClick: () => void ask(socket.closeCheck(requestId), ifOver), disabled: busy, soft: true } : { label: 'Done', onClick: done, /* What was found is the thing to press. */ soft: findingsOf(outcomes).length > 0 }}
+      secondary={open && !request.byApp ? { label: 'Withdraw', onClick: () => void ask(socket.closeCheck(requestId, true), ifOver), disabled: busy } : undefined}
       aria-label={`${request.label}, ${open ? 'asked' : 'result'}`}
       className={WIDE_CARD}
     >
-      {open ? <Hint>End closes it with what was rolled. Withdraw takes it back.</Hint> : null}
+      {open ? <Hint>{request.byApp ? 'What it decides waits for the number. Roll has the app roll it. I settle it by hand ends the request, and what it decides is yours.' : 'End closes it with what was rolled. Withdraw takes it back.'}</Hint> : null}
     </PromptCard>
   );
 }

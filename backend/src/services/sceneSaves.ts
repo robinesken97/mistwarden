@@ -18,6 +18,7 @@ import { sheetIsDead } from '../utils/rules/hitPoints';
 import { exhaustionLevel, fifthEditionWornArmor } from '../utils/rules/fifthEdition';
 import { defendedDamage } from '../utils/rules/effects/evaluate';
 import { effectsOn, playerController, rollRowSave } from './effectClock';
+import { goOnWhileAsked } from './realDice';
 import { afterMaps } from './effectConditions';
 import { campaignEffectsMode } from './effects';
 import { emitHitPoints, hpMaxBonuses, withinMaximum } from './sheetHp';
@@ -78,7 +79,8 @@ const COLD_GEAR = /cold[- ]weather/i;
 async function weatherSaves(campaignId: string, characterIds: readonly string[], { label, shown, hazard, from, to }: HoursDue): Promise<void> {
   const mode = await campaignEffectsMode(campaignId);
   const io = getSocketInstance();
-  for (const id of characterIds) {
+  // One that is asked for the numbers keeps nobody else, nor the time that passes.
+  const ofOne = async (id: string): Promise<void> => {
     // Failures that are written on no sheet: told once, after the step.
     let unwritten = 0;
     let name = '';
@@ -95,7 +97,7 @@ async function weatherSaves(campaignId: string, characterIds: readonly string[],
       if (defendedDamage(sheet, applied, 10, HAZARD_DAMAGE[hazard]).amount < 10) break;
       const armored = hazard === 'extremeHeat' && ['medium', 'heavy'].includes(fifthEditionWornArmor(sheet).body ?? '');
       const rolled = await rollRowSave(io, campaignId, { targetCharacterId: id, targetTokenId: null, hidden: !shown }, 'con', label, hazardDc(hazard, hour), undefined, {
-        keptTo: shown ? await playerController(campaignId, character.userId) : null, ...(armored && { disadvantage: 'Medium or heavy armor' }),
+        keptTo: shown ? await playerController(campaignId, character.userId) : null, ...(armored && { disadvantage: 'Medium or heavy armor' }), mayAsk: true,
       });
       if (!rolled || rolled.passed !== false) continue;
       level = exhaustionLevel(sheet.exhaustionLevel) + unwritten + 1;
@@ -107,7 +109,8 @@ async function weatherSaves(campaignId: string, characterIds: readonly string[],
     if (unwritten) {
       await tellGms(campaignId, label, `${label}: ${name} fails ${unwritten === 1 ? 'the save' : `${unwritten} saves`} and gains ${unwritten === 1 ? 'a level' : `${unwritten} levels`} of exhaustion (level ${Math.min(level, 6)}). It is not written on the sheet.`);
     }
-  }
+  };
+  for (const id of characterIds) await goOnWhileAsked(campaignId, { targetCharacterId: id, hidden: !shown }, 'weather.saves', () => ofOne(id));
   if (to - from >= HOURS_ROLLED_MAX) await tellGms(campaignId, label, `${label}: a week of hours is rolled, the ${to - from + 1 - HOURS_ROLLED_MAX} after it are yours to judge.`);
 }
 

@@ -29,8 +29,8 @@
  * - An event with targets none of which reach the viewer (masked rows count) is not sent to them at all, the actor's
  *   controller included: an area that holds only creatures they are not sent must look like an empty one. An event with no
  *   targets (a `cast`) goes to the actor's controller and to who is sent the actor's token, nobody else.
- * - Armor Class and DC are withheld unless the campaign's `playersSeeTargetNumbers` is on; the DC is always shown on the
- *   viewer's own save and on their own cast.
+ * - Armor Class and DC are withheld unless the campaign's `playersSeeTargetNumbers` is on, the DC of the viewer's own
+ *   save too; it is always shown on their own cast.
  * - Defenses only where `playersSeeDefenses` is on, or on a sheet every member reads whole (a PC: `readByAll`, as
  *   handlers/characters.ts sendHpUpdated tells a PC's defenses to all), and never where a GM-only effect is among their sources.
  *   Evasion goes with them: without them a failed save shows no half, and a passed one that took nothing reads as halved.
@@ -55,6 +55,7 @@
  * - What a hit or a failed save causes besides (`followUps`: names, text, saves) and the entry that asked for a save
  *   (`action`; its name also to a viewer told the actor's name, not under the manual fog), and what was offered to the attacker for a cost (`offered`), go to GMs only; of a follow-up that took hold the others read the condition, as of a spell's.
  * - Targets whose new form is still to be chosen (`awaitsForm`) are named to the GMs, and to the actor's controller where they are sent them.
+ * - That a hit's target still makes a save its follow-up asks (`pending` of an attack) goes where that save's roll goes (`readsSave`).
  * - A creature a feature leaves out (`leftOut`) reads as any that passed its save; that it was, and why, to GMs only.
  * - What effects on the attacker added to its roll (`roll.dice`): each die to everyone sent the event, as it stands in the roll
  *   itself; the effect's name only to who may know of it (CombatRollDice `from`), never where the actor is masked.
@@ -185,14 +186,14 @@ function targetFor(viewer: CombatViewer, target: CombatTarget, event: CombatEven
       creature: maskedFor(viewer, target.creature),
       ...(target.outcome !== undefined && { outcome: target.outcome }),
       ...(target.critical && { critical: true }),
-      ...(target.pending && { pending: true }),
+      ...(target.pending && event.against?.kind === 'dc' && { pending: true }),
     };
   }
   const { creature, ac, damage, heal, consequences, reactions, added: _added, roll, ability, automatic, passedBy, disadvantage, darts, ...rest } = target;
   const showDefenses = (viewer.seeDefenses || viewer.readByAll(id)) && damage?.secret !== true;
   // Until the GM applies it a player learns no amount (nor down / killed, which tell one): it may still change.
   const hp = applied && viewer.readsHp(id);
-  const plain = Object.fromEntries(Object.entries(rest).filter(([key]) => PLAYER_TARGET_FIELDS.has(key)));
+  const plain = Object.fromEntries(Object.entries(rest).filter(([key]) => PLAYER_TARGET_FIELDS.has(key) && (key !== 'pending' || event.against?.kind !== 'ac' || viewer.readsSave(id))));
   const sent: CombatTargetSent = { ...plain, creature: creatureFor(viewer, creature), ...(roll && viewer.readsSave(id) && { roll: plainRoll(roll) }), ...(ability && viewer.readsSave(id) && { ability }) };
   if (viewer.seeTargetNumbers && ac !== undefined) sent.ac = ac;
   if (darts !== undefined && !actorMasked) sent.darts = darts;
@@ -245,7 +246,7 @@ export const PLAYER_EVENT_FIELDS: Readonly<Record<keyof CombatEvent, 'plain' | '
   kind: 'shaped', groupId: 'shaped', actor: 'shaped', targets: 'shaped', against: 'shaped', roll: 'shaped', damage: 'shaped', awaitsDamage: 'shaped', awaitsForm: 'shaped',
   heal: 'shaped', spell: 'shaped', weapon: 'shaped', feature: 'shaped', options: 'shaped', onSuccess: 'shaped', reactions: 'shaped', turn: 'shaped', breakdown: 'shaped', action: 'shaped', area: 'shaped',
   missed: 'kept', missedDown: 'kept', denied: 'kept', targetAsked: 'kept', hit: 'kept', additions: 'kept', redirect: 'kept', redirected: 'kept', flask: 'kept', siege: 'kept', melee: 'kept', attackKind: 'kept', ranFt: 'kept',
-  opportunity: 'kept', bonusAttack: 'kept', announced: 'kept', dmWindow: 'kept', offered: 'kept', actorTurnsBegun: 'kept', damageFor: 'kept', byPlayer: 'kept', open: 'kept',
+  opportunity: 'kept', bonusAttack: 'kept', announced: 'kept', dmWindow: 'kept', offered: 'kept', askedSaves: 'kept', actorTurnsBegun: 'kept', damageFor: 'kept', byPlayer: 'kept', open: 'kept',
   undoable: 'kept', spares: 'kept', record: 'kept',
 };
 const PLAIN_EVENT_FIELDS: ReadonlySet<string> = new Set(Object.entries(PLAYER_EVENT_FIELDS).flatMap(([key, how]) => (how === 'plain' ? [key] : [])));
@@ -318,14 +319,13 @@ export function projectCombatEvent(stored: CombatEvent, viewer: CombatViewer): C
   // answer differently from an empty one. A masked row counts as reaching them.
   if (event.targets.length > 0 && targets.length === 0) return null;
   if (event.targets.length === 0 && !viewer.controlsActor && !(event.actor && sees(viewer, event.actor.tokenId))) return null;
-  const ownSave = event.targets.some((t) => viewer.seen?.controlled.has(t.creature.tokenId) === true);
   const { action, breakdown, reactions, roll, feature, redirect, dmWindow, awaitsDamage, awaitsForm, area: shape, weapon, spell, options, damage, heal, kind, groupId, onSuccess } = event;
   const formsLeft = viewer.controlsActor ? (awaitsForm ?? []).filter((id) => sees(viewer, id)) : [];
   const slotTold = viewer.seeTargetNumbers || viewer.controlsActor || (!!event.actor && viewer.readByAll(event.actor.tokenId));
   // Of a save's event nobody is told that it waits: whose card is open would say who made the save and what it can do.
   // 'awaitingReaction' says a hit creature has a usable reaction: told only where its reactions are the viewer's to know (its sheet is read by all, or theirs).
   const maskStage = event.stage === 'awaitingReaction' && (dmWindow === true || event.against?.kind === 'dc' || event.targets.some((t) => (t.outcome === 'hit' || !!redirect) && !viewer.readByAll(t.creature.tokenId) && viewer.seen?.controlled.has(t.creature.tokenId) !== true));
-  const against: CombatEventSent['against'] = event.against?.kind === 'dc' && !(viewer.seeTargetNumbers || viewer.controlsActor || ownSave)
+  const against: CombatEventSent['against'] = event.against?.kind === 'dc' && !(viewer.seeTargetNumbers || viewer.controlsActor)
     ? { kind: 'dc', ability: event.against.ability, ...(event.against.abilities && { abilities: event.against.abilities }) }
     : event.against;
   const reacted = reactionsFor(viewer, reactions);

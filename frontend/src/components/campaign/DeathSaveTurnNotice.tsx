@@ -226,8 +226,9 @@ function CharacterNotices({ characterId, userId, isGm }: { characterId: string; 
   const tokenId = useGameStore((s) => Object.values(s.tokens).find((t) => t.characterId === characterId)?.id);
   const mapId = useGameStore((s) => s.tokensMapId);
   const mode = concentrationMode(automation as Parameters<typeof concentrationMode>[0]);
-  // With real dice (useSheetView) the app rolls nothing here either: no save rolls itself, and the number is asked for.
-  const { realDice } = useSheetView(characterId);
+  // With real dice (useSheetView, or a campaign that rolls at the table) the app rolls nothing here either: no save rolls itself, and the number is asked for.
+  const view = useSheetView(characterId);
+  const realDice = view.realDice || (!isGm && automation?.dice === 'table');
   const asked = useAskRoll();
   /** The sheet as stored now, changed and saved; false where it could not be. */
   const change = (next: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData) =>

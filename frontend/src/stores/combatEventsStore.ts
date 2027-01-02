@@ -38,7 +38,8 @@ export interface CombatEventsState {
   eventArrived: (event: CombatEventSent) => void;
   promptArrived: (prompt: CombatSavePrompt) => void;
   /** This member's own answer was taken (an ok `combat.save` ack): the prompt closes before the event comes again. */
-  promptAnswered: (eventId: string, tokenId: string) => void;
+  /** `at`: which of a hit's saves (CombatSavePrompt). */
+  promptAnswered: (eventId: string, tokenId: string, at?: number) => void;
   offerArrived: (offer: ReactionOffer) => void;
   offerResolved: (id: string) => void;
   areaArrived: (moment: CombatAreaMoment) => void;
@@ -59,16 +60,20 @@ export const targetTokenId = (target: CombatTargetSent): string | null => ('toke
 
 const stillPending = (event: CombatEventSent, tokenId: string) => !event.unanswered && event.targets.some((t) => targetTokenId(t) === tokenId && t.pending === true);
 
+/** A hit whose follow-up asks its target for a save: it waits at `rolled` with the damage known. */
+const asksAfterHit = (event: CombatEventSent) => event.against?.kind === 'ac' && event.targets.some((t) => t.pending);
+
 /**
  * An event only moves forward (rolled, awaitingReaction, resolved, applied): one at an earlier stage than the kept one is
  * an old copy (a reload's re-send read before a live change landed) and is dropped. One step back is live: a hit whose
  * first reaction window closed waits for its damage (`awaitsDamage`, stage `rolled` again); once the damage is rolled it is old too.
+ * So is a hit that asks its target for a save before what follows it (asksAfterHit).
  * shortcut: the payload carries no version, so an old copy at the SAME stage still replaces the kept one (a save answered
  * meanwhile reads as open until the event comes again); send the stored row's updatedAt with the event if a screen needs it.
  */
 export const behind = (event: CombatEventSent, kept: CombatEventSent | undefined) =>
   !!kept && COMBAT_EVENT_STAGES.indexOf(event.stage) < COMBAT_EVENT_STAGES.indexOf(kept.stage)
-  && !(event.awaitsDamage && kept.stage === 'awaitingReaction' && !kept.damage);
+  && !(kept.stage === 'awaitingReaction' && ((event.awaitsDamage && !kept.damage) || asksAfterHit(event)));
 
 /** `events` with `event` put in, the oldest dropped past MAX_EVENTS. */
 function withEvent(events: CombatEventsState['events'], event: CombatEventSent): CombatEventsState['events'] {
@@ -108,9 +113,10 @@ export const useCombatEvents = create<CombatEventsState>((set) => ({
     if (event && !stillPending(event, prompt.tokenId)) return s;
     return { prompts: { ...s.prompts, [promptKey(prompt.eventId, prompt.tokenId)]: prompt } };
   }),
-  promptAnswered: (eventId, tokenId) => set((s) => {
+  promptAnswered: (eventId, tokenId, at) => set((s) => {
     const prompts = { ...s.prompts };
-    delete prompts[promptKey(eventId, tokenId)];
+    // The next save of the same hit may be here before the answer to this one.
+    if (prompts[promptKey(eventId, tokenId)]?.at === at) delete prompts[promptKey(eventId, tokenId)];
     return { prompts };
   }),
   offerArrived: (offer) => set((s) => ({ offers: { ...s.offers, [offer.id]: offer } })),

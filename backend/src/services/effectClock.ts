@@ -74,6 +74,8 @@ import { keptD20 } from '../utils/rules/combatResolve';
 import { endAheadDice } from './aheadRest';
 // A cycle (itemLore.ts imports this file), used at call time only.
 import { restMinds } from './itemLore';
+import { goOnWhileAsked, throwsRealDice } from './realDice';
+import { askRoll } from './rollRequests';
 import { restWards } from './pointWards';
 import { forgetTakenRests } from './restOffers';
 import { clearEffectConditions, ENDED_ROW_SELECT, type EndedRow } from './effectConditions';
@@ -278,9 +280,9 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
     return amount > 0 ? giveTempHp(io, campaignId, row, effect, amount) : undefined;
   }
   // One asked only of who enters is not asked as a turn starts (auraSaveOnEntry).
-  if ('auraSave' in a) return a.auraSave.on === 'enter' ? undefined : auraSaveHook(io, campaignId, row, effect, a.auraSave, character?.userId ?? null);
+  if ('auraSave' in a) return a.auraSave.on === 'enter' ? undefined : goOnWhileAsked(campaignId, row, 'aura.save', () => auraSaveHook(io, campaignId, row, effect, a.auraSave, character?.userId ?? null));
   if ('speed' in a) return speedHook(io, campaignId, row, effect, a.speed, tellIt);
-  if ('save' in a) return saveHook(io, campaignId, row, effect, a, character?.data, tellIt);
+  if ('save' in a) return goOnWhileAsked(campaignId, row, 'effects.save', () => saveHook(io, campaignId, row, effect, a, character?.data, tellIt));
   const healing = 'heal' in a;
   const amount = amountOf(healing ? a.heal : a.damage, character?.data);
   // A spell's or a magic item's damage is magical: a "nonmagical attacks" defense does not hold against it. A magic item's own effect is no weapon's hit (Fiendish Resilience).
@@ -425,7 +427,7 @@ async function auraSaveHook(io: Server, campaignId: string, row: HookRow, effect
   const owed = `make a ${ABILITY_LABELS[save.ability]} saving throw, DC ${save.dc}, or be ${save.gives} until the aura ends`;
   const mode = await campaignEffectsMode(campaignId);
   if (mode === 'manual') return say(owed);
-  const saved = await rollRowSave(io, campaignId, { ...row, hidden }, save.ability, name, save.dc, undefined, { askers: [holder.id], namedBy: holder.id, tags: saveTags({ effect: { modifiers: [{ kind: 'condition', condition: save.gives }] } }), ...(await hookReaders(campaignId, { ...row, hidden })) });
+  const saved = await rollRowSave(io, campaignId, { ...row, hidden }, save.ability, name, save.dc, undefined, { askers: [holder.id], namedBy: holder.id, tags: saveTags({ effect: { modifiers: [{ kind: 'condition', condition: save.gives }] } }), ...(await hookReaders(campaignId, { ...row, hidden })), mayAsk: true });
   if (!saved || saved.passed === null) return say(`${owed} (roll it by hand)`);
   if (saved.passed) {
     if (mark) await markSafe(io, campaignId, target, source, mark);
@@ -447,7 +449,7 @@ export const entrySave = (effect: Pick<Effect, 'hooks'>): AuraSave | undefined =
 /** A creature entered such an aura (services/areaZones.ts enterAuras): the same save as one asked at a turn's start. */
 export async function auraSaveOnEntry(io: Server, campaignId: string, row: HookRow, effect: Effect, save: AuraSave): Promise<void> {
   const owner = row.targetCharacterId ? await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { userId: true } }) : null;
-  await auraSaveHook(io, campaignId, row, effect, save, owner?.userId ?? null);
+  await goOnWhileAsked(campaignId, row, 'aura.save', () => auraSaveHook(io, campaignId, row, effect, save, owner?.userId ?? null));
 }
 
 /** An aura's bonus to the speed of who starts its turn in it: an effect of its own to the end of that turn, wherever the creature goes; only said in `effects` manual. */
@@ -632,7 +634,7 @@ async function modsAgainst(campaignId: string, token: Token, foe: Token, hiddenT
  * services/combatEvents.ts casterTags): of a creature in its aura, and of one whose state names it. None where a player who
  * `reads` the save is not sent who asks: the roll would tell of it, and the GMs are told of what is left out.
  */
-async function askerTags(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, by: ReadonlyArray<string | null | undefined>, reads: RollReads): Promise<SaveTags> {
+export async function askerTags(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, by: ReadonlyArray<string | null | undefined>, reads: RollReads): Promise<SaveTags> {
   const held = await effectsOn(campaignId, row, true);
   const holders = holdersSavedAgainst(held);
   const named = new Set(held.flatMap((e) => e.markTargetId ?? []));
@@ -909,8 +911,9 @@ export async function rollRowSave(
    * `tags`: what the save is against (saveTags). `askers`: who asks it (askerTags), `namedBy`: the creature its effect's name tells of, `coverOn`: the
    * creature where an effect may give it half cover (coverGiven); each counted or named only where every player who reads the save is sent the one it tells of.
    */
-  asked?: { roller?: DiceRoller; face?: number; typed?: TypedRoll; combat?: CombatRoll; disadvantage?: string; /** What gives this save advantage (Turn Resistance); never named in the roll. */ advantage?: string; keptTo?: DiceRoller | null; audience?: RollAudience; /** Who reads the creature's name on a save everybody is sent (forcedMove.ts sightNamed). */ namedTo?: NamedTo; tags?: SaveTags; askers?: ReadonlyArray<string | null | undefined>; namedBy?: string; coverOn?: Token },
-): Promise<{ total: number | null; passed: boolean | null; named: string[]; rollId?: string; face?: number | null; /** Whether the roll was posted secret; absent where none was rolled (a condition decided). */ secret?: boolean; /** The stat block traits its mode counted (SaveRoller): for the GMs alone. */ traits?: string[]; /** Those whose advantage was not rolled: the d20 was made at the table (`face`). For the GMs alone. */ traitsNotRolled?: string[] } | null> {
+  asked?: { roller?: DiceRoller; face?: number; typed?: TypedRoll; combat?: CombatRoll; disadvantage?: string; /** What gives this save advantage (Turn Resistance); never named in the roll. */ advantage?: string; keptTo?: DiceRoller | null; audience?: RollAudience; /** Who reads the creature's name on a save everybody is sent (forcedMove.ts sightNamed). */ namedTo?: NamedTo; tags?: SaveTags; askers?: ReadonlyArray<string | null | undefined>; namedBy?: string; coverOn?: Token; /** Its player is asked for it where they throw the dice by hand (services/realDice.ts), and this waits for their answer, which may take minutes: only for a caller nobody waits for (goOnWhileAsked). */ mayAsk?: true },
+): Promise<{ total: number | null; passed: boolean | null; named: string[]; /** It was asked, and the DM ended that without an answer: theirs to judge. */ leftToDm?: true; rollId?: string; face?: number | null; /** Whether the roll was posted secret; absent where none was rolled (a condition decided). */ secret?: boolean; /** The stat block traits its mode counted (SaveRoller): for the GMs alone. */ traits?: string[]; /** Those whose advantage was not rolled: the d20 was made at the table (`face`). For the GMs alone. */ traitsNotRolled?: string[] } | null> {
+  const given = { effectName, cover };
   let tags = asked?.tags;
   let hinder = asked?.disadvantage;
   const rollerWith = (hiddenToo: boolean) => saveRoller(campaignId, row, ability, [...(hinder ? [{ label: hinder, effect: 'dis' as const }] : []), ...(asked?.advantage ? [{ label: asked.advantage, effect: 'adv' as const }] : [])], hiddenToo, tags);
@@ -949,6 +952,15 @@ export async function rollRowSave(
   for (const { name, text } of roller.asks ?? []) await tellGms(campaignId, name, text, roller.tokenId);
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { playersSeeTargetNumbers: true } });
   if (!campaign) return null;
+  if (asked?.mayAsk && !asked.combat && !asked.roller && !asked.typed && asked.face === undefined && asked.keptTo !== null && !row.hidden && !roller.secret && (await throwsRealDice(campaignId, row))) {
+    const { mayAsk: _asked, ...plain } = asked;
+    const ruled = d20Ruling({ mode: roller.mode.mode, modifier: roller.mode.modifier + (cover?.amount ?? 0) });
+    // Rolled anew with the answer: what counts on the save may have changed since.
+    return await askRoll(io, campaignId, {
+      characterId: row.targetCharacterId, tokenId: row.targetTokenId, name: roller.characterName, check: { kind: 'save', ability }, label: `${ABILITY_LABELS[ability]} Save (${effectName})`, dc, showDc: campaign.playersSeeTargetNumbers,
+      ...((ruled || roller.plus) && { d20: { ...ruled, ...(roller.plus && { plus: roller.plus }) } }),
+    }, (by, answer) => rollRowSave(io, campaignId, row, ability, given.effectName, dc, given.cover, { ...plain, ...(by.role === 'PLAYER' && { roller: { campaignId, userId: by.userId, role: 'PLAYER' } }), ...answer })) ?? { total: null, passed: null, named: [], leftToDm: true };
+  }
   const { typed } = asked ?? {};
   const atTable = asked?.face !== undefined || typed !== undefined;
   // A d20 rolled at the table is the kept one already: advantage and disadvantage were the player's to roll.
@@ -998,9 +1010,9 @@ async function saveHook(io: Server, campaignId: string, row: HookRow, effect: Ef
   const saved = await rollRowSave(io, campaignId, row, a.save.ability, effect.name, dc, undefined, {
     askers: [row.sourceTokenId, row.sourceCharacterId],
     tags: saveTags({ spell: effect.source.kind === 'spell', named: effect.source.name, magic: await sourceIsMagical(campaignId, effect.source), effect }),
-    ...(await hookReaders(campaignId, row)),
+    ...(await hookReaders(campaignId, row)), mayAsk: true,
   });
-  if (!saved) return tellIt(`${owed} (roll it by hand)`);
+  if (!saved || saved.leftToDm) return tellIt(`${owed} (roll it by hand)`);
   const { total, passed, named } = saved;
   const said = `${label} saving throw, ${dcText}: ${total ?? (passed ? 'succeeds' : 'fails')}${named.length ? ` (${named.join(', ')})` : ''}`;
   if (passed === null) return tellIt(`${said}. Compare it with the spell save DC by hand.`);
