@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2027-01-02.
-/** Undo of another class, species or background: the very same sheet, and after later saves that sheet with what came since. Every SRD class and race to every other. */
-import { describe, expect, it } from 'vitest';
+/** Undo of another class, species or background: the very same sheet, and after later saves that sheet with what came since. Every SRD class and race to every other, each with the features a new character has. */
+import { describe, expect, it, vi } from 'vitest';
 import { SRD_BACKGROUNDS } from '@/test/srdOrigins';
 import type { BackgroundRow, SpeciesRow } from '@/types/characterOptions';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
@@ -101,21 +101,37 @@ const later = (sheet: Sheet): Sheet => {
 };
 
 const toClass = (name: string, level: number): OriginChange => ({ what: 'class', state: { cls: clsState(name, level) } });
-function expectUndone(before: Sheet, change: OriginChange) {
-  const changed = stored(planChange(before, change, LIBRARY).sheet);
+const names = (sheet: Sheet) => sheet.featuresAndTraits!.map((f) => (typeof f === 'string' ? f : f.name));
+/** The features a sheet has of the library's rows of these names, as their rows say. */
+const given = (sheet: Sheet, owners: ReadonlyArray<string | undefined>) => sheet.featuresAndTraits!.flatMap((f) => (typeof f !== 'string' && f.origin && owners.includes(f.origin.owner) ? [f.name] : [])).sort();
+
+/** `made`: a new character of what comes, whose features the changed one has to have, every one the page names among them. */
+function expectUndone(before: Sheet, change: OriginChange, made: Sheet) {
+  const plan = planChange(before, change, LIBRARY);
+  const changed = stored(plan.sheet);
+  const { cls: to, species } = change.state;
+  const owners = to ? [to.name, to.subclass] : [species!.name, species!.subspecies];
+  expect(given(changed, owners)).toEqual(given(made, owners));
+  const { traits, subspecies } = LIBRARY.species.find((x) => x.name === species?.name)?.data ?? { traits: [], subspecies: [] };
+  expect(given(made, owners)).toEqual(expect.arrayContaining([...traits, ...subspecies.flatMap((x) => (x.name === species?.subspecies ? x.traits : []))]));
+  expect(names(changed)).toEqual(expect.arrayContaining(plan.rows.filter((row) => row.what === 'feature' && row.group !== 'taken').map((row) => row.name)));
   expect(changed, 'the change does something').not.toEqual(before);
   expect(changeBack(changed, before, changed)).toEqual(before);
   expect(changeBack(later(changed), before, changed)).toEqual(later(before));
 }
 
+// Eleven changes a test: on a busy machine more than the usual five seconds.
+vi.setConfig({ testTimeout: 30_000 });
 describe.each([1, 5, 11, 20])('at level %i', (level) => {
+  const classes = new Map(LIBRARY.classes.map((c) => [c.name, build(c.name, level)]));
+  const races = new Map(RACES.map((race) => [race, build('Fighter', level, { species: race })]));
   it.each(LIBRARY.classes.map((c) => c.name))('a %s to every other class and back', (name) => {
-    const before = played(build(name, level));
-    for (const to of LIBRARY.classes) if (to.name !== name) expectUndone(before, toClass(to.name, level));
+    const before = played(classes.get(name)!);
+    for (const to of LIBRARY.classes) if (to.name !== name) expectUndone(before, toClass(to.name, level), classes.get(to.name)!);
   });
   it.each(RACES)('$name $subspecies to every other race and back', (race) => {
-    const before = played(build('Fighter', level, { species: race }));
-    for (const to of RACES) if (to !== race) expectUndone(before, { what: 'species', state: { species: to } });
+    const before = played(races.get(race)!);
+    for (const to of RACES) if (to !== race) expectUndone(before, { what: 'species', state: { species: to } }, races.get(to)!);
   });
 });
 
