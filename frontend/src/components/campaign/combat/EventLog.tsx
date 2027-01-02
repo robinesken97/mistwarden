@@ -141,6 +141,7 @@ function TargetRow({ row, head, proposal, types, action }: TargetProps) {
       <div className="row-text ml-1.5">
         <div className="row-title text-base"><span className={CAP}><Name creature={row.creature} /></span></div>
         {(row.heal?.withheld || row.heal?.failed) && <div className="row-line text-sm text-ink-muted">Not healed{row.heal.withheld && `: ${row.heal.withheld}`}.</div>}
+        {row.takenBack && <div className="row-line text-sm text-ink-muted" data-taken-back="">Taken back</div>}
         {head.against && !said && (
           <div className="row-line text-base text-ink-secondary">
             <span className={cn(KIND_WORD, KIND_INK[kind]?.text)}>{kind}</span>

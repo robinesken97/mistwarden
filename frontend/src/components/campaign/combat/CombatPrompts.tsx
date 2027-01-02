@@ -4,6 +4,7 @@
 // - CombatSavePrompts: the saves asked of this member's creatures (combat.save.prompt), on the table page and on a character's play page.
 // - GmCombatCards: the events that wait for the GM, one at a time: a result to apply, an applied one whose effect was not set, the saves
 //   still to come, a hit whose damage nobody has rolled. Later puts a card away; with every card put away one button says what waits and brings them back.
+//   What was applied and can be taken back waits behind a button of its own, also where the app applied it at once: nothing is asked there.
 // The server decides who may answer and what is already answered; its refusal is said by the socket's `error` listeners (TableRefusals), never
 // here (the play page has no such listener and passes onRefused). After a reload or a rejoin the server sends what is open again, so an answered prompt does not come back.
 // ============================================
@@ -24,6 +25,7 @@ import { collectModifiers, npcStatValue } from '@/utils/rules/effects';
 import { ABILITY_LABELS, fifthEditionSaveBreakdown } from '@/utils/rules/fifthEdition';
 import type { CombatEventSent, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import type { AbilityKey } from '@/utils/rules/effects/model';
+import { undoCards, type Undo } from '@/utils/undoCards';
 import { rollDiceExpression, rollDiceTerms } from '@/utils/rules/effects/evaluate';
 import { useSheetView } from '@/components/sheet/useSheetView';
 
@@ -32,6 +34,7 @@ export interface CombatSocket {
   answerSave: (answer: CombatSaveAnswer) => Promise<DoneAck>;
   resolveCombatEvent: (eventId: string) => Promise<DoneAck>;
   applyCombatEvent: (eventId: string) => Promise<DoneAck>;
+  undoCombatEvent: (eventId: string, how?: Omit<Undo, 'label'>) => Promise<DoneAck>;
 }
 interface Props { socket: CombatSocket; automation: CampaignAutomation | null | undefined }
 
@@ -91,6 +94,7 @@ export function GmCombatCards({ socket, automation }: Props) {
   const setLater = useCombatEvents((s) => s.setLater);
   const closed = useCombatEvents((s) => s.closed);
   const [busy, setBusy] = useState(false);
+  const [appliedOpen, setAppliedOpen] = useState(false);
   const slice = { events, prompts: {}, offers: {} };
   const results = eventsAwaitingApply(slice);
   const refused = notSetCards({ events, closed });
@@ -98,30 +102,40 @@ export function GmCombatCards({ socket, automation }: Props) {
   const saving = eventsInProgress(slice).filter((e) => e.targets.some((t) => t.pending));
   const waiting = eventsInProgress(slice).filter((e) => e.awaitsDamage && e.stage === 'rolled' && !saving.includes(e));
   const cards = [...results, ...refused, ...saving, ...waiting];
-  if (cards.length === 0) return null;
+  const applied = undoCards({ events, closed }).filter((e) => !refused.includes(e));
 
   const act = async (work: Promise<DoneAck>) => {
     setBusy(true);
     await work;
     setBusy(false);
   };
+  const close = (id: string) => useCombatEvents.getState().close(id);
+  const undo = (id: string) => ({ label: _label, ...how }: Undo) => void act(socket.undoCombatEvent(id, how));
+  const undoing = applied.length > 0 && (
+    <>
+      <TableNotice key="applied" data-combat-applied><Button variant="soft" className="w-full justify-between" aria-expanded={appliedOpen} onClick={() => setAppliedOpen(!appliedOpen)}>{applied.length === 1 ? `${eventTitle(applied[0])} is applied` : `${applied.length} results are applied`}<ChevronUp aria-hidden="true" className={cn('size-5 shrink-0 text-ink-secondary', appliedOpen && 'rotate-180')} /></Button></TableNotice>
+      {appliedOpen && applied.map((e) => (
+        <TableNotice key={cardKey(e)} data-combat-card><ResultCard event={e} effectsMode={automation?.effects ?? 'suggest'} busy={busy} onApply={() => undefined} onDone={() => close(e.id)} onUndo={undo(e.id)} /></TableNotice>
+      ))}
+    </>
+  );
+  if (cards.length === 0) return undoing || null;
   const event = cards.find((e) => !later.has(cardKey(e)));
   if (!event) {
     const toApply = results.length;
     const words = cards.length === 1 ? `${eventTitle(cards[0])} waits for ${toApply ? 'your Apply' : waiting.length ? 'its damage' : 'saves'}` : `${cards.length} results and saves wait`;
-    return <TableNotice data-combat-waiting data-tour={COMBAT_CARD}><Button variant="soft" className="w-full justify-between" onClick={() => setLater(new Set())}>{words}<ChevronUp aria-hidden="true" className="size-5 shrink-0 text-ink-secondary" /></Button></TableNotice>;
+    return <>{undoing}<TableNotice data-combat-waiting data-tour={COMBAT_CARD}><Button variant="soft" className="w-full justify-between" onClick={() => setLater(new Set())}>{words}<ChevronUp aria-hidden="true" className="size-5 shrink-0 text-ink-secondary" /></Button></TableNotice></>;
   }
   const putAway = () => setLater(new Set(later).add(cardKey(event)));
-  const close = () => useCombatEvents.getState().close(event.id);
   return (
-    <TableNotice key={cardKey(event)} data-combat-card data-tour={cn(COMBAT_CARD, event.stage === 'resolved' && ATTACK_RESULT)}>
+    <>{undoing}<TableNotice key={cardKey(event)} data-combat-card data-tour={cn(COMBAT_CARD, event.stage === 'resolved' && ATTACK_RESULT)}>
       {event.stage === 'resolved' || event.stage === 'applied'
-        ? <ResultCard event={event} effectsMode={automation?.effects ?? 'suggest'} busy={busy} onApply={() => void act(socket.applyCombatEvent(event.id))} onDone={close} onLater={putAway} />
+        ? <ResultCard event={event} effectsMode={automation?.effects ?? 'suggest'} busy={busy} onApply={() => void act(socket.applyCombatEvent(event.id))} onDone={() => close(event.id)} onUndo={undo(event.id)} onLater={putAway} />
         : waiting.includes(event) ? <WaitingHitCard event={event} busy={busy} onLater={putAway} onResolve={() => void act(socket.resolveCombatEvent(event.id))} />
         : (
           <SavesCard event={event} busy={busy} onLater={putAway} onResolve={() => void act(socket.resolveCombatEvent(event.id))}
             onRoll={(tokenId) => void act(socket.answerSave({ eventId: event.id, tokenId, choice: 'roll' }))} />
         )}
-    </TableNotice>
+    </TableNotice></>
   );
 }

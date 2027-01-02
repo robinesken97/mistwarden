@@ -175,7 +175,7 @@ it('keeps a half-built roll when a save card arrives at a phone\'s table and tak
             <DesktopTable layout="phone" campaign={campaign as unknown as Campaign} isOwner={false} onOpenTool={vi.fn()} onOpenShortcuts={vi.fn()} onLeft={vi.fn()} />
           </TableHosts>
           <TableNoticeHost />
-          <CombatSavePrompts socket={{ answerSave: vi.fn(), resolveCombatEvent: vi.fn(), applyCombatEvent: vi.fn() }} automation={{}} />
+          <CombatSavePrompts socket={{ answerSave: vi.fn(), resolveCombatEvent: vi.fn(), applyCombatEvent: vi.fn(), undoCombatEvent: vi.fn() }} automation={{}} />
         </LayoutProvider>
       </ToastProvider>
     </QueryClientProvider>,

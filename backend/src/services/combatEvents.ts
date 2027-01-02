@@ -4982,7 +4982,7 @@ export async function openCombatEvents(campaignId: string, role: string | undefi
   const fight = getCombatState(campaignId);
   // "Clear history" holds across a reload: an applied event made and applied before it is not sent again (an open one
   // always is). By the later of the two times (the row's last write, its apply): one made before and applied after stays.
-  const cleared = fight.active ? (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rollHistoryClearedAt: true } }))?.rollHistoryClearedAt : null;
+  const cleared = fight.active || role === 'GM' ? (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rollHistoryClearedAt: true } }))?.rollHistoryClearedAt : null;
   const ofRound = fight.active
     ? prisma.combatEvent.findMany({
       where: { campaignId, createdAt: { gte: new Date(now - 3600_000) }, ...(cleared && { updatedAt: { gt: cleared } }), AND: [{ data: { path: ['stage'], equals: 'applied' } }, { data: { path: ['round'], equals: fight.round } }] },
@@ -4995,7 +4995,7 @@ export async function openCombatEvents(campaignId: string, role: string | undefi
   });
   // The DM's cards of what was applied, whose Undo lasts as long as they do (services/takeBack.ts).
   const undoable = role !== 'GM' ? Promise.resolve([]) : prisma.combatEvent.findMany({
-    where: { campaignId, createdAt: { gte: new Date(now - 3600_000) }, AND: [{ data: { path: ['stage'], equals: 'applied' } }, { data: { path: ['undoable'], equals: true } }] },
+    where: { campaignId, createdAt: { gte: new Date(now - 3600_000) }, ...(cleared && { updatedAt: { gt: cleared } }), AND: [{ data: { path: ['stage'], equals: 'applied' } }, { data: { path: ['undoable'], equals: true } }] },
     orderBy: { createdAt: 'desc' }, take: UNDO_CARDS, select,
   });
   const rows = new Map([...(await open), ...(await unchosen), ...(await undoable), ...(await ofRound)].map((r) => [r.id, r]));

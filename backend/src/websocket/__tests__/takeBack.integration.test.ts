@@ -11,11 +11,13 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { createTestUser } from '../../__tests__/helpers/db';
 import { createWsTestServer, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { prisma } from '../../config/database';
+import { recordSpent } from '../../services/appliedChanges';
 import { clearOffers } from '../../services/reactions';
+import { takeSpellSlot } from '../../utils/featureSpend';
 import { pastCombatEvents } from '../../services/combatEvents';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { readTokens, toJson } from '../../utils/prisma-json';
-import type { CombatEventSent } from '../../utils/rules/effects/combatEvent';
+import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
 
 jest.setTimeout(40000);
@@ -281,6 +283,14 @@ describe('what hangs on it', () => {
     expect((await token('orc2')).conditions).toEqual(['Paralyzed']);
   });
 
+  it('a target that made its save is not taken back, as nothing is on it', async () => {
+    await changed({ orc: { statBlock: { ...block, savingThrows: { wis: 90 } } } });
+    const done = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: 'pc', targetTokenIds: ['orc', 'orc2'], ability: 'wis', dc: 35, spell: { name: 'Hold Person', slotLevel: 2 } });
+    expect(await undo(done.eventId!)).toEqual({ ok: true });
+    expect(last('gm', done.eventId!)!.targets.map((t) => t.takenBack)).toEqual([undefined, true]);
+    expect(await undo(done.eventId!, { targetTokenId: 'orc' })).toMatchObject({ ok: false });
+  });
+
   it('a condition another effect gives too stays', async () => {
     const cast = () => ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: 'pc', targetTokenIds: ['orc'], ability: 'wis', dc: 35, spell: { name: 'Hold Person', slotLevel: 2 } });
     const first = await cast();
@@ -289,27 +299,44 @@ describe('what hangs on it', () => {
     expect((await token('orc')).conditions).toEqual(['Paralyzed']);
   });
 
-  it('what the target spent against it: the slot and the reaction of Shield that was not enough', async () => {
-    await sheet(wizardId, wizard({ spellcasting: { slots: { 1: { total: 2, expended: 0 } }, spells: [{ name: 'Shield', level: 1, prepared: true, ritual: false, concentration: false }] } }));
-    const asked = await ask('gm', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'orc2', targetTokenId: 'pc', roll: { expression: '1d1+15' }, damage: { expression: '1d1+4', parts: [{ expression: '1d1+4', type: 'fire' }] } });
+  /** The target's own card is answered with the one reaction on it. */
+  const react = async (who: Who) => {
     await quiet();
-    const offer = heard.alice.find(([e]) => e === 'reaction.offer')?.[1] as { id: string; options: Array<{ key: string }> } | undefined;
+    const offer = heard[who].find(([e]) => e === 'reaction.offer')?.[1] as { id: string; options: Array<{ key: string }> } | undefined;
     expect(offer).toBeDefined();
-    expect(await ask('alice', 'reaction.resolve', { id: offer!.id, choice: 'use', option: offer!.options[0].key })).toMatchObject({ ok: true });
+    expect(await ask(who, 'reaction.resolve', { id: offer!.id, choice: 'use', option: offer!.options[0].key })).toMatchObject({ ok: true });
     await quiet();
-    const slots = async () => (await sheetNow(wizardId)).spellcasting.slots[1].expended;
-    const spent = { slots: await slots(), reaction: getState(campaignId).combatants.find((c) => c.tokenId === 'pc')!.economy?.reaction };
-    expect(spent).toEqual({ slots: 1, reaction: true });
-    const event = last('gm', asked.eventId!)!;
-    // Shield made it a miss: nothing was applied, so there is nothing to take back.
-    if (event.targets[0].outcome === 'miss') {
-      expect(event.undoable).toBeUndefined();
-      expect(await undo(asked.eventId!)).toMatchObject({ ok: false });
-      return;
-    }
-    expect(await undo(asked.eventId!)).toEqual({ ok: true });
-    expect(await slots()).toBe(0);
-    expect(getState(campaignId).combatants.find((c) => c.tokenId === 'pc')!.economy?.reaction).toBe(false);
+  };
+  const reacted = (id: string) => getState(campaignId).combatants.find((c) => c.tokenId === id)!.economy?.reaction === true;
+
+  it('what the target spent against it: its reaction, and a slot it paid with', async () => {
+    await sheet(rogueId, rogue({ classes: [{ name: 'Rogue', level: 5 }], spellcasting: { slots: { 1: { total: 2, expended: 0 } }, spells: [] } }));
+    const id = await hit('bob', 8);
+    await react('bob');
+    expect((await sheetNow(rogueId)).hp.current).toBe(26);
+    expect(reacted('bob')).toBe(true);
+    // As a reaction that costs a slot pays it (services/combatEvents.ts payReaction).
+    const event = (await prisma.combatEvent.findUniqueOrThrow({ where: { id } })).data as unknown as CombatEvent;
+    await recordSpent(campaignId, event, 'bob', () => prisma.$transaction((tx) => takeSpellSlot(tx, rogueId, 1)));
+    const slots = async () => (await sheetNow(rogueId)).spellcasting.slots[1].expended;
+    expect(await slots()).toBe(1);
+    expect(await undo(id)).toEqual({ ok: true });
+    expect([(await sheetNow(rogueId)).hp.current, await slots(), reacted('bob')]).toEqual([30, 0, false]);
+    expect(await undo(id, { again: true })).toEqual({ ok: true });
+    expect([(await sheetNow(rogueId)).hp.current, await slots(), reacted('bob')]).toEqual([26, 1, true]);
+    // A new turn of its own has given the reaction back already, and it is another one it has used since.
+    setState(campaignId, { ...getState(campaignId), turnsBegun: { bob: 1 } });
+    expect(await undo(id)).toEqual({ ok: true });
+    expect(reacted('bob')).toBe(true);
+  });
+
+  it('a hit that Shield turned into a miss put nothing on: there is nothing to take back', async () => {
+    await sheet(wizardId, wizard({ spellcasting: { slots: { 1: { total: 2, expended: 0 } }, spells: [{ name: 'Shield', level: 1, prepared: true, ritual: false, concentration: false }] } }));
+    const id = await hit('pc', 5, { roll: { expression: '1d1+12' } });
+    await react('alice');
+    expect(last('gm', id)).toMatchObject({ targets: [{ outcome: 'miss' }] });
+    expect(last('gm', id)!.undoable).toBeUndefined();
+    expect(await undo(id)).toMatchObject({ ok: false });
   });
 });
 

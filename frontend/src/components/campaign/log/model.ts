@@ -195,8 +195,10 @@ export type LogResult =
     of: 'damage' | 'heal' | 'total';
     /** `rolled`: what the dice say, nothing about what a creature took. */
     basis: 'rolled' | 'taken';
-    /** False: only proposed to the DM, drawn muted. */
+    /** False: only proposed to the DM, or taken back by them: drawn muted. */
     applied: boolean;
+    /** The DM took it back: it counts in no sum. */
+    takenBack?: true;
     /** The damage types under the figure. `amount` null: the share of this type is not told, or it is the only one. */
     types: Array<{ type: DamageType; amount: number | null }>;
   }

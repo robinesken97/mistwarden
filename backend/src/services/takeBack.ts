@@ -46,6 +46,7 @@ type Differing = { differences: Difference[]; kept?: Difference[] };
 type Whole = { was: Plain | null; is: Plain | null; round?: number };
 
 const refuse = (error: string) => ({ ok: false as const, error });
+const NOTHING = 'Nothing of that can be taken back';
 /** How long what an event changed is kept. */
 const KEPT_MS = 24 * 3600_000;
 
@@ -65,11 +66,16 @@ export async function undoEvent(io: Server, member: CombatMember, { eventId, tar
     const event = await readEvent(campaignId, eventId);
     if (!event) return refuse('That event is over');
     if (event.stage !== 'applied') return refuse('That event is not applied yet');
-    const scope = scopeOf(event, targetTokenId).filter((t) => (again ? t.takenBack === true : changedToo ? t.leftAsIs !== undefined : !t.takenBack));
+    const changes = await prisma.appliedChange.findMany({ where: { eventId, spent: false }, select: { targetId: true }, distinct: ['targetId'] });
+    // A miss, a passed save: nothing of the event is on those, so nothing is taken back there. What only came of the whole is said at each.
+    const on = (t: CombatTarget) => scopeOf(event, t.creature.tokenId).some((s) => changes.some((c) => c.targetId === s.creature.tokenId));
+    const marked = event.targets.some(on) ? event.targets.filter(on) : event.targets;
+    const scope = scopeOf(event, targetTokenId).filter((t) => marked.includes(t)).filter((t) => (again ? t.takenBack === true : changedToo ? t.leftAsIs !== undefined : !t.takenBack));
+    if (changes.length === 0) return refuse(NOTHING);
     if (scope.length === 0) return refuse(again ? 'That is applied as it is' : changedToo ? 'Nothing was left as it is' : 'That is taken back already');
     await prisma.appliedChange.deleteMany({ where: { campaignId, eventId: { not: eventId }, createdAt: { lt: new Date(Date.now() - KEPT_MS) } } });
-    const done = await new Turn(campaignId, event, scope, again, changedToo).run();
-    if (!done) return refuse('Nothing of that can be taken back any more');
+    const done = await new Turn(campaignId, event, marked, scope, again, changedToo).run();
+    if (!done) return refuse(NOTHING);
     await done.tell(io, member.userId);
     await sendCombatEvent(io, campaignId, event);
     return { ok: true };
@@ -91,12 +97,12 @@ class Turn {
   /** Who no longer concentrates on what the event ended, by sheet or token: what that held does not come back. */
   private readonly lost = new Set<string>();
 
-  constructor(private readonly campaignId: string, private readonly event: CombatEvent, private readonly scope: CombatTarget[], private readonly again: boolean, private readonly changedToo: boolean) {}
+  constructor(private readonly campaignId: string, private readonly event: CombatEvent, /** The targets something of it is on. */ private readonly marked: CombatTarget[], private readonly scope: CombatTarget[], private readonly again: boolean, private readonly changedToo: boolean) {}
 
   async run(): Promise<this | null> {
     const ids = new Set(this.scope.map((t) => t.creature.tokenId));
     // What came of the event as a whole goes with its last target, and is back with the first.
-    const whole = this.again || this.event.targets.every((t) => t.takenBack || ids.has(t.creature.tokenId));
+    const whole = this.again || this.marked.every((t) => t.takenBack || ids.has(t.creature.tokenId));
     const all = await prisma.appliedChange.findMany({ where: { eventId: this.event.id }, orderBy: { id: 'asc' } });
     const mine = all.filter((c) => (c.targetId === null ? whole : ids.has(c.targetId)));
     if (!mine.some((c) => !c.spent)) return null;

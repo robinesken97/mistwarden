@@ -10175,6 +10175,63 @@ describe('a hit that waits for its damage on a creature with a sheet and a type,
 });
 
 /**
+ * The DM's Undo of what was applied (services/takeBack.ts): that it can be taken back, what was left as it is and what ran on are the DM's, with the
+ * numbers of a creature whose hit points nobody reads; of a hidden creature nobody hears at all, and of an effect the DM alone knows nothing says
+ * that it went.
+ */
+describe('hits taken back, on an NPC sheet, on a creature nobody is sent, and a hidden effect', () => {
+  const live = {} as Record<'sheet' | 'hidden' | 'effect', Record<Who, CombatEventSent[]>>;
+  const NOW = 7719;
+  let before: unknown;
+  beforeAll(async () => {
+    before = (await prisma.character.findUniqueOrThrow({ where: { id: npcId } })).data;
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, wallSegments: toJson([]), tokens: toJson(tokens()) } });
+    const back = async (payload: object, between: (eventId: string) => Promise<unknown> = async () => undefined) => {
+      for (const who of WHO) heard[who] = [];
+      const { eventId } = await ask('gm', 'combat.request', { ...payload, mapId }) as Reply & { eventId: string };
+      await ask('gm', 'combat.resolve', { eventId });
+      await ask('gm', 'combat.apply', { eventId });
+      await between(eventId);
+      await barrier();
+      for (const who of WHO) heard[who] = [];
+      expect(await ask('gm', 'combat.undo', { eventId })).toEqual({ ok: true });
+      await barrier();
+      const rows = await prisma.combatEvent.findMany({ where: { id: eventId }, select: { id: true, data: true, unansweredAt: true } });
+      return Object.fromEntries(await Promise.all(WHO.map(async (who) => [who, [...combatEvents(heard[who], eventId), ...(await pastCombatEvents(campaignId, { userId: ids[who], role: ROLE[who] }, rows)).sent.values()]]))) as Record<Who, CombatEventSent[]>;
+    };
+    live.sheet = await back(attack('pc', 'warden', 110), async () => {
+      const { data } = await prisma.character.findUniqueOrThrow({ where: { id: npcId } });
+      const sheet = data as { hp: object };
+      await prisma.character.update({ where: { id: npcId }, data: { data: toJson({ ...sheet, hp: { ...sheet.hp, maximum: 9000, current: NOW } }) } });
+    });
+    live.hidden = await back(attack('orc', HIDDEN_TOKEN, 110));
+    live.effect = await back({ kind: 'save', actorTokenId: 'orc', targetTokenIds: ['pc'], ability: 'wis', dc: 40, spell: { name: 'Hold Person', slotLevel: 2 } }, (id) => prisma.$executeRaw`
+      UPDATE "CombatEvent" SET data = jsonb_set(data, '{targets,0,consequences,0,hidden}', 'true') WHERE id = ${id}`);
+  });
+  afterAll(async () => {
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(before) } });
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('the DM reads all of it, so its absence below is meaningful', () => {
+    expect(live.sheet.gm.at(-1)).toMatchObject({ undoable: true, targets: [{ takenBack: true, leftAsIs: [{ now: String(NOW) }] }] });
+    expect(live.hidden.gm.at(-1)).toMatchObject({ targets: [{ takenBack: true }] });
+    expect(live.effect.gm.at(-1)).toMatchObject({ targets: [{ takenBack: true }] });
+  });
+
+  it.each(MEMBERS)('%s reads that it was taken back, and no number of it', (who) => {
+    expect(live.sheet[who].at(-1)).toMatchObject({ targets: [{ takenBack: true }] });
+    expect(JSON.stringify(live.sheet[who])).not.toMatch(new RegExp(`undoable|leftAsIs|ranOn|${NOW}`));
+  });
+
+  it.each(MEMBERS)('%s hears nothing of the hidden creature, nor that a hidden effect went', (who) => {
+    expect(live.hidden[who]).toEqual([]);
+    expect(JSON.stringify(live.effect[who])).not.toContain('takenBack');
+  });
+});
+
+/**
  * Dice effects add to an attack (services/combatEvents.ts effectDice): the die stands in the roll whoever reads it, the
  * effect's name goes only to who may know the effect. An orc under Bless and a DM-only effect, and an NPC sheet with one of its own.
  */

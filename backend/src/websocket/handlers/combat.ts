@@ -83,7 +83,7 @@ export function registerCombatHandlers(io: Server, socket: AuthenticatedSocket):
 
   /** COMBAT.UNDO — the GM takes back what an applied event did to one target or to all, or puts it on `again` (services/takeBack.ts; CombatUndoSchema). */
   socket.on('combat.undo', (data: unknown, ack?: unknown) => {
-    if (socket.campaignId && socket.role !== 'GM') return void refuseRequest(socket, ackFrom(ack), 'Only the DM can take back an event');
+    if (socket.role !== 'GM') { refuseRequest(socket, ackFrom(ack), 'Only the DM can take back an event'); return; }
     void handle('combat.undo', CombatUndoSchema, data, ack, (d) => undoEvent(io, member(), d));
   });
 }

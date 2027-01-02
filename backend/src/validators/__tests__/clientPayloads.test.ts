@@ -8,7 +8,7 @@
 import fs from 'fs';
 import path from 'path';
 import type { ZodType } from 'zod';
-import { CombatDamageAnswerSchema, CombatEventIdSchema, CombatRequestSchema, CombatSaveAnswerSchema } from '../combatEvent';
+import { CombatDamageAnswerSchema, CombatEventIdSchema, CombatRequestSchema, CombatSaveAnswerSchema, CombatUndoSchema } from '../combatEvent';
 import { EconomySetSchema, EconomyUseSchema, ReactionResolveSchema } from '../economy';
 import { InitiativeEndTurnSchema, InitiativeLairSetSchema, InitiativeRollGroupSchema } from '../initiative';
 import { BreathOutSchema } from '../suffocating';
@@ -31,6 +31,7 @@ const SCHEMAS: Record<string, ZodType> = {
   'combat.damage': CombatDamageAnswerSchema,
   'combat.resolve': CombatEventIdSchema,
   'combat.apply': CombatEventIdSchema,
+  'combat.undo': CombatUndoSchema,
   'reaction.resolve': ReactionResolveSchema,
   'character.form.start': FormStartSchema,
   'character.form.revert': FormCharacterSchema,

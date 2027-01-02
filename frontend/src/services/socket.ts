@@ -1543,6 +1543,11 @@ class SocketClient {
     return this.askAndSayRefusal<DoneAck>('combat.apply', { eventId });
   }
 
+  /** GM: take back what an applied event did, to one target or to all, or put it on `again`. `changedToo`: also what somebody changed since. */
+  undoCombatEvent(eventId: string, how: { targetTokenId?: string; again?: true; changedToo?: true } = {}): Promise<DoneAck> {
+    return this.askAndSayRefusal<DoneAck>('combat.undo', { eventId, ...how });
+  }
+
   /** An event as this member may see it, each time it changes (same id); open ones come again with `reactions.request_state`. */
   onCombatEvent(callback: EventCallback<CombatEventSent>) {
     this.addListener('combat.event', callback);

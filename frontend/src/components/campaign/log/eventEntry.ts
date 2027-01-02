@@ -76,11 +76,12 @@ export function takenTypes(event: CombatEventSent, target: CombatTargetSent, row
 function figureOf(event: CombatEventSent, target: CombatTargetSent, row: CombatTargetRow): LogResult | null {
   // An undecided target's amount is no result yet.
   if (row.state === 'waiting' || row.state === 'gmCall') return null;
+  const back = row.takenBack && { applied: false, takenBack: true as const };
   if (row.damage && row.damage.amount !== null && row.outcome !== 'miss') {
-    return { kind: 'figure', value: row.damage.amount, of: 'damage', basis: 'taken', applied: row.damage.applied, types: takenTypes(event, target, row) };
+    return { kind: 'figure', value: row.damage.amount, of: 'damage', basis: 'taken', applied: row.damage.applied, types: takenTypes(event, target, row), ...back };
   }
   if (row.heal && row.heal.amount !== null && !row.heal.withheld && !row.heal.failed) {
-    return { kind: 'figure', value: row.heal.amount, of: 'heal', basis: 'taken', applied: row.heal.applied, types: [] };
+    return { kind: 'figure', value: row.heal.amount, of: 'heal', basis: 'taken', applied: row.heal.applied, types: [], ...back };
   }
   return null;
 }
@@ -188,8 +189,10 @@ export function eventEntry(key: string, event: CombatEventSent, rolls: readonly 
       key: `${key}:${row.key}`,
       ring: ringOf(row.creature.tokenId, viewer),
       name: nameOf(row.creature),
-      states: row.consequences.map((c) => stateOf(event, c)),
+      // What was put on it is off again.
+      states: row.takenBack ? [] : row.consequences.map((c) => stateOf(event, c)),
       second: [
+        ...(row.takenBack ? [{ kind: 'text' as const, text: 'Taken back' }] : []),
         ...(headed ? [] : [...(from.part ? [from.part] : []), ...saveParts]),
         // Which of the offered abilities it saved with.
         ...(headed && dc && dc.abilities.length > 1 && row.ability ? [{ kind: 'save' as const, dc: null, abilities: [row.ability] }] : []),
