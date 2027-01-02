@@ -359,6 +359,7 @@
   "exhaustionLevel": 4,
   "daysWithoutFood": 2.5,
   "needsExhaustion": 3,
+  "chaseExhaustion": 1,
   "lastTravelDay": "fixture-travel-day",
   "longRest": {
     "minutes": 540,
