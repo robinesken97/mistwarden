@@ -4,9 +4,9 @@
  * A phone keeps the same blocks: the rail opens from "Steps", "Create as it is" stands behind "...".
  * Editing a stored character (`onSave`) saves from every step, with the primary button at the footer's end.
  */
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, ArrowRight, Check, List, Minus, MoreHorizontal, UserPlus, X, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, List, Minus, MoreHorizontal, TriangleAlert, UserPlus, X, type LucideIcon } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
 import StepTrack from '@/components/ui/StepTrack';
@@ -19,7 +19,7 @@ import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 import { cn } from '@/utils/cn';
-import { windowMotion } from '@/components/ui/slideAway';
+import { windowMotion, menuMotion, useMotionRef } from '@/components/ui/slideAway';
 
 export interface FrameStep {
   id: string;
@@ -41,8 +41,12 @@ export interface StepFrameProps {
   index: number;
   /** A finished or skipped step's mark on the rail, by index. */
   marks: ReadonlyArray<'done' | 'skipped' | undefined>;
-  /** Choices still open, by step index: the count replaces the mark. */
+  /** Choices still open, by step index: an empty ring replaces the mark, and the open step's footer counts them. */
   open?: Record<number, number>;
+  /** What differs from the rules, by step index, counted: a warning replaces the mark. */
+  differs?: Record<number, number>;
+  /** What is still open on the step shown and its head does not count already ("2 cantrips"), empty for nothing. Left out: all of `open`. */
+  left?: string;
   /** What is chosen, as the head's line. */
   facts: string[];
   onStep: (index: number) => void;
@@ -112,14 +116,16 @@ const UNDER_ROW = '[&>:first-child:has(>.row-group:last-child)+div>div>.row-grou
  * A step's body: one or two columns that scroll on their own, under `top`; a phone has one column. In a low window `top` and the
  * columns scroll as one, by CSS alone: an on-screen keyboard makes a window low, and a field drawn anew would lose it.
  */
-export function StepColumns({ children, aside, top, halves, wide }: { children: ReactNode; aside?: ReactNode; top?: ReactNode; /** Two equal columns, not a list beside its detail. */ halves?: boolean; /** The detail holds rows of numbers: as wide on a tablet as on a desktop. */ wide?: boolean }) {
+export function StepColumns({ children, aside, top, task, left, halves, wide }: { /** The step's task (StepTask): over both columns. */ task?: ReactNode; /** The list's width, where the detail takes the rest. */ left?: string; children: ReactNode; aside?: ReactNode; top?: ReactNode; /** Two equal columns, not a list beside its detail. */ halves?: boolean; /** The detail holds rows of numbers: as wide on a tablet as on a desktop. */ wide?: boolean }) {
   const phone = useMediaQuery('(max-width: 639px)');
   const body = useScrollMore<HTMLDivElement>(undefined, 'y', 8);
-  if (phone) return <Column>{top}{children}{aside}</Column>;
+  if (phone) return <Column>{task ? <><div className="-mt-4">{task}</div><div className="pt-4">{top}{children}</div></> : <>{top}{children}</>}{aside}</Column>;
+  const scrolls = !!(top || task);
   return (
-    <div ref={body.ref} data-step-body="" className={cn('-mx-3 flex min-h-0 flex-1 flex-col px-3', !!top && LOW.body, !!top && UNDER_ROW, FADE[body.more])}>
+    <div ref={body.ref} data-step-body="" className={cn('-mx-3 flex min-h-0 flex-1 flex-col px-3', scrolls && LOW.body, !!top && UNDER_ROW, FADE[body.more])}>
+      {task}
       {top && <div className="shrink-0 pt-4">{top}</div>}
-      <div className={cn('grid min-h-0 flex-1 grid-cols-1', aside ? cn('gap-x-6', halves ? 'grid-cols-[minmax(0,1fr)_1px_minmax(0,1fr)]' : cn(/* The list: 51rem, its longest row on one line in both halves. The details: the rest, up to two columns of reading text. */ 'lg:grid-cols-[minmax(0,1fr)_1px_clamp(22.5rem,100%_-_54.0625rem,74rem)]', wide ? 'grid-cols-[minmax(0,1fr)_1px_22.5rem]' : 'grid-cols-[minmax(0,1fr)_1px_19.5rem]')) : '', !!top && LOW.columns)}>
+      <div style={left ? { '--left': left } as CSSProperties : undefined} className={cn('grid min-h-0 flex-1 grid-cols-1', aside ? cn('gap-x-6', left ? 'grid-cols-[var(--left)_1px_minmax(0,1fr)]' : halves ? 'grid-cols-[minmax(0,1fr)_1px_minmax(0,1fr)]' : cn(/* The list: 51rem, its longest row on one line in both halves. The details: the rest, up to two columns of reading text. */ 'lg:grid-cols-[minmax(0,1fr)_1px_clamp(22.5rem,100%_-_54.0625rem,74rem)]', wide ? 'grid-cols-[minmax(0,1fr)_1px_22.5rem]' : 'grid-cols-[minmax(0,1fr)_1px_19.5rem]')) : '', scrolls && LOW.columns)}>
         <Column>{children}</Column>
         {/* Two columns with different jobs are parted by a hairline in the middle of the gap. */}
         {aside && <span aria-hidden="true" data-divider="" className="my-6 bg-hairline" />}
@@ -129,19 +135,23 @@ export function StepColumns({ children, aside, top, halves, wide }: { children: 
   );
 }
 
-function Badge({ count, mark }: { count?: number; mark?: 'done' | 'skipped' }) {
-  if (!count && !mark) return null;
+function Badge({ open, differs, mark }: { open: boolean; differs: boolean; mark?: 'done' | 'skipped' }) {
+  if (differs) return <span aria-hidden="true" data-mark="differs" className="absolute -right-[17px] -bottom-1 grid size-4.5 place-items-center rounded-full bg-surface text-warning-ink"><TriangleAlert className="size-3.5" strokeWidth={2.5} /></span>;
+  if (open) return <span aria-hidden="true" data-mark="open" className="absolute -right-[15px] -bottom-0.5 size-3.5 rounded-full border-2 border-accent bg-surface shadow-[0_0_0_2px_var(--color-surface)]" />;
+  if (!mark) return null;
   return (
-    <span aria-hidden="true" title={count ? `${count} ${count > 1 ? 'choices' : 'choice'} open.` : undefined}
-      className={cn('absolute left-[calc(100%+1px)] -bottom-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full shadow-[0_0_0_2px_var(--color-surface)]',
-        (count ?? 0) > 9 && 'px-1', count || mark === 'done' ? 'bg-accent text-accent-text' : 'bg-fill-on text-ink-muted')}>
-      {count ? <span className={cn(CAP, 'text-[11px] leading-none font-bold')}>{count}</span>
-        : mark === 'done' ? <Check className="size-2.5" strokeWidth={3.5} /> : <Minus className="size-2.5" strokeWidth={3.5} />}
+    <span aria-hidden="true" data-mark={mark}
+      className={cn('absolute -right-[15px] -bottom-0.5 flex size-3.5 items-center justify-center rounded-full shadow-[0_0_0_2px_var(--color-surface)]',
+        mark === 'done' ? 'bg-accent text-accent-text' : 'bg-fill-on text-ink-muted')}>
+      {mark === 'done' ? <Check className="size-2.5" strokeWidth={3.5} /> : <Minus className="size-2.5" strokeWidth={3.5} />}
     </span>
   );
 }
 
-export default function StepFrame({ title, icon, steps, index, marks, open = {}, facts, onStep, backOnly = false, onNext, onSkip, finish, finishing, busy = false, nextDisabled = false, onCreateNow, onSave, cancel = false, unsaved = false, beforeLeave, onClose, toTable = false, problem, note, children }: StepFrameProps) {
+const things = (n: number) => (n === 1 ? '1 thing differs from the rules' : `${n} things differ from the rules`);
+const choices = (n: number) => `${n} ${n === 1 ? 'choice' : 'choices'}`;
+
+export default function StepFrame({ title, icon, steps, index, marks, open = {}, differs = {}, left, facts, onStep, backOnly = false, onNext, onSkip, finish, finishing, busy = false, nextDisabled = false, onCreateNow, onSave, cancel = false, unsaved = false, beforeLeave, onClose, toTable = false, problem, note, children }: StepFrameProps) {
   // Escape waits for a running save, as the X does.
   const [asking, setAsking] = useState(false);
   const away = unsaved ? () => setAsking(true) : onClose;
@@ -151,6 +161,7 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
   const [menuOpen, setMenuOpen] = useState(false);
   const rail = useFocusTrap(stepsOpen, () => setStepsOpen(false)) as RefObject<HTMLElement | null>;
   const menu = useFocusTrap(menuOpen, () => setMenuOpen(false));
+  const moreMenu = useMotionRef(menuMotion, menu);
   const heading = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
   const step = steps[index];
@@ -183,14 +194,14 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
             {steps.map((s, i) => (
               <li key={s.id} className={cn(s.apart && 'mt-1 border-t border-hairline pt-2')}>
                 <button type="button" aria-disabled={(backOnly && i > index) || undefined} onClick={() => { if (backOnly && i > index) return; setStepsOpen(false); onStep(i); }} aria-current={i === index ? 'step' : undefined}
-                  aria-label={`${s.label}${marks[i] ? ` (${marks[i]})` : ''}`}
+                  aria-label={`${s.label}${marks[i] ? ` (${marks[i]})` : ''}`} title={differs[i] ? `${things(differs[i])}.` : open[i] ? `${choices(open[i])} open.` : undefined}
                   className={cn('flex w-full items-center rounded-xl text-xs font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
                     'sm:h-14 sm:short:h-[2.625rem] sm:flex-col sm:justify-center sm:gap-1.5 sm:px-2 sm:whitespace-nowrap max-sm:h-11 max-sm:px-3 max-sm:text-base', editing ? 'max-sm:gap-1.5' : 'max-sm:gap-4',
                     i === index ? 'bg-fill-on text-brand-ink' : backOnly && i > index ? 'cursor-default text-ink-muted opacity-50' : 'text-ink-muted hover:bg-fill hover:text-ink')}>
                   {/* Editing has no marks, so the word stands 6 px from its symbol; else the gap holds the mark. */}
                   <span aria-hidden="true" className={cn('relative flex h-[1.0625rem] w-5 shrink-0 items-center justify-center [&>svg]:size-[1.0625rem]', editing && 'max-sm:w-[1.0625rem]')}>
                     {s.icon}
-                    <Badge count={open[i]} mark={i === index ? undefined : marks[i]} />
+                    <Badge open={!!open[i]} differs={!!differs[i]} mark={i === index ? undefined : marks[i]} />
                   </span>
                   <span className={cn(CAP, !editing && 'max-sm:ml-1')}>{s.label}</span>
                   {editing && i === index && <Check className="ml-auto size-4 shrink-0 sm:hidden" aria-hidden="true" />}
@@ -230,7 +241,7 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
           {menuOpen && (
             <>
               <div className="absolute inset-0 z-10" data-menu-backdrop="" onClick={() => setMenuOpen(false)} />
-              <div ref={menu} role="menu" aria-label="More" className="absolute right-2 top-16 z-20 min-w-48 rounded-xl border border-float-edge bg-surface p-1 shadow-[0_12px_32px_rgba(0,0,0,.6)]">
+              <div ref={moreMenu} role="menu" aria-label="More" className="absolute right-2 top-16 z-20 min-w-48 rounded-xl border border-float-edge bg-surface p-1 shadow-[0_12px_32px_rgba(0,0,0,.6)]">
                 <button type="button" role="menuitem" disabled={busy} onClick={() => { setMenuOpen(false); onCreateNow?.(); }} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-base hover:bg-fill focus-visible:bg-fill">
                   <UserPlus className="size-[18px] shrink-0" aria-hidden="true" /><span className={CAP}>Create as it is</span>
                 </button>
@@ -252,6 +263,11 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
             </Button>}
             {step.apart ? <span className="flex-1 max-sm:hidden" />
               : <StepTrack className="min-w-0 flex-1 max-sm:order-first max-sm:w-[calc(100%_+_4px)] max-sm:flex-none" labels={track.map((s) => s.label)} current={index} onBack={onStep} disabled={busy} />}
+            {(differs[index] || (left ?? open[index])) ? (
+              <p data-left="" className={cn('flex shrink-0 items-center gap-1.5 text-sm leading-5 max-sm:order-first max-sm:w-full max-sm:justify-center max-sm:py-1 sm:-mr-3 sm:after:ml-2.5 sm:after:h-7 sm:after:w-px sm:after:bg-hairline', differs[index] ? 'text-warning-ink' : 'text-ink-muted')}>
+                {differs[index] ? <><TriangleAlert className="size-4 shrink-0" aria-hidden="true" /><span className={CAP}>{things(differs[index])}</span></> : <span className={CAP}>{`${left ?? choices(open[index])} left`}</span>}
+              </p>
+            ) : null}
             <div className="flex shrink-0 items-center gap-2 max-sm:flex-[999_1_0%]">
               {onSkip && !last && <Button type="button" variant="soft-ghost" className="sm:-ml-3 !px-3" disabled={busy} onClick={onSkip}>Skip</Button>}
               {cancel && !phone && <Button type="button" variant="soft-ghost" className="-ml-3 !px-3" disabled={busy} onClick={leave}>Cancel</Button>}

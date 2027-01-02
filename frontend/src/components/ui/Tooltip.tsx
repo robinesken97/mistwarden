@@ -3,8 +3,8 @@
 //
 // CSS-positioned (no floating-ui dependency): shows a small themed bubble
 // above the wrapped element on hover or keyboard focus, after a short
-// delay, fading in. Honors prefers-reduced-motion (the fade is a CSS
-// animation, and framer isn't involved). Intended for icon-only toolbar
+// delay, fading in and out (hintMotion, which honors
+// prefers-reduced-motion). Intended for icon-only toolbar
 // buttons — pair with <Button iconOnly aria-label>.
 //
 // The bubble is on the page only while it shows: laid out and transparent,
@@ -18,10 +18,11 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import FloatingLayer from '@/components/ui/FloatingLayer';
+import { hintMotion, useMotionRef } from '@/components/ui/slideAway';
 import { cn } from '@/utils/cn';
 
 /** The bubble's look, shared by the tooltip and the sheet's hover parts (RollPartsTip). */
-export const TOOLTIP_BUBBLE = 'rounded-lg border border-float-edge bg-fill px-3 py-2 text-[13px] font-normal leading-4 text-ink shadow-[0_10px_20px_-6px_rgb(0_0_0/0.5)] animate-fade-in';
+export const TOOLTIP_BUBBLE = 'rounded-lg border border-float-edge bg-fill px-3 py-2 text-[13px] font-normal leading-4 text-ink shadow-[0_10px_20px_-6px_rgb(0_0_0/0.5)]';
 
 export interface TooltipProps {
   /** Tooltip text. Keep it short — this is a label, not documentation. A line break starts a new line (a list of warnings). A short list with symbols where words alone would not do. */
@@ -34,6 +35,8 @@ export interface TooltipProps {
   tap?: boolean;
   /** ms: on a touch screen a tap on a control inside shows the label at once and keeps it this long (a gem's count), instead of hiding it. A click only, so a scroll never opens it. */
   flash?: number;
+  /** With `flash`: a mouse press shows it too (why a button that rests does nothing). */
+  press?: boolean;
   /** The bubble is drawn on <body> (as the menus are), for a wrapper inside a box that cuts what reaches past it (a sheet's head). */
   float?: boolean;
   /** On the wrapper: an inline symbol's vertical-align (the wrapper is the inline box). */
@@ -41,12 +44,13 @@ export interface TooltipProps {
   children: React.ReactNode;
 }
 
-export default function Tooltip({ content, delay = 400, side = 'top', tap = false, flash, float = false, className, children }: TooltipProps) {
+export default function Tooltip({ content, delay = 400, side = 'top', tap = false, flash, press = false, float = false, className, children }: TooltipProps) {
   const [visible, setVisible] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const id = useId();
   const wrapRef = useRef<HTMLSpanElement>(null);
   const bubbleRef = useRef<HTMLSpanElement>(null);
+  const moved = useMotionRef(hintMotion, bubbleRef);
   // Centred on its element, but pulled back inside the window (16 px from each edge): a symbol at a card's left edge on a phone.
   const [shift, setShift] = useState(0);
   // `float`: the bubble's place on the window, the same rules, and the other side where the asked one has no room.
@@ -93,7 +97,7 @@ export default function Tooltip({ content, delay = 400, side = 'top', tap = fals
 
   const bubble = (
     <span
-      ref={bubbleRef}
+      ref={float ? bubbleRef : moved}
       id={id}
       role="tooltip"
       // Replaces -translate-x-1/2's own translate, so it keeps the -50 %.
@@ -120,12 +124,12 @@ export default function Tooltip({ content, delay = 400, side = 'top', tap = fals
       // A tap sends a hover with no leave after it, so the label went only
       // when something else was pressed: a press has read it, and it goes.
       // A symbol (tap) is read by the tap itself: it shows at once, the next one hides it.
-      onClick={tap ? () => { if (timerRef.current) clearTimeout(timerRef.current); timerRef.current = null; setVisible((v) => !v); } : flash && window.matchMedia?.('(pointer: coarse)').matches ? flashNow : hide}
+      onClick={tap ? () => { if (timerRef.current) clearTimeout(timerRef.current); timerRef.current = null; setVisible((v) => !v); } : flash && (press || window.matchMedia?.('(pointer: coarse)').matches) ? flashNow : hide}
       tabIndex={tap ? 0 : undefined}
       aria-describedby={visible && content ? id : undefined}
     >
       {children}
-      {visible && content && (float ? <FloatingLayer>{bubble}</FloatingLayer> : bubble)}
+      {visible && content && (float ? <FloatingLayer motion={hintMotion}>{bubble}</FloatingLayer> : bubble)}
     </span>
   );
 }

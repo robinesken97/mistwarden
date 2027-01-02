@@ -3,6 +3,7 @@
 import { Footprints } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Tooltip from '@/components/ui/Tooltip';
+import { cardMotion, useMotionRef } from '@/components/ui/slideAway';
 import { TABLE_CARD } from '@/constants/layout';
 import socket from '@/services/socket';
 import { useBeforeFight } from '@/stores/beforeFightStore';
@@ -17,12 +18,13 @@ export default function PaceCard({ inRow }: { inRow: boolean }) {
   // Looking as a player: what only the DM is told steps aside.
   const preview = useTableChrome((s) => s.playerPreview);
   const { busy, ask } = useAsk();
+  const moved = useMotionRef(cardMotion.above, inRow ? null : floatingPace);
   if (!pace || preview) return null;
   const words = paceWords(pace);
   const short = words.split(',')[0];
   const card = (
     <section
-      ref={inRow ? undefined : floatingPace} data-table-card="" aria-label="Travel pace"
+      ref={moved} data-table-card="" aria-label="Travel pace"
       style={inRow ? undefined : { top: `calc(4.25rem + ${banner}px)` }}
       className={cn(TABLE_CARD, 'pointer-events-auto flex h-13 w-fit items-center gap-1.5 pl-4 pr-1 text-sm font-semibold text-ink-secondary', !inRow && 'absolute left-[max(0.5rem,env(safe-area-inset-left))] z-[31]')}
     >

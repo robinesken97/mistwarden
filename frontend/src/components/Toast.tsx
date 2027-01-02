@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useMotionExit } from '@/utils/motion';
+import { TOAST_EXIT, TOAST_MOVE, useMotionExit } from '@/utils/motion';
 import { useToastHost } from '@/components/common/toastHost';
 import { TABLE_CARD } from '@/constants/layout';
 import { cn } from '@/utils/cn';
@@ -78,7 +78,7 @@ export default function Toast({
   // function each draw kept restarting it.
   const closeLatest = useRef(onClose);
   const host = useToastHost();
-  const toastExit = useMotionExit({ opacity: 0, scale: 0.95 });
+  const toastExit = useMotionExit(TOAST_EXIT);
   useEffect(() => {
     closeLatest.current = onClose;
   });
@@ -98,10 +98,8 @@ export default function Toast({
     <AnimatePresence>
       {show && (
         <motion.div
-          initial={{ opacity: 0, y: -50, scale: 0.95 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
+          {...TOAST_MOVE}
           exit={toastExit}
-          transition={{ duration: 0.2 }}
           // In the app's one stack of notifications; without it (a page on its
           // own) above dialogs and side panels at the same spot. At most 448 px
           // wide, and 16 px inside both edges of a narrow screen.
