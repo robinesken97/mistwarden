@@ -24,6 +24,9 @@ import { forgetTakenRests, offerRests } from '../../services/restOffers';
 import { clearStealth } from '../../services/stealth';
 import * as timePassing from '../../services/timePassing';
 import * as dice from '../../utils/dice-parser';
+import * as bindingConditions from '../../services/bindingConditions';
+import { passReleased, releaseClock } from '../../services/calendar';
+import * as travelDay from '../../services/travelDay';
 import { applyTravel } from '../../services/travelDay';
 import { backgroundWork } from '../../utils/backgroundWork';
 import { toJson } from '../../utils/prisma-json';
@@ -207,6 +210,60 @@ describe('the night watch', () => {
       expect(of(player, 'calendar.updated')).toHaveLength(1);
     });
 
+    describe('with the party in a closed room', () => {
+      /** Walls round the cells from `x1`, `y1` up to `x2`, `y2`, counted from the foot of the map. */
+      const room = (x1: number, y1: number, x2: number, y2: number) => {
+        const [l, r, t, b] = [x1 * 50, x2 * 50, (10 - y2) * 50, (10 - y1) * 50];
+        return set({ wallSegments: toJson([[l, t, r, t], [r, t, r, b], [r, b, l, b], [l, b, l, t]].map(([a, c, d, e]) => ({ id: randomUUID(), x1: a, y1: c, x2: d, y2: e, type: 'wall' }))) });
+      };
+      const inside = (x1: number, y1: number, x2: number, y2: number) => (t: Placed) => t.position.x >= x1 && t.position.x < x2 && t.position.y >= y1 && t.position.y < y2;
+
+      it('puts them into it, not behind its walls', async () => {
+        await room(1, 3, 5, 7);
+        await byWolves();
+        await press();
+        const placed = await wolves();
+        expect([placed.length, placed.filter(inside(1, 3, 5, 7)).length]).toEqual([3, 3]);
+      });
+
+      it('puts them outside where the room is full', async () => {
+        await room(2, 5, 4, 6);
+        await byWolves();
+        await press();
+        const placed = await wolves();
+        expect([placed.length, placed.filter(inside(2, 5, 4, 6)).length]).toEqual([3, 0]);
+      });
+    });
+
+    it('puts none down a second time that the DM has renamed or moved since', async () => {
+      await byWolves();
+      const first = (await press()).body as Met;
+      const { tokens } = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+      await set({ tokens: toJson((tokens as unknown as Placed[]).map((t) => (t.name === 'Wolf 1' ? { ...t, name: 'Greyfang' } : t.name === 'Wolf 2' ? { ...t, position: { x: 19, y: 9 } } : t))) });
+      const second = (await press()).body as Met;
+      expect([((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as unknown as Placed[]).length, [...second.start.tokenIds].sort()]).toEqual([5, [...first.start.tokenIds].sort()]);
+      expect([...second.start.show].sort()).toEqual([...first.start.show].sort());
+      // Who was taken off the map stays off it, while another of them is there.
+      await set({ tokens: toJson(((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as unknown as Placed[]).filter((t) => t.name !== 'Wolf 3')) });
+      expect(((await press()).body as Met).start.show).toHaveLength(2);
+      expect(await wolves()).toHaveLength(1);
+      await quiet();
+    });
+
+    it('puts at most a hundred down, and tells the DM of the rest', async () => {
+      await table('A great pack', { creatures: [{ name: 'Wolf', count: 70 }, { name: 'Bat', count: 50 }] });
+      await rest({ watch: [[brannId]] });
+      await settled();
+      const all = async () => ((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as unknown as Placed[]).filter((t) => /^(Wolf|Bat)/.test(t.name));
+      expect((await press()).status).toBe(200);
+      const put = await all();
+      expect([put.length, put.filter((t) => t.name.startsWith('Bat')).length]).toEqual([100, 30]);
+      await settled();
+      expect(lines().filter((l) => l.includes('100'))).toEqual(['120 creatures came up: the first 100 are put on the map.']);
+      await press();
+      expect(await all()).toHaveLength(100);
+    });
+
     it('takes the one the DM has placed, and leaves the dead lying', async () => {
       await set({ tokens: toJson([brann(), isra(), goblin('Wolf', 6), goblin('Wolf 9', 7, { hp: { current: 0, max: 7, temp: 0 } })]) });
       await byWolves();
@@ -314,6 +371,55 @@ describe('the night watch', () => {
       await settled();
       expect([dates(), await loaded(playerId)]).toEqual([[], [evening, evening]]);
       await prisma.map.update({ where: { id: roadId }, data: { tokens: toJson([]) } });
+    });
+
+    describe('with painted fog', () => {
+      const dark = () => set({ fogEnabled: true, fogData: toJson({ fogCols: 20, fogRows: 10, cellPx: 50, revealed: Array.from({ length: 200 }, () => false) }) });
+      const show = async () => (await signedIn(gmId)).put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/goblin`).send({ visible: true }).expect(200);
+      const lift = async () => (await signedIn(gmId)).post(`/api/campaigns/${campaignId}/maps/${mapId}/fog/operation`).send({ op: 'reveal_all' }).expect(200);
+      const told = async () => { await settled(); return [dates().length, (await kept() as { night?: { held?: object } } | null)?.night?.held === undefined]; };
+      const WAITS = [0, false];
+      const TOLD = [1, true];
+      beforeEach(async () => {
+        await set({ tokens: toJson([brann(), isra(), goblin('goblin', 6, { visible: false })]) });
+        await dark();
+        await brokenLate(brannId);
+        for (const list of heard.values()) list.length = 0;
+      });
+      afterAll(async () => { await set({ fogEnabled: false, fogData: toJson(null) }); });
+
+      it('is not told as the DM shows a creature that still stands under it, and is as the fog is lifted', async () => {
+        await show();
+        expect(await told()).toEqual(WAITS);
+        await lift();
+        expect(await told()).toEqual(TOLD);
+      });
+
+      it('is not told as an encounter shows one under it', async () => {
+        expect(await call(gm, 'encounter.start', { mapId, tokenIds: ['goblin'], show: ['goblin'], surprised: [] })).toMatchObject({ ok: true, shown: ['goblin'] });
+        expect(await told()).toEqual(WAITS);
+      });
+
+      it('is not told as the fog is lifted over the party and a creature hidden by hand', async () => {
+        await lift();
+        expect(await told()).toEqual(WAITS);
+        await show();
+        expect(await told()).toEqual(TOLD);
+      });
+
+      it('is told as a creature is put down in sight, and not for one under the fog, a hidden one or a player\'s own', async () => {
+        const agent = await signedIn(gmId);
+        const add = (extra: object = {}) => agent.post(`/api/campaigns/${campaignId}/maps/${mapId}/tokens`).send({ name: 'Ogre', type: 'npc', position: { x: 9, y: 5 }, size: { width: 1, height: 1 }, visible: true, ...extra }).expect(201);
+        await add();
+        expect(await told()).toEqual(WAITS);
+        await set({ fogEnabled: false });
+        await add({ visible: false });
+        await add({ type: 'object' });
+        await add({ controlledBy: playerId });
+        expect(await told()).toEqual(WAITS);
+        await add();
+        expect(await told()).toEqual(TOLD);
+      });
     });
 
     describe('with all that runs down', () => {
@@ -467,6 +573,78 @@ describe('the night watch', () => {
         await call(gm, 'rest.wake', { end: true });
         await settled();
         expect([await clocks(), dates()]).toEqual([after(second.restedMinutes), [{ day: 1, minute: second.restedMinutes }]]);
+      });
+
+      it('burns down a light that was put out before they pass, for the hours it burned', async () => {
+        await stage();
+        const TORCH = { enabled: true, brightRadius: 4, dimRadius: 8, color: '#ffcc66' };
+        const guard = (enabled: boolean) => tok('guard', 9, { disposition: 'friendly', light: { ...TORCH, enabled } });
+        await set({ tokens: toJson([{ ...brann(), ...lit(LAMP, 'Torch') }, isra(), guard(true)]) });
+        const { restedMinutes } = await brokenLate(brannId);
+        await set({ tokens: toJson([{ ...brann(), ...lit({ ...LAMP, enabled: false }, 'Torch') }, isra(), guard(false)]) });
+        await call(gm, 'time.pass', { minutes: 10 });
+        heard.get(gm)!.length = 0;
+        await call(gm, 'rest.wake', { end: true });
+        await settled();
+        const hour = Math.min(60, restedMinutes);
+        const burned = Object.fromEntries((await prisma.timeClock.findMany({ where: { campaignId, key: { startsWith: 'light:' } } })).map((c) => [c.key, c.minutes]));
+        expect(burned).toEqual({ [`light:${brannId}:Torch`]: hour, 'light:guard': hour });
+        const { data: sheet } = await prisma.character.findUniqueOrThrow({ where: { id: brannId } });
+        expect((sheet as { inventory: Array<{ quantity: number }> }).inventory[0].quantity).toBe(hour === 60 ? 4 : 5);
+      });
+
+      it('counts none of them after a long rest a sheet took while they waited', async () => {
+        await stage();
+        await brokenLate(brannId);
+        const sheet = await signedIn(playerId);
+        const { character } = (await sheet.get(`/api/characters/${brannId}`)).body;
+        await sheet.put(`/api/characters/${brannId}`).send({ data: { ...character.data, longRest: { minutes: 0 } }, rest: 'long' }).expect(200);
+        await call(gm, 'time.pass', { minutes: 10 });
+        await call(gm, 'rest.wake', { end: true });
+        await settled();
+        expect((await clocks()).rest).toBe(10);
+      });
+
+      it('passes them at the next start where the server stopped before they had passed, once', async () => {
+        await stage();
+        const { restedMinutes } = await brokenLate(brannId);
+        // The server stops here: the night is let go, and nothing of its time has passed.
+        const stopped = jest.spyOn(travelDay, 'passHours').mockImplementationOnce(() => new Promise(() => undefined));
+        void releaseClock(campaignId);
+        const end = Date.now() + 5000;
+        while (stopped.mock.calls.length === 0 && Date.now() < end) await new Promise((resolve) => setTimeout(resolve, 10));
+        stopped.mockRestore();
+        expect(await clocks()).toEqual(UNTOUCHED);
+        await passReleased();
+        await settled();
+        expect([await clocks(), dates()]).toEqual([after(restedMinutes), [await now()]]);
+        await passReleased();
+        await settled();
+        expect([await clocks(), dates().length]).toEqual([after(restedMinutes), 1]);
+      });
+
+      it('leaves nothing to pass again after a night that ran to its end, or was ended', async () => {
+        await stage();
+        await brokenLate(brannId);
+        await prisma.campaignTable.deleteMany({ where: { campaignId } });
+        expect(await rest({ resume: true })).toMatchObject({ ok: true });
+        await settled();
+        expect(await kept()).toBeNull();
+        await broken(brannId);
+        await call(gm, 'rest.wake', { end: true });
+        await settled();
+        expect(await kept()).toBeNull();
+      });
+
+      it('does not go on by one DM while another ends it', async () => {
+        await stage();
+        await brokenLate(brannId);
+        const real = bindingConditions.endUnconsciousBy;
+        let going: Answer | undefined;
+        const waking = jest.spyOn(bindingConditions, 'endUnconsciousBy').mockImplementationOnce(async (...args) => { going = await rest({ resume: true }); return real(...args); });
+        const answer = await call(gm, 'rest.wake', { end: true }).finally(() => waking.mockRestore());
+        expect([answer.ok, going]).toEqual([true, { ok: false, error: 'The night is passing already' }]);
+        expect(await kept()).toBeNull();
       });
 
       it('is not ended by another DM while it goes on', async () => {

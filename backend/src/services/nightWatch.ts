@@ -31,7 +31,7 @@ import type { RestWake } from '../validators/effects';
 import { inBackground } from '../utils/backgroundWork';
 import { getState, onFightEmptied } from '../websocket/initiativeState';
 import { bestEffort } from '../websocket/utils';
-import { beforeFight, changeBeforeFight, type HeldClock, type Night, type NightCause } from './beforeFight';
+import { beforeFight, changeBeforeFight, releasePassed, type Night, type NightCause, type Releasing } from './beforeFight';
 import { passCalendar, releaseClock } from './calendar';
 import { gameDateOf } from '../utils/calendar';
 import { rollDice } from '../utils/dice-parser';
@@ -109,7 +109,7 @@ export async function resendNight(campaignId: string, socket: { campaignId?: str
 /** A night waits: beginning another gives up what was rested, so a request sent again does nothing. */
 const ONE_WAITS = 'A long rest waits to go on. Begin another in its place?';
 export const NO_REST_WAITS = 'No long rest waits to go on: begin one';
-/** Campaigns whose night passes now: a second press meanwhile would pass it twice. */
+/** Campaigns whose night passes or ends now: a second press meanwhile would pass it twice, or pass one that is over. */
 const passing = new Set<string>();
 const PASSING = 'The night is passing already';
 
@@ -152,7 +152,7 @@ export async function passNight(io: Server, member: { campaignId: string; userId
       // Kept before the date moves: the players are not told. What waits since an earlier break goes on waiting.
       await changeBeforeFight(campaignId, (now) => {
         const held = broken && now.night?.held;
-        night = { by, held: { date: held ? held.date : gameDateOf(calendar), userId, waiting: [...(held?.waiting ?? []), waiting] }, turns, rested, broken: now.night?.broken ?? 0, checked: check + 1, asleep: asleep.map((c) => c.id) };
+        night = { by, held: { ...held, date: held ? held.date : gameDateOf(calendar), userId, waiting: [...(held?.waiting ?? []), waiting] }, turns, rested, broken: now.night?.broken ?? 0, checked: check + 1, asleep: asleep.map((c) => c.id) };
         return { ...now, night };
       });
       await passCalendar(campaignId, part);
@@ -164,9 +164,10 @@ export async function passNight(io: Server, member: { campaignId: string; userId
       return { ok: true, ended: 0, night: await viewOf(campaignId, night) };
     }
     // All that waited passes with the rest of it, as one night: what came in between would tell the players that it was broken.
-    let held: HeldClock | undefined;
-    await endNight(campaignId, { release: (taken) => { held = taken; } });
-    const ended = await passHours(campaignId, userId, length - rested, 'long', { over: true, waiting: held?.waiting });
+    let released: Releasing | undefined;
+    await endNight(campaignId, { release: (taken) => { released = taken; } });
+    const ended = await passHours(campaignId, userId, length - rested, 'long', { over: true, held: released?.held });
+    if (released) await releasePassed(campaignId, released.id);
     await passCalendar(campaignId, length - rested);
     return { ok: true, ended, offered: await offerRests(io, campaignId, 'long') };
   } finally {
@@ -181,7 +182,7 @@ function clock(minutes: number): string {
 }
 
 /** No rest waits any more, and what waited with it passes, or goes to `release`. `held: false`: only where its hour is no secret. Never throws. */
-export async function endNight(campaignId: string, { held = true, release }: { held?: boolean; release?: (held: HeldClock) => void } = {}): Promise<void> {
+export async function endNight(campaignId: string, { held = true, release }: { held?: boolean; release?: (released: Releasing) => void } = {}): Promise<void> {
   await bestEffort('rest.night', async () => {
     if (await changeBeforeFight(campaignId, ({ night, ...rest }) => (night && (held || !night.held) ? rest : null), release)) await tellNight(campaignId);
   });
@@ -274,9 +275,14 @@ export async function wakeSleeper(io: Server, actor: EconomyActor, data: RestWak
     if (!gm) return refuse('Only the DM can end the night');
     if (getState(campaignId).active) return refuse('A fight is running: end it first');
     if (passing.has(campaignId)) return refuse(PASSING);
-    const woken = await wake(campaignId, null);
-    await endNight(campaignId);
-    return { ok: true, woken };
+    passing.add(campaignId);
+    try {
+      const woken = await wake(campaignId, null);
+      await endNight(campaignId);
+      return { ok: true, woken };
+    } finally {
+      passing.delete(campaignId);
+    }
   }
   if (!characterId) return gm ? { ok: true, woken: await wake(campaignId, null) } : refuse('Name the creature to wake');
   const inFight = await endUnconsciousBy(campaignId, [characterId], ASLEEP, true);

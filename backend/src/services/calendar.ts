@@ -8,6 +8,7 @@
  * the DM sets a date or shows a creature on the group's map, and the players are told the date then. A night that goes on passes as one.
  */
 
+import { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { advanceDate, gameDateOf } from '../utils/calendar';
 import { toJson } from '../utils/prisma-json';
@@ -15,7 +16,7 @@ import { toJson } from '../utils/prisma-json';
 import { restMinds } from './itemLore';
 import type { Token } from '../websocket/shared';
 import { bestEffort, broadcastToCampaign } from '../websocket/utils';
-import { beforeFight, changeBeforeFight, type BeforeFight, type HeldClock } from './beforeFight';
+import { beforeFight, changeBeforeFight, releasePassed, type BeforeFight, type HeldClock, type Releasing } from './beforeFight';
 import { toGms } from './falls';
 import { asHidden, FOG_SELECT, playedAmong } from './fogCover';
 // Cycles, used at call time only.
@@ -64,8 +65,16 @@ export async function holdMinutes(campaignId: string, minutes: number): Promise<
   return changeBeforeFight(campaignId, ({ night, ...rest }) => (night?.held ? { ...rest, night: { ...night, held: { ...night.held, waiting: [...night.held.waiting, waiting] } } } : null));
 }
 
+const minutesOf = (held: HeldClock | undefined): number => (held?.waiting ?? []).reduce((sum, w) => sum + w.minutes, 0);
 /** The minutes that wait to pass. */
-export const minutesWaiting = async (campaignId: string): Promise<number> => ((await heldClock(campaignId))?.waiting ?? []).reduce((sum, w) => sum + w.minutes, 0);
+export const minutesWaiting = async (campaignId: string): Promise<number> => minutesOf(await heldClock(campaignId));
+
+/** A sheet took a long rest: the minutes that wait were before it, and do not count as time since (services/longRest.ts). Never throws. */
+export async function restedWhileHeld(campaignId: string, characterId: string): Promise<void> {
+  await bestEffort('calendar.rested', async () => {
+    await changeBeforeFight(campaignId, ({ night, ...rest }) => (night?.held ? { ...rest, night: { ...night, held: { ...night.held, rested: { ...night.held.rested, [characterId]: minutesOf(night.held) } } } } : null));
+  });
+}
 
 /** What waited may pass, and the players know the time. Nothing where they do. Never throws. */
 export async function releaseClock(campaignId: string): Promise<void> {
@@ -95,12 +104,26 @@ export async function releaseAsSeen(campaignId: string, mapId: string, tokens: r
 }
 
 /** The clock was let go: its minutes pass for all but the date, which they have passed for, and everybody is told that. Never throws. */
-export async function passHeld(campaignId: string, { date, userId, waiting }: HeldClock): Promise<void> {
-  await bestEffort('calendar.held', async () => { await passHours(campaignId, userId, 0, 'long', { over: false, waiting }); });
+export async function passHeld(campaignId: string, { id, held }: Releasing): Promise<void> {
+  const { date, userId } = held;
+  // Also after a failure, which is logged: passed again at every start, what did pass would count each time.
+  await bestEffort('calendar.held', async () => { try { await passHours(campaignId, userId, 0, 'long', { over: false, held }); } finally { await releasePassed(campaignId, id); } });
   await bestEffort('calendar.told', async () => {
     const now = (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { calendar: true } }))?.calendar;
     sendCalendar(campaignId, now);
     await dawnAfter(campaignId, date, now);
+  });
+}
+
+/**
+ * At the start of the server: what was let go before it stopped and had not passed. Never throws.
+ * shortcut: a clock whose hours had passed in part passes them whole, as each thing that runs with time writes on its own.
+ */
+export async function passReleased(): Promise<void> {
+  await bestEffort('calendar.unpassed', async () => {
+    for (const { id, beforeFight: kept } of await prisma.campaign.findMany({ where: { beforeFight: { not: Prisma.DbNull } }, select: { id: true, beforeFight: true } })) {
+      for (const released of (kept as BeforeFight | null)?.releasing ?? []) await passHeld(id, released);
+    }
   });
 }
 

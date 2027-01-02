@@ -14,7 +14,7 @@
  */
 
 import type { Server } from 'socket.io';
-import type { Character } from '@prisma/client';
+import type { Character, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { ownerStillIn } from '../utils/characterCampaign';
@@ -105,7 +105,7 @@ export async function burningLeft(campaignId: string, characterId: string): Prom
 }
 
 /** A light to speak of: `characterId` where its character's own gear set it. */
-interface Burned { tokenId: string; tokenName: string; characterId: string | null; label: string; left: number }
+interface Burned { tokenId: string | undefined; tokenName: string; characterId: string | null; label: string; left: number }
 
 /** The gear whose light a token carries: its character's `own`, by the character and the gear, so half a torch is still half a torch on the next scene, and after a candle; else the token's. */
 function burningOn(token: ReturnType<typeof readTokens>[number], feetPerSquare = 5) {
@@ -114,13 +114,45 @@ function burningOn(token: ReturnType<typeof readTokens>[number], feetPerSquare =
   return gear && { own, gear, key: own ? lightKeyOf(token.characterId!, gear.label) : `light:${token.id}` };
 }
 
-/** The clocks (TimeClock.key) of the lights that burn on the group's map now. */
-export async function lightsBurning(campaignId: string): Promise<string[]> {
+/** The lights that burn on the group's map now: each clock (TimeClock.key) with the gear that burns. */
+export async function lightsBurning(campaignId: string): Promise<Record<string, string>> {
   const map = (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMap: { select: { tokens: true, feetPerSquare: true } } } }))?.currentMap;
-  return [...new Set(readTokens(map?.tokens ?? []).flatMap((t) => burningOn(t, map?.feetPerSquare ?? 5)?.key ?? []))];
+  return Object.fromEntries(readTokens(map?.tokens ?? []).flatMap((t) => {
+    const burning = burningOn(t, map?.feetPerSquare ?? 5);
+    return burning ? [[burning.key, burning.gear.label]] : [];
+  }));
 }
 
-/** `waiting`: those of the minutes that waited (services/calendar.ts), which only the lights burning then have burned. */
+/**
+ * The lights that burned while minutes waited, and that burn on the group's map no more: each pays for what it burned.
+ * shortcut: one that stands lit on another map, set by hand and not from the inventory, is not put out there as its time is over.
+ */
+async function burnedMeanwhile(tx: Prisma.TransactionClient, campaignId: string, waiting: readonly Waiting[], counted: ReadonlyMap<string, number>): Promise<{ lines: Burned[]; holders: string[] }> {
+  const out: { lines: Burned[]; holders: string[] } = { lines: [], holders: [] };
+  const lights = Object.entries(Object.assign({}, ...waiting.map((w) => w.lights)) as Record<string, string>).filter(([key]) => !counted.has(key));
+  if (lights.length === 0) return out;
+  const tokens = (await tx.map.findMany({ where: { campaignId }, select: { tokens: true } })).flatMap((m) => readTokens(m.tokens));
+  for (const [key, label] of lights) {
+    const id = key.split(':')[1]!;
+    const own = key === lightKeyOf(id, label);
+    const token = tokens.find((t) => (own ? t.characterId : t.id) === id);
+    const gear = gearLightNamed(label);
+    // Gone meanwhile: nobody holds it.
+    if (!gear || (own ? (await tx.character.count({ where: { id, campaignId } })) === 0 : !token)) continue;
+    const total = gear.hours * 60;
+    const before = burnedOf(await tx.timeClock.findUnique({ where: at(campaignId, key) }), label, total);
+    const burned = Math.min(total, before + minutesLit(waiting, key, label));
+    await tx.timeClock.upsert({ where: at(campaignId, key), create: { campaignId, key, minutes: burned, source: label }, update: { minutes: burned, source: label } });
+    if (own) out.holders.push(id);
+    if (burned === total) out.lines.push({ tokenId: token?.id, tokenName: token ? tokenDisplayName(token) : '', characterId: own ? id : null, label, left: 0 });
+  }
+  return out;
+}
+
+/** The minutes of those that waited in which this light burned. */
+const minutesLit = (waiting: readonly Waiting[], key: string, label: string) => waiting.reduce((sum, w) => sum + (w.lights[key] === label ? w.minutes : 0), 0);
+
+/** `waiting`: those of the minutes that waited (services/calendar.ts), which the lights burning then have burned, and no others. */
 export async function passBurning(io: Server, campaignId: string, minutes: number, waiting: readonly Waiting[] = []): Promise<void> {
   await bestEffort('time.burning', async () => {
     if (minutes < 1 || !(await clockWritesSheets(campaignId))) return;
@@ -129,6 +161,7 @@ export async function passBurning(io: Server, campaignId: string, minutes: numbe
     if (!mapId) return;
     /** Whose gear burned on: their sheets say what is left. */
     const holders = new Set<string>();
+    const now = minutes - waiting.reduce((sum, w) => sum + w.minutes, 0);
     const said = await withMapsLocked([mapId], async (tx) => {
       holders.clear();
       const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true, feetPerSquare: true } });
@@ -147,7 +180,7 @@ export async function passBurning(io: Server, campaignId: string, minutes: numbe
           const held = await tx.timeClock.findUnique({ where: at(campaignId, key) });
           const before = burnedOf(held, gear.label, total);
           if (characterId) holders.add(characterId);
-          burned = Math.min(total, before + minutes - waiting.reduce((sum, w) => sum + (w.lights.includes(key) ? 0 : w.minutes), 0));
+          burned = Math.min(total, before + now + minutesLit(waiting, key, gear.label));
           counted.set(key, burned);
           await tx.timeClock.upsert({ where: at(campaignId, key), create: { campaignId, key, minutes: burned, source: gear.label }, update: { minutes: burned, source: gear.label } });
           const soon = total - BURNS_SOON_MINUTES;
@@ -157,7 +190,9 @@ export async function passBurning(io: Server, campaignId: string, minutes: numbe
         tokens.push(burned < total ? token : own ? withGearLight(token, out, own.label) : { ...token, light: out });
       }
       if (lines.some((l) => l.left === 0)) await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
-      return lines;
+      const put = await burnedMeanwhile(tx, campaignId, waiting, counted);
+      put.holders.forEach((id) => holders.add(id));
+      return [...lines, ...put.lines];
     });
     if (said.some((l) => l.left === 0)) await afterMaps(campaignId, [mapId]);
     for (const line of said) await bestEffort('time.burning.one', () => sayBurned(io, campaignId, line));
@@ -180,7 +215,7 @@ async function sayBurned(io: Server, campaignId: string, { tokenId, tokenName, c
   const line = { effect: 'Burn time', text: byHand ? `${text} ${byHand}` : text, characterId: character.id, burning: { characterId: character.id, gear: what, minutesLeft: left } };
   // The player may not be sent the token: its id is the DM's.
   const holder = { controlledBy: character.userId, characterId: character.id };
-  await emitToTokenPeople(io, campaignId, [holder], 'effect.hook', (role: string) => (role === 'GM' ? { ...line, tokenId } : line));
+  await emitToTokenPeople(io, campaignId, [holder], 'effect.hook', (role: string) => (role === 'GM' && tokenId ? { ...line, tokenId } : line));
 }
 
 // ── Saves that come due ──

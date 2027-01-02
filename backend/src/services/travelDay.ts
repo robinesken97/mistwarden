@@ -43,7 +43,7 @@ import { passControlTime } from './effectControl';
 import { campaignEffectsMode } from './effects';
 import { passLongRests } from './longRest';
 import type { RestKind } from '../utils/rules/tableRules';
-import type { Waiting } from './beforeFight';
+import type { HeldClock, Waiting } from './beforeFight';
 import { holdMinutes, passCalendar } from './calendar';
 import { endNight, strainNight } from './nightWatch';
 import { setPace } from './travelPace';
@@ -288,20 +288,20 @@ async function spareWhatBegan(campaignId: string, waiting: readonly Waiting[]): 
   }
 }
 
-/** Minutes pass for the effects, the scene, the long rests and the control, `rest` where they are a rest's; how many effects ended. `part`: of a broken night (services/nightWatch.ts), as passTime has it, with what waited for it (services/calendar.ts), passed by now. Where one waits other minutes wait with it, and another rest ends it. The calendar and the encounters are the caller's. */
-export async function passHours(campaignId: string, userId: string, more: number, rest?: RestKind, part?: { over: boolean; waiting?: readonly Waiting[] }): Promise<number> {
+/** Minutes pass for the effects, the scene, the long rests and the control, `rest` where they are a rest's; how many effects ended. `part`: of a broken night (services/nightWatch.ts), as passTime has it, with the clock `held` for it (services/calendar.ts), whose minutes pass now. Where one waits other minutes wait with it, and another rest ends it. The calendar and the encounters are the caller's. */
+export async function passHours(campaignId: string, userId: string, more: number, rest?: RestKind, part?: { over: boolean; held?: HeldClock }): Promise<number> {
   if (!part && rest) await endNight(campaignId);
   else if (!part && await holdMinutes(campaignId, more)) {
     await strainNight(campaignId, more);
     return 0;
   }
-  const waiting = part?.waiting ?? [];
+  const waiting = part?.held?.waiting ?? [];
   const minutes = more + waiting.reduce((sum, w) => sum + w.minutes, 0);
   if (part && !part.over && minutes === 0) return 0;
   await spareWhatBegan(campaignId, waiting);
-  const ended = await passTime(getSocketInstance(), campaignId, rest ? { rest } : { minutes }, part && { minutes, ...part });
+  const ended = await passTime(getSocketInstance(), campaignId, rest ? { rest } : { minutes }, part && { minutes, over: part.over, waiting });
   await passSceneTime(campaignId, minutes);
-  await passLongRests(campaignId, userId, (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } }))?.rules, minutes, rest === 'long' && part?.over !== false);
+  await passLongRests(campaignId, userId, (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } }))?.rules, minutes, rest === 'long' && part?.over !== false, part?.held?.rested);
   await passControlTime(campaignId, minutes);
   return ended;
 }
