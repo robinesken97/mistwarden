@@ -405,6 +405,9 @@
   "zeroHpSaves": {
     "Relentless Rage": 1
   },
+  "typedNames": [
+    "backgrounds|a name typed by hand"
+  ],
   "riderUses": [
     {
       "id": "fixture-use-1",

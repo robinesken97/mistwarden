@@ -548,6 +548,67 @@ export async function setEntryDmOnly(kindGiven: string, id: string, input: unkno
   return { status: 200, body: adminEntry(kind.data, { ...row, dmOnly }, rule) };
 }
 
+/** A campaign's choices of the server's library in an archive, where ids mean nothing: a source by its tag, an entry by its name there. */
+export interface ArchivedLibraryChoices {
+  sources: Array<{ tag: string; name: string | null; allowed: boolean }>;
+  shownEntries: Array<{ kind: EntryKind; source: string; name: string; className?: string }>;
+}
+
+export async function libraryChoicesForArchive(campaignId: string): Promise<ArchivedLibraryChoices> {
+  const [sources, shown] = await Promise.all([
+    prisma.campaignSource.findMany({ where: { campaignId }, orderBy: { tag: 'asc' }, select: { tag: true, allowed: true, source: { select: { name: true } } } }),
+    prisma.campaignShownEntry.findMany({ where: { campaignId }, select: { entryId: true } }),
+  ]);
+  const ids = shown.map((s) => s.entryId);
+  const rows = ids.length === 0 ? [] : (await Promise.all(ENTRY_KINDS.map(async (kind) => (await entriesOf(kind).findMany({ where: { id: { in: ids }, campaignId: null }, select: entrySelect(kind), orderBy: [{ name: 'asc' }, { id: 'asc' }] }))
+    .map((row) => ({ kind, source: row.source, name: row.name, ...(row.className && { className: row.className }) }))))).flat();
+  return { sources: sources.map(({ tag, allowed, source }) => ({ tag, name: source.name, allowed })), shownEntries: rows };
+}
+
+const ArchivedSourceSchema = z.object({ tag: z.string().min(1).max(100), name: z.string().max(200).nullable().optional().catch(undefined), allowed: z.boolean() });
+/** Without items, as setShownEntry: one is shown by the campaign's own version, which the archive carries. */
+const ArchivedEntrySchema = z.object({ kind: EntryKindSchema.exclude(['items']), source: z.string().min(1).max(100), name: z.string().min(1).max(200), className: z.string().max(200).optional().catch(undefined) });
+
+/** The choices of an archive for the campaign just made from it, each matched on this server; `warn` is told of those it has nothing for. */
+export async function importLibraryChoices(
+  tx: Prisma.TransactionClient, campaignId: string, policy: ContentPolicy, raw: { sources?: readonly unknown[]; shownEntries?: readonly unknown[] }, warn: (text: string) => void,
+): Promise<void> {
+  const readable = <T>(schema: z.ZodType<T>, list: readonly unknown[] = []): T[] => list.flatMap((entry) => schema.safeParse(entry).data ?? []);
+  const sources = new Map(readable(ArchivedSourceSchema, raw.sources).map((s) => [s.tag, s]));
+  if (sources.size > 0) {
+    const here = new Map((await tx.librarySource.findMany({ where: { tag: { in: [...sources.keys()] } }, select: { tag: true, edition: true } })).map((s) => [s.tag, asEdition(s.edition)]));
+    await tx.campaignSource.createMany({ data: [...sources.values()].flatMap(({ tag, allowed }) => {
+      const edition = here.get(tag);
+      // As setCampaignSource: stored only where it differs from the default, and never where the policy refuses it.
+      return edition && allowed !== sourceAllowed(edition, policy) && allowed === sourceAllowed(edition, policy, allowed) ? [{ campaignId, tag, allowed }] : [];
+    }) });
+    for (const { tag, name, allowed } of sources.values()) if (!here.has(tag)) warn(`This server's library has no book "${name || tag}", so the choice to ${allowed ? 'use it' : 'leave it out'} was not kept.`);
+  }
+  const entries = readable(ArchivedEntrySchema, raw.shownEntries);
+  if (entries.length === 0) return;
+  const rule = await dmOnlyRule(null, SERVER, tx);
+  const ids = new Set<string>();
+  const missing: string[] = [];
+  for (const kind of ENTRY_KINDS) {
+    const named = entries.filter((e) => e.kind === kind);
+    if (named.length === 0) continue;
+    const key = (e: { source: string; name: string; className?: string }) => [e.source, e.name, e.className ?? ''].join('\n').toLowerCase();
+    const rows = await (templates(tx) as unknown as Entries[])[ENTRY_KINDS.indexOf(kind)].findMany({ where: { campaignId: null, source: { in: [...new Set(named.map((e) => e.source))] }, name: { in: [...new Set(named.map((e) => e.name))], mode: 'insensitive' } }, select: entrySelect(kind) });
+    const found = new Map(rows.map((row) => [key(row), row]));
+    for (const entry of named) {
+      const row = found.get(key(entry));
+      if (!row) missing.push(entry.name);
+      // One players may see here anyway needs no showing.
+      else if (rule.is(row)) ids.add(row.id);
+    }
+  }
+  await tx.campaignShownEntry.createMany({ data: [...ids].map((entryId) => ({ campaignId, entryId })) });
+  if (missing.length > 0) {
+    const listed = missing.slice(0, 10).map((name) => `"${name}"`).join(', ');
+    warn(`This server's library does not have ${listed}${missing.length > 10 ? ` and ${missing.length - 10} more` : ''}, which the DM had shown to the players, so ${missing.length === 1 ? 'it is' : 'they are'} not shown here.`);
+  }
+}
+
 const ShownEntrySchema = z.object({
   kind: EntryKindSchema.exclude(['items'], { error: 'kind must be a kind of library entry other than items, which are shown by the campaign\'s own version' }),
   id: z.string().min(1).max(100),

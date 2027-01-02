@@ -1,4 +1,7 @@
 -- The weather belongs to the scene, with the boxes no weather falls inside; before, one effect lay over the whole campaign.
+-- One statement, so a failure undoes all of it: Prisma runs and commits each statement of a file on its own.
+DO $migration$ BEGIN
+
 ALTER TABLE "Map" ADD COLUMN     "weather" JSONB,
 ADD COLUMN     "shelteredAreas" JSONB NOT NULL DEFAULT '[]';
 -- What the server worked out each player saw of the sheltered areas.
@@ -20,3 +23,5 @@ UPDATE "Campaign" SET "vibeSettings" = "vibeSettings" - 'atmosphereEffect'
 WHERE jsonb_typeof("vibeSettings") = 'object' AND "vibeSettings" ? 'atmosphereEffect';
 
 UPDATE "AtmosphereMood" SET "effect" = 'leaves' WHERE "effect" = 'wind';
+
+END $migration$;
