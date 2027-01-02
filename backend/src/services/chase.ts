@@ -522,7 +522,7 @@ export async function endChaseTurn(io: Server, actor: EconomyActor, data: ChaseE
  * - One that begins: the turn passes here too (pass).
  * - One gone back to, which the chase passed: what happened here since it is taken back.
  * - Any other gone back to, from before the chase or too long ago: only the marker moves (align), and so it does over the turns that had begun
- *   already, until the one the chase had come to. Nothing of a turn comes a second time.
+ *   already, until the one the chase had come to, while that is still to come (stillAhead). Nothing of a turn comes a second time.
  * - The fight is over: the chase goes on by itself, in the same order, and so does every step it can go back to.
  */
 export async function chaseFollowsFight(io: Server, campaignId: string): Promise<void> {
@@ -542,16 +542,17 @@ export async function chaseFollowsFight(io: Server, campaignId: string): Promise
         if (!now.currentId) now.currentId = nextAfter(now.participants, null).next?.id ?? null;
         return keep(await workOn(io, gm, now), held, before, 'fightOver');
       }
+      const problems: string[] = [];
       const back = held.back.map((b) => b.what === 'turn' && b.chase.turnId).lastIndexOf(fight.turnId!);
       if (back >= 0) {
-        while (held.back.length > back) await restore(io, gm, held);
+        while (held.back.length > back) problems.push(...await restore(io, gm, held));
         align(held.now, fight);
-      } else if (begunBefore(fight, held.now.ahead ?? held.now.turnId, held.now.round) || held.now.ahead === fight.turnId) {
+      } else if (begunBefore(fight, held.now.turnId, held.now.round) || (held.now.ahead && stillAhead(fight, held.now.ahead))) {
         held.now.ahead ??= held.now.turnId;
         align(held.now, fight);
       } else {
         const before = structuredClone(held.now);
-        // The turn it had come to is gone from the order.
+        // The turn it had come to will not come again.
         delete held.now.ahead;
         const w = await workOn(io, gm, held.now);
         sameOrder(held.now, fight.combatants);
@@ -559,9 +560,22 @@ export async function chaseFollowsFight(io: Server, campaignId: string): Promise
         return keep(w, held, before, 'turn');
       }
       await writeChase(campaignId, held);
+      if (back >= 0) await reask(io, campaignId, held);
       await sendChase(io, campaignId, held);
+      if (problems.length > 0) await tellGms(campaignId, 'Chase', `Chase: ${inWords(problems)}`);
     });
   });
+}
+
+/** What could not be taken back, each said once. */
+const inWords = (problems: readonly string[]): string => `${[...new Set(problems)].join('. ')}.`;
+
+/** Whether the fight, gone back, still comes to this turn: it is of a later round, or its creature stands at or behind the one that acts now. */
+function stillAhead(fight: CombatState, turnId: string): boolean {
+  const place = (tokenId: string | null) => fight.combatants.findIndex((c) => c.tokenId === tokenId);
+  const turn = (fight.turns ?? []).find((t) => t.turnId === turnId);
+  if (!turn || place(turn.tokenId) < 0) return false;
+  return turn.round > fight.round || (turn.round === fight.round && place(turn.tokenId) >= place(fight.currentTokenId));
 }
 
 /** Whether the fight's turn now had begun before this one, of this round. */
@@ -1025,7 +1039,7 @@ export async function undoChase(io: Server, actor: EconomyActor, { stepsLeft }: 
     await writeChase(campaignId, held);
     await reask(io, campaignId, held);
     await sendChase(io, campaignId, held);
-    return { ok: true, undone: last.what, ...(problems.length > 0 && { warning: `${[...new Set(problems)].join('. ')}.` }) };
+    return { ok: true, undone: last.what, ...(problems.length > 0 && { warning: inWords(problems) }) };
   });
 }
 
@@ -1075,6 +1089,12 @@ export async function resendChase(io: Server, campaignId: string, socket: { id: 
     await sendChase(io, campaignId, held, socket);
   });
 }
+
+/** The campaign was put back as it was made, the chase with it (practiceCampaign.ts): also one that a press under way then still wrote, and on open pages. */
+export const chaseAfterReset = (campaignId: string): Promise<void> => bestEffort('the chase after a reset', () => inChase(campaignId, async () => {
+  await writeChase(campaignId, null);
+  await sendChase(getSocketInstance(), campaignId, null);
+}));
 
 /** What players are sent of the table may be another: a token shown, hidden or moved, or another scene. */
 export const chaseAfterTable = (campaignId: string): void => inBackground('the chase as it is seen', async () => {

@@ -22,7 +22,8 @@ import { importCampaign } from '../../services/campaignImporter';
 import type { HeldChase } from '../../services/chaseState';
 import { CHASE_TABLES } from '../../services/chaseTables';
 import type { ChaseForGm, ChaseForPlayer } from '../../services/chaseView';
-import { addCombatants, endCombat, nextTurn, previousTurn, setInitiative, startCombat } from '../../services/initiative';
+import { addCombatants, endCombat, nextTurn, previousTurn, removeCombatant, reorderCombatants, setInitiative, startCombat } from '../../services/initiative';
+import { openPracticeCampaign, resetPracticeCampaign } from '../../services/practiceCampaign';
 import { prepareRows } from '../../services/randomTables';
 import { clearOffers } from '../../services/reactions';
 import { clearRollRequests } from '../../services/rollRequests';
@@ -929,6 +930,107 @@ describe('what the coordinator\'s read found', () => {
     await campaign({ currentMapId: null });
     await ok(gm, 'chase.edit', { note: 'another scene' });
     expect((await seenBy(player)).distances.map((d) => d.follows)).toEqual([]);
+  });
+
+  it.each([
+    ['taken out', () => removeCombatant(server.io, dm(), { tokenId: 'wolf' })],
+    ['moved before it', () => reorderCombatants(server.io, dm(), { orderedTokenIds: ['isra', 'wolf', 'brann', 'rat'] })],
+  ])('the one whose turn the chase had come to is %s while the fight is gone back: the turns go on', async (_how, change) => {
+    await place(brann(), isra(), wolf(), wolf('rat', 12));
+    await addCombatants(server.io, dm(), { tokenIds: ['brann', 'isra', 'wolf', 'rat'], mapId });
+    for (const [tokenId, value] of [['isra', 18], ['brann', 12], ['wolf', 9], ['rat', 7]] as const) await setInitiative(server.io, dm(), { tokenId, mapId, value });
+    await startCombat(server.io, dm());
+    await nextTurn(server.io, dm());
+    await nextTurn(server.io, dm());
+    await start({ participants: [...PAIR, { tokenId: 'rat', side: 'follows' }], table: await always({ hindrance: { feet: 10 } }) });
+    await previousTurn(server.io, dm());
+    await change();
+    // Gone back once more, nothing passes either.
+    await previousTurn(server.io, dm());
+    expect(await seenByGm()).toMatchObject({ turnId: getState(campaignId).turnId, steps: [], undo: null });
+    await nextTurn(server.io, dm());
+    await nextTurn(server.io, dm());
+    if (getState(campaignId).currentTokenId !== 'rat') await nextTurn(server.io, dm());
+    let chase = await seenByGm();
+    expect(chase).toMatchObject({ currentId: named(chase, 'rat'), turnId: getState(campaignId).turnId, undo: { what: 'turn' } });
+    expect(chase.steps).toMatchObject([{ kind: 'complication', for: named(chase, 'rat') }]);
+    expect(await move({ feet: 40 })).toMatchObject({ ok: true });
+    do await nextTurn(server.io, dm()); while (getState(campaignId).currentTokenId !== 'brann');
+    chase = await seenByGm();
+    expect([chase.round, chase.turnId]).toEqual([2, getState(campaignId).turnId]);
+    expect(byName(chase, 'brann').turn.moved).toBe(0);
+  });
+
+  it('a round gone back over is still the one the chase had come to', async () => {
+    await fight();
+    for (let n = 0; n < 3; n++) await nextTurn(server.io, dm());
+    await start({ participants: PAIR, table: await always({ hindrance: { feet: 10 } }) });
+    await move({ feet: 20 });
+    await previousTurn(server.io, dm());
+    await nextTurn(server.io, dm());
+    const chase = await seenByGm();
+    expect(chase).toMatchObject({ round: 2, currentId: named(chase, 'wolf'), steps: [], undo: { what: 'move' } });
+    expect(byName(chase, 'wolf').turn.moved).toBe(20);
+  });
+
+  it('a fight gone back asks again for a check whose answer that took back', async () => {
+    await fight();
+    await start({ participants: PAIR });
+    await endTurn();
+    await ok(gm, 'chase.edit', { participantId: named(await seenByGm(), 'brann'), patch: { sprints: 5 } });
+    await move({ sprint: true }, player);
+    await endTurn({}, player);
+    await nextTurn(server.io, dm());
+    await settled();
+    const [first] = of<Prompt>(player, 'check.prompt');
+    await ok(player, 'check.answer', { requestId: first.requestId, creatureId: first.creatureId, typed: { total: 15 } });
+    expect((await seenByGm()).steps).toEqual([]);
+    await previousTurn(server.io, dm());
+    await settled();
+    const prompts = of<Prompt>(player, 'check.prompt');
+    expect(prompts).toHaveLength(2);
+    expect((await seenByGm()).steps).toMatchObject([{ kind: 'sprint', requestId: prompts[1].requestId }]);
+    await ok(player, 'check.answer', { requestId: prompts[1].requestId, creatureId: prompts[1].creatureId, typed: { total: 15 } });
+    expect((await seenByGm()).steps).toEqual([]);
+  });
+
+  it('what a fight gone back could not take back is told to the DM alone', async () => {
+    await auto();
+    await fight();
+    await start({ participants: PAIR });
+    await endTurn();
+    await ok(gm, 'chase.edit', { participantId: named(await seenByGm(), 'brann'), patch: { sprints: 5 } });
+    await move({ sprint: true }, player);
+    d20(1);
+    await endTurn({}, player);
+    expect(await sheet(brannId)).toMatchObject({ exhaustionLevel: 1 });
+    await prisma.character.update({ where: { id: brannId }, data: { data: toJson(data('Brann')) } });
+    await previousTurn(server.io, dm());
+    await settled();
+    const told = (socket: ClientSocket) => of<{ effect: string; text: string }>(socket, 'effect.hook').filter((h) => h.effect === 'Chase').map((h) => h.text);
+    expect([gm, player, other].map(told)).toEqual([['Chase: The exhaustion is gone already.'], [], []]);
+  });
+
+  it('a practice campaign that is reset takes the chase off the open pages', async () => {
+    const practice = (await openPracticeCampaign(gmId)).campaignId;
+    campaigns.push(practice);
+    const page = await server.connectAndAuth(await server.loginAs(gmId), practice);
+    try {
+      const states: Array<{ chase: unknown }> = [];
+      page.on('chase.state', (state) => states.push(state));
+      const { currentMapId } = await prisma.campaign.findUniqueOrThrow({ where: { id: practice }, select: { currentMapId: true } });
+      const tokens = (await prisma.map.findUniqueOrThrow({ where: { id: currentMapId! } })).tokens as unknown as Array<{ id: string; name: string }>;
+      const [scout, hunter] = ['Scout', 'Wolf'].map((name) => tokens.find((t) => t.name === name)!.id);
+      await ok(page, 'chase.start', { participants: [{ tokenId: scout, side: 'flees' }, { tokenId: hunter, side: 'follows' }] });
+      expect(states.at(-1)?.chase).toMatchObject({ round: 1 });
+      expect(await resetPracticeCampaign(practice, gmId)).toMatchObject({ reset: true });
+      await call(page, 'encounter.dismiss', { encounterId: 'none' });
+      expect(states.at(-1)).toEqual({ chase: null });
+      expect(await call(page, 'chase.undo')).toMatchObject({ ok: false });
+    } finally {
+      page.disconnect();
+      clearState(practice);
+    }
   });
 });
 
