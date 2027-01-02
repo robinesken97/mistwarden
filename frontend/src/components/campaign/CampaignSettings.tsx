@@ -870,7 +870,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                 <SettingsRow label="Include audio" hint="The atmosphere music, a larger file.">
                   <OnOff label="Include audio" checked={exportIncludeAudio} onChange={setExportIncludeAudio} />
                 </SettingsRow>
-                <div role="status" data-row-item="">{exportRefusal && <Row title="Too large to export" line={exportRefusal} />}</div>
+                <div role="status" className="row-list-ruled">{exportRefusal && <Row title="Too large to export" line={exportRefusal} />}</div>
                 {/* Style B's soft button: a flex box, so its words centre on their capitals beside the icon. */}
                 <Button type="button" variant="soft" icon={Download} onClick={handleExport} loading={exporting} disabled={exportRefusal !== null} className="mt-3 h-11 w-full">
                   {exporting ? 'Exporting' : 'Export campaign'}
