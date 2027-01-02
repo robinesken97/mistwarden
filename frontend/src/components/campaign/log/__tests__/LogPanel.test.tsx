@@ -100,6 +100,17 @@ describe('LogPanel', () => {
     expect(screen.getAllByRole('dialog', { name: 'Secret roll' })).toHaveLength(1);
   });
 
+  it('opens no window for a roll of the DM\'s that some players are sent too', async () => {
+    table.role = CampaignRole.GM;
+    render(<LogPanel />);
+    await act(async () => {});
+    const arrives = (more: object) => act(async () => { listeners.get('dice.rolled')!.forEach((fn) => fn({ ...roll, userId: me.id, secret: true, ...more } as never)); });
+    await arrives({ toMembers: true });
+    expect(screen.queryByRole('dialog', { name: 'Secret roll' })).toBeNull();
+    await arrives({ id: 'r-2' });
+    expect(screen.getByRole('dialog', { name: 'Secret roll' })).toBeInTheDocument();
+  });
+
   // The list at its newest holds 400 (held.ts): one under, so that the arrival drops none.
   it('draws only the new entry when one arrives in a full list', async () => {
     table.history = Array.from({ length: 399 }, (_, i) => ({ kind: 'roll', roll: { ...roll, id: `old-${i}`, timestamp: new Date(Date.now() - (399 - i) * 60_000).toISOString() } }));
