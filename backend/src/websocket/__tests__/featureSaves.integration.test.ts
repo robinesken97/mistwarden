@@ -13,6 +13,8 @@ import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import type { CombatEvent } from '../../utils/rules/effects/combatEvent';
+import type { FeatureSaveAttack } from '../../utils/rules/effects/model';
+import { modifierSchema } from '../../validators/effects';
 import { onTurnChange } from '../../services/effectClock';
 import * as effectClock from '../../services/effectClock';
 import { clearTurnings } from '../../services/turnUndead';
@@ -132,6 +134,52 @@ afterAll(async () => {
   await prisma.character.deleteMany({ where: { campaignId } });
   await prisma.campaign.deleteMany({ where: { id: campaignId } });
   await prisma.user.deleteMany({ where: { id: { in: Object.values(ids) } } });
+});
+
+describe('a rule of its own on a feature\'s save', () => {
+  const ROAR: FeatureSaveAttack = { area: { shape: 'sphere', feet: 30 }, ability: 'wis', dc: 15, action: 'action', atWill: true, condition: { gives: 'frightened', rounds: 10 }, hinders: ['beast'], passed: { modifiers: [{ kind: 'bonus', target: 'speed.walk', amount: -10 }], rounds: 1 } };
+  const roar = (more: Partial<FeatureSaveAttack> = {}) => setSheet(dragonborn({ featuresAndTraits: [{ name: 'Test Roar', effects: [{ name: 'Test Roar', source: { kind: 'feature', name: 'Test Roar' }, modifiers: [modifierSchema.parse({ kind: 'saveAttack', ...ROAR, ...more })] }] }] }));
+  const use = (who: Who = 'gm') => ask('combat.request', { kind: 'save', mapId, actorTokenId: 'vex', targetTokenIds: [], feature: { index: 0, name: 'Test Roar' }, requestId: randomUUID() }, who);
+  const named = async () => (await prisma.activeEffect.findMany({ where: { campaignId } })).map((r) => [r.targetTokenId, (r.effect as { name: string }).name]).sort();
+  const near = (...list: Array<ReturnType<typeof tok>>) => place(...list);
+
+  it('who makes it has the effect of a success, who fails that of a failure, and neither the other\'s', async () => {
+    await roar();
+    await near(tok('wolf', 6), tok('bear', 7, 5, saves(PASSES)));
+    await eventOf(await use());
+    expect(await named()).toEqual([['bear', 'Test Roar (saved)'], ['wolf', 'Test Roar']]);
+  });
+
+  it('a success leaves its effect and the creature safe from the next use, both', async () => {
+    await roar({ immuneRounds: 100 });
+    await near(tok('bear', 7, 5, saves(PASSES)));
+    const event = await eventOf(await use());
+    expect(await named()).toEqual([['bear', 'Safe from Test Roar'], ['bear', 'Test Roar (saved)']]);
+    expect(event.targets[0].consequences?.map((c) => [c.kind === 'effect' && c.name, c.status])).toEqual([['Safe from Test Roar', 'applied'], ['Test Roar (saved)', 'applied']]);
+    expect(new Set(event.targets[0].consequences?.map((c) => ('effectId' in c ? c.effectId : null))).size).toBe(2);
+  });
+
+  const diceOf = async (event: CombatEvent, id: string) => (await prisma.diceRoll.findUniqueOrThrow({ where: { id: event.targets.find((t) => t.creature.tokenId === id)!.roll!.rollId! } })).expression;
+
+  it('a beast makes it with disadvantage where no player reads the roll, another creature without', async () => {
+    await roar();
+    await near(tok('wolf', 6, 5, { visible: false }), tok('guard', 7, 5, { visible: false, statBlock: { creatureType: 'Medium humanoid', savingThrows: { wis: FAILS } } }));
+    const event = await eventOf(await use());
+    expect(await diceOf(event, 'wolf')).toMatch(/^2d20kl1/);
+    expect(await diceOf(event, 'guard')).toMatch(/^1d20/);
+  });
+
+  it('where players read the roll its type stays out of it, and the DM is told', async () => {
+    await roar();
+    jest.spyOn(effectClock, 'anyReads').mockResolvedValue(true);
+    await near(tok('wolf', 6));
+    const event = await eventOf(await use());
+    await barrier();
+    expect(await diceOf(event, 'wolf')).toMatch(/^1d20/);
+    const told = (who: Who) => heard[who].filter(([e, p]) => e === 'effect.hook' && JSON.stringify(p).includes('Test Roar'));
+    expect(told('gm')).toHaveLength(1);
+    expect(told('player')).toHaveLength(0);
+  });
 });
 
 describe('Breath Weapon', () => {
