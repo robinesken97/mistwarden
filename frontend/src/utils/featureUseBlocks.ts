@@ -44,7 +44,7 @@ function price(sheet: Sheet, feature: FeatureEntry, names: readonly string[], am
   const unit: Unit = payer?.pool ? 'point' : 'use';
   const word = (n: number) => `${unit}${n === 1 ? '' : 's'}`;
   const of = payer && !same(payer.name)(feature.name) ? ` of ${payer.name}` : '';
-  // A feature that counts uses of its own and is paid with another's points has them as its limit.
+  // A feature that counts uses of its own and costs another's points has those uses as its limit.
   const own = feature.uses && !names.some(same(feature.name)) ? feature.uses.max - feature.uses.used : undefined;
   const counter = left !== undefined ? payer!.name : own !== undefined ? feature.name : undefined;
   if (names.length > 0 && (left ?? 0) < amount) {
