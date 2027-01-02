@@ -201,7 +201,6 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - In the character builder and at a level-up the details of a race, class or background use the free width and, on a large screen, two columns. What the choice gives comes first and the book's story last, under **From the book**, closed where it is long. Everything is a quarter smaller on screens from 1800 px, where it was enlarged twice.
 - The DM's library says who cannot see an entry: **Hidden from players** instead of **Hidden**, and its menu says **Show to players** and **Hide from players**.
 - In the roll window **Feature dice** are rows like the others, with the die's symbol, the name and a switch.
-- In the character builder's list of steps a step passed without a choice says **Skipped** instead of carrying a check mark.
 - **Remember me** on the sign-in page is on to begin with.
 - Players and spectators no longer find a campaign's token pictures and sounds in the asset library and its pickers, except those they uploaded: the names told them what is to come. The map still shows the pictures, and the music still plays.
 - The panels beside the table's tabs and the Library's sheet open and close with a short movement, and what a panel shows fades in from one tab to the next. With reduced motion on they change at once.

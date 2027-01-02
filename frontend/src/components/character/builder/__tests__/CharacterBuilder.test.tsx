@@ -476,7 +476,6 @@ describe('the draft on this device', () => {
     api.listCampaignCharacterOptions.mockResolvedValue({ species: [], backgrounds: [], feats: [] });
     wrap(<CharacterBuilder campaign={CAMPAIGN} draft={KEY} onClose={() => {}} onCreated={() => {}} />);
     expect(await screen.findByText('No longer in the library: Elf. Pick something else instead.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Race (skipped)' })).toBeInTheDocument();
   });
 
   it('says where a choice is from another book now', async () => {
