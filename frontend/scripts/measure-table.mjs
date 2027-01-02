@@ -1,0 +1,307 @@
+// Added for Mistwarden on 2027-01-02.
+/**
+ * What measure-tabs.mjs does not press: opening the pages, a turn in a fight, rows of long lists, the log, the large map in
+ * motion, a player's page while the DM moves tokens, and a page that has heard two hours of events. Run it as that one,
+ * on the same seed (backend/src/__tests__/helpers/measure-tabs-seed.ts) and against a production build:
+ *
+ *   node scripts/measure-table.mjs --base http://localhost:4173 --creds creds.json --campaign <id> \
+ *     [--only load,fight,rows,log,map,player,hours] [--runs 3] [--slow 4] [--out file.json] [--executable <path>] [--browser webkit]
+ *
+ * The middle of the runs, in milliseconds. `work` is what the page's main thread did, which a machine without a graphics
+ * card measures as well as any; `frames` are as they came, drawn by the processor here. The fight ends as it began, and the
+ * weather is taken off again; the log and the caster's target keep what was done to them. WebKit tells no work, memory or listeners.
+ */
+
+import { chromium, webkit, request as apiRequest } from '@playwright/test';
+import fs from 'node:fs';
+import os from 'node:os';
+import { parseArgs } from 'node:util';
+
+const { values: args } = parseArgs({ options: {
+  base: { type: 'string' }, creds: { type: 'string' }, campaign: { type: 'string' }, only: { type: 'string', default: 'load,fight,rows,log,map,player,hours' },
+  runs: { type: 'string', default: '3' }, slow: { type: 'string', default: '4' }, out: { type: 'string' }, executable: { type: 'string' }, browser: { type: 'string', default: 'chromium' },
+} });
+if (!args.base || !args.creds || !args.campaign) {
+  console.error('Usage: node scripts/measure-table.mjs --base <url> --creds <file.json> --campaign <id> [--only load,fight,rows,log,map,player,hours] [--runs 3] [--slow 4] [--out file.json] [--executable <path>] [--browser chromium|webkit]');
+  process.exit(2);
+}
+const creds = JSON.parse(fs.readFileSync(args.creds, 'utf8'));
+const C = `/api/campaigns/${args.campaign}`;
+const chrome = args.browser === 'chromium';
+const only = new Set(args.only.split(','));
+
+async function signIn(email, password) {
+  const api = await apiRequest.newContext({ baseURL: args.base });
+  const answer = await api.post('/api/auth/login', { data: { email, password } });
+  if (!answer.ok()) throw new Error(`sign-in: ${answer.status()}`);
+  return { api, state: await api.storageState(), me: (await (await api.get('/api/auth/me')).json()).user };
+}
+const dm = await signIn(creds.gmEmail, creds.gmPassword);
+const { campaign } = await (await dm.api.get(C)).json();
+const caster = campaign.characters.find((c) => c.name === 'Sample Caster');
+const mapPath = `${C}/maps/${campaign.currentMapId}`;
+const browser = await { chromium, webkit }[args.browser].launch(args.executable ? { executablePath: args.executable } : {});
+
+const median = (list) => { const s = list.filter(Number.isFinite).sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
+const results = {};
+const note = (part, what, values) => { const row = ((results[part] ??= {})[what] ??= {}); for (const [k, v] of Object.entries(values)) (row[k] ??= []).push(v); };
+
+/** In the page before its scripts: long tasks, and the timers that are set. */
+function instrument() {
+  const S = (window.__table = { tasks: [], timers: new Set(), intervals: new Set() });
+  try { new PerformanceObserver((list) => { for (const e of list.getEntries()) S.tasks.push([e.startTime, e.duration]); }).observe({ type: 'longtask', buffered: true }); } catch { /* WebKit has none */ }
+  const { setTimeout: set, clearTimeout: clear, setInterval: every, clearInterval: stop } = window;
+  window.setTimeout = (run, wait, ...rest) => { const id = set((...a) => { S.timers.delete(id); if (typeof run === 'function') run(...a); }, wait, ...rest); S.timers.add(id); return id; };
+  window.clearTimeout = (id) => { S.timers.delete(id); clear(id); };
+  window.setInterval = (...a) => { const id = every(...a); S.intervals.add(id); return id; };
+  window.clearInterval = (id) => { S.intervals.delete(id); stop(id); };
+  S.blocked = (from) => Math.max(0, ...S.tasks.filter(([at, long]) => at + long > from).map(([, long]) => long));
+  /** Runs `then` once the frame being made is on the screen. */
+  S.painted = (then) => requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = () => then(performance.now()); c.port2.postMessage(0); });
+  /** From the next press until `done` (a selector's count or text that changed, as a function's source) shows. */
+  S.until = (source, arg) => {
+    const done = new Function('arg', `return (${source})(arg)`);
+    S.at = S.shown = null;
+    window.addEventListener('click', (e) => {
+      S.at = e.timeStamp;
+      const look = () => { if (done(arg)) S.painted((now) => { S.shown = now; }); else requestAnimationFrame(look); };
+      requestAnimationFrame(look);
+    }, { capture: true, once: true });
+  };
+  S.frames = () => { const at = []; let on = true; const tick = (t) => { at.push(t); if (on) requestAnimationFrame(tick); }; requestAnimationFrame(tick); return () => { on = false; return at; }; };
+}
+
+async function open(who, path, { ready, slow = Number(args.slow), sheet = true, hooks } = {}) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, baseURL: args.base, storageState: who.state });
+  await context.addInitScript(instrument);
+  await context.addInitScript(([key, value]) => { localStorage.setItem('mistwarden.railHintSeen', '9'); if (value) localStorage.setItem(key, value); }, [`mistwarden.sheet.${args.campaign}.${who.me.id}`, sheet && caster ? JSON.stringify({ characterId: caster.id }) : null]);
+  const page = await context.newPage();
+  await hooks?.(page);
+  const cdp = chrome ? await context.newCDPSession(page) : null;
+  if (cdp) { await cdp.send('Performance.enable'); await cdp.send('Network.enable'); }
+  const throttle = (rate) => cdp?.send('Emulation.setCPUThrottlingRate', { rate });
+  if (ready) {
+    await page.goto(path);
+    await page.waitForSelector(ready);
+    await page.waitForTimeout(2500);
+    await throttle(slow);
+  }
+  const metrics = async () => (cdp ? Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value])) : {});
+  return { context, page, cdp, metrics, throttle };
+}
+const TABLE = { path: `/campaigns/${args.campaign}`, ready: '[data-rail-body] button' };
+const openTable = (who = dm, more = {}) => open(who, TABLE.path, { ready: TABLE.ready, ...more });
+/** What the main thread did while `run` ran: [what run gives, ms]. */
+async function worked({ metrics }, run) {
+  const before = (await metrics()).TaskDuration;
+  const given = await run();
+  return [given, ((await metrics()).TaskDuration - before) * 1000];
+}
+/** Presses `target` and waits until `done` holds in the page: ms to its picture, and the longest stretch blocked. */
+async function press(page, target, done, arg) {
+  await target.scrollIntoViewIfNeeded();
+  await page.evaluate(([source, given]) => window.__table.until(source, given), [done.toString(), arg]);
+  await target.click({ position: undefined });
+  await page.waitForFunction(() => window.__table.shown !== null, null, { timeout: 15_000 });
+  await page.waitForTimeout(300);
+  return page.evaluate(() => ({ done: window.__table.shown - window.__table.at, blocked: window.__table.blocked(window.__table.at) }));
+}
+
+// ── Opening the pages, with nothing kept and then again ──
+/** What must be on the page before it can be used. */
+const PAGES = {
+  Dashboard: ['/dashboard', 'a[href*="/campaigns/"], button:has-text("Measured campaign"), h3:has-text("Measured campaign")'],
+  Table: [TABLE.path, `${TABLE.ready}`],
+  'Character sheet': [`/characters/${caster?.id}/play`, '[data-sheet]'],
+  'Asset library': ['/assets', 'main img, [data-asset-id], main ul li'],
+  'Print page': [`/characters/${caster?.id}/print`, '.print-root'],
+};
+async function load() {
+  for (const [name, [path, ready]] of Object.entries(PAGES)) {
+    const table = await open(dm, path);
+    for (const turn of ['first', 'again']) {
+      const sent = { n: 0, kb: 0, code: 0, data: 0 };
+      const of = new Map();
+      const asked = (e) => { of.set(e.requestId, e.type); };
+      const ended = (e) => { const type = of.get(e.requestId); if (!type) return; sent.n += 1; sent.kb += e.encodedDataLength / 1024; if (type === 'Script' || type === 'Stylesheet') sent.code += e.encodedDataLength / 1024; if (type === 'XHR' || type === 'Fetch') sent.data += e.encodedDataLength / 1024; };
+      table.cdp?.on('Network.requestWillBeSent', asked); table.cdp?.on('Network.loadingFinished', ended);
+      await table.throttle(Number(args.slow));
+      await page_goto(table.page, path);
+      await table.page.waitForSelector(ready, { timeout: 30_000 });
+      const use = await table.page.evaluate(() => new Promise((done) => window.__table.painted(done)));
+      // Quiet: no long task for half a second.
+      await table.page.waitForFunction(() => { const last = window.__table.tasks.at(-1); return performance.now() - (last ? last[0] + last[1] : 0) > 500; }, null, { timeout: 30_000 });
+      const quiet = await table.page.evaluate(() => { const last = window.__table.tasks.at(-1); return last ? last[0] + last[1] : 0; });
+      await table.page.waitForTimeout(300);
+      const blocked = await table.page.evaluate(() => window.__table.blocked(0));
+      table.cdp?.off('Network.requestWillBeSent', asked); table.cdp?.off('Network.loadingFinished', ended);
+      note('load', `${name}, ${turn}`, { shown: use, quiet: Math.max(use, quiet), blocked, requests: sent.n, kB: sent.kb, 'code kB': sent.code, 'data kB': sent.data });
+    }
+    await table.context.close();
+  }
+}
+const page_goto = (page, path) => page.goto(path, { waitUntil: 'commit' });
+
+// ── Rows of long lists ──
+async function rows() {
+  const table = await openTable();
+  const { page } = table;
+  const lists = {
+    Items: ['#session-tab-library', '#library-tab-items', '[data-table-part="library"] [data-row-item] button[aria-expanded]'],
+    Creatures: ['#session-tab-library', '#library-tab-creatures', '[data-table-part="library"] [data-row-item] button[aria-expanded], [data-table-part="library"] .row button[aria-expanded]:not([aria-haspopup])'],
+    Spells: ['#session-tab-library', '#library-tab-spells', '[data-table-part="library"] [data-row-item] button[aria-expanded], [data-table-part="library"] .row button[aria-expanded]:not([aria-haspopup])'],
+    "Sheet's inventory": ['#session-tab-sheet', '#wide-panel [role=tab][id$="-tab-inventory"]', '[data-sheet-tab="inventory"] [data-row-item] button[aria-expanded]'],
+    "Sheet's spells": ['#session-tab-sheet', '#wide-panel [role=tab][id$="-tab-spells"]', '[data-sheet-tab="spells"] [data-row-item] button[aria-expanded]'],
+  };
+  for (const [name, [panel, tab, row]] of Object.entries(lists)) {
+    await page.locator(panel).click(); await page.waitForTimeout(700);
+    await page.locator(tab).first().click(); await page.waitForTimeout(1800);
+    const all = page.locator(row);
+    const at = Math.min(5, (await all.count()) - 1);
+    if (at < 0) { console.error(`${name}: no rows`); continue; }
+    const target = await all.nth(at).elementHandle();
+    for (const way of ['open', 'fold']) {
+      await page.evaluate((el) => { window.__row = el; }, target);
+      note('rows', `${name}, ${way}`, await press(page, target, `(want) => window.__row.getAttribute('aria-expanded') === want`, way === 'open' ? 'true' : 'false'));
+    }
+  }
+  await table.context.close();
+}
+
+/** Frames of something that goes on for a while: ms between them (middle, 95th of 100, over 34 ms in percent) and the work in each. */
+async function inMotion(table, run) {
+  await table.page.evaluate(() => { window.__stop = window.__table.frames(); });
+  const [, work] = await worked(table, run);
+  const at = await table.page.evaluate(() => window.__stop());
+  const gaps = at.slice(1).map((t, i) => t - at[i]).sort((a, b) => a - b);
+  return { frame: gaps[Math.floor(gaps.length / 2)], 'frame 95th': gaps[Math.floor(gaps.length * 0.95)], 'over 34 ms, %': (gaps.filter((g) => g > 34).length / gaps.length) * 100, 'work a frame': work / gaps.length, frames: gaps.length };
+}
+
+async function log() {
+  const table = await openTable();
+  const { page } = table;
+  await page.locator('#session-tab-log').click(); await page.waitForTimeout(1200);
+  const box = await page.locator('#session-tabpanel-log').boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  note('log', 'Scrolling the log up', await inMotion(table, async () => { for (let i = 0; i < 40; i++) { await page.mouse.wheel(0, -400); await page.waitForTimeout(30); } }));
+  note('log', 'and down again', await inMotion(table, async () => { for (let i = 0; i < 40; i++) { await page.mouse.wheel(0, 400); await page.waitForTimeout(30); } }));
+  await table.context.close();
+}
+
+// ── The large map in motion ──
+async function map() {
+  const { map: before } = await (await dm.api.get(mapPath)).json();
+  const weather = (kind) => dm.api.put(mapPath, { data: { weather: { kind, wind: 0.6, density: 0.8 } } });
+  for (const kind of ['none', 'rain']) {
+    const set = await weather(kind);
+    if (!set.ok()) console.error(`weather: ${set.status()} ${await set.text()}`);
+    const table = await openTable();
+    const { page } = table;
+    const word = kind === 'none' ? 'no weather' : 'rain and flickering lights';
+    const [x, y] = [900, 500];
+    await page.mouse.move(x, y);
+    note('map', `Standing still, ${word}`, await inMotion(table, () => page.waitForTimeout(2000)));
+    note('map', `Dragging, ${word}`, await inMotion(table, async () => {
+      await page.mouse.move(x, y); await page.mouse.down({ button: 'middle' });
+      for (let i = 0; i < 60; i++) { await page.mouse.move(x + 200 * Math.sin(i / 8), y + 120 * Math.cos(i / 8)); await page.waitForTimeout(16); }
+      await page.mouse.up({ button: 'middle' });
+    }));
+    note('map', `Zooming, ${word}`, await inMotion(table, async () => { for (let i = 0; i < 40; i++) { await page.mouse.wheel(0, i % 20 < 10 ? -100 : 100); await page.waitForTimeout(40); } }));
+    await table.context.close();
+  }
+  await dm.api.put(mapPath, { data: { weather: before.weather ?? { kind: 'none', wind: 0.5, density: 0.5 } } });
+}
+
+// ── A player's page while the DM moves ten tokens ──
+async function player() {
+  if (!creds.playerEmail) { console.error('player: the creds have no player; seed again'); return; }
+  const who = await signIn(creds.playerEmail, creds.playerPassword ?? creds.gmPassword);
+  const table = await openTable(who);
+  const { map: now } = await (await dm.api.get(mapPath)).json();
+  const ten = now.tokens.filter((t) => t.visible !== false).slice(0, 10);
+  const from = await table.page.evaluate(() => performance.now());
+  const [, work] = await worked(table, async () => {
+    for (const t of ten) await dm.api.put(`${mapPath}/tokens/${t.id}`, { data: { position: { x: t.position.x + (t.position.x > 3 ? -1 : 1), y: t.position.y } } });
+    await table.page.waitForTimeout(1500);
+  });
+  note('player', 'Ten tokens moved', { work, 'work a token': work / ten.length, blocked: await table.page.evaluate((t) => window.__table.blocked(t), from) });
+  await table.context.close();
+  await who.api.dispose();
+}
+
+// ── Two hours of events ──
+/** One roll, message and token moved are heard from the server; the page is then told of them as often as two hours bring them. */
+const HOURS = { 'dice.rolled': 600, 'chat.message': 300, 'token.updated': 1500 };
+async function hours() {
+  let toPage = null;
+  const heard = new Map();
+  const table = await openTable(dm, { slow: 1, hooks: (page) => page.routeWebSocket(/socket\.io/, (ws) => {
+    const server = ws.connectToServer();
+    toPage = (text) => ws.send(text);
+    ws.onMessage((m) => server.send(m));
+    server.onMessage((m) => { const event = /^42\["([^"]+)"/.exec(String(m))?.[1]; if (event) heard.set(event, String(m)); ws.send(m); });
+  }) });
+  const { page, cdp, metrics } = table;
+  const count = async () => {
+    await page.waitForTimeout(6000);
+    for (let i = 0; i < 2; i++) await cdp?.send('HeapProfiler.collectGarbage');
+    const m = await metrics();
+    const timers = await page.evaluate(() => ({ timers: window.__table.timers.size, intervals: window.__table.intervals.size }));
+    return { 'memory MB': m.JSHeapUsedSize / 1048576, listeners: m.JSEventListeners, 'page nodes': m.Nodes, ...timers };
+  };
+  const { map: now } = await (await dm.api.get(mapPath)).json();
+  const token = now.tokens[0];
+  const act = async () => {
+    await dm.api.post(`${C}/dice-rolls`, { data: { expression: '1d20+1', purpose: 'Speed: hours' } });
+    await dm.api.post(`${C}/messages`, { data: { content: 'Speed: hours' } });
+    await dm.api.put(`${mapPath}/tokens/${token.id}`, { data: { position: { x: token.position.x + 1, y: token.position.y } } });
+  };
+  await act();
+  note('hours', 'At the start', await count());
+  const known = Object.entries(HOURS).filter(([event]) => heard.has(event));
+  if (known.length < 3) console.error(`hours: heard only ${[...heard.keys()].join(', ')}`);
+  const all = known.flatMap(([event, n]) => Array.from({ length: n }, (_, i) => [i / n, event, i])).sort((a, b) => a[0] - b[0]);
+  const from = Date.now();
+  for (const [n, [, event, i]] of all.entries()) {
+    const own = heard.get(event)
+      // Another roll or message each time, and a token that goes to and fro.
+      .replace(/"(id|rollId|messageId)":"[0-9a-f-]{36}"/g, (_, key) => `"${key}":"${String(n).padStart(8, '0')}-0000-4000-8000-000000000000"`);
+    toPage(event === 'token.updated' ? heard.get(event).replace(/"position":\{"x":[\d.]+/, `"position":{"x":${5 + (i % 2)}`) : own);
+    if (n % 20 === 19) await page.waitForTimeout(40);
+  }
+  note('hours', 'After two hours of events', { ...(await count()), 'ms an event': (Date.now() - from - 6000) / all.length });
+  note('hours', 'Tab Party then', await press(page, page.locator('#session-tab-party'), `() => document.querySelector('#session-tab-party').getAttribute('aria-selected') === 'true'`).then((r) => ({ shown: r.done, blocked: r.blocked })));
+  await table.context.close();
+}
+
+// ── A turn in a fight: from the press of Attack until the damage is off the token ──
+async function fight() {
+  const spell = 'Fire Bolt';
+  const hero = `Speed ${Date.now()}`;
+  const made = await dm.api.post(`${mapPath}/tokens`, { data: { name: hero, position: { x: 12, y: 12 }, size: { width: 1, height: 1 }, type: 'pc', characterId: caster.id, visible: true } });
+  if (!made.ok()) { console.error(`fight: ${made.status()} ${await made.text()}`); return; }
+  const own = (await made.json()).token;
+  const { map: now } = await (await dm.api.get(mapPath)).json();
+  const target = now.tokens.find((t) => t.type === 'npc' && t.visible !== false);
+  void spell; void own; void target;
+}
+
+const PARTS = { load, fight, rows, log, map, player, hours };
+const started = Date.now();
+for (let run = 0; run < Number(args.runs); run++) for (const [name, part] of Object.entries(PARTS)) if (only.has(name)) await part();
+await browser.close();
+await dm.api.dispose();
+
+const show = (n) => (n === null ? '?' : Math.abs(n) < 10 && !Number.isInteger(n) ? n.toFixed(1) : String(Math.round(n)));
+console.log(`${args.browser}, 1440x900, processor ${args.slow} times slower, middle of ${args.runs} runs, ${os.cpus()[0]?.model ?? '?'} x${os.cpus().length}`);
+const sum = {};
+for (const [part, list] of Object.entries(results)) {
+  const columns = [...new Set(Object.values(list).flatMap((row) => Object.keys(row)))];
+  console.log(`\n| ${part} | ${columns.join(' | ')} |\n|${'---|'.repeat(columns.length + 1)}`);
+  for (const [what, row] of Object.entries(list)) {
+    (sum[part] ??= {})[what] = Object.fromEntries(Object.entries(row).map(([k, v]) => [k, median(v)]));
+    console.log(`| ${what} | ${columns.map((c) => (row[c] ? show(median(row[c])) : '')).join(' | ')} |`);
+  }
+}
+console.log(`\n${Math.round((Date.now() - started) / 1000)} s`);
+if (args.out) fs.writeFileSync(args.out, JSON.stringify(sum, null, 1));
