@@ -11,6 +11,7 @@
 import { noteHitPoints } from '../../services/appliedChanges';
 import { Server } from 'socket.io';
 import type { Prisma } from '@prisma/client';
+import { undoableEvent, type About } from '../../services/tableUndo';
 import { AuthenticatedSocket } from '../auth';
 import { prisma } from '../../config/database';
 import logger from '../../utils/logger';
@@ -361,7 +362,7 @@ export function registerDamageHandlers(io: Server, socket: AuthenticatedSocket):
    * Answered `{ ok: true, hp, amount, applied, defense }` or `{ ok: false, error }`;
    * the table is told as `token.damaged` (sendTokenDamaged) and sent the map again.
    */
-  socket.on('token.damage', async (data: unknown, ackArg?: unknown) => {
+  socket.on('token.damage', undoableEvent(socket, (d) => ((d as { shareId?: unknown } | null)?.shareId ? null : { tokenId: (d as About | null)?.tokenId }), async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);
     const refuse = (message: string) => refuseRequest(socket, ack, message);
     // A share of a trap's hit is given back where nothing was written, and only there: a throw after the write must not offer it twice.
@@ -394,5 +395,5 @@ export function registerDamageHandlers(io: Server, socket: AuthenticatedSocket):
       logger.error('token.damage failed', { err: error });
       refuse('Failed to apply the damage');
     }
-  });
+  }));
 }

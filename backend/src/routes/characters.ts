@@ -8,6 +8,7 @@ import { removeForetold } from '../utils/foretold';
 import { dieActionOf, takeDieCost, takeExtraD20Use, takeGrantedDie, passInspiration } from '../utils/featureSpend';
 import { choiceRowsFor, mappingRowsFor, syncAccess, syncFeatures } from '../services/featureMappings';
 import { withEffectsOnSave } from '../services/itemEffects';
+import { undoableSheet } from '../services/tableUndo';
 import { sheetForReader, withTypedNames, withoutForeignSources } from '../services/heldEntries';
 import { libraryReader, readsInstanceText } from '../services/libraryText';
 import type { LibraryReader } from '../services/librarySources';
@@ -758,7 +759,7 @@ router.get('/:id/validate', authenticated, async (req: AuthenticatedRequest, res
  * Requires: Authentication
  * Authorization: Character owner OR campaign GM (if character is in a campaign)
  */
-router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Response) => {
+router.put('/:id', authenticated, undoableSheet(async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.session.userId!;
     const { id } = req.params;
@@ -1603,7 +1604,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       message: 'Failed to update character.',
     });
   }
-});
+}));
 
 /**
  * POST /api/characters/:id/foretold/spend  { value }

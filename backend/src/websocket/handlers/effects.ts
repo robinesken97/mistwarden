@@ -9,6 +9,7 @@
 // ============================================
 
 import { Server } from 'socket.io';
+import { undoableEvent } from '../../services/tableUndo';
 import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
 import { ConditionSourceSchema, EffectApplySchema, EffectDispelSchema, EffectEndSchema, EffectHideSchema, EffectIdSchema, EffectMarkSchema, RestWakeSchema, TimePassSchema } from '../../validators/effects';
@@ -35,6 +36,12 @@ import { RestDeclineSchema } from '../../validators/rests';
 import { ackFrom, refuseRequest } from '../ack';
 import { stateRequestAllowed, withinCeiling } from '../shared';
 
+/** A cast has its own Undo (services/takeBack.ts) and a feature's state its own switch back (services/featureStates.ts). */
+const ownWay = (data: unknown): boolean => {
+  const { castEventId, effect } = (data ?? {}) as { castEventId?: unknown; effect?: { source?: { kind?: unknown } } };
+  return castEventId !== undefined || effect?.source?.kind === 'feature';
+};
+
 export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket): void {
   const member = (): EffectMember => ({ campaignId: socket.campaignId!, userId: socket.userId!, role: socket.role });
 
@@ -44,7 +51,7 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
    * `control` (GM only, `{ controlledBy, returnsTo?, rounds?, endsOnDamage? }`) hands the targets' tokens to a player or the DM while it lasts (services/effectControl.ts). Answered through the acknowledgement: `{ ok: true, applied, pending }` or `{ ok: false, error }`.
    * An effect with a `tempHp` modifier gives its targets temporary hit points as its rows go into force (services/effectTempHp.ts), before the answer; a proposal gives them when the GM accepts it.
    */
-  socket.on('effect.apply', async (data: unknown, ackArg?: unknown) => {
+  socket.on('effect.apply', undoableEvent(socket, (d) => (ownWay(d) ? null : {}), async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);
     const refuse = (message: string) => refuseRequest(socket, ack, message);
     try {
@@ -69,13 +76,13 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
       logger.error('effect.apply failed', { err: error });
       refuse('Failed to apply the effect');
     }
-  });
+  }));
 
   /**
    * EFFECT.END — end an effect, or decline a player's proposal.
    * Takes `{ id, undo? }`; `undo` takes a feature's state (Rage) back while its clock has not run: its use, its points and its action come back (services/featureStates.ts).
    */
-  socket.on('effect.end', async (data: unknown, ackArg?: unknown) => {
+  socket.on('effect.end', undoableEvent(socket, (d) => ((d as { undo?: unknown } | null)?.undo ? null : {}), async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);
     const refuse = (message: string) => refuseRequest(socket, ack, message);
     try {
@@ -91,7 +98,7 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
       logger.error('effect.end failed', { err: error });
       refuse('Failed to end the effect');
     }
-  });
+  }));
 
   /**
    * EFFECT.DISPEL — Dispel Magic on one spell effect (services/effectDispel.ts).

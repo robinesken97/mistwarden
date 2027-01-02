@@ -14,6 +14,7 @@ import { isDeepStrictEqual } from 'util';
 import { randomUUID } from 'crypto';
 import { Server } from 'socket.io';
 import type { Character, Prisma } from '@prisma/client';
+import { undoableEvent, type About } from '../../services/tableUndo';
 import { AuthenticatedSocket } from '../auth';
 import { prisma } from '../../config/database';
 import logger from '../../utils/logger';
@@ -911,7 +912,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
   // the GM may name any of the campaign's, a player their own. A 5E character brought to 0 is its kill (services/featureKill.ts).
   // A callback, where one is sent, is told whether the change was stored, and for a `delta` of healing what was `regained` of it
   // (told a player up to the maximum they are shown, services/sheetHp.ts hitPointsSent); the reason of a refusal is the `error` event's.
-  socket.on('character.hp.update', async (data: { characterId: string; delta?: number; current?: number; parts?: unknown; critical?: unknown; damageType?: unknown; magical?: unknown; silvered?: unknown; adamantine?: unknown; attack?: unknown; spell?: unknown; trap?: unknown; shareId?: unknown; itemId?: unknown; attackerCharacterId?: unknown }, ack?: (answer: { ok: true; regained?: number } | { ok: false; error: string }) => void) => {
+  socket.on('character.hp.update', undoableEvent(socket, (d) => (d?.shareId ? null : { characterId: d?.characterId }), async (data: { characterId: string; delta?: number; current?: number; parts?: unknown; critical?: unknown; damageType?: unknown; magical?: unknown; silvered?: unknown; adamantine?: unknown; attack?: unknown; spell?: unknown; trap?: unknown; shareId?: unknown; itemId?: unknown; attackerCharacterId?: unknown }, ack?: (answer: { ok: true; regained?: number } | { ok: false; error: string }) => void) => {
     let taken = false;
     let regained: number | undefined;
     let release: (() => void) | null = null;
@@ -1100,7 +1101,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       if (!taken) release?.();
       if (typeof ack === 'function') ack(taken ? { ok: true, ...(regained !== undefined && { regained }) } : { ok: false, error: 'The server refused the change of hit points.' });
     }
-  });
+  }));
 
   /**
    * CHARACTER.HP.TEMPORARY: the character takes `temporary` temporary hit
@@ -1109,7 +1110,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
    * changes nothing, and taking the new ones, which is this. Same permission
    * rule as HP.
    */
-  socket.on('character.hp.temporary', async (data: unknown) => {
+  socket.on('character.hp.temporary', undoableEvent(socket, (d) => ({ characterId: (d as About | null)?.characterId }), async (data: unknown) => {
     try {
       if (!socket.campaignId) {
         socket.emit('error', { message: 'Not authenticated to a campaign' });
@@ -1149,7 +1150,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       logger.error('character.hp.temporary failed', { err: error });
       socket.emit('error', { message: 'Failed to update character HP.' });
     }
-  });
+  }));
 
   /**
    * CHARACTER.LASTING.GIVE — the GM gives a 5E character a lasting change: a drain, a curse, a boon (services/lastingChanges.ts).

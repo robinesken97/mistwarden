@@ -14771,3 +14771,44 @@ describe('a player\'s state that names a creature nobody is sent, and what one r
     expect(shown.filter((x) => x.includes('1d6'))).toEqual([]);
   });
 });
+
+describe('the table\'s Undo, of a creature nobody is sent and of a player beside it', () => {
+  const answers: Array<{ ok: boolean; said?: string }> = [];
+  beforeAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'pc', turnId: randomUUID(), combatants: ['pc', HIDDEN_TOKEN].map((tokenId) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type: 'npc' as const, disposition: null, characterId: null })) } as never);
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const steps = () => heard.gm.filter(([e]) => e === 'undo.step').map(([, p]) => (p as { id: string }).id);
+    // Each act on it, taken back and done again: damage, its place in the order, an effect, a move.
+    for (const act of [
+      () => ask('gm', 'character.hp.update', { characterId: hiddenSheetId, delta: -3 }),
+      () => sockets.gm.emit('initiative.remove', { tokenId: HIDDEN_TOKEN }),
+      () => ask('gm', 'effect.apply', { targets: [{ tokenId: HIDDEN_TOKEN }], effect: { name: 'Test Hidden Undo', source: { kind: 'manual', name: 'Test Hidden Undo' }, modifiers: [] } }),
+      () => sockets.gm.emit('token.move.end', { tokenId: HIDDEN_TOKEN, mapId, x: 3, y: 3 }),
+    ]) {
+      const had = steps().length;
+      await act();
+      await until(() => steps().length > had, 'the step');
+      for (const again of [false, true]) answers.push(await ask('gm', 'undo.take', { id: steps().at(-1), again }) as never);
+    }
+    await barrier();
+  });
+  afterAll(async () => {
+    clearState(campaignId);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('tells the GM who took each of them back, by name', () => {
+    expect(answers.map((a) => a.ok)).toEqual(answers.map(() => true));
+    expect(found(JSON.stringify([answers, heard.gm]), { 'token name': HIDDEN_FORMS['token name'] })).not.toEqual([]);
+  });
+
+  it.each(MEMBERS)('%s reads of none of it and is offered no step', (who) => {
+    const all = JSON.stringify(heard[who]);
+    expect(found(all, { 'token name': HIDDEN_FORMS['token name'], 'sheet name': HIDDEN_FORMS['sheet name'] })).toEqual([]);
+    expect(all).not.toMatch(/Test Hidden Undo|undo\.step/);
+  });
+});
