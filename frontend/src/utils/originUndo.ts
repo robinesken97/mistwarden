@@ -92,3 +92,11 @@ export function wentBack(now: Sheet, saved: Sheet, before: Sheet): Sheet {
   }
   return back;
 }
+
+const ORIGIN = ['class', 'classes', 'race', 'background', 'originPicks'] as const;
+
+/** A try whose answer never came (`before` with the change is `sent`): the sheet to work the change out on. `now` itself, or, where the server stored the try after all, `before` with what happened in play since. */
+export function asBefore(now: Sheet, tried: { before: Sheet; sent: Sheet } | null): Sheet {
+  const like = (sheet: Sheet) => ORIGIN.every((key) => sameValue(now[key], sheet[key]));
+  return tried && like(tried.sent) && !like(tried.before) ? wentBack(now, tried.sent, tried.before) : now;
+}

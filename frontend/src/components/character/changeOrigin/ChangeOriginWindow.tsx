@@ -38,10 +38,12 @@ import { speciesNamesOf } from '@/utils/featPrerequisite';
 import { averageHitDie, withSubclassCasting, type Ability } from '@/utils/levelUp';
 import { pickedRow, sameName } from '@/utils/onePerName';
 import { OriginChangeError, addedPick, bringsBack, hitDieLevels, leavesForGood, planChange, storedState, withHitDieRolls, type OpenChoice, type OriginChange } from '@/utils/originChange';
+import { asBefore } from '@/utils/originUndo';
 import { originWords } from '@/utils/originWords';
 import type { DieFace } from '@/utils/rollFormula';
 import { optionalRulesOf } from '@/utils/rules/optionalRules';
 import { levelUpHpDie, levelUpHpWays, tableRulesOf } from '@/utils/rules/tableRules';
+import { sameValue } from '@/utils/reapplyEdits';
 import { settleDerivedStats } from '@/utils/sheetMechanics';
 import { GoesAndComes, NewValues, StartingGear, WhatStays } from './WhatChanges';
 import { useChangeLibrary } from './useChangeLibrary';
@@ -49,8 +51,8 @@ import { useChangeLibrary } from './useChangeLibrary';
 type Sheet = FifthEditionCharacterData;
 type Ask = OpenChoice['kind'];
 
-/** What is told of the change, and the sheet from before for the undo. `forGood`: no undo, the server would not let this person. */
-export interface ChangeDone { was: string; told: string; before: Sheet; forGood: boolean }
+/** What is told of the change, and for the undo the sheet from before and right `after` it. `forGood`: no undo, the server would not let this person. */
+export interface ChangeDone { was: string; told: string; before: Sheet; after: Sheet; forGood: boolean }
 
 export interface ChangeOriginWindowProps {
   character: Character;
@@ -114,7 +116,9 @@ export default function ChangeOriginWindow(props: ChangeOriginWindowProps) {
 }
 
 function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignId, edition, optional, rules }: ChangeOriginWindowProps & { campaignId: string | null; edition?: string; optional: unknown; rules: unknown }) {
-  const sheet = character.data as Sheet;
+  /** What was last sent, and the choices it was made of: its answer may be lost though the server stored it. */
+  const [tried, setTried] = useState<{ before: Sheet; sent: Sheet; change: unknown; dice: unknown } | null>(null);
+  const sheet = useMemo(() => asBefore(character.data as Sheet, tried), [character.data, tried]);
   const words = originWords(edition);
   const noun = { class: 'class', species: words.one, background: 'background' }[what];
   const [picks, setPicks] = useState<Partial<BuilderState>>({});
@@ -199,15 +203,20 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
     try {
       // Worked out again on the character as stored now, and saved with the version it was read at.
       const { character: fresh } = await api.getCharacter(character.id);
-      const before = fresh.data as Sheet;
-      const { sheet: made } = planChange(before, change, library);
-      const data = levels.length ? withHitDieRolls(made, shown!.cls!.name, rolls) : made;
-      const { character: saved, scoreBonusesKept } = await api.updateCharacter(character.id, { data: settleDerivedStats(data), updatedAt: fresh.updatedAt });
+      const before = asBefore(fresh.data as Sheet, tried);
       const who = sheet.characterName || character.name;
-      onApplied(saved, {
-        was, before, forGood,
-        told: what === 'class' && same ? `${who}'s subclass is now ${now}.` : `${who} is now ${/^[aeiou]/i.test(now) ? 'an' : 'a'} ${now}.`,
-      }, scoreBonusesKept);
+      const done = { was, forGood, told: what === 'class' && same ? `${who}'s subclass is now ${now}.` : `${who} is now ${/^[aeiou]/i.test(now) ? 'an' : 'a'} ${now}.` };
+      // Stored the last time, its answer lost: the same choices are not saved again.
+      if (tried && before !== fresh.data && tried.change === change && tried.dice === dice) {
+        const parts = (fresh.data as Sheet).scoreParts;
+        onApplied(fresh, { ...done, before: tried.before, after: tried.sent }, ABILITIES.filter((a) => !sameValue(parts?.[a]?.bonuses ?? [], tried.sent.scoreParts?.[a]?.bonuses ?? [])));
+        return;
+      }
+      const { sheet: made } = planChange(before, change, library);
+      const sent = settleDerivedStats(levels.length ? withHitDieRolls(made, shown!.cls!.name, rolls) : made);
+      setTried({ before, sent, change, dice });
+      const { character: saved, scoreBonusesKept } = await api.updateCharacter(character.id, { data: sent, updatedAt: fresh.updatedAt });
+      onApplied(saved, { ...done, before, after: saved.data as Sheet }, scoreBonusesKept);
     } catch (err) {
       setProblem(err instanceof OriginChangeError ? err.message
         : apiErrorStatus(err) === 409 ? 'The character was changed while you saved. Your choices are kept: save again.'

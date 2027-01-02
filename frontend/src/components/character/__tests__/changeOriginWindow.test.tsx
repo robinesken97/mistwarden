@@ -54,6 +54,8 @@ function made(className: string, level: number): Sheet {
 }
 
 let stored: Character;
+/** The sheet as the table's socket brings it. */
+let socket: (character: Character) => void;
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.kept = '';
@@ -69,6 +71,7 @@ function open(what: OriginChange['what'], sheet: Sheet, { isGm = false, of }: { 
   stored = { id: 'c1', userId: 'u', name: 'Mira', campaignId: 'camp', gameSystem: 'FIFTH_EDITION', updatedAt: 'v1', data: sheet } as unknown as Character;
   function Host() {
     const [character, setCharacter] = useState(stored);
+    socket = setCharacter;
     const { sheetProps, dialogs } = useSheetActions({ character, setCharacter, canEdit: true, isGm, ownsCharacter: !isGm, campaign: { id: 'camp' } as never });
     return <><button onClick={() => sheetProps.onChangeOrigin?.(what, of)}>open</button>{dialogs}</>;
   }
@@ -345,6 +348,41 @@ it('opens and closes a sheet without records unchanged', async () => {
   expect(button(/^Next/)).toBeDisabled();
   fireEvent.click(button('Cancel'));
   expect(mocks.updateCharacter).not.toHaveBeenCalled();
+});
+
+describe('a change the server stored though its answer was lost', () => {
+  const lost = async () => {
+    const before = made('Fighter', 5);
+    open('class', before);
+    await pick(/^Wizard/);
+    await toLastPage();
+    mocks.updateCharacter.mockImplementationOnce(async (_id: string, sent: { data: unknown }) => { stored = { ...stored, updatedAt: 'got', data: sent.data as never }; throw new Error('Network Error'); });
+    fireEvent.click(button('Change to Wizard'));
+    expect(await within(dialog()).findByText('The new class could not be saved. Try again.')).toBeInTheDocument();
+    return before;
+  };
+  it.each([['', false], [' and the socket brought it', true]])('is done with the second press%s: not saved twice, and its Undo brings the old class back', async (_when, brought) => {
+    const before = await lost();
+    // Hit points lost meanwhile stay lost.
+    save((sheet) => ({ hp: { ...sheet.hp!, current: sheet.hp!.current - 2 } }));
+    if (brought) act(() => socket(stored));
+    await apply('Wizard');
+    expect(mocks.updateCharacter).toHaveBeenCalledTimes(1);
+    expect(mocks.showToast.mock.calls[0].slice(0, 2)).toEqual(['Mira is now a Wizard.', 'success']);
+    await undo();
+    expect(question()).toBeNull();
+    expect(now()).toEqual({ ...before, hp: { ...before.hp!, current: before.hp!.current - 2 } });
+  });
+  it('another choice made since is saved, worked out on the sheet from before', async () => {
+    const before = await lost();
+    fireEvent.click(button(/^Class/));
+    await pick(/^Cleric/);
+    await toLastPage();
+    await apply('Cleric');
+    expect(now().classes).toEqual([expect.objectContaining({ name: 'Cleric', level: 5 })]);
+    await undo();
+    expect(now()).toEqual(before);
+  });
 });
 
 const toastAction = () => mocks.showToast.mock.calls[0][3];

@@ -345,7 +345,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     const toastId = `origin:${character.id}:${saved.updatedAt}`;
     const up = originToasts.get(character.id) ?? [];
     if (!up.includes(toastId)) originToasts.set(character.id, [...up, toastId]);
-    const right = saved.data as FifthEditionCharacterData;
+    const right = done.after;
     const undoChange = async (agreed?: FifthEditionCharacterData) => {
       let kept: string[] = [], ask: typeof asked, gear = false;
       try {
