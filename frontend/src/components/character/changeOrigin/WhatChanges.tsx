@@ -58,13 +58,16 @@ function NamedGroup({ name, note, rows, more = [], sheet }: { name: string; note
   const [open, setOpen] = useState(false);
   const texts = new Map(readFeatureEntries(sheet.featuresAndTraits).map((f) => [f.name, firstSentence(f.description)]));
   // "Cantrip" says nothing alone: it goes with the spell chosen for it, where the sheet has that on record.
-  const label = (feature: string) => {
+  const cantrip = (feature: string) => {
     const spells = /cantrip$/i.test(feature) ? (sheet.originPicks ?? []).flatMap((p) => (p.id.startsWith('lesson:') && p.id.endsWith(`:${feature.toLowerCase()}`) ? p.names : [])) : [];
-    return spells.length === 1 ? `${feature} (${spells[0]})` : feature;
+    return spells.length === 1 ? spells[0] : undefined;
   };
+  const label = (feature: string) => { const spell = cantrip(feature); return spell ? `${feature} (${spell})` : feature; };
+  // Said there, it is not said again under Spells.
+  const said = rows.flatMap((r) => (r.what === 'feature' ? cantrip(r.name) ?? [] : []));
   const told = [...new Set(rows.flatMap((r) => (r.what === 'feature' && texts.get(r.name) ? [r.name] : [])))];
   return (
-    <ListGroup name={name} note={note} rows={[...named(rows.map((r) => (r.what === 'feature' ? { ...r, name: label(r.name) } : r))).map((row) => (row.id !== 'feature' || !told.length ? row : {
+    <ListGroup name={name} note={note} rows={[...named(rows.filter((r) => !(r.what === 'spell' && said.includes(r.name))).map((r) => (r.what === 'feature' ? { ...r, name: label(r.name) } : r))).map((row) => (row.id !== 'feature' || !told.length ? row : {
       // Open, the line names only what has no head below.
       ...row, parts: open ? row.parts?.filter((p) => !told.some((n) => label(n) === p)) : row.parts, open, onToggle: () => setOpen(!open), chevron: true,
       details: { actions: <div className="flex flex-col gap-3">{told.map((n) => <p key={n}><b className="font-semibold text-ink">{label(n)}.</b> <RuleText text={texts.get(n)!} /></p>)}</div> },

@@ -81,7 +81,7 @@ function groups({ props, core, onWindow, onOpenLarge, switchTo = [], toggles = [
   ];
   const sheet: Entry[] = [
     ...(onEdit ? [{ label: 'Edit', run: () => onEdit() }] : []),
-    ...(onEdit && own ? [{ label: `Change class or ${origin}`, run: () => onEdit('class') }] : []),
+    ...(onEdit && own ? [{ label: `Change class, ${origin} or background`, run: () => onEdit('class') }] : []),
     ...(printable ? [{ label: 'Print', href: `/characters/${character.id}/print` }] : []),
     ...(onOpenLarge ? [{ label: 'Open large', run: onOpenLarge }] : []),
   ];

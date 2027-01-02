@@ -22,10 +22,10 @@ describe('the sheet menu', () => {
     render(<Sheet content={NONE} character={character(aldric, { campaignId: 'k1' })} live={lives()} onLevelUp={level} levelUpDisabled levelUpHint="Waiting for your DM"
       onEdit={edit} printable onOpenLarge={() => {}} />);
     menu();
-    expect(entries()).toEqual(['Biography', 'Level upWaiting for your DM.', 'Edit', 'Change class or race', 'Print', 'Open large']);
+    expect(entries()).toEqual(['Biography', 'Level upWaiting for your DM.', 'Edit', 'Change class, race or background', 'Print', 'Open large']);
     press(/Level up/);
     expect(level).not.toHaveBeenCalled();
-    press(/Change class or race/);
+    press(/Change class, race or background/);
     expect(edit).toHaveBeenCalledWith('class');
   });
 

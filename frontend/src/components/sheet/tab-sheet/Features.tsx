@@ -232,14 +232,14 @@ function GroupHead({ group, campaignId, onEdit }: { group: FeatureGroup; campaig
   return (
     <>
       <BlockHeader tone="sub" size={16} count={group.level ? `Level ${group.level}` : undefined}
-        end={chip ? <OriginLink campaignId={campaignId} library={group.library!} owner={group.name} open={open} onToggle={() => setOpen(!open)} panelId={panel} />
+        end={chip ? <OriginLink campaignId={campaignId} library={group.library!} owner={group.owner ?? group.name} open={open} onToggle={() => setOpen(!open)} panelId={panel} />
           : group.kind === 'Other' ? 'Typed by hand' : undefined}>
         {title}
       </BlockHeader>
       {chip && <Unfold open={open} data-under-head=""><div id={panel} className="mb-3 pt-3 text-sm leading-5 text-ink [&_.prose-notes]:text-ink! [&_.prose-notes]:leading-5!">
         {/* To where another one is chosen: the editor, on its step. */}
         {onEdit && step && <Button variant="soft" className="mb-4 w-full" onClick={() => onEdit(step)}>{`Change ${kindWord(group.kind, words).toLowerCase()}`}</Button>}
-        <PointerText campaignId={campaignId} library={group.library!} owner={group.name} sentence={`See ${group.name} in the ${group.library}.`} /></div></Unfold>}
+        <PointerText campaignId={campaignId} library={group.library!} owner={group.owner ?? group.name} sentence={`See ${group.owner ?? group.name} in the ${group.library}.`} /></div></Unfold>}
     </>
   );
 }

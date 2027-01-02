@@ -123,6 +123,7 @@ it('names the cantrip that goes, and an open row does not say its features twice
   await toLastPage();
   expect(within(dialog()).getByText('Cantrip (Fire Bolt)', { exact: false }).tagName).toBe('SPAN');
   fireEvent.click(within(dialog()).getAllByRole('button', { name: /^Features/ })[0]);
+  expect(within(dialog()).getAllByText(/Fire Bolt/)).toHaveLength(1);
   const said = within(dialog()).getAllByText('Cantrip (Fire Bolt)', { exact: false });
   expect(said).toHaveLength(1);
   expect(said[0].tagName).toBe('B');
