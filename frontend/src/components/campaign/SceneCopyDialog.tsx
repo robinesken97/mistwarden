@@ -18,6 +18,7 @@ import { Block, BlockStack, Hint } from '@/components/ui/Block';
 import { FieldLabel, SCENE_SEG } from '@/components/ui/SettingsBlocks';
 import { Input } from '@/components/ui/Input';
 import { CLOSE_BUTTON, DIALOG_ACTIONS, DIALOG_CARD, DIALOG_HEAD_LINE, DialogHeading } from '@/components/ui/Modal';
+import { windowMotion } from '@/components/ui/slideAway';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useTableLayout } from '@/contexts/LayoutContext';
 import { MAP_LIMITS } from '@/constants/mapLimits';
@@ -83,7 +84,7 @@ export default function SceneCopyDialog({ kind, sourceName, tableName, onSubmit,
       : 'The picture, grid, walls and lights are always copied. The copy is a template too.';
 
   return (
-    <FloatingLayer>
+    <FloatingLayer motion={windowMotion}>
       <div aria-hidden="true" className="fixed inset-0 z-50 bg-black/50" />
       <div className={cn('fixed inset-0 z-50 flex justify-center', phone ? 'items-end' : 'items-center p-4')}>
         <div

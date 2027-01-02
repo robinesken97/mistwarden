@@ -30,6 +30,7 @@ import PromptCard, { PromptHead } from '@/components/ui/PromptCard';
 import { Row, RowGroup, RowText } from '@/components/ui/Row';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import StatusPill from '@/components/ui/StatusPill';
+import { cardMotion, useMotionRef } from '@/components/ui/slideAway';
 import { TABLE_CARD } from '@/constants/layout';
 import { isPhoneLayout, useTableLayout } from '@/contexts/LayoutContext';
 import { useCoarsePointer } from '@/hooks/useMediaQuery';
@@ -80,6 +81,7 @@ export function SpottedStrip({ event, nobody, busy = false, onStart, onDismiss, 
   // A phone's open panel would cut it: then it is the one line its card is too.
   const folded = useTableChrome((st) => st.sheetUp) && phone;
   const self = useRef<HTMLElement>(null);
+  const moved = useMotionRef(cardMotion.above, self);
   const { surprise } = event;
   const creatures = metCreatures(event.pairs);
   const characters = metCharacters(event.pairs);
@@ -112,7 +114,7 @@ export function SpottedStrip({ event, nobody, busy = false, onStart, onDismiss, 
   }, []);
   const button = 'min-h-10 pointer-coarse:min-h-11 px-4! py-0! rounded-xl! text-sm';
   return (
-    <section ref={self} data-table-card="" aria-label="Encounter" style={{ top: cover.top + above + 8, left: cover.left + 8, right: cover.right + rail + (rail ? 16 : 8) }}
+    <section ref={moved} data-table-card="" aria-label="Encounter" style={{ top: cover.top + above + 8, left: cover.left + 8, right: cover.right + rail + (rail ? 16 : 8) }}
       className={cn(TABLE_CARD, 'absolute z-[31] mx-auto p-4 text-pretty', !folded && 'flex w-fit flex-wrap items-center gap-4')}>
       {folded ? <PromptHead icon={Swords} title="Encounter" lead={<Meets creatures={creatures} characters={characters} />} name="Encounter" folded onOpen={onLook} /> : <>
         <div className="min-w-0 flex-1">

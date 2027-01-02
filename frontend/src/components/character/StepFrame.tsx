@@ -19,7 +19,7 @@ import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 import { cn } from '@/utils/cn';
-import { windowMotion } from '@/components/ui/slideAway';
+import { windowMotion, menuMotion, useMotionRef } from '@/components/ui/slideAway';
 
 export interface FrameStep {
   id: string;
@@ -151,6 +151,7 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
   const [menuOpen, setMenuOpen] = useState(false);
   const rail = useFocusTrap(stepsOpen, () => setStepsOpen(false)) as RefObject<HTMLElement | null>;
   const menu = useFocusTrap(menuOpen, () => setMenuOpen(false));
+  const moreMenu = useMotionRef(menuMotion, menu);
   const heading = useRef<HTMLHeadingElement>(null);
   const first = useRef(true);
   const step = steps[index];
@@ -231,7 +232,7 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
           {menuOpen && (
             <>
               <div className="absolute inset-0 z-10" data-menu-backdrop="" onClick={() => setMenuOpen(false)} />
-              <div ref={menu} role="menu" aria-label="More" className="absolute right-2 top-16 z-20 min-w-48 rounded-xl border border-float-edge bg-surface p-1 shadow-[0_12px_32px_rgba(0,0,0,.6)]">
+              <div ref={moreMenu} role="menu" aria-label="More" className="absolute right-2 top-16 z-20 min-w-48 rounded-xl border border-float-edge bg-surface p-1 shadow-[0_12px_32px_rgba(0,0,0,.6)]">
                 <button type="button" role="menuitem" disabled={busy} onClick={() => { setMenuOpen(false); onCreateNow?.(); }} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left text-base hover:bg-fill focus-visible:bg-fill">
                   <UserPlus className="size-[18px] shrink-0" aria-hidden="true" /><span className={CAP}>Create as it is</span>
                 </button>

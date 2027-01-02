@@ -58,7 +58,7 @@ import { useLeavePage } from '@/hooks/useLeaveGuard';
 import { nearestDockSnap, useDockPanel, useWidePanel } from '@/hooks/useWidePanel';
 import { ABOVE_PHONE_TABS_CLASS, DOCK_FOOT, TABLE_CARD, type TableLayout, CARD_COLUMN, PANEL_AWAY } from '@/constants/layout';
 import { useKeyboardInset } from '@/hooks/useKeyboardInset';
-import { useContentFade, useKept, useSlideAway } from '@/components/ui/slideAway';
+import { useContentFade, useKept, useSlideAway, cardMotion, useMotionRef } from '@/components/ui/slideAway';
 import { useServerConfigQuery } from '@/hooks/queries';
 import { TOUCH_ONLY, useMediaQuery } from '@/hooks/useMediaQuery';
 import { useSessionStart } from '@/hooks/useSessionStart';
@@ -540,6 +540,8 @@ export default function DesktopTable({
   const targetsInPanel = targeting && panelShown && (drawn.part !== 'sheet' || !!creatureBar);
   const targetsOnMap = targeting && !panelShown;
   const targetCard = useRef<HTMLDivElement>(null);
+  const targetMoved = useMotionRef(cardMotion.below, targetCard);
+  const bannerMoved = useMotionRef(cardMotion.above, floatingBanner);
   /** Where the sheet ends at the top: under the top cards, and under the cards' lines while it is held in front of them. */
   const sheetTop = held === 'sheet' && stackFoot ? Math.max(underTopCards, stackFoot + 8) : underTopCards;
   /** The panel's height at each snap, in px, from the screen's height and the room under the bar. */
@@ -1122,7 +1124,7 @@ export default function DesktopTable({
         {topCards}
         {/* Under the top cards, between the panel and the map's tools. */}
         {(paused || ended) && (
-          <div ref={floatingBanner} data-table-card className={cn(TABLE_CARD, 'absolute top-17 z-[31] overflow-hidden', EDGE_RIGHT)} style={{ left: coverLeft + 8 }}>
+          <div ref={bannerMoved} data-table-card className={cn(TABLE_CARD, 'absolute top-17 z-[31] overflow-hidden', EDGE_RIGHT)} style={{ left: coverLeft + 8 }}>
             {paused ? <SessionPausedBanner spectator={userRole === 'SPECTATOR'} />
               : <NoSessionBanner role={userRole!} starting={starting} onStart={() => void start()} onClose={() => setBannerClosed(true)} />}
           </div>
@@ -1136,7 +1138,7 @@ export default function DesktopTable({
         {docked && dockSection}
         {targetsOnMap && (
           <TargetFoot
-            ref={targetCard}
+            ref={targetMoved}
             style={docked ? { bottom: dockFoot } : { left: coverLeft + 8 }}
             className={docked
               ? cn(TABLET_SHEET, layout === 'tablet' && TABLET_SHEET_WIDTH, 'z-40')

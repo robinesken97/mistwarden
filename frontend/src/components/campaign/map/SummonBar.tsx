@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
 import { Row } from '@/components/ui/Row';
+import { cardMotion } from '@/components/ui/slideAway';
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import type { CreatureTemplate } from '@/types';
 import { cn } from '@/utils/cn';
@@ -23,7 +24,7 @@ export interface SummonBarProps {
 export default function SummonBar({ creature, disposition = 'friendly', placed, count, busy = false, onUndo, onDone, onCancel, className }: SummonBarProps) {
   const all = placed >= count;
   return (
-    <section aria-label={`Place ${creature.name}`} className={cn('pointer-events-auto flex flex-col gap-3 bg-paper-white p-4', className)} onPointerDown={(e) => e.stopPropagation()}>
+    <section ref={cardMotion.below} aria-label={`Place ${creature.name}`} className={cn('pointer-events-auto flex flex-col gap-3 bg-paper-white p-4', className)} onPointerDown={(e) => e.stopPropagation()}>
       <Row
         lead={<TokenSymbolAvatar token={{ name: creature.name, statBlock: creature.statBlock, characterId: null }} type="npc" disposition={disposition} className="size-10" />}
         title={creature.name}

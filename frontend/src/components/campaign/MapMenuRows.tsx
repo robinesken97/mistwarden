@@ -1,6 +1,7 @@
 import { Fragment, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { Check, ChevronRight } from 'lucide-react';
 import { MENU_ROW_CLASSES, moveFocus, submenuRows, type MenuCommand, type MenuItem } from '@/components/ui/menu';
+import { menuMotion, useMotionRef } from '@/components/ui/slideAway';
 import { useCoarsePointer } from '@/hooks/useMediaQuery';
 import { cn } from '@/utils/cn';
 
@@ -35,16 +36,20 @@ const ROW = 'flex w-full min-h-8 flex-none items-center gap-3 rounded-lg px-3 py
 /** A submenu's box beside its row: flipped to the left, and moved up, where the screen has no room. */
 function Flyout({ label, children }: { label: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
+  const moved = useMotionRef(menuMotion, ref);
   useLayoutEffect(() => {
     const box = ref.current;
     if (!box) return;
     const at = box.getBoundingClientRect();
-    if (at.right > window.innerWidth - 8) Object.assign(box.style, { left: 'auto', right: '100%', marginLeft: '0', marginRight: '0.5rem' });
+    if (at.right > window.innerWidth - 8) {
+      Object.assign(box.style, { left: 'auto', right: '100%', marginLeft: '0', marginRight: '0.5rem' });
+      box.dataset.side = 'left';
+    }
     const over = at.bottom - (window.innerHeight - 8);
     if (over > 0) box.style.marginTop = `${-Math.min(over, at.top - 8)}px`;
   }, []);
   return (
-    <div ref={ref} role="menu" aria-label={label} data-submenu="" className={cn(MAP_MENU_BOX, 'absolute -top-[5px] left-full z-10 ml-2 max-h-[calc(100dvh-1rem)] w-56 overflow-y-auto overscroll-contain')}>
+    <div ref={moved} data-side="right" role="menu" aria-label={label} data-submenu="" className={cn(MAP_MENU_BOX, 'absolute -top-[5px] left-full z-10 ml-2 max-h-[calc(100dvh-1rem)] w-56 overflow-y-auto overscroll-contain')}>
       {children}
     </div>
   );

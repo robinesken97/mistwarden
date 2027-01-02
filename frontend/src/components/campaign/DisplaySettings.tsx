@@ -23,6 +23,7 @@ import { mapDetailLight, setMapDetailLight } from './map/mapPictureLevel';
 import { hpNumbersShown, setHpNumbersShown, setTokenNameMode, tokenNameMode, TOKEN_NAME_MODES, type TokenNameMode } from './map/namePlates';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import { BlockRow, BlockRows, Hint } from '@/components/ui/Block';
+import { menuMotion } from '@/components/ui/slideAway';
 import { GroupHeading, RailCard, Seg } from './map/cardParts';
 import ThemeChoice from './ThemeChoice';
 
@@ -152,6 +153,7 @@ export function DisplaySettingsButton() {
       {/* z-80: over the button's own tooltip (z-70), which stays up while the button has focus. */}
       {open && (
         <div
+          ref={menuMotion}
           id={panelId}
           data-tour="display-panel"
           role="group"
