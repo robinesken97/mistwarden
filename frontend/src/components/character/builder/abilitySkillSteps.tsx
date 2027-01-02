@@ -59,7 +59,7 @@ interface StepProps {
   speciesName: string;
 }
 
-const METHODS: Array<[AbilityMethod, string]> = [['standard', 'Standard'], ['pointBuy', 'Point Buy'], ['roll', 'Roll'], ['manual', 'Manual']];
+const METHODS: Array<[AbilityMethod, string]> = [['pointBuy', 'Point Buy'], ['standard', 'Standard'], ['roll', 'Roll'], ['manual', 'Manual']];
 
 /** The highest score there is (SRD 5.1, Using Ability Scores). */
 const HIGHEST = 30;
@@ -102,6 +102,8 @@ const TASKS: Readonly<Record<AbilityMethod, string>> = {
   manual: 'Type the scores your DM gives you.',
 };
 const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six'];
+/** Says what the control sets: the total stands above it, often the same number. */
+const BASE = <span className={cn(CAP, 'text-sm text-ink-muted')}>Base</span>;
 const points = (n: number) => `${n} ${n === 1 ? 'point' : 'points'}`;
 
 export function AbilitiesStep({ state, set, numbers, speciesName, className: clsName, prog, feats, facts, rolls, onRoll, methods, featsAllowed = true, freeFeat = false }: StepProps & {
@@ -160,7 +162,8 @@ export function AbilitiesStep({ state, set, numbers, speciesName, className: cls
   const control = (a: Ability) => {
     if (state.method === 'standard' || state.method === 'roll') {
       return (
-        <span className="fields-mid w-full">
+        <span className="fields-mid flex w-full flex-col items-center gap-3 pt-1">
+          {BASE}
           <Select aria-label={`${capital(a)} score`} value={state.base[a]} display={String(state.base[a])} onChange={(e) => assign(a, Number(e.target.value))} className={cn(SELECT, 'font-bold')}>
             {[...new Set([...set6, state.base[a]])].sort((x, y) => y - x).map((v) => {
               const had = v === state.base[a] ? undefined : holder(a, v);
@@ -175,18 +178,21 @@ export function AbilitiesStep({ state, set, numbers, speciesName, className: cls
         <>
           <span className="flex h-11 w-full max-w-40 items-center justify-between">
             {buy(a, -1)}
-            <span className={cn(CAP, 'font-bold')}>{state.base[a]}</span>
+            <span className="flex items-center gap-1.5 sm:gap-2">{BASE}<span className={cn(CAP, 'font-bold')}>{state.base[a]}</span></span>
             {buy(a, 1)}
           </span>
-          <span className={cn(CAP, 'text-sm text-ink-muted')}>{points(POINT_BUY_COST[state.base[a]])}</span>
+          <span className={cn(CAP, 'text-sm text-ink-muted')}>{`Costs ${points(POINT_BUY_COST[state.base[a]])}`}</span>
         </>
       );
     }
     return (
-      <span className="flex h-11 w-full max-w-40 items-center justify-between">
-        <IconButton ghost size="hit" icon={Minus} label={`${capital(a)} lower`} disabled={!canStep(a, -1)} onClick={() => step(a, -1)} />
-        <NumberField aria-label={`${capital(a)} score`} min={1} max={HIGHEST - (totals[a] - state.base[a])} aria-invalid={totals[a] > HIGHEST} value={state.base[a]} fallback="before" onChange={(score) => set({ base: { ...state.base, [a]: score } })} className={cn(NUMBER_BOX, 'w-12 flex-1 px-1! max-w-16')} />
-        <IconButton ghost size="hit" icon={Plus} label={`${capital(a)} raise`} disabled={!canStep(a, 1)} onClick={() => step(a, 1)} />
+      <span className="flex w-full flex-col items-center gap-3 pt-1">
+        {BASE}
+        <span className="flex h-11 w-full max-w-40 items-center justify-between">
+          <IconButton ghost size="hit" icon={Minus} label={`${capital(a)} lower`} disabled={!canStep(a, -1)} onClick={() => step(a, -1)} />
+          <NumberField aria-label={`${capital(a)} score`} min={1} max={HIGHEST - (totals[a] - state.base[a])} aria-invalid={totals[a] > HIGHEST} value={state.base[a]} fallback="before" onChange={(score) => set({ base: { ...state.base, [a]: score } })} className={cn(NUMBER_BOX, 'w-12 flex-1 px-1! max-w-16')} />
+          <IconButton ghost size="hit" icon={Plus} label={`${capital(a)} raise`} disabled={!canStep(a, 1)} onClick={() => step(a, 1)} />
+        </span>
       </span>
     );
   };
@@ -206,12 +212,12 @@ export function AbilitiesStep({ state, set, numbers, speciesName, className: cls
 
   const top = (
     <>
-      <ChoiceSegments label="Method" hideLabel options={offered} value={state.method} onChange={method} />
+      <ChoiceSegments label="Method" hideLabel fit={phone} options={offered} value={state.method} onChange={method} />
       <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         {ABILITIES.map((a) => {
           const added = parts[a].map((p) => `${signed(p.value)} ${p.from === 'species' ? words.one : p.from}`).join(', ');
           return (
-            <div key={a} className="flex min-w-0 flex-col items-center gap-3 rounded-xl bg-fill px-3 py-4 short:py-3">
+            <div key={a} className="flex min-w-0 flex-col items-center gap-3 rounded-xl bg-fill px-2 py-4 sm:px-3 short:py-3">
               <button type="button" aria-label={`${capital(a)}${main.has(a) ? ', a main ability of your class' : ''}`} aria-expanded={uses} title="What the abilities are for." onClick={() => setUses(!uses)}
                 className="relative flex items-center gap-2 before:absolute before:-inset-x-3 before:-inset-y-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand">
                 <AbilityWord ability={a} size={16} className={cn(CAP, 'text-ink!')} />
@@ -219,11 +225,12 @@ export function AbilitiesStep({ state, set, numbers, speciesName, className: cls
               </button>
               {/* Beside each other on a low window, so the six tiles stand whole with their controls. */}
               <span className="contents short:flex short:items-center short:gap-2">
-                <span key={totals[a]} ref={centreOnInk} className={cn(CAP, 'text-[2rem] leading-8 font-bold short:text-2xl')}>{signed(abilityModifier(totals[a]))}</span>
-                <span className={cn(CAP, 'text-center text-sm text-ink-muted')}><span className="text-base font-semibold text-ink">{totals[a]}</span>{added && ` with ${added}`}</span>
+                {/* A pixel for the large digits' overshoot: 12 by ink to the word and to the total. */}
+                <span key={totals[a]} ref={centreOnInk} className={cn(CAP, 'my-px text-[2rem] leading-8 font-bold short:text-2xl')}>{signed(abilityModifier(totals[a]))}</span>
+                <span className={cn(CAP, 'text-center font-semibold')}>{totals[a]}{added && <span className="text-sm font-normal text-ink-muted"> with {added}</span>}</span>
               </span>
               {/* On one line across the tiles, whatever a total is made of. */}
-              <div className="mt-auto flex w-full flex-col items-center gap-2">{control(a)}</div>
+              <div className="mt-auto flex w-full flex-col items-center gap-1">{control(a)}</div>
             </div>
           );
         })}
@@ -313,7 +320,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, className: cls
         )}
         {/* Kept while on, so a custom origin set before a flexible subspecies was chosen can still be turned off. */}
         {(!numbers.flexibleAbilities || state.customOrigin) && (
-          <SettingsRow label="Custom origin" hint="Place +2 and +1 where you like, if your DM allows it." className="mt-2">
+          <SettingsRow label="Custom origin" hint="Place +2 and +1 where you like, if your DM allows it." className="mt-3">
             <OnOff label="Custom origin" checked={!!state.customOrigin} onChange={(on) => set({ customOrigin: on ? {} : null })} />
           </SettingsRow>
         )}

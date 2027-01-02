@@ -308,6 +308,11 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
   const open = openChoices(state, numbers, prog, grantOffers, (backgroundRow?.data.languageChoices ?? 0) + (numbers.languageChoices ?? 0), choices, preview.lessons, itemRows);
   /** What a species, a feat or a feature lets one choose beside the class's own spells. */
   const lessonsOpen = preview.lessons.reduce((n, l) => n + Math.max(0, (l.pick?.count ?? 0) - (state.lessons?.[l.key]?.spells.length ?? 0)), 0);
+  /** The spells step's footer: what the count in its head leaves out. */
+  const stillOpen = (cantrips: number, lessons: number) => {
+    const n = cantrips + lessons;
+    return n ? `${n} ${lessons ? 'choice' : 'cantrip'}${n === 1 ? '' : 's'}` : '';
+  };
   const unspent = state.method === 'pointBuy' && visited.has('abilities') ? POINT_BUY_BUDGET - pointBuySpent(state.base) : 0;
   const openAt: Partial<Record<StepId, number>> = { abilities: unspent > 0 ? 1 : 0, skills: open.skills, equipment: open.gear, spells: spells ? spells.task.open + lessonsOpen : open.spells };
   const differsAt: Partial<Record<StepId, number>> = { spells: spells?.task.notes.length };
@@ -339,7 +344,7 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
     <EditionContext.Provider value={campaign?.edition}>
     <BooksOf.Provider value={campaignId}>
       <StepFrame title="New character" icon={User} steps={shown.map((i) => named[i])} index={at} marks={shown.map((i) => marks[i])}
-        open={byPlace(openAt)} differs={byPlace(differsAt)} left={step.id === 'abilities' ? `${unspent} ${unspent === 1 ? 'point' : 'points'}` : step.id === 'spells' && !lessonsOpen ? spells?.task.left : undefined} facts={facts} onStep={go} onNext={next} onSkip={skip}
+        open={byPlace(openAt)} differs={byPlace(differsAt)} left={step.id === 'abilities' ? '' : step.id === 'spells' && spells ? stillOpen(spells.task.apart, lessonsOpen) : undefined} facts={facts} onStep={go} onNext={next} onSkip={skip}
         finish="Create character" finishing="Creating" busy={saving} onCreateNow={() => setLeaving(true)} toTable={toTable} onClose={close} note={[maybe && !problem && MAYBE, missing && `No longer in the library, choose again: ${missing}.`, elsewhere && `Now from another book, check the choices: ${elsewhere}.`, leftOutNote([...made.leftOut, ...spellsLeft.filter((name) => !state.spells.some((s) => sameName(s.name, name))).map((name) => `${name} is left out.`)])].filter(Boolean).join(' ') || undefined}>
         {loadProblem ? <p role="alert" className="pt-4 text-sm text-danger-ink">{loadProblem}</p>
           : loading ? <p className={cn(PROSE, 'mt-4')}>Loading the {campaign ? 'campaign' : 'library'}&apos;s options.</p>

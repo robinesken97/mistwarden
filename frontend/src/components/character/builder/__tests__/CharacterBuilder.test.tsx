@@ -416,7 +416,7 @@ describe('the ability score methods', () => {
   it('offers all four without a campaign', async () => {
     wrap(<CharacterBuilder campaign={null} onClose={() => {}} onCreated={() => {}} />);
     const methods = await openAbilities();
-    expect(within(methods).getAllByRole('radio').map((r) => r.textContent)).toEqual(['Standard', 'Point Buy', 'Roll', 'Manual']);
+    expect(within(methods).getAllByRole('radio').map((r) => r.textContent)).toEqual(['Point Buy', 'Standard', 'Roll', 'Manual']);
     // Point Buy is the way a new character starts in.
     expect(within(methods).getByRole('radio', { name: 'Point Buy' })).toHaveAttribute('aria-checked', 'true');
   });

@@ -11,9 +11,9 @@ export interface SpellTask {
   cantrips: { count: number; limit?: number };
   /** Beside "Suggest": how many are prepared, known or in the book. */
   counters: Array<{ word: string; count: number; limit?: number; over: boolean }>;
-  /** Choices still open, and the same in words ("2 cantrips and 1 spell"). */
+  /** Choices still open, and those of them no counter shows: the cantrips. */
   open: number;
-  left: string;
+  apart: number;
   notes: RuleNote[];
 }
 
@@ -92,11 +92,6 @@ export function spellTask(c: OpenClassSpells, taught?: Taught): SpellTask {
   const openBook = c.way === 'book' ? openOf(c.book, book) : 0;
   const openReady = openOf(max, ready);
   const open = openCantrips + openBook + openReady;
-  const left = [
-    openCantrips && counted(openCantrips, 'cantrip'),
-    openBook && `${counted(openBook, 'spell')} for the book`,
-    openReady && (c.way === 'book' ? `${openReady} to prepare` : counted(openReady, 'spell')),
-  ].filter((w): w is string => !!w);
   return {
     title, text, notes, open,
     cantrips: { count: cantrips, limit: known },
@@ -104,6 +99,6 @@ export function spellTask(c: OpenClassSpells, taught?: Taught): SpellTask {
       ...(c.way === 'book' ? [{ word: 'Book', count: book, limit: c.book, over: over(book, c.book) }] : []),
       { word: c.way === 'known' ? 'Known' : 'Prepared', count: ready, limit: max, over: over(ready, max) },
     ] : [],
-    left: left.length > 1 ? `${left.slice(0, -1).join(', ')} and ${left[left.length - 1]}` : left[0] ?? '',
+    apart: openCantrips,
   };
 }

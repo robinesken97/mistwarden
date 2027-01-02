@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2027-01-02.
 /**
- * Every spell a class can choose from, by level, each with where it comes from. A press on a row reads it (beside the list, on a phone
+ * Every spell a class can choose from, by level, each with where it comes from. A press on a row reads it (beside the list, on a narrow screen
  * under the row), the ring at its end alone chooses, and pressing it again takes it back. What is given stands first in its level with a
  * lock. A wizard's row has two rings: in the book, then prepared.
  */
@@ -83,6 +83,8 @@ export default function ClassSpellList({ cls, others = [], campaignId, sheet, ta
   const two = useMediaQuery('(width >= 90rem)');
   const wide = useMediaQuery('(width >= 140rem)');
   const phone = useMediaQuery('(max-width: 639px)');
+  /** No room for a second column (an iPad held upright): a spell's text opens under its row, as on a phone. */
+  const one = useMediaQuery('(width < 64rem)');
   const book = cls.way === 'book';
   const rows = sheet.spellcasting?.spells ?? [];
 
@@ -131,8 +133,8 @@ export default function ClassSpellList({ cls, others = [], campaignId, sheet, ta
 
   const row = (s: Entry) => (
     <SheetRow key={s.name} symbol={symbolOf(s)} tone={s.spell && ringOf(s.spell)} mark={markOf(s.spell?.castingTime)} title={s.name} warnings={s.note ? [s.note.why] : undefined} parts={partsOf(s)}
-      details={{ facts: s.spell && spellFacts(s.spell), actions: textOf(s) }} open={phone && read === s.name} onToggle={() => setRead(phone && read === s.name ? null : s.name)}
-      rowProps={{ className: !phone && read === s.name ? 'mx-[-0.5rem] rounded-xl bg-fill-on px-2 [&>:first-child]:border-t-transparent! [&+[data-row-item]>:first-child]:border-t-transparent!' : undefined }}
+      details={{ facts: s.spell && spellFacts(s.spell), actions: textOf(s) }} open={one && read === s.name} onToggle={() => setRead(one && read === s.name ? null : s.name)}
+      rowProps={{ className: !one && read === s.name ? 'mx-[-0.5rem] rounded-xl bg-fill-on px-2 [&>:first-child]:border-t-transparent! [&+[data-row-item]>:first-child]:border-t-transparent!' : undefined }}
       trailing={<>
         <span className="w-23 text-center text-sm text-ink-muted max-sm:hidden">{sourceOf(s)}</span>
         <span className="-mr-2.5 flex">{ringsOf(s)}</span>
@@ -174,7 +176,7 @@ export default function ClassSpellList({ cls, others = [], campaignId, sheet, ta
     if (book && s.level > 0) return <>{button(inBook(s), ['Add to book', 'In the book'], () => onToggle(s))}{inBook(s) && button(s.state === 'prepared', ['Prepare', 'Prepared'], () => onPrepare?.(s))}</>;
     return button(on(s), s.level > 0 && cls.way === 'list' ? ['Prepare', 'Prepared'] : ['Choose', 'Chosen'], () => onToggle(s));
   };
-  const aside = !phone && (
+  const aside = !one && (
     <div style={ACCENT} className="grid gap-x-12 min-[140rem]:grid-cols-2 min-[140rem]:[&>.row-group>.group-head]:[--sub-above:1rem]">
       {/* Keyed by what starts it closed: reading the first spell makes room for its text. */}
       <HowItWorks key={String(wide || !spell)} rows={terms} start={wide || !spell} />
@@ -199,7 +201,7 @@ export default function ClassSpellList({ cls, others = [], campaignId, sheet, ta
   return (
     <StepColumns task={task} left={two ? '55rem' : 'minmax(0,1.3fr)'} aside={aside}>
       <div>
-        {phone && <div style={ACCENT} className="mb-4 [&_.group-head]:[--sub-above:1rem]"><HowItWorks rows={terms} start={false} /></div>}
+        {one && <div style={ACCENT} className="mb-4 [&_.group-head]:[--sub-above:1rem]"><HowItWorks rows={terms} start={false} /></div>}
         {first}
         <div className="flex gap-4 max-sm:flex-col">
           <SearchBox value={search} onChange={setSearch} placeholder="Search spells" aria-label="Search spells" />

@@ -44,7 +44,7 @@ export interface StepFrameProps {
   open?: Record<number, number>;
   /** What differs from the rules, by step index, counted: a warning replaces the mark. */
   differs?: Record<number, number>;
-  /** What is still open on the step shown, where its number alone says too little ("2 cantrips"). */
+  /** What is still open on the step shown and its head does not count already ("2 cantrips"), empty for nothing. Left out: all of `open`. */
   left?: string;
   /** What is chosen, as the head's line. */
   facts: string[];
@@ -238,9 +238,9 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
             </Button>
             {step.apart ? <span className="flex-1 max-sm:hidden" />
               : <StepTrack className="min-w-0 flex-1 max-sm:order-first max-sm:w-[calc(100%_+_4px)] max-sm:flex-none" labels={track.map((s) => s.label)} current={index} onBack={onStep} disabled={busy} />}
-            {(differs[index] || open[index]) ? (
+            {(differs[index] || (left ?? open[index])) ? (
               <p data-left="" className={cn('flex shrink-0 items-center gap-1.5 text-sm leading-5 max-sm:order-first max-sm:w-full max-sm:justify-center max-sm:py-1 sm:-mr-3 sm:after:ml-2.5 sm:after:h-7 sm:after:w-px sm:after:bg-hairline', differs[index] ? 'text-warning-ink' : 'text-ink-muted')}>
-                {differs[index] ? <><TriangleAlert className="size-4 shrink-0" aria-hidden="true" /><span className={CAP}>{things(differs[index])}</span></> : <span className={CAP}>{`${left || choices(open[index])} left`}</span>}
+                {differs[index] ? <><TriangleAlert className="size-4 shrink-0" aria-hidden="true" /><span className={CAP}>{things(differs[index])}</span></> : <span className={CAP}>{`${left ?? choices(open[index])} left`}</span>}
               </p>
             ) : null}
             <div className="flex shrink-0 items-center gap-2 max-sm:flex-1">

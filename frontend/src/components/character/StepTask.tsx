@@ -13,9 +13,9 @@ const CAP = '[text-box:trim-both_cap_alphabetic]';
 /** The step's task in words and at the right how far it is and the suggestion (`end`). `warnings` stand in the sentences' place. */
 export function Task({ title, children, end, warnings = [], undo }: { title: string; children: ReactNode; end?: ReactNode; warnings?: readonly string[]; undo?: () => void }) {
   return (
-    <div data-step-task="" className="flex shrink-0 items-center gap-6 border-b border-hairline py-4 max-sm:flex-col max-sm:items-stretch max-sm:gap-4">
+    <div data-step-task="" className="flex shrink-0 items-center gap-6 border-b border-hairline py-4 max-lg:flex-col max-lg:items-stretch max-lg:gap-4">
       <div className={cn('min-w-0', (!warnings.length || !undo) && 'flex-1')}>
-        <h3 className={cn(CAP, CARD_TITLE_CLASS, 'leading-6')}>{title}</h3>
+        <h3 className={cn(CAP, CARD_TITLE_CLASS, 'leading-6 text-balance')}>{title}</h3>
         <div role="status">
           {warnings.map((w) => (
             <p key={w} className={cn(PROSE, 'mt-3 flex max-w-[60rem] gap-1.5 text-warning-ink!')}><TriangleAlert className="-mt-[calc((1rem-1cap)/2)] size-4 shrink-0" aria-hidden="true" /><span className={CAP}>{w}</span></p>
@@ -24,7 +24,7 @@ export function Task({ title, children, end, warnings = [], undo }: { title: str
         {!warnings.length && <p className={cn(PROSE, 'mt-3 max-w-[60rem]')}>{children}</p>}
       </div>
       {warnings.length > 0 && undo && <Button type="button" variant="soft" onClick={undo}>Undo</Button>}
-      {end && <div className="ml-auto flex shrink-0 items-center gap-4 max-sm:ml-0 max-sm:flex-wrap max-sm:justify-between">{end}</div>}
+      {end && <div className="ml-auto flex shrink-0 items-center gap-4 max-lg:ml-0 max-lg:flex-wrap max-lg:justify-between">{end}</div>}
     </div>
   );
 }

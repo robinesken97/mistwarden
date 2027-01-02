@@ -28,18 +28,18 @@ const names = (level: number, n: number, prepared = true): Pick[] => Array.from(
 
 describe('what the spell step asks for', () => {
   it.each([
-    ['Cleric', 3, 'Choose 3 cantrips and prepare 6 spells', '3 cantrips and 6 spells'],
-    ['Bard', 1, 'Choose 2 cantrips and 4 spells', '2 cantrips and 4 spells'],
-    ['Paladin', 2, 'Prepare 4 spells', '4 spells'],
-    ['Wizard', 1, 'Choose 3 cantrips and 6 spells for your book, then prepare 4', '3 cantrips, 6 spells for the book and 4 to prepare'],
-  ])('%s %i: %s', (name, level, title, left) => {
+    ['Cleric', 3, 'Choose 3 cantrips and prepare 6 spells', 9, 3],
+    ['Bard', 1, 'Choose 2 cantrips and 4 spells', 6, 2],
+    ['Paladin', 2, 'Prepare 4 spells', 4, 0],
+    ['Wizard', 1, 'Choose 3 cantrips and 6 spells for your book, then prepare 4', 13, 3],
+  ])('%s %i: %s', (name, level, title, left, apart) => {
     const task = spellTask(open(name, level));
-    expect([task.title, task.left, task.notes]).toEqual([title, left, []]);
+    expect([task.title, task.open, task.apart, task.notes]).toEqual([title, left, apart, []]);
   });
 
   it('counts what is chosen, and says nothing once it is enough', () => {
     const task = spellTask(open('Cleric', 3, [...names(0, 3), ...names(1, 6)]));
-    expect(task).toMatchObject({ open: 0, left: '', notes: [], cantrips: { count: 3, limit: 3 }, counters: [{ word: 'Prepared', count: 6, limit: 6, over: false }] });
+    expect(task).toMatchObject({ open: 0, apart: 0, notes: [], cantrips: { count: 3, limit: 3 }, counters: [{ word: 'Prepared', count: 6, limit: 6, over: false }] });
   });
 
   it('warns of too many, each once, with the reason and what to do', () => {
