@@ -1,5 +1,6 @@
 // Modified for Mistwarden on 2026-12-04: campaign archives are exported as .mistwarden; .cozyvtt still imports.
 import { AT_ZERO } from '../services/bindingConditions';
+import { ASLEEP } from '../services/nightWatch';
 import { sendCalendar } from '../services/calendar';
 import { Router, Request, Response, NextFunction } from 'express';
 import multer from 'multer';
@@ -1375,12 +1376,12 @@ router.delete('/:campaignId', authenticated, async (req: AuthenticatedRequest, r
       prisma.$executeRaw`
         UPDATE "Character" SET data = (data::jsonb #- '{hp,form}'), "updatedAt" = NOW()
         WHERE "campaignId" = ${campaignId} AND data::jsonb #> '{hp,form}' IS NOT NULL`,
-      // The Unconscious that 0 hit points set goes with the row that would have taken it off (services/bindingConditions.ts sheetOffAtZero elsewhere).
+      // The Unconscious that 0 hit points or sleep in a broken rest set goes with the row that would have taken it off (services/bindingConditions.ts sheetOffAtZero elsewhere).
       prisma.$executeRaw`
         UPDATE "Character" c SET data = jsonb_set(c.data::jsonb, '{conditions}', (c.data::jsonb -> 'conditions') - 'unconscious'), "updatedAt" = NOW()
         WHERE c."campaignId" = ${campaignId} AND jsonb_typeof(c.data::jsonb -> 'conditions') = 'array' AND EXISTS (
           SELECT 1 FROM "ActiveEffect" e WHERE e."campaignId" = ${campaignId} AND e."targetCharacterId" = c.id AND NOT e.pending
-            AND e.effect::jsonb #>> '{source,kind}' = ${AT_ZERO.source.kind} AND e.effect::jsonb #>> '{source,name}' = ${AT_ZERO.source.name} AND 'unconscious' = ANY(e."setConditions"))`,
+            AND e.effect::jsonb #>> '{source,kind}' = ${AT_ZERO.source.kind} AND e.effect::jsonb #>> '{source,name}' IN (${AT_ZERO.source.name}, ${ASLEEP.source.name}) AND 'unconscious' = ANY(e."setConditions"))`,
       // Its hidden concentration saves were its GM's (utils/concentrationSaves.ts sheetWithoutHiddenSaves elsewhere).
       prisma.$executeRaw`
         UPDATE "Character"

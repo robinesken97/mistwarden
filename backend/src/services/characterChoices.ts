@@ -33,6 +33,7 @@ import type { ChoiceChange, ImbueRequest } from '../validators/characterChoices'
 import { choiceRowsFor } from './featureMappings';
 import { hiddenRows, tellSecretsChanged, writeHiddenRow } from './itemSecrets';
 import { campaignLibrary, dmOnlyRule, SERVER, type LibraryReader } from './librarySources';
+import { withWrittenNames } from './heldEntries';
 import { sheetSpellLinks } from './itemLinks';
 import { visibleFrom } from './spellLibrary';
 
@@ -133,7 +134,7 @@ async function applyChoices(tx: Prisma.TransactionClient, campaignId: string | n
   const { sheet: changed, view } = hidden ? hidden.off(result.sheet, result.view) : result;
   // A sheet with no picks left keeps no empty list.
   const kept = readChoicePicks(changed.choices).length ? changed : (({ choices: _none, ...rest }) => rest)(changed);
-  const sheet = await withLibrarySpells(tx, campaignId, reader, kept);
+  const sheet = await withWrittenNames(campaignId, reader, changes, data, await withLibrarySpells(tx, campaignId, reader, kept), tx);
   const refusal = writeRefusal(data, sheet);
   if (refusal) return { ok: false, status: 400, error: refusal } as const;
   return { ok: true, sheet, whole: result.sheet, view, learn: result.learn } as const;
@@ -147,8 +148,9 @@ async function applyChoices(tx: Prisma.TransactionClient, campaignId: string | n
 export async function choicesOnSave(campaignId: string | null, reader: LibraryReader, data: unknown, changes: readonly ChoiceChange[], levelUp = false) {
   const made = await applyChoices(prisma, campaignId, reader, data, changes, await choiceRowsFor(campaignId, reader, data));
   if (!made.ok || !levelUp) return made;
-  const { levelUps: _sent, ...was } = rec(data);
-  const { levelUps, ...now } = made.sheet;
+  // The note of typed names is the server's, and no change of the level's.
+  const { levelUps: _sent, typedNames: _noted, ...was } = rec(data);
+  const { levelUps, typedNames: _notes, ...now } = made.sheet;
   const entries = [...(levelUps as Array<{ changes: unknown[] }>)];
   const last = entries[entries.length - 1];
   entries[entries.length - 1] = { ...last, changes: [...last.changes, ...sheetChanges(was, now)] };

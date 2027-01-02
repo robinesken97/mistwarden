@@ -4,13 +4,13 @@
 /** `local`: not the server's answer (no connection, none in time). */
 type Refused = { ok: false; error: string; local?: true };
 
-/** One opponent of a hidden creature (`stealth.compare`). `passive` null: unknown, and `notices` then too. `mode` and `reasons`, the scene's conditions, are counted in `passive`. */
+/** One opponent of a hidden creature (`stealth.compare`). `passive` null: unknown, and `notices` then too. `mode` and `reasons`, the scene's conditions and the travel pace, are counted in `passive`. */
 export interface StealthOpponent {
   tokenId: string;
   name: string;
   passive: number | null;
   mode: 'normal' | 'advantage' | 'disadvantage';
-  /** Unconscious or petrified. */
+  /** Unconscious, petrified or asleep. */
   unaware?: true;
   /** The hidden one stands in darkness to it. */
   byHearingOnly?: true;
@@ -20,11 +20,12 @@ export interface StealthOpponent {
   hiddenBy?: string;
   notices: boolean | null;
 }
-export interface HiddenCreature { tokenId: string; name: string; total: number; opponents: StealthOpponent[] }
+/** `pace`: it travels too fast to sneak, so its total does not count (types/beforeFight.ts). */
+export interface HiddenCreature { tokenId: string; name: string; total: number; pace?: 'fast' | 'normal'; opponents: StealthOpponent[] }
 /** `hints`: the scene's conditions on hearing, which are not counted. */
 export type StealthCompareAck = { ok: true; hidden: HiddenCreature[]; hints?: string[] } | Refused;
 
-/** `surprise.suggest`: token ids. `unknown`: no passive Perception to judge by. `byHearingOnly`: not surprised, though it sees no opponent. `reasons`: the scene's conditions counted, for all of them. */
+/** `surprise.suggest`: token ids. `unknown`: no passive Perception to judge by. `byHearingOnly`: not surprised, though it sees no opponent. `reasons`: the scene's conditions and the travel pace counted, for all of them. */
 export type SurpriseSuggestAck = { ok: true; surprised: string[]; unknown: string[]; byHearingOnly?: string[]; reasons?: string[] } | Refused;
 
 /** Who takes no XP, and why. */
