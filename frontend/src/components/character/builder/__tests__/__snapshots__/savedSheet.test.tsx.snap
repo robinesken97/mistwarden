@@ -261,6 +261,18 @@ exports[`what the builder saves > a draft without a campaign, from a species and
           "Lamplit",
         ],
       },
+      {
+        "id": "background:ferry hand:origin",
+        "names": [
+          "Ferry hand",
+        ],
+      },
+      {
+        "id": "class:sailor:origin",
+        "names": [
+          "Sailor",
+        ],
+      },
     ],
     "passivePerception": 9,
     "proficienciesAndLanguages": [],
@@ -607,6 +619,12 @@ exports[`what the builder saves > a full guided build that joins its campaign 1`
         ],
       },
       {
+        "id": "background:acolyte:origin",
+        "names": [
+          "Acolyte",
+        ],
+      },
+      {
         "id": "background:acolyte:languages",
         "names": [
           "Dwarvish",
@@ -618,6 +636,12 @@ exports[`what the builder saves > a full guided build that joins its campaign 1`
         "names": [
           "1 A holy symbol",
           "1 Vestments",
+        ],
+      },
+      {
+        "id": "class:wizard:origin",
+        "names": [
+          "Wizard",
         ],
       },
       {

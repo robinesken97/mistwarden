@@ -1110,6 +1110,18 @@ exports[`what the level-up saves > a new second class, hit points rolled here 1`
             ],
             "path": "classes",
           },
+          {
+            "after": [
+              {
+                "id": "class:wizard:origin",
+                "names": [
+                  "Wizard",
+                ],
+              },
+            ],
+            "before": undefined,
+            "path": "originPicks",
+          },
         ],
         "choices": {
           "hp": "roll",
@@ -1123,6 +1135,14 @@ exports[`what the level-up saves > a new second class, hit points rolled here 1`
         "hpGain": 6,
         "hpRoll": 4,
         "level": 2,
+      },
+    ],
+    "originPicks": [
+      {
+        "id": "class:wizard:origin",
+        "names": [
+          "Wizard",
+        ],
       },
     ],
     "passivePerception": 10,
