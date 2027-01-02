@@ -65,6 +65,10 @@ export interface MomentAbout {
   secret?: boolean;
   /** What set it off is a creature: the DM alone is told where the holder's player is not sent it. */
   creature?: { tokenId: string };
+  /** A use its player asked for (services/featureUse.ts): what it takes, as its card is used. Refused, the card stays. */
+  pay?: () => Promise<{ ok: true } | { ok: false; error: string }>;
+  /** What the card says it costs, where `pay` takes it. */
+  price?: string;
   /** The effect row that set it off: an effect that comes with it goes with it where it is taken back (services/featureStates.ts). */
   with?: string;
 }
@@ -100,8 +104,28 @@ export async function holderOfCharacter(campaignId: string, characterId: string)
 // ── A moment ──
 
 /** On whom a plan falls: each foe within `feet` of the holder, one creature (by its token's id), the one picked `among` several, `other` than the holder, else the holder. */
-type Onto = { feet: number } | { tokenId: string } | { among: Token[] } | { other: MomentHolder } | undefined;
+export type Onto = { feet: number } | { tokenId: string } | { among: Token[] } | { other: MomentHolder } | undefined;
 interface Ready { plan: PlannedFollowUp; onto: Onto; /** Of an effect hidden from the players. */ hidden: boolean }
+
+/**
+ * A use its player asked for does what it does (services/featureUse.ts), as `automation.effects` is: `suggest` asks in a fight by the same card, and takes
+ * the price as that is used; else it is paid now, and carried out, or said where effects are kept by hand.
+ */
+export async function carryUse(io: Server, campaignId: string, holder: MomentHolder, { source, trigger }: Pick<SourcedTrigger, 'source' | 'trigger'>, sheet: unknown, onto: Onto, about: Required<Pick<MomentAbout, 'pay' | 'price'>>): Promise<{ ok: true; asked?: true } | { ok: false; error: string }> {
+  const plan = planOf({ source, effectName: source.name, trigger }, sheet);
+  if (!plan) return { ok: false, error: `${source.name} does nothing this can carry out` };
+  const mode = await campaignEffectsMode(campaignId);
+  const other = onto && 'other' in onto ? onto.other : null;
+  if (mode === 'suggest' && getState(campaignId).active && holder.mapId) {
+    await ask(io, campaignId, holder, other ? { ...plan, does: `${tokenPublicName(other.token)} ${plan.does}` } : plan, onto, about);
+    return { ok: true, asked: true };
+  }
+  const paid = await about.pay();
+  if (!paid.ok) return paid;
+  if (mode === 'auto') await bestEffort('moments.use', () => act(io, campaignId, holder, plan, onto));
+  else await tell(io, campaignId, holder, plan, `${other ? `${tokenPublicName(other.token)} ` : ''}${plan.does} (apply it by hand)`);
+  return { ok: true };
+}
 
 /** What a trigger does, as what follows a hit is planned; an effect for its holder goes by the trigger's own source. */
 function planOf(sourced: SourcedTrigger, sheet: unknown, ownTurn = true): PlannedFollowUp | null {
@@ -325,17 +349,17 @@ async function ask(io: Server, campaignId: string, holder: MomentHolder, plan: P
   }
   const { automation } = await campaignSettings(campaignId);
   const among = onto && 'among' in onto ? onto.among : null;
-  const price = plan.cost ? ` (${await priceOf(campaignId, holder, plan)})` : '';
+  const price = about.price ? ` (${about.price})` : plan.cost ? ` (${await priceOf(campaignId, holder, plan)})` : '';
   const fight = getState(campaignId);
   const other = onto && 'tokenId' in onto ? (await mapTokens(campaignId, mapId!))?.tokens.find((t) => t.id === onto.tokenId) : undefined;
   const named = other ? ` on ${tokenPublicName(other)}` : '';
   await offerReaction(io, campaignId, token, {
     kind: 'event', reactorTokenId: token.id, mapId: mapId!, reactorName: tokenDisplayName(token), triggerTokenId: about.creature?.tokenId ?? null, triggerName: null,
     text: `${plan.name}${named}: ${plan.does}?`, mode: 'suggest', options: among ? among.map((t) => ({ key: t.id, name: `${plan.name}: ${tokenPublicName(t)}` })) : [{ key: plan.name, name: `${plan.name}${price}` }],
-  }, reactionTimeoutMs(automation), closeAsk(campaignId, plan, onto), { on: `moment:${randomUUID()}`, turnId: fight.turnId, turnsBegun: fight.turnsBegun?.[token.id] ?? 0, free: true });
+  }, reactionTimeoutMs(automation), closeAsk(campaignId, plan, onto, about.pay), { on: `moment:${randomUUID()}`, turnId: fight.turnId, turnsBegun: fight.turnsBegun?.[token.id] ?? 0, free: true });
 }
 
-const closeAsk = (campaignId: string, plan: PlannedFollowUp, onto: Onto): EventCardClose => (io, card, choice, by, answer) => oneAtATime(card.id, async () => {
+const closeAsk = (campaignId: string, plan: PlannedFollowUp, onto: Onto, pay?: MomentAbout['pay']): EventCardClose => (io, card, choice, by, answer) => oneAtATime(card.id, async () => {
   if (!offerOpen(card.id)) return { ok: false, error: 'That is over' };
   if (choice === 'use') {
     const token = (await mapTokens(campaignId, card.mapId))?.tokens.find((t) => t.id === card.reactorTokenId);
@@ -347,6 +371,8 @@ const closeAsk = (campaignId: string, plan: PlannedFollowUp, onto: Onto): EventC
       if (!taken?.ok) return { ok: false, error: taken?.error ?? `${plan.name} cannot be used now` };
       await emitCharacterUpdated(campaignId, taken.character, { characterId: taken.character.id, tokensChanged: false });
     }
+    const paid = await pay?.();
+    if (paid?.ok === false) return paid;
     await bestEffort('moments.use', () => act(io, campaignId, { token, mapId: card.mapId }, plan, onto && 'among' in onto ? { tokenId: picked! } : onto));
   }
   await endOffer(io, card.id, choice, by);

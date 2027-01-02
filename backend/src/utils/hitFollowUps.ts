@@ -209,7 +209,7 @@ export const withWeapon = (attack: string | undefined, weapon: string): boolean 
 };
 
 /** What a cost of the feature `name` comes to on this sheet: "1 Ki", or "a use" of its own. */
-export const costText = (cost: FeatureCost, sheet: unknown, name: string): string => (costPayerNames(cost)[0] === name ? 'a use' : `${costAmount(cost, sheet)} ${costPayerNames(cost)[0]}`);
+export const costText = (cost: FeatureCost, sheet: unknown, name: string): string => (costPayerNames(cost)[0] === name && cost.amount === undefined ? 'a use' : `${costAmount(cost, sheet)} ${costPayerNames(cost)[0]}`);
 
 /** Whether a stored trigger's action is one this reads: a hand-edited sheet's may be anything, and one bad entry must not take the others with it. */
 const readsAction = ({ action: a }: SourcedTrigger['trigger']): boolean => {

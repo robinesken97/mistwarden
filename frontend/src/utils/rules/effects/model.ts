@@ -403,7 +403,9 @@ export type Modifier =
    */
   | { kind: 'itemGate'; classes?: string[]; level?: number; attuned?: true }
   /** Points or uses traded for a spell slot, or a slot for them, as its holder asks (services/featureUse.ts). */
-  | ({ kind: 'slotTrade' } & SlotTrade);
+  | ({ kind: 'slotTrade' } & SlotTrade)
+  /** A use whose price its holder chooses, and what it does grows with it (services/featureUse.ts). */
+  | ({ kind: 'chosenCost' } & ChosenCost);
 /**
  * What a `knack` does:
  * - `neverSurprised`: no suggestion names its holder as surprised while it is conscious (services/stealth.ts suggestSurprise);
@@ -509,7 +511,7 @@ export interface AuraGrants {
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
 export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType });
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'cover', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'reach', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'creatureType', 'size', 'situation', 'grantMore', 'actSurprised', 'knack', 'teleport', 'turning', 'summonBuff', 'itemGate', 'slotTrade'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'cover', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'reach', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'creatureType', 'size', 'situation', 'grantMore', 'actSurprised', 'knack', 'teleport', 'turning', 'summonBuff', 'itemGate', 'slotTrade', 'chosenCost'];
 
 /**
  * A spell modifier, by what it does:
@@ -633,6 +635,25 @@ export interface SlotTrade {
   slot?: { costs: number[]; spent?: true };
   points?: { each?: number; perLevel?: number; highest?: number };
   action?: 'action' | 'bonus';
+}
+
+/**
+ * A use for `least` (1 where absent) to `most` points or uses of `from`, the holder of this one where absent. `does` is what the least gives, and `each`
+ * what every `per` (1) more add: so many `dice`, so much to its `amount`, so many `rounds`. It falls on its user, or with `to` on one creature
+ * within `feet` (5 for a touch), which makes the `save`. It happens, is asked or is said as `automation.effects` is.
+ */
+export interface ChosenCost {
+  from?: string | string[];
+  least?: number;
+  most: Formula;
+  per?: number;
+  to?: 'one';
+  feet?: number;
+  action?: 'action' | 'bonus';
+  does: { heal: Formula | DiceFormula } | { tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType } | { modifiers: Modifier[] };
+  save?: Trigger['save'];
+  duration?: EffectDuration;
+  each: { dice?: number; amount?: number; rounds?: number };
 }
 
 /** The shapes a feature's save reaches over; `one`: a single creature within `feet`. */

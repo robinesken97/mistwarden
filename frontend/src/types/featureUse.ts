@@ -3,10 +3,13 @@
 
 import type { FeatureHealRequest } from './featureHeal';
 
+type Creature = { tokenId: string } | { characterId: string };
 /** `at`: which one, where the feature has several of the kind. */
 type Use = Pick<FeatureHealRequest, 'requestId' | 'characterId' | 'featureIndex' | 'featureName' | 'spend'> & { at?: number };
 export type FeatureUseRequest = Use & (
   /** Points or uses for a slot of `level`, or a slot of it for them. */
   | { do: 'trade'; way: 'slot' | 'points'; level: number }
+  /** So many points of a price that is chosen, on `target` where it falls on another creature. */
+  | { do: 'spend'; points: number; target?: Creature }
 );
-export type FeatureUseAck = { ok: true; warning?: string; /** Answered from memory: the earlier use counted. */ repeated?: true } | { ok: false; error: string };
+export type FeatureUseAck = { ok: true; warning?: string; /** A card asks first: nothing is spent yet. */ asked?: true; /** Answered from memory: the earlier use counted. */ repeated?: true } | { ok: false; error: string };

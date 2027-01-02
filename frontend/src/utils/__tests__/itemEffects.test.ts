@@ -98,6 +98,8 @@ describe('in words', () => {
     [{ kind: 'slotTrade', from: 'Test Pool', slot: { costs: [2, 3] }, points: { perLevel: 1 }, action: 'bonus' }, 'Make a spell slot of up to level 2', 'Bonus action, for 2, 3 of Test Pool by level, a slot gives 1 for each level back'],
     [{ kind: 'slotTrade', points: { each: 1, highest: 3 } }, 'Turn a spell slot into points', 'No action, a slot of up to level 3 gives 1 of its own points or uses'],
     [{ kind: 'terrain', ignores: 'named', named: ['ice', 'snow'] }, 'No extra movement on difficult terrain named ice, snow', 'While in use'],
+    [{ kind: 'chosenCost', from: 'Test Pool', most: 3, to: 'one', feet: 30, does: { damage: { count: 1, sides: 6 }, type: 'fire' }, save: { ability: 'dex', dc: 13 }, each: { dice: 1 }, action: 'action' }, 'DEX save or 1d6 fire damage, 1 more die for each point more', 'Action, for 1 to 3 of Test Pool, one creature within 30 ft'],
+    [{ kind: 'chosenCost', most: 4, least: 2, per: 2, does: { tempHp: 5 }, each: { amount: 5 } }, '5 temporary hit points, 5 more for each 2 points more', 'No action, for 2 to 4 of its own points or uses'],
   ])('%j', (m, title, line) => { expect([modifierTitle(m), modifierLine(m)]).toEqual([title, line]); });
 
   it.each<[Trigger, string, string, string]>([

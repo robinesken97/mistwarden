@@ -62,6 +62,7 @@ import {
   AURA_SAVE_CONDITIONS,
   AURA_WEAPON_DIE_SIDES,
   type AuraSaveCondition,
+  type ChosenCost,
   type Effect,
   type Formula,
   type Modifier,
@@ -75,6 +76,7 @@ import { CREATURE_TYPES, PASSIVE_SKILLS } from '../utils/rules/fifthEdition';
 import { LIST_SPELLS_MAX } from '../utils/featureEntries';
 import { MOMENT_FEET_MAX, poisonClash } from '../utils/rules/effects/moments';
 import { FEATURE_BLOCK_KEYS, FEATURE_KINDS } from '../utils/rules/effects/srdFeatures';
+import { grows } from '../utils/chosenCost';
 import { byHandFields } from './typedRoll';
 
 /** A value a reader accepts, as the reader returns it; anything else is an issue. */
@@ -236,6 +238,9 @@ const savesToo = { saves: z.literal(true).optional() };
 const ofTypes = { types: z.array(damageType).min(1).max(DAMAGE_TYPES.length).optional() };
 const ofAlly = (r: { on: string; self?: true }) => !r.self || r.on === 'allyHit';
 const SELF_OF_ALLY = { path: ['self'], error: 'self counts the holder in where another creature is hit' };
+
+/** The feature that pays, or the names it goes by. */
+const payer = z.union([shortText.min(1).max(60), z.array(shortText.min(1).max(60)).min(1).max(4)]);
 
 const modifierUnion = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('bonus'), target: statTarget, amount: formulaSchema.optional(), dice: diceFormula.optional(), max: whole(1, 30).optional(), onWeapon: z.enum(WEAPON_MARKS).optional(), damageType: damageType.optional(), when: when.optional() })
@@ -544,13 +549,29 @@ const modifierUnion = z.discriminatedUnion('kind', [
     .refine((m) => !!m.classes || !!m.level || !!m.attuned, { message: 'It asks for a class, a level or attunement' }),
   // What a feature's use does by `feature.use` (services/featureUse.ts).
   z.object({
-    kind: z.literal('slotTrade'), from: z.union([shortText.min(1).max(60), z.array(shortText.min(1).max(60)).min(1).max(4)]).optional(),
+    kind: z.literal('slotTrade'), from: payer.optional(),
     slot: z.object({ costs: z.array(whole(1, 99)).min(1).max(9), spent: z.literal(true).optional() }).strict()
       .refine((s) => !!s.spent || s.costs.length <= 5, { path: ['costs'], message: 'A new slot is of 5th level at most' }).optional(),
     points: z.object({ each: whole(1, 99).optional(), perLevel: whole(1, 10).optional(), highest: whole(1, 9).optional() }).strict()
       .refine((p) => (p.each === undefined) !== (p.perLevel === undefined), { message: 'A slot gives a number, or one for each of its levels' }).optional(),
     action: z.enum(['action', 'bonus']).optional(),
   }).strict().refine((m) => !!m.slot || !!m.points, { message: 'It trades for a slot, or a slot for points' }),
+  z.object({
+    kind: z.literal('chosenCost'), from: payer.optional(), least: whole(1, 99).optional(), most: formulaSchema, per: whole(1, 99).optional(),
+    to: z.literal('one').optional(), feet: whole(5, 1000).optional(), action: z.enum(['action', 'bonus']).optional(),
+    does: z.union([
+      z.object({ heal: z.union([formulaSchema, diceFormula.strict()]) }).strict(), z.object({ tempHp: z.union([formulaSchema, diceFormula.strict()]) }).strict(),
+      z.object({ damage: z.union([formulaSchema, diceFormula.strict()]), type: damageType }).strict(), z.object({ modifiers: z.array(z.lazy(() => modifierSchema)).min(1).max(8) }).strict(),
+    ]),
+    save: z.object({ ability: abilityKey, dc: z.union([formulaSchema, z.literal('sourceSpellDC')]), half: z.literal(true).optional() }).strict().optional(), duration: z.lazy(() => duration).optional(),
+    each: z.object({ dice: whole(1, 10).optional(), amount: whole(1, 20).optional(), rounds: whole(1, 14400).optional() }).strict().refine((e) => Object.values(e).some((v) => v !== undefined), { message: 'Say what grows' }),
+  }).strict()
+    .refine((m) => !m.feet || !!m.to, { path: ['feet'], message: 'Only another creature is so far off' })
+    .refine((m) => !m.save || (!!m.to && ('damage' in m.does || 'modifiers' in m.does)), { path: ['save'], message: 'Only another creature that is harmed saves' })
+    .refine((m) => !('damage' in m.does) || !!m.to, { path: ['to'], message: 'Damage is for another creature' })
+    .refine((m) => !!m.duration === ('modifiers' in m.does), { path: ['duration'], message: 'An effect, and nothing else, lasts' })
+    .refine((m) => !m.each.rounds || (!!m.duration && 'rounds' in m.duration), { path: ['each'], message: 'Only a number of rounds grows' })
+    .refine((m) => grows(m.does as Pick<ChosenCost, 'does'>['does'], m.each), { path: ['each'], message: 'There are no such dice, or no such number, to grow' }),
 ]);
 
 /** The kinds of modifier whose `when` can name a state: every reader of theirs reads collected modifiers (rules/effects/evaluate.ts collectModifiers). */

@@ -9,11 +9,15 @@ const base = {
   /** Which one, where the feature has several of the kind: its place among them. */
   at: z.number().int().min(0).max(20).optional(),
 };
+/** One creature, by its token or its character. */
+const creature = z.union([z.object({ tokenId: z.string().min(1).max(100) }).strict(), z.object({ characterId: z.string().min(1).max(100) }).strict()]);
 const level = z.number().int().min(1).max(9);
 
 export const FeatureUseSchema = z.discriminatedUnion('do', [
   /** Points or uses for a slot of `level` (`way` slot), or a slot of it for them (points). */
   z.object({ ...base, do: z.literal('trade'), way: z.enum(['slot', 'points']), level }).strict(),
+  /** So many points of the price its user chooses, on `target` where it falls on another creature. */
+  z.object({ ...base, do: z.literal('spend'), points: z.number().int().min(1).max(999), target: creature.optional() }).strict(),
 ]);
 export type FeatureUseRequest = z.infer<typeof FeatureUseSchema>;
 export type FeatureUseOf<D extends FeatureUseRequest['do']> = Extract<FeatureUseRequest, { do: D }>;

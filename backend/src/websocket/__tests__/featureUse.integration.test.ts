@@ -54,6 +54,15 @@ const call = async (socket: ClientSocket, event: string, payload: unknown): Prom
   return call(socket, event, payload);
 };
 const use = (what: Extra, featureName: string, featureIndex = 0, socket = player) => call(socket, 'feature.use', { requestId: randomUUID(), characterId: heroId, featureIndex, featureName, ...what });
+async function eventually<T>(readIt: () => Promise<T> | T, ok: (value: T) => boolean): Promise<T> {
+  for (let i = 0; i < 60; i += 1) {
+    const value = await readIt();
+    if (ok(value)) return value;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error(`never held: ${JSON.stringify(await readIt())}`);
+}
+const rows = () => prisma.activeEffect.findMany({ where: { campaignId }, orderBy: { createdAt: 'asc' } });
 const tok = (id: string, x: number, extra: Extra = {}) => ({
   id, name: id, imageUrl: '', position: { x, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0, conditions: [], metadata: {}, visible: true, controlledBy: null, characterId: null, type: 'npc', ...extra,
 });
@@ -177,5 +186,73 @@ describe('a slot traded for points or uses, and back', () => {
     expect(await trade('slot', 1, other)).toMatchObject({ ok: false });
     expect(await spentOf()).toBe(0);
     expect(await trade('slot', 1, gm)).toMatchObject({ ok: true });
+  });
+});
+
+describe('a price that is chosen, and what grows with it', () => {
+  const name = 'Test Surge';
+  const surge = (block: Extra, used = 0) => store([feature(name, [{ kind: 'chosenCost', most: 3, ...block } as Modifier], pool(6, used))]);
+  const pay = (points: number, more: Extra = {}, socket = player) => use({ do: 'spend', points, ...more }, name, 0, socket);
+  const last = async () => (await rows()).map((r) => ({ on: r.targetCharacterId ?? r.targetTokenId, left: r.remainingRounds, modifiers: (r.effect as unknown as Effect).modifiers }));
+
+  it('gives more hit points, a larger bonus and a longer time for more points', async () => {
+    await surge({ does: { tempHp: 4 }, each: { amount: 2 } });
+    expect(await pay(1)).toMatchObject({ ok: true });
+    expect([await spentOf(), (await read()).hp.temporary]).toEqual([1, 4]);
+    expect(await pay(3)).toMatchObject({ ok: true });
+    expect([await spentOf(), (await read()).hp.temporary]).toEqual([4, 8]);
+    await surge({ does: { modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }] }, duration: { rounds: 2 }, each: { amount: 1, rounds: 5 } });
+    expect(await pay(3)).toMatchObject({ ok: true });
+    expect(await last()).toEqual([{ on: heroId, left: 12, modifiers: [{ kind: 'bonus', target: 'ac', amount: 3 }] }]);
+  });
+
+  it('rolls more dice against the creature named, which saves, and heals an ally', async () => {
+    await surge({ does: { damage: { count: 1, sides: 4 }, type: 'fire' }, to: 'one', feet: 30, each: { dice: 1 } });
+    expect(await pay(3, { target: { tokenId: 'orc' } })).toMatchObject({ ok: true });
+    expect((await prisma.diceRoll.findFirst({ where: { campaignId, kind: 'damage' }, orderBy: { rolledAt: 'desc' } }))?.expression).toBe('3d4');
+    await surge({ does: { damage: { count: 2, sides: 6 }, type: 'cold' }, save: { ability: 'dex', dc: 35 }, to: 'one', feet: 30, each: { dice: 1 } });
+    expect(await pay(2, { target: { tokenId: 'orc' } })).toMatchObject({ ok: true });
+    await eventually(() => prisma.diceRoll.findFirst({ where: { campaignId, kind: 'damage', expression: '3d6' } }), (r) => !!r);
+    await surge({ does: { heal: 5 }, to: 'one', feet: 30, each: { amount: 5 } });
+    expect(await pay(2, { target: { characterId: allyId } })).toMatchObject({ ok: true });
+    expect([(await read(allyId)).hp.current, (await read()).hp.current]).toEqual([30, 20]);
+  });
+
+  it('refuses more than it allows or has, fewer than the least, and a creature too far off, and takes nothing', async () => {
+    await surge({ least: 2, does: { tempHp: 4 }, each: { amount: 2 }, to: 'one', feet: 5 }, 4);
+    await place(foe('orc', 2), foe('far', 20));
+    for (const points of [1, 4]) expect(await pay(points, { target: { tokenId: 'orc' } })).toMatchObject({ ok: false, error: expect.stringContaining('2 to 3') });
+    expect(await pay(3, { target: { tokenId: 'orc' } })).toMatchObject({ ok: false, error: expect.stringContaining('2 left') });
+    expect(await pay(2, { target: { tokenId: 'far' } })).toMatchObject({ ok: false, error: expect.stringContaining('5 feet') });
+    expect(await pay(2)).toMatchObject({ ok: false });
+    expect(await spentOf()).toBe(4);
+  });
+
+  it('answers the same of a creature its player is not sent as of none', async () => {
+    await surge({ does: { damage: 3, type: 'fire' }, to: 'one', feet: 60, each: { amount: 1 } });
+    await place(foe('lurker', 4, { visible: false }));
+    const [hidden, none] = [await pay(1, { target: { tokenId: 'lurker' } }), await pay(1, { target: { tokenId: 'nobody' } })];
+    expect(hidden).toEqual(none);
+    expect([hidden.ok, await spentOf()]).toEqual([false, 0]);
+  });
+
+  it('asks in a fight on Suggest, and is paid once, as it is used', async () => {
+    await automation({ effects: 'suggest' });
+    await surge({ does: { tempHp: 4 }, each: { amount: 2 }, action: 'bonus' });
+    fight('hero', 'orc');
+    expect(await pay(2)).toMatchObject({ ok: true, asked: true });
+    const [offer] = await eventually(() => offers.player, (o) => o.length === 1);
+    expect([await spentOf(), (await read()).hp.temporary, economy('hero')?.bonus ?? false]).toEqual([0, 0, false]);
+    const both = await Promise.all([1, 2].map(() => call(player, 'reaction.resolve', { id: offer.id, choice: 'use' })));
+    expect(both.filter((a) => a.ok)).toHaveLength(1);
+    expect([await spentOf(), (await read()).hp.temporary, economy('hero')?.bonus]).toEqual([2, 6, true]);
+  });
+
+  it('is paid and only said where effects are kept by hand', async () => {
+    await automation({ effects: 'manual' });
+    await surge({ does: { tempHp: 4 }, each: { amount: 2 } });
+    expect(await pay(2)).toMatchObject({ ok: true });
+    await eventually(() => said.player, (s) => s.some((t) => t.includes('6 temporary hit points') && t.includes('by hand')));
+    expect([await spentOf(), (await read()).hp.temporary]).toEqual([2, 0]);
   });
 });

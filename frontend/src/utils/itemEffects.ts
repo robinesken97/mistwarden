@@ -386,6 +386,11 @@ export function modifierTitle(m: Modifier): string | null {
       m.classes ? `for ${m.classes.join(' or ')}${m.level ? ` from level ${m.level}` : ''}` : m.level && `from level ${m.level}`, m.attuned && 'while attuned',
     ].filter(Boolean).join(', ')}`;
     case 'slotTrade': return m.slot ? `${m.slot.spent ? 'Regain' : 'Make'} a spell slot of up to level ${m.slot.costs.length}` : 'Turn a spell slot into points';
+    case 'chosenCost': {
+      const does = triggerTitle({ on: 'used', action: m.does, ...(m.save && { save: m.save }) });
+      const more = [m.each.dice && `${m.each.dice} more ${m.each.dice === 1 ? 'die' : 'dice'}`, m.each.amount && `${m.each.amount} more`, m.each.rounds && `${m.each.rounds} more ${m.each.rounds === 1 ? 'round' : 'rounds'}`].filter(Boolean).join(' and ');
+      return does && `${does}, ${more} for each ${m.per ? `${m.per} points` : 'point'} more`;
+    }
     case 'teleport': return m.who === 'other' ? `Teleport a willing creature ${m.feet} ft` : `Teleport ${m.feet} ft${m.who === 'swap' ? ' or swap places' : ''}`;
     default: return null;
   }
@@ -475,6 +480,10 @@ export function modifierLine(m: Modifier): string {
       onAction(m.action), m.slot && `for ${m.slot.costs.join(', ')} of ${from} by level`,
       m.points && `a slot${m.points.highest ? ` of up to level ${m.points.highest}` : ''} gives ${m.points.each ?? `${m.points.perLevel} for each level`}${m.slot ? ' back' : ` of ${from}`}`,
     ].filter(Boolean).join(', ');
+  }
+  if (m.kind === 'chosenCost') {
+    const most = formulaText(m.most);
+    return [onAction(m.action), `for ${m.least ?? 1}${most === String(m.least ?? 1) ? '' : ` to ${most ?? 'some'}`} of ${m.from ? [m.from].flat()[0] : 'its own points or uses'}`, m.to && `one creature within ${m.feet ?? 5} ft`].filter(Boolean).join(', ');
   }
   if (m.kind === 'extraAttack') return EXTRA_AFTER[m.after];
   if (m.kind === 'itemGate') return 'For anyone else its effects do nothing.';

@@ -15,24 +15,30 @@ import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { collectSheetFeatures, usesNotBegun, type FeatureEntry } from '../utils/featureEntries';
-import { lockAndRead, takeOwnUse } from '../utils/featureSpend';
+import { lockAndRead, takeNamedCost, takeOwnUse } from '../utils/featureSpend';
+import { forPoints } from '../utils/chosenCost';
 import { toJson } from '../utils/prisma-json';
 import { baseFeatureName } from '../utils/rules/effects';
+import { namedLeft } from '../utils/rules/effects/dice';
 import { sheetModifiers } from '../utils/rules/effects/evaluate';
+import { formulaValue } from '../utils/rules/effects/formula';
 import { readEffects, type Modifier } from '../utils/rules/effects/model';
+import { tokenDistanceFt } from '../utils/rules/targetContext';
 import { sheetAfterTrade, traded } from '../utils/slotTrade';
 import type { FeatureUseOf, FeatureUseRequest } from '../validators/featureUse';
 import { emitCharacterUpdated } from '../websocket/utils';
 import { answeredOnce, type Repeated } from './answeredOnce';
 import { slotClaim, takeClaim } from './combatCosts';
+import { resolveTargets } from './effects';
 import { featureUser, oneUseAtATime, type HealMember } from './featureHeal';
 import { NotPaid } from './featureSave';
 import { resendInitiativeState } from './initiative';
-import { afterUse } from './moments';
+import { afterUse, carryUse, holderOfCharacter, type MomentHolder } from './moments';
 import { formOf } from './transform';
+import { mapTokens } from './turnEconomy';
 import { noteSpent } from './turnEvents';
 
-export type FeatureUsed = { ok: true; warning?: string } | { ok: false; error: string };
+export type FeatureUsed = { ok: true; warning?: string; asked?: true } | { ok: false; error: string };
 const refuse = (error: string) => ({ ok: false as const, error });
 
 type User = Extract<Awaited<ReturnType<typeof featureUser>>, { ok: true }>;
@@ -67,6 +73,7 @@ const run = (using: Using): Promise<FeatureUsed> => {
   const { data } = using;
   switch (data.do) {
     case 'trade': return trade(using, data);
+    case 'spend': return spend(using, data);
   }
 };
 
@@ -98,23 +105,76 @@ async function carryOut(using: Using, action: 'action' | 'bonus' | undefined, wr
   return { ok: true };
 }
 
+/** Where another feature (`payers`) pays, the uses this one counts itself are its limit a rest: one is taken. */
+async function takeLimit(tx: Prisma.TransactionClient, { character, entry, data }: Using, payers: readonly string[]): Promise<Character | null> {
+  if (!entry.uses || payers.some((n) => baseFeatureName(n) === baseFeatureName(entry.name))) return null;
+  const spent = await takeOwnUse(tx, character.id, data.featureIndex, entry.name);
+  if (!spent.ok) throw new NotPaid(spent.error);
+  return spent.character;
+}
+
+/**
+ * The creature a use names, where it stands, or its refusal: one this member may not name is answered as none (services/effects.ts
+ * resolveTargets), and one farther off than `feet` is refused to a player and told to the GM.
+ */
+async function targetOf({ member, gm, own, placed, entry, warnings }: Using, target: { tokenId: string } | { characterId: string } | undefined, feet: number): Promise<{ ok: true; at: MomentHolder } | { ok: false; error: string }> {
+  if (!target) return refuse(`Choose the creature for ${entry.name} first`);
+  const named = await resolveTargets(member, [target]);
+  if (!named.ok) return named;
+  const fits = placed.filter((p) => ('tokenId' in target ? p.token.id === target.tokenId : p.token.characterId === target.characterId));
+  const at = fits.find((p) => p.mapId === own?.mapId) ?? fits[0] ?? ('characterId' in target ? await holderOfCharacter(member.campaignId, target.characterId) : null);
+  if (!at) return refuse('That creature is not there');
+  const map = own && at.mapId === own.mapId ? await mapTokens(member.campaignId, own.mapId) : null;
+  const near = !own || (!!map && Math.min(...fits.filter((p) => p.mapId === own.mapId).map((p) => tokenDistanceFt(own.token, p.token, map))) <= feet);
+  if (!near && !gm) return refuse(`${entry.name} reaches ${feet} feet`);
+  if (!near) warnings.push(`${entry.name} reaches ${feet} feet`);
+  return { ok: true, at };
+}
+
 // ── A trade with the spell slots (model.ts SlotTrade) ──
 
 /** The price and what it buys go together, so the DM too is refused one that is not there. */
 async function trade(using: Using, { way, level, at }: FeatureUseOf<'trade'>): Promise<FeatureUsed> {
-  const { character, sheet, entry, data } = using;
+  const { character, sheet, entry } = using;
   const block = blocksOf(sheet, entry, 'slotTrade')[at ?? 0];
   if (!block) return refuse(`${entry.name} trades no spell slots`);
   const names = traded(block, entry.name);
-  // Its own uses are the limit a rest, but where they are what is traded.
-  const limited = !!entry.uses && !names.some((n) => baseFeatureName(n) === baseFeatureName(entry.name));
   const made = await carryOut(using, block.action, async (tx) => {
-    const spent = limited ? await takeOwnUse(tx, character.id, data.featureIndex, entry.name) : null;
-    if (spent && !spent.ok) throw new NotPaid(spent.error);
-    const fresh = spent?.character ?? (await lockAndRead(tx, [character.id])).get(character.id);
+    const spent = await takeLimit(tx, using, names);
+    const fresh = spent ?? (await lockAndRead(tx, [character.id])).get(character.id);
     const after = fresh ? sheetAfterTrade(sheetAsRead(fresh.gameSystem, fresh.data) as Record<string, unknown>, entry.name, block, way, level) : 'This character is gone';
     if (typeof after === 'string') throw new NotPaid(after);
     return tx.character.update({ where: { id: character.id }, data: { data: toJson(after) } });
   }, way === 'slot' ? names : []);
   return made.ok ? done(using) : made;
+}
+
+// ── A price that is chosen (model.ts ChosenCost) ──
+
+/** The DM may pay less than is asked: what the sheet lacks is told, as with any feature. What it does is carried out as a moment's (services/moments.ts). */
+async function spend(using: Using, { points, target, at }: FeatureUseOf<'spend'>): Promise<FeatureUsed> {
+  const { io, member, gm, character, sheet, entry, own, warnings } = using;
+  const block = blocksOf(sheet, entry, 'chosenCost')[at ?? 0];
+  if (!block) return refuse(`${entry.name} has no price to choose`);
+  const [least, most] = [block.least ?? 1, Math.max(block.least ?? 1, formulaValue(block.most, sheet))];
+  if (points < least || points > most) return refuse(`${entry.name} is used for ${least === most ? least : `${least} to ${most}`}`);
+  const payers = block.from ? [block.from].flat() : [entry.name];
+  const left = namedLeft(collectSheetFeatures(sheet), payers, sheet) ?? 0;
+  if (left < points && !gm) return refuse(`${payers[0]} has ${left} left, and this costs ${points}`);
+  const onto = block.to ? await targetOf(using, target, block.feet ?? 5) : null;
+  if (onto && !onto.ok) return onto;
+  const harms = !!block.save || 'damage' in block.does;
+  const pay = () => carryOut(using, block.action, async (tx) => {
+    const limit = await takeLimit(tx, using, payers);
+    const paid = await takeNamedCost(tx, character.id, { from: payers, amount: points });
+    if (paid.ok) return paid.character;
+    if (!gm) throw new NotPaid(paid.error);
+    warnings.push(paid.error);
+    return limit;
+  }, payers);
+  const holder = own ?? (await holderOfCharacter(member.campaignId, character.id))!;
+  const name = entry.name.slice(0, 100);
+  const used = await carryUse(io, member.campaignId, holder, { source: { kind: 'feature', name }, trigger: { on: 'used', ...forPoints(block, points) } }, sheet,
+    !onto ? undefined : harms ? { tokenId: onto.at.token.id } : { other: onto.at }, { pay, price: `${points} ${payers[0]}` });
+  return used.ok ? done(using, used.asked && { asked: true }) : used;
 }
