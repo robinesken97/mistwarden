@@ -164,6 +164,8 @@ async function nightFight(campaignId: string, mapId: string, userId: string): Pr
 
   const foes = [...here, ...added.map((a) => a.token as Token)];
   const all = [...party, ...foes].slice(0, MAX_GROUP_ROLL);
+  const left = foes.filter((t) => !all.includes(t)).length;
+  if (left > 0) await tellGms(campaignId, ENCOUNTER_TABLE_NAME, `A fight starts with ${MAX_GROUP_ROLL} creatures at most, the party included: ${left} that came in the night ${left === 1 ? 'stays' : 'stay'} on the map, out of the order. Add ${left === 1 ? 'it' : 'them'} to the initiative by hand.`);
   const named = all.map((t) => t.id);
   const { suggestion } = await surpriseAmong(campaignId, named.map((tokenId) => ({ tokenId, mapId })));
   return {

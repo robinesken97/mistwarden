@@ -18,8 +18,9 @@ import type { Token } from '../websocket/shared';
 import { bestEffort, broadcastToCampaign } from '../websocket/utils';
 import { beforeFight, changeBeforeFight, releasePassed, type BeforeFight, type HeldClock, type Releasing } from './beforeFight';
 import { toGms } from './falls';
-import { asHidden, FOG_SELECT, playedAmong } from './fogCover';
+import { playedAmong } from './fogCover';
 // Cycles, used at call time only.
+import { seenBy } from './effects';
 import { lightsBurning } from './timePassing';
 import { passHours } from './travelDay';
 
@@ -88,18 +89,21 @@ export async function releaseClock(campaignId: string): Promise<void> {
 }
 
 /**
- * These tokens of a map have come into the players' view (shown by hand, put down, out of the painted fog): where one is a creature of the DM's on the map
- * the group is on, what waited may pass. Judged by what the players are sent (services/fogCover.ts), not by `visible` alone: a date that
- * moves would tell of a creature under the fog. Never throws.
+ * These tokens of a map were shown by hand, put down or came out of the painted fog: where a player is sent one that is a creature of the DM's, on the map
+ * the group is on, what waited may pass. Asked of the stored map by the rule that sends it (services/effects.ts seenBy: fog, walls, light, invisibility), as
+ * a date that moves would tell of a creature nobody sees. One who walks into sight of it later lets nothing pass: the fight or the end of the night does. Never throws.
  */
 export async function releaseAsSeen(campaignId: string, mapId: string, tokens: readonly Token[]): Promise<void> {
   await bestEffort('calendar.seen', async () => {
-    const shown = tokens.filter((t) => t.visible !== false && t.type !== 'object' && t.layer !== 'spirit');
+    const shown = tokens.filter((t) => t.visible !== false && t.type !== 'object');
     if (shown.length === 0 || !(await heldClock(campaignId))) return;
-    const map = (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMap: { select: { id: true, ...FOG_SELECT } } } }))?.currentMap;
-    if (map?.id !== mapId) return;
+    if ((await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } }))?.currentMapId !== mapId) return;
     const played = await playedAmong(campaignId, shown);
-    if ((await asHidden(campaignId, map, shown)).some((t) => t.visible !== false && !played(t))) await releaseClock(campaignId);
+    const creatures = shown.filter((t) => !played(t));
+    if (creatures.length === 0) return;
+    const players = await prisma.campaignMembership.findMany({ where: { campaignId, role: 'PLAYER' }, select: { userId: true, role: true } });
+    const seen = await seenBy(campaignId, players);
+    if (creatures.some((t) => [...seen.values()].some((s) => s.sent.has(t.id)))) await releaseClock(campaignId);
   });
 }
 

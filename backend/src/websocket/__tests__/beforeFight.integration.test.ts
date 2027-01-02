@@ -259,7 +259,10 @@ describe('the night watch', () => {
       const put = await all();
       expect([put.length, put.filter((t) => t.name.startsWith('Bat')).length]).toEqual([100, 30]);
       await settled();
-      expect(lines().filter((l) => l.includes('100'))).toEqual(['120 creatures came up: the first 100 are put on the map.']);
+      expect(lines().filter((l) => l.includes('100'))).toEqual([
+        '120 creatures came up: the first 100 are put on the map.',
+        'A fight starts with 100 creatures at most, the party included: 2 that came in the night stay on the map, out of the order. Add them to the initiative by hand.',
+      ]);
       await press();
       expect(await all()).toHaveLength(100);
     });
@@ -419,6 +422,45 @@ describe('the night watch', () => {
         expect(await told()).toEqual(WAITS);
         await add();
         expect(await told()).toEqual(TOLD);
+      });
+    });
+
+    describe('on a lit map', () => {
+      const waits = async () => { await settled(); return [dates().length, (await kept() as { night?: { held?: object } } | null)?.night?.held !== undefined]; };
+      const move = async (id: string, change: object) => (await signedIn(gmId)).put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/${id}`).send(change).expect(200);
+      const stands = async (change: Prisma.MapUpdateInput = {}, extra: object = {}) => {
+        await set({ tokens: toJson([brann(), isra(), goblin('goblin', 12, { visible: false, ...extra })]), ...change });
+        await brokenLate(brannId);
+        for (const list of heard.values()) list.length = 0;
+      };
+      const WALL = { wallSegments: door('wall') };
+
+      it.each([['behind a wall', WALL, {}], ['in the dark', { globalIllumination: false }, {}], ['Invisible', {}, { conditions: ['invisible'] }]])('is not told as the DM shows a creature %s', async (_where, change, extra) => {
+        await stands(change, extra);
+        await move('goblin', { visible: true });
+        expect(await waits()).toEqual([0, true]);
+      });
+
+      it('is told as the DM shows one a player sees', async () => {
+        await stands();
+        await move('goblin', { visible: true });
+        expect(await waits()).toEqual([1, false]);
+      });
+
+      it('is not told as an encounter shows one behind a wall, or one is put down there', async () => {
+        await stands(WALL);
+        expect(await call(gm, 'encounter.start', { mapId, tokenIds: ['goblin'], show: ['goblin'], surprised: [] })).toMatchObject({ ok: true, shown: ['goblin'] });
+        await (await signedIn(gmId)).post(`/api/campaigns/${campaignId}/maps/${mapId}/tokens`).send({ name: 'Ogre', type: 'npc', position: { x: 14, y: 5 }, size: { width: 1, height: 1 }, visible: true }).expect(201);
+        expect(await waits()).toEqual([0, true]);
+      });
+
+      it('waits on as a character walks into sight of it, until the fight starts', async () => {
+        await stands(WALL);
+        await move('goblin', { visible: true });
+        await move('brann', { position: { x: 11, y: 5 } });
+        expect(await waits()).toEqual([0, true]);
+        await fight('brann', 'goblin');
+        expect(await waits()).toEqual([1, false]);
       });
     });
 
@@ -621,6 +663,17 @@ describe('the night watch', () => {
         await passReleased();
         await settled();
         expect([await clocks(), dates().length]).toEqual([after(restedMinutes), 1]);
+      });
+
+      it('leaves nothing to pass again where the hours of a night that goes on fail', async () => {
+        await stage();
+        await brokenLate(brannId);
+        await prisma.campaignTable.deleteMany({ where: { campaignId } });
+        const failing = jest.spyOn(travelDay, 'passHours').mockRejectedValueOnce(new Error('no'));
+        await rest({ resume: true }).catch(() => undefined);
+        failing.mockRestore();
+        await settled();
+        expect(await kept()).toBeNull();
       });
 
       it('leaves nothing to pass again after a night that ran to its end, or was ended', async () => {

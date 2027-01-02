@@ -166,8 +166,9 @@ export async function passNight(io: Server, member: { campaignId: string; userId
     // All that waited passes with the rest of it, as one night: what came in between would tell the players that it was broken.
     let released: Releasing | undefined;
     await endNight(campaignId, { release: (taken) => { released = taken; } });
-    const ended = await passHours(campaignId, userId, length - rested, 'long', { over: true, held: released?.held });
-    if (released) await releasePassed(campaignId, released.id);
+    let ended = 0;
+    // Also after a failure, as where the clock is let go by itself (services/calendar.ts passHeld).
+    try { ended = await passHours(campaignId, userId, length - rested, 'long', { over: true, held: released?.held }); } finally { if (released) await releasePassed(campaignId, released.id); }
     await passCalendar(campaignId, length - rested);
     return { ok: true, ended, offered: await offerRests(io, campaignId, 'long') };
   } finally {

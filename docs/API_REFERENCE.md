@@ -597,7 +597,8 @@ When the table goes back to the travel map from that scene (`set-current`), an o
 
 `night` takes no body and is for the map the table is on, not a travel map: the creatures that broke the long rest (`rest.night`, `by.creatures`)
 are put beside the party, hidden from the players, where no wall stands between it and them as long as there is such a place. One of their name within
-60 feet of a character that has hit points left is taken instead of a new one. At most 100 are placed, and the DM is told in an `effect.hook` line where more came up. A second request places
+60 feet of a character that has hit points left is taken instead of a new one. At most 100 are placed, and the DM is told in an `effect.hook` line where more came up,
+and in another how many stand there beyond the 100 `start` can name. A second request places
 nothing while one of them is on the map, also where the DM renamed or moved them. It answers `{ start: { mapId, tokenIds, show, surprised }, met: [{ tokenId, name }] }`, `start` being
 what `encounter.start` takes for the party and those creatures. Nothing is shown or rolled before that. It is `409` where no named creatures broke the rest,
 after a fight since (`fought`), while one runs, and where no character is on the map.
