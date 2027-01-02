@@ -443,10 +443,13 @@ describe('TableTour', () => {
     expect(window.localStorage.getItem(TOUR_KEY)).toBeNull();
   });
 
-  it('ends on End tour, a named button', async () => {
+  it('ends on End tour, a named button, and marks the page only while it runs', async () => {
     render(tour());
     act(() => startTour());
-    fireEvent.click(await screen.findByRole('button', { name: 'End tour' }));
+    const end = await screen.findByRole('button', { name: 'End tour' });
+    expect(document.body.hasAttribute('data-touring')).toBe(true);
+    fireEvent.click(end);
     expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.body.hasAttribute('data-touring')).toBe(false);
   });
 });

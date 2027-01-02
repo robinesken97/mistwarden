@@ -26,6 +26,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { cancelTargets, closeTargetResult, useTargets } from '@/stores/targetStore';
 import { usesCombatEvents } from '@/utils/combatCast';
+import { touring } from '@/utils/pageMarks';
 import { controlsToken } from '@/utils/tokenOwnership';
 import type { Box as RoomBox } from '@/utils/weather';
 import { AIR } from './map/cardParts';
@@ -381,7 +382,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
   // On the body, over the sheets and dialogs drawn there (FloatingLayer.tsx).
   return (
     <FloatingLayer>
-    <div className="fixed inset-0 z-90 pointer-events-none" style={{ bottom: window.innerHeight - roomFoot() }}>
+    <div ref={touring} className="fixed inset-0 z-90 pointer-events-none" style={{ bottom: window.innerHeight - roomFoot() }}>
       {box && (
         // The ring, and the page dimmed around it; neither takes a press.
         <div
