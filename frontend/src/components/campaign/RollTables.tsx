@@ -16,7 +16,7 @@ import Button from '@/components/ui/Button';
 import type { MenuAction, MenuItem } from '@/components/ui/menu';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { usePending } from '@/hooks/usePending';
-import type { CampaignTable, LibraryTableHead, TableRef, TableRoll, TableRow } from '@/types/rollTables';
+import type { CampaignTable, Hindrance, LibraryTableHead, TableRef, TableRoll, TableRow } from '@/types/rollTables';
 import type { Token } from '@/types';
 import { Hint } from '@/components/ui/Block';
 import { withAutomationDefaults } from '@/constants/automation';
@@ -48,15 +48,19 @@ export function rangeWords({ from, to }: Pick<TableRow, 'from' | 'to'>, { min, m
   return from === to ? figure(from) : `${figure(from)}–${figure(to)}`;
 }
 
+/** What is in the way in a chase: what gets past it, and the feet a failure costs. */
+function hindranceWords({ check, feet }: Hindrance = {}): string[] {
+  const test = !check ? '' : check.kind === 'skill' ? findSkill(check.skill)?.label ?? 'Check' : `${ABILITY_LABELS[check.ability]} ${check.kind === 'save' ? 'save' : 'check'}`;
+  return [...(check ? [`${test} DC ${check.dc}`] : []), ...(feet ? [`${feet} feet lost`] : [])];
+}
+
 /** What a row gives: items, coins, creatures, what happens to a creature, then the rolls on further tables. */
 export function givesWords(row: TableRow, nameOf: (table: { tableId?: string; libraryTable?: TableRef }) => string): string {
   const { items = [], coins = [], creatures = [], rolls = [], damage = [], healing = [], effects = [], hindrance } = row.gives ?? {};
   const counted = ({ name, count }: { name: string; count?: string | number }) => (count === undefined || count === 1 ? name : `${name} × ${count}`);
   const further = [...rolls, ...(row.tableId || row.libraryTable ? [{ count: 1, tableId: row.tableId, libraryTable: row.libraryTable }] : [])];
-  const check = hindrance?.check;
   return [
-    ...(check ? [`${check.kind === 'skill' ? findSkill(check.skill)?.label ?? check.skill : `${ABILITY_LABELS[check.ability]} ${check.kind === 'save' ? 'save' : 'check'}`} DC ${check.dc}`] : []),
-    ...(hindrance?.feet ? [`${hindrance.feet} feet lost`] : []),
+    ...hindranceWords(hindrance),
     ...items.map(counted),
     ...coins.map((c) => `${c.dice}${c.times && c.times > 1 ? ` × ${c.times}` : ''} ${c.coin}`),
     ...creatures.map(counted),
