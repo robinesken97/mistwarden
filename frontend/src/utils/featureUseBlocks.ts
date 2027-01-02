@@ -81,8 +81,8 @@ export function stateCost(sheet: Sheet, feature: FeatureEntry, { cost, action, c
   const counted = !changes && !!cost && namedLeft(collectSheetFeatures(sheet), costPayerNames(cost), sheet) !== undefined;
   const { unit, from } = priceOf(sheet, feature, { cost });
   const amount = cost ? costAmount(cost, sheet) : 1;
-  const paid = counted ? from?.takes ?? `${amount} ${unit}${amount === 1 ? '' : 's'}` : !changes && feature.uses ? '1 use' : undefined;
-  return [paid, takes && WORDS[takes]].filter(Boolean).join(' and ') || 'free';
+  const spent = counted ? from?.takes ?? `${amount} ${unit}${amount === 1 ? '' : 's'}` : !changes && feature.uses ? '1 use' : undefined;
+  return [spent, takes && WORDS[takes]].filter(Boolean).join(' and ') || 'free';
 }
 
 const named = (from: string | string[] | undefined, feature: FeatureEntry): string[] => (from ? [from].flat() : [feature.name]);
