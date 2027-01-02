@@ -489,7 +489,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
                 </div>
                 <p className="hint mt-3! text-center text-sm text-ink-muted">Max HP 0 means no HP bar.</p>
                 {hpMax > 0 && (
-                  <SettingsRow bare className="mt-6" label="Show HP bar to players" hint="The bar under the token, for everyone.">
+                  <SettingsRow bare className="mt-3" label="Show HP bar to players" hint="The bar under the token, for everyone.">
                     <OnOff label="Show HP bar to players" checked={showHpBar} onChange={setShowHpBar} />
                   </SettingsRow>
                 )}

@@ -102,7 +102,7 @@ export default function ChoiceSegments<T extends string>({ label, value, options
               className={cn(
                 'flex min-w-0 items-center justify-center rounded-lg whitespace-nowrap transition-[color,background-color,box-shadow]', SEGMENT_SIZE.control, wraps && 'h-auto! min-h-9 py-1.5 leading-5 pointer-coarse:min-h-11',
                 'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60',
-                fit ? 'px-2' : 'px-3',
+                'px-2',
                 on ? (chosenClass?.[v] ?? SEGMENT_ON) : SEGMENT_OFF,
                 !on && v === suggested && 'border border-dashed border-brand text-ink',
               )}
