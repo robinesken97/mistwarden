@@ -18,13 +18,14 @@ This guide covers deploying Mistwarden to a **production server** using Docker C
 8. [File Storage](#file-storage)
 9. [Optional: Starter Music Pack](#optional-starter-music-pack)
 10. [Per-User Permissions](#per-user-permissions)
-11. [Database Backups](#database-backups)
-12. [Monitoring and Logs](#monitoring-and-logs)
-13. [Troubleshooting](#troubleshooting)
-14. [Updating Mistwarden](#updating-mistwarden)
-15. [Hardening Checklist](#hardening-checklist)
-16. [Cloudflare Tunnel (Recommended for Public Instances)](#cloudflare-tunnel-recommended-for-public-instances)
-17. [The API Documentation](#the-api-documentation)
+11. [Library Entries Kept from Players](#library-entries-kept-from-players)
+12. [Database Backups](#database-backups)
+13. [Monitoring and Logs](#monitoring-and-logs)
+14. [Troubleshooting](#troubleshooting)
+15. [Updating Mistwarden](#updating-mistwarden)
+16. [Hardening Checklist](#hardening-checklist)
+17. [Cloudflare Tunnel (Recommended for Public Instances)](#cloudflare-tunnel-recommended-for-public-instances)
+18. [The API Documentation](#the-api-documentation)
 
 ---
 
@@ -1285,6 +1286,16 @@ The **USER** / **ADMIN** pill beside a name changes that person's role, and it a
 An instance always keeps at least one admin. While you are the only one, you cannot remove your own admin role or delete your own account; promote another user to **Admin** first. Nothing else can make someone an admin once setup has run, so this is what stops an instance ending up with nobody able to manage it.
 
 ---
+
+## Library Entries Kept from Players
+
+Every signed-in user can read the server's library. Before you import an adventure book, think of its treasures and villains: until a book is marked, players can read its entries.
+
+**Administration › Library › DM only** marks a whole book or a single entry. Before a book's first import, switch **DM only** on in the result of **Check import**: no player then ever finds its entries. The switch covers later imports. The mark stays when a book's entries are deleted by kind, and goes with **Delete book**.
+
+Administrators see everything. So does whoever runs a campaign, in that campaign. While every user can create a campaign, this keeps surprises rather than secrets. Set **Who can create campaigns** under **Administration › Settings** to **Admins only** to close that. Campaigns that exist keep their DMs.
+
+The marks are in the database, so every database backup carries them. A campaign export does not: on another server the book's mark there decides.
 
 ## Database Backups
 

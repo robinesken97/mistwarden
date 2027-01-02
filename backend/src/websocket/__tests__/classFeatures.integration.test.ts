@@ -527,11 +527,11 @@ it('a land\'s Circle Spells come as the library has them, and leave with the lan
   await prisma.spellTemplate.create({ data: { campaignId, name: 'Barkskin', level: 2, school: 'Transmutation', concentration: true, classes: ['Druid'], description: '', source: 'custom' } as never });
   await store(sheet('Druid', 3, { classes: [{ name: 'Druid', level: 3, subclass: 'Circle of the Land' }], featuresAndTraits: [{ name: 'Circle Spells', description: '' }], spellcasting: { ability: 'Wisdom', cantrips: [], spells: [] } }));
   const feature = 'subclass:circle of the land:circle spells';
-  expect(await changeChoice(heroId, [{ action: 'pick', feature, option: 'Forest' }] as never)).toMatchObject({ ok: true });
+  expect(await changeChoice(heroId, { userId: '', isGm: false }, [{ action: 'pick', feature, option: 'Forest' }] as never)).toMatchObject({ ok: true });
   const { spells } = (await stored()).spellcasting!;
   expect(spells.map((s) => s.name)).toEqual(['Barkskin', 'Spider Climb']);
   expect(spells[0]).toMatchObject({ concentration: true, alwaysPrepared: true, librarySpellId: expect.any(String) });
-  expect(await changeChoice(heroId, [{ action: 'unpick', feature, option: 'Forest' }] as never)).toMatchObject({ ok: true });
+  expect(await changeChoice(heroId, { userId: '', isGm: false }, [{ action: 'unpick', feature, option: 'Forest' }] as never)).toMatchObject({ ok: true });
   expect((await stored()).spellcasting!.spells).toEqual([]);
 });
 
@@ -542,7 +542,7 @@ it('Circle Spells of a druid and wizard: whose an unnamed row is, the library\'s
     classes: [{ name: 'Wizard', level: 3 }, { name: 'Druid', level: 3, subclass: 'Circle of the Land' }], featuresAndTraits: [{ name: 'Circle Spells', description: '' }],
     spellcasting: { class: 'Wizard', ability: 'Intelligence', cantrips: [], spells: [row('Barkskin'), row('Spider Climb')] },
   }));
-  expect(await changeChoice(heroId, [{ action: 'pick', feature: 'subclass:circle of the land:circle spells', option: 'Forest' }] as never)).toMatchObject({ ok: true });
+  expect(await changeChoice(heroId, { userId: '', isGm: false }, [{ action: 'pick', feature: 'subclass:circle of the land:circle spells', option: 'Forest' }] as never)).toMatchObject({ ok: true });
   const { spells } = (await stored()).spellcasting!;
   expect(spells.map((s) => [s.name, s.class, s.alwaysPrepared])).toEqual([['Barkskin', undefined, true], ['Spider Climb', undefined, undefined], ['Spider Climb', 'Druid', true]]);
 });

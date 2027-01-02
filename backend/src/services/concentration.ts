@@ -21,7 +21,7 @@ import { ChangedOnly } from '../websocket/changedOnly';
 import type { Token } from '../websocket/shared';
 import { getSocketInstance } from '../websocket/utils';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
-import { mappingRows, mappingsOnSheet } from './featureMappings';
+import { rowsInPlay, mappingsOnSheet } from './featureMappings';
 import { collectSheetFeatures, readFeatureUses } from '../utils/featureEntries';
 import { mappingName } from '../utils/rules/effects/resync';
 import { formOf } from './storedForm';
@@ -114,7 +114,8 @@ export async function endConcentrationOf<T extends { characterId: string } | { t
  * counts them spends one, under the sheet's lock, and with none left keeps nothing. The caller sends the sheet.
  */
 export async function keepByFeature(characterId: string, spell: string): Promise<string | null> {
-  const rows = await mappingRows();
+  const before = await prisma.character.findUnique({ where: { id: characterId }, select: { campaignId: true, data: true } });
+  const rows = await rowsInPlay(before?.campaignId ?? null, before?.data);
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
     const { data } = await tx.character.findUniqueOrThrow({ where: { id: characterId }, select: { data: true } });

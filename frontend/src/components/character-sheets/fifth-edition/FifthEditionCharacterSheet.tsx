@@ -51,6 +51,7 @@ export const FifthEditionCharacterSheet: React.FC<CharacterSheetProps & { printa
         onDirtyChange={onDirtyChange}
         onDone={leaveEditor}
         allowTokenPicture={allowTokenPicture}
+        isTemplate={printable === false}
         isDm={isDm}
       />
     );

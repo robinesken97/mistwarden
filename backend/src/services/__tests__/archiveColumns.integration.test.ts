@@ -28,6 +28,7 @@ type Row = Record<string, unknown>;
 /** Left behind by both, or made anew. */
 const OWN = { id: 'its own', campaignId: 'the new campaign', mapId: 'the new scene', createdAt: 'its own time', updatedAt: 'its own time', createdById: 'the importer' };
 const PICTURE = 'points at the new copy of the file';
+const SERVERS = { dmOnly: 'an administrator\'s mark, on the server\'s own rows' };
 const STAYS: Record<string, Record<string, string>> = {
   Campaign: {
     ownerId: 'the importer', status: 'an imported campaign is in preparation', currentMapId: 'the first scene, by its new id', lastPlayedAt: 'never played here', rollHistoryClearedAt: 'no rolls come along',
@@ -37,15 +38,15 @@ const STAYS: Record<string, Record<string, string>> = {
   Map: { imageUrl: PICTURE, baseLayerUrl: PICTURE, spiritLayerUrl: PICTURE, nightImageUrl: PICTURE, tokens: 'new ids (campaignImportFidelity.test.ts)', wallSegments: 'new ids (campaignImportGeometry.test.ts)', lights: 'new ids (campaignImportGeometry.test.ts)', annotations: 'read by nothing' },
   MapDrawing: { authorId: 'the importing DM, or nobody', pattern: 'not accepted yet', stamp: 'not accepted yet', layer: 'one value so far' },
   MapArea: { authorId: 'the importing DM, or nobody', followTokenId: 'tokens have new ids', concentrationOf: 'a character of the other campaign', casterCharacterId: 'a character of the other campaign', triggerDoorId: 'walls have new ids' },
-  CreatureTemplate: { source: 'custom alone is exported', imageUrl: PICTURE },
+  CreatureTemplate: { ...SERVERS, source: 'custom alone is exported', imageUrl: PICTURE },
   TokenTemplate: { imageUrl: PICTURE },
-  SpellTemplate: { source: 'the campaign\'s own', castingTimeKind: 'read from castingTime' },
-  ItemTemplate: { baseItemId: 'looked up by source and name', source: 'the campaign\'s own' },
-  ClassTemplate: { icon: 'an administrator\'s, on the server\'s own rows' },
-  SubclassTemplate: {},
-  SpeciesTemplate: { icon: 'an administrator\'s, on the server\'s own rows' },
-  BackgroundTemplate: {},
-  FeatTemplate: { icon: 'an administrator\'s, on the server\'s own rows' },
+  SpellTemplate: { ...SERVERS, source: 'the campaign\'s own', castingTimeKind: 'read from castingTime' },
+  ItemTemplate: { ...SERVERS, baseItemId: 'looked up by source and name', source: 'the campaign\'s own' },
+  ClassTemplate: { ...SERVERS, icon: 'an administrator\'s, on the server\'s own rows' },
+  SubclassTemplate: { ...SERVERS },
+  SpeciesTemplate: { ...SERVERS, icon: 'an administrator\'s, on the server\'s own rows' },
+  BackgroundTemplate: { ...SERVERS },
+  FeatTemplate: { ...SERVERS, icon: 'an administrator\'s, on the server\'s own rows' },
   CampaignTable: {},
   AtmosphereMood: { ownerUserId: 'a user\'s own, not the campaign\'s', playlistId: 'the new playlist' },
   AtmospherePlaylist: { ownerUserId: 'a user\'s own, not the campaign\'s' },

@@ -40,7 +40,7 @@
  */
 
 import { passPotions } from './potions';
-import { passBurning, passWaking } from './timePassing';
+import { dueSaves, passBurning, passWaking } from './timePassing';
 import { sheetPlayers, standInOf, tokenPlayers } from '../utils/standIns';
 import type { Server } from 'socket.io';
 import type { ActiveEffect, Prisma } from '@prisma/client';
@@ -1148,8 +1148,10 @@ export async function passTime(io: Server, campaignId: string, input: TimePass):
   if (rest) await restCreatures(io, campaignId, rest);
   if (rest) await dropFlurryMarks(campaignId);
   // Torches burn down, and who is stable long enough wakes (services/timePassing.ts).
-  await passBurning(campaignId, minutes);
+  await passBurning(io, campaignId, minutes);
   await passPotions(campaignId, minutes);
   await passWaking(io, campaignId, minutes);
+  // The saves diseases and poisons ask for by the day or the long rest: said to the DM.
+  await dueSaves(campaignId, { minutes, longRest: rest === 'long' });
   return ended;
 }

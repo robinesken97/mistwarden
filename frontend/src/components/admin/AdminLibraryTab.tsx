@@ -2,7 +2,7 @@
 // Modified for Mistwarden on 2026-12-25: on the shared rows.
 /**
  * Administration › Library: the server's books with their counts, who reads
- * the imported texts outside a campaign, the names several books share and the
+ * the imported texts outside a campaign, what is DM only (DmOnlyGroup.tsx), the names several books share and the
  * book each is shown from, the classes' icons, and importing a book, tables and rules (LibraryData.tsx). From 1024 px the books are a grid
  * of counts; below, a row per book with its counts under it.
  */
@@ -35,6 +35,7 @@ import type { LibraryEdition, LibrarySource, ShownVersionBody } from '@/types/li
 import type { ClassListRow } from '@/types/classes';
 import ImportBookDialog from './ImportBookDialog';
 import ClassIconDialog from './ClassIconDialog';
+import DmOnlyGroup from './DmOnlyGroup';
 import LibraryData from './LibraryData';
 import { MORE_SLOT, facts, LoadError, LoadingRows } from './adminShared';
 import {
@@ -47,7 +48,7 @@ const INSTANCE_CLASSES = ['campaign-classes', 'instance'] as const;
 const INSTANCE_OPTIONS = ['character-options', 'instance'] as const;
 
 /** Every list a book's rows reach, by key prefix: the campaigns' and the instance's Library tabs and the builder's. The last two are this tab's own (LibraryData). */
-const LIBRARY_QUERIES = ['admin-library', 'campaign-classes', 'campaign-class', 'character-options', 'campaign-sources', 'campaign-spells', 'instance-spells', 'campaign-items', 'instance-items', 'admin-encounter-table', 'admin-feature-mappings'];
+const LIBRARY_QUERIES = ['admin-library', 'campaign-classes', 'campaign-class', 'character-options', 'campaign-sources', 'campaign-spells', 'instance-spells', 'campaign-items', 'instance-items', 'feature-mappings', 'admin-encounter-table', 'admin-feature-mappings'];
 
 /** How many shared names show before "Show all". */
 const DUPLICATES_SHOWN = 6;
@@ -67,6 +68,9 @@ const kindWord = (k: (typeof LIBRARY_KINDS)[number]) => countOf(k, 1).slice(2).r
 
 /** "In SRD and HOG". */
 const inBooks = (tags: string[], word: (tag: string) => string) => `In ${tags.map(word).join(', ').replace(/, ([^,]*)$/, ' and $1')}`;
+
+/** "DM only in HOG": the books players get no version from. */
+const dmOnlyIn = (tags: string[] | undefined, word: (tag: string) => string) => !!tags?.length && inBooks(tags, word).replace(/^In/, 'DM only in');
 
 /** What a book's second line says: its tag, edition and when it came. */
 const bookLine = (s: LibrarySource) => facts(tagLabel(s.tag), s.edition, s.builtIn ? 'Built in' : `Imported ${importedDay(s.importedAt)}`);
@@ -142,6 +146,7 @@ export default function AdminLibraryTab() {
   const differing = duplicates.flatMap((d) => (d.versions ?? []).map((v, _, all) => ({
     ...v,
     allBooks: d.sources,
+    dmOnly: d.dmOnly,
     twoEditions: all.length > 1,
     entry: { kind: d.kind, name: d.name, ...(d.className && { className: d.className }), edition: v.edition },
   })));
@@ -271,6 +276,8 @@ export default function AdminLibraryTab() {
         ))}
       </RowGroup>
 
+      {library.data && sources.length > 0 && <DmOnlyGroup everyoneCreates={settings.data?.usersCreateCampaigns === true} sources={sources} onChanged={() => void refresh()} />}
+
       <RowGroup title="Who reads book texts" icon={Eye} headAs="h2" note="Outside a campaign. In a campaign, its DM decides.">
         <Row title="Administrators" trailing={<span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">Always</span>} />
         <Row
@@ -291,13 +298,13 @@ export default function AdminLibraryTab() {
       {/* The names whose books differ, each with its choice, then those that have none. */}
       {(differing.length > 0 || agreeing.length === 0) && <RowGroup title="In several books" icon={Copy} headAs="h2" count={differing.length || undefined} note="Each name is shown once, from its fullest book, the one with the most content. Pick another book here, or let players choose.">
         {duplicates.length === 0 && library.data && <Row title="No name is in several books." />}
-        {differing.map(({ entry, allBooks, sources: books, twoEditions, fullest, shown }) => (
+        {differing.map(({ entry, allBooks, dmOnly, sources: books, twoEditions, fullest, shown }) => (
           <Row
             key={Object.values(entry).join('|')}
             stack="phone"
             lead={kindRing(entry.kind)}
             title={entry.name}
-            line={facts(kindWord(entry.kind), entry.className, twoEditions && entry.edition, inBooks(allBooks, bookWord))}
+            line={facts(kindWord(entry.kind), entry.className, twoEditions && entry.edition, inBooks(allBooks, bookWord), dmOnlyIn(dmOnly, bookWord))}
             trailing={(
               <span className="flex items-center gap-2 max-md:w-full">
                 <Select
@@ -341,7 +348,7 @@ export default function AdminLibraryTab() {
             key={`${d.kind}|${d.className}|${d.name}`}
             lead={kindRing(d.kind)}
             title={d.name}
-            line={facts(kindWord(d.kind), d.className, d.shown.length < d.sources.length && `Shown from ${d.shown.map(bookWord).join(' and ')}`, inBooks(d.sources, bookWord))}
+            line={facts(kindWord(d.kind), d.className, d.shown.length > 0 && d.shown.length < d.sources.length && `Shown from ${d.shown.map(bookWord).join(' and ')}`, inBooks(d.sources, bookWord), dmOnlyIn(d.dmOnly, bookWord))}
           />
         ))}
         {!allDuplicates && agreeing.length > DUPLICATES_SHOWN && (
@@ -390,6 +397,7 @@ export default function AdminLibraryTab() {
       )}
 
       <ImportBookDialog
+        sources={sources}
         open={importOpen}
         onClose={() => setImportOpen(false)}
         onImported={(summary) => {
