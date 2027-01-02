@@ -161,10 +161,12 @@ function MenuFade({ panel, more }: { panel: React.RefObject<HTMLDivElement | nul
     const place = () => {
       const r = panel.current?.getBoundingClientRect();
       if (!r) return;
+      // Its place, not where its own movement (slideAway.ts) has it now.
+      const top = parseFloat(panel.current!.style.top) || r.top;
       for (const [el, atEnd] of [[start.current, false], [end.current, true]] as const) {
         if (!el) continue;
         // Inside the panel's 1 px border.
-        Object.assign(el.style, { left: `${r.left + 1}px`, width: `${r.width - 2}px`, top: atEnd ? `${r.bottom - 1 - el.offsetHeight}px` : `${r.top + 1}px` });
+        Object.assign(el.style, { left: `${r.left + 1}px`, width: `${r.width - 2}px`, top: atEnd ? `${top + r.height - 1 - el.offsetHeight}px` : `${top + 1}px` });
       }
     };
     place();

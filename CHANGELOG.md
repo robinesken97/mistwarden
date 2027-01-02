@@ -165,6 +165,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed
 
+- Everything that appears on the screen comes and goes with the same short movement: cards and banners from the side they belong to, menus from their button, notices and toasts with a rise and a fade while the others move up smoothly, tooltips with a fade alone. Nothing waits for it. With reduced motion cards and menus change at once, and toasts only fade.
 - Dice in rules text, in the library, notes, handouts, the sheet and the character builder, carry their die's symbol, and **Charmed** has a handshake heart in place of the heart of hit points, on the map too. In a table there a word or a die no longer breaks in the middle, a first column of dice or numbers is narrow and as wide in each table, and a table wider than the text scrolls on its own.
 - In **Administration › Users** the roles stand under each other, and the two switches in a user's menu say what they allow: **Manage global assets** and **Edit all templates**, here, in the activity log and in the guide.
 - The card of a saving throw and its combat result show a player the DC of their own save only where **Players see AC and DC** is on.
