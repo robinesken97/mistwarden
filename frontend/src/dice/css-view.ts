@@ -47,8 +47,9 @@ export function createCssView(host: HTMLElement): DiceView {
           for (const n of faceNumbers(die.kind, body.faces, die.labels, i, die.face)) {
             const number = div('dice-css-number', el);
             number.textContent = n.text;
+            number.style.fontSize = `${n.size * f.R}px`;
             Object.assign(number.style, {
-              left: `${size / 2 + n.x * f.R}px`, top: `${size / 2 - n.y * f.R}px`, fontSize: `${n.size * f.R}px`, opacity: n.faint ? '0.42' : '1',
+              left: `${size / 2 + n.x * f.R}px`, top: `${size / 2 - n.y * f.R}px`, opacity: n.faint ? '0.42' : '1',
               textDecoration: n.underlined ? 'underline' : 'none', transform: `translate(-50%, -50%) rotate(${n.turn}rad)`,
             });
           }
