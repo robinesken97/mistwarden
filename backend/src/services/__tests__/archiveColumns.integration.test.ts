@@ -35,7 +35,7 @@ const STAYS: Record<string, Record<string, string>> = {
     combatState: 'a fight stays with its table', combatChangedAt: 'with combatState', isPractice: 'set by the server alone', moodsSeeded: 'by whether the archive has moods',
     eventPrompts: 'names its table by a new id (services/eventPrompts.ts has its own test)',
   },
-  Map: { imageUrl: PICTURE, baseLayerUrl: PICTURE, spiritLayerUrl: PICTURE, nightImageUrl: PICTURE, tokens: 'new ids (campaignImportFidelity.test.ts)', wallSegments: 'new ids (campaignImportGeometry.test.ts)', lights: 'new ids (campaignImportGeometry.test.ts)', annotations: 'read by nothing' },
+  Map: { imageUrl: PICTURE, baseLayerUrl: PICTURE, spiritLayerUrl: PICTURE, nightImageUrl: PICTURE, tokens: 'new ids (campaignImportFidelity.test.ts)', wallSegments: 'new ids (campaignImportGeometry.test.ts)', lights: 'new ids (campaignImportGeometry.test.ts)', annotations: 'read by nothing', travelFrom: 'names a scene by a new id (campaignArchiveTravel.test.ts)' },
   MapDrawing: { authorId: 'the importing DM, or nobody', pattern: 'not accepted yet', stamp: 'not accepted yet', layer: 'one value so far' },
   MapArea: { authorId: 'the importing DM, or nobody', followTokenId: 'tokens have new ids', concentrationOf: 'a character of the other campaign', casterCharacterId: 'a character of the other campaign', triggerDoorId: 'walls have new ids' },
   CreatureTemplate: { ...SERVERS, source: 'custom alone is exported', imageUrl: PICTURE },
@@ -53,7 +53,7 @@ const STAYS: Record<string, Record<string, string>> = {
 };
 /** What the copy of a scene does otherwise than an import: in place of STAYS.Map and STAYS.MapArea. */
 const COPY_STAYS: Record<string, Record<string, string>> = {
-  Map: { name: 'says it is a copy', sortIndex: 'after its source', pinnedAt: 'not pinned', tokens: 'new ids', annotations: 'read by nothing' },
+  Map: { name: 'says it is a copy', sortIndex: 'after its source', pinnedAt: 'not pinned', tokens: 'new ids', annotations: 'read by nothing', travel: 'a journey stays with its map, but for its battleFeet (below)', travelFrom: 'leads back to none' },
   MapArea: { followTokenId: 'tokens have new ids' },
   MapDrawing: {},
 };
@@ -65,7 +65,7 @@ const option = { source: 'custom:house', gameSystem: 'FIFTH_EDITION', descriptio
 const VALUES: Record<string, Row[]> = {
   Campaign: [{
     name: 'Columns', description: 'All of them', gameSystem: 'FIFTH_EDITION', vibeSettings: { enabled: false, periods: [{ name: 'dusk', hue: '#112233', audio: null, filter: 'brightness(0.9)' }] }, currentVibe: 'dusk',
-    spiritLayerEnabled: true, spiritLayerStyle: 'shadow', spiritLayerTool: true, chatCooldownEnabled: true, chatCooldownSeconds: 9, endSessionAfterHours: 12, calendar: { day: 40, minute: 600 }, playersMayDraw: false, useCreatureSize: false,
+    spiritLayerEnabled: true, spiritLayerStyle: 'shadow', spiritLayerTool: true, chatCooldownEnabled: true, chatCooldownSeconds: 9, showOlderMessages: true, endSessionAfterHours: 12, calendar: { day: 40, minute: 600 }, playersMayDraw: false, useCreatureSize: false,
     trackEncumbrance: true, playersMayUseAi: true, aiDraftsPerDay: 3, playersReadImportedTexts: true, playersSeeDefenses: true, playersSeeTargetNumbers: true, requireLevelUpApproval: true, inspirationAsPoints: true, inspirationEffect: 'both',
     edition: '2024', automation: { effects: 'manual' }, abilityMethods: ['roll'], advancement: 'xp', rules: { freeWeaponChanges: 2 }, optionalRules: { flanking: true }, contentPolicy: '2024-strict',
     sceneFolderOrder: ['Under town'], galleryFolderOrder: ['Clues'],
@@ -76,7 +76,8 @@ const VALUES: Record<string, Row[]> = {
     lightingEnabled: true, fogEnabled: true, globalIllumination: true, explorationEnabled: true, difficultCells: [{ x: 2, y: 2 }], sceneConditions: [{ id: 'damp', label: 'Damp', shown: true, effects: ['rangedDisadvantage'] }],
     weather: { kind: 'storm', wind: 0.9, direction: 45, density: 0.8 }, shelteredAreas: [{ id: 'roof', x: 10, y: 10, width: 100, height: 60 }],
   // A hex grid always snaps, and a template is never pinned.
-  }, { name: 'Wilds', width: 10, height: 10, gridSize: 50, gridType: 'hexFlat', isTemplate: true }],
+  }, { name: 'Wilds', width: 10, height: 10, gridSize: 50, gridType: 'hexFlat', isTemplate: true },
+  { name: 'Roads', width: 10, height: 10, gridSize: 50, feetPerSquare: 31680, travel: { trail: [{ x: 1, y: 1 }], stop: null, canTakeBack: false, battleFeet: 10 } }],
   MapDrawing: [
     { kind: 'rect', audience: 'GM', color: '#aa0000', fillColor: '#00aa00', width: 7, rotation: 30, sortKey: 2, points: [[10, 10], [90, 90]] },
     { kind: 'text', audience: 'ALL', color: '#aa0000', width: 7, sortKey: 3, points: [[40, 40]], text: 'Here' },
@@ -145,7 +146,7 @@ beforeAll(async () => {
   expect(uploaded.status).toBe(201);
   const imageUrl = `/api/assets/maps/${uploaded.body.asset.id}`;
   mapId = (await table('Map').create({ data: { ...VALUES.Map[0], campaignId, imageUrl, baseLayerUrl: imageUrl, spiritLayerUrl: imageUrl, nightImageUrl: imageUrl, tokens: [], annotations: [] } })).id as string;
-  await table('Map').create({ data: { ...VALUES.Map[1], campaignId, imageUrl, baseLayerUrl: imageUrl, tokens: [], annotations: [] } });
+  for (const row of VALUES.Map.slice(1)) await table('Map').create({ data: { ...row, campaignId, imageUrl, baseLayerUrl: imageUrl, tokens: [], annotations: [] } });
   for (const name of TABLES.filter((t) => t !== 'Campaign' && t !== 'Map')) {
     const owner = name.startsWith('Map') ? { mapId, authorId: null } : { campaignId };
     for (const row of VALUES[name]) await table(name).create({ data: { ...row, ...owner } });
@@ -189,4 +190,11 @@ it('the copy of a scene has every column of it', async () => {
   const found: string[] = [];
   for (const name of Object.keys(COPY_STAYS)) found.push(...lost(name, name === 'Map' ? before.Map.filter((m) => m.id === mapId) : before[name], await stored(name, name === 'Map' ? { id: copy } : { mapId: copy }), COPY_STAYS[name]));
   expect(found).toEqual([]);
+});
+
+it('the copy of a travel map begins no journey, and still knows the feet its tokens\' sizes count in', async () => {
+  const roads = before.Map.find((m) => m.name === 'Roads')!;
+  const made = await agent.post(`/api/campaigns/${campaignId}/maps/${String(roads.id)}/duplicate`).send({});
+  expect(made.status).toBe(201);
+  expect((await stored('Map', { id: made.body.map.id }))[0].travel).toEqual({ trail: [], battleFeet: 10 });
 });

@@ -91,6 +91,8 @@ backups/
 backup-*.zip
 restore-temp-*.zip
 *.sql.gz
+# The test fixture, filled with made-up people.
+!backend/src/__tests__/fixtures/*.sql.gz
 *.dump
 # Written by `npm run validate:characters -- --export`: names and sheet data
 # of the instance's characters.
