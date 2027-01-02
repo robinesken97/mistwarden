@@ -13,6 +13,7 @@ import HeadFacts from '@/components/sheet-head/HeadFacts';
 import HeadHitPoints from '@/components/sheet-head/HeadHitPoints';
 import InkIcon from '@/components/sheet-head/InkIcon';
 import HeadName from '@/components/sheet-head/HeadName';
+import PortraitHead, { usePortrait } from '@/components/campaign/TokenPortrait';
 import HeadShrunk from '@/components/sheet-head/HeadShrunk';
 import HeadState from '@/components/sheet-head/HeadState';
 import HeadTabs, { type HeadTab } from '@/components/sheet-head/HeadTabs';
@@ -48,6 +49,7 @@ import SheetTab from './tab-sheet';
 import SpellsTab from './tab-spells';
 import TurnLine from './TurnLine';
 import type { SheetProps, SheetTabId, TabProps } from './types';
+import type { Token } from '@/types';
 import { useCollapse } from './useCollapse';
 import { useSheetModel } from './useSheetModel';
 import { rollTarget, useSheetRoll, type SheetRoll } from './useSheetRoll';
@@ -74,21 +76,27 @@ interface Props extends SheetProps {
   switchTo?: ReadonlyArray<{ name: string; run: () => void }>;
   /** After the menu, in the full head and the shrunk one: the panel's fold button. */
   end?: ReactNode;
+  /** The panel's: the character's picture over the head (sheetPicture), `own` while a changed form's own page is shown, and whose ring it has. */
+  portrait?: { src: string | undefined; own: string | undefined; token: Pick<Token, 'type' | 'disposition'>; gmView: boolean };
   /** The sheet's own page on a wide screen: one page over the full width, the head a band, each tab's groups side by side. */
   wide?: boolean;
 }
+
+/** What the banner puts over the name, px: it stands 68 px from the top instead of 12 (TokenPortrait `low`), 16 less on a phone. */
+const BANNER_EXTRA = 56;
 
 /** The sheet, with what it has of the library's DM only entries at hand (hooks/useHeldEntries.ts); a template (`printable` false) is no character and has none. */
 export default function Sheet(props: Props) {
   return <SheetCharacterContext.Provider value={props.printable === false ? null : props.character.id}><SheetBody {...props} /></SheetCharacterContext.Provider>;
 }
 
-function SheetBody({ content, onOpenLarge, switchTo, end, wide = false, ...props }: Props) {
+function SheetBody({ content, onOpenLarge, switchTo, end, wide = false, portrait, ...props }: Props) {
   // In a changed form, the own sheet shown instead: kept for that form only, so the next one opens on itself.
   const held = heldForm(props.character);
   const formKey = held ? held.effectId ?? held.creatureId : null;
   const [ownShownIn, setOwnShownIn] = useState<string | null>(null);
   const { core, head, tabs } = useSheetModel(props, !!formKey && ownShownIn === formKey);
+  const [picture, pictureFailed] = usePortrait(wide ? undefined : formKey && ownShownIn === formKey ? portrait?.own : portrait?.src);
   const showPage = (own: boolean) => { setOwnShownIn(own ? formKey : null); setHpOpen(false); };
   const view = useSheetView(props.character.id);
   // Someone who only looks has no switch for it, whatever this browser stored.
@@ -139,12 +147,17 @@ function SheetBody({ content, onOpenLarge, switchTo, end, wide = false, ...props
 
   const showEffects = () => showTab.current('effects');
   // A press right after the hit point panel closes is its second tap, not a press on what moved up (justShown).
+  const nameLines = (buttons?: ReactNode) => (
+    <HeadName name={head.name} type={head.type} identity={head.identity} rings={<Rings head={head} onPick={showEffects} />} buttons={buttons} note={props.standInNote}
+      {...((viewOnly || mode) && { pill: mode ?? 'View only' })} />
+  );
   const fullHead = (
-    <div ref={headBox} data-sheet-head="" tabIndex={-1} className={cn('px-4 pt-3 outline-hidden', wide && 'grid grid-cols-[minmax(0,1fr)_27rem] px-6 pb-3')} onClickCapture={holdEarlyPress} onContextMenu={openMenu}>
+    <div ref={headBox} data-sheet-head="" tabIndex={-1} className={cn('px-4 outline-hidden', picture ? 'pt-4' : 'pt-3', wide && 'grid grid-cols-[minmax(0,1fr)_27rem] px-6 pb-3')} onClickCapture={holdEarlyPress} onContextMenu={openMenu}>
       {/* The wide band: who and how well at the left, the abilities and the turn at the right. In the panel both are no boxes. */}
       <div className={wide ? BAND_LEFT : 'contents'}>
-      <HeadName name={head.name} type={head.type} identity={head.identity} rings={<Rings head={head} onPick={showEffects} />} buttons={menu} note={props.standInNote}
-        {...((viewOnly || mode) && { pill: mode ?? 'View only' })} />
+      {picture && portrait
+        ? <PortraitHead low src={picture} name={head.name} token={portrait.token} gmView={portrait.gmView} onFail={pictureFailed} buttons={menu}>{nameLines()}</PortraitHead>
+        : nameLines(menu)}
       <FormSwitch props={props} core={core} onPage={showPage} />
       <div className={wide ? 'col-start-2 row-start-1 col-span-1! self-center [&_[data-head-hp]]:mt-0' : 'contents'}>
       {head.hp && (
@@ -195,7 +208,7 @@ function SheetBody({ content, onOpenLarge, switchTo, end, wide = false, ...props
   };
 
   return (
-    <TabbedSheet tabs={tabs} headTabs={headTabs} bodies={Object.fromEntries(tabs.map((t) => [t.id, bodyOf(t.id)]))} wide={wide} column={column} pinned={pinned} down={!!core.down}
+    <TabbedSheet tabs={tabs} headTabs={headTabs} bodies={Object.fromEntries(tabs.map((t) => [t.id, bodyOf(t.id)]))} wide={wide} column={column} pinned={pinned} down={!!core.down} pictured={!!picture}
       head={fullHead} headBox={headBox} foot={foot} showTab={showTab} accent={sheetAccentVariables(core.data.themeColor)} rootProps={sheetRoll.rootProps}
       shrunk={(onOpen, rings) => (
         <HeadShrunk name={head.name} {...(head.hp && { hp: head.hp })} {...(ac && { ac })} {...(head.turn && { turn: head.turn })} onOpen={onOpen} viewOnly={viewOnly} {...(mode && { mode })}
@@ -215,7 +228,7 @@ function SheetBody({ content, onOpenLarge, switchTo, end, wide = false, ...props
  * The sheet's tabs, and how far each is scrolled: what a press on a tab changes. Everything in it is handed in drawn
  * already, so a press draws the tab bar and the tab it opens, not the head and every tab opened before.
  */
-function TabbedSheet({ tabs, headTabs, bodies, wide, column, pinned, down, head, headBox, foot, showTab, accent, rootProps, shrunk, tail, children }: {
+function TabbedSheet({ tabs, headTabs, bodies, wide, column, pinned, down, pictured, head, headBox, foot, showTab, accent, rootProps, shrunk, tail, children }: {
   tabs: ReadonlyArray<{ id: SheetTabId }>;
   headTabs: (HeadTab<SheetTabId> & { icon: LucideIcon })[];
   bodies: Partial<Record<SheetTabId, ReactNode>>;
@@ -224,6 +237,8 @@ function TabbedSheet({ tabs, headTabs, bodies, wide, column, pinned, down, head,
   /** The head stays whole. */
   pinned: boolean;
   down: boolean;
+  /** A picture stands over the head. */
+  pictured: boolean;
   head: ReactNode;
   headBox: RefObject<HTMLDivElement | null>;
   foot: ReactNode;
@@ -245,7 +260,7 @@ function TabbedSheet({ tabs, headTabs, bodies, wide, column, pinned, down, head,
   const [seen, setSeen] = useState<ReadonlySet<SheetTabId>>(() => new Set([tab]));
   const shown = wide || column ? tabs.map((t) => t.id) : [tab];
   if (shown.some((t) => !seen.has(t))) setSeen(new Set([...seen, ...shown]));
-  const { root, body, collapsed: scrolledAway, low, onScroll, open } = useCollapse(column ? 'sheet' : tab, pinned, wide, headBox);
+  const { root, body, collapsed: scrolledAway, low, onScroll, open } = useCollapse(column ? 'sheet' : tab, pinned, wide, headBox, pictured ? BANNER_EXTRA : 0);
   const collapsed = !wide && scrolledAway;
   // In a form, with the hit point panel open, at 0 hit points and in a box too low for it (a phone held sideways) the
   // full head scrolls with the sheet.
@@ -288,7 +303,7 @@ function TabbedSheet({ tabs, headTabs, bodies, wide, column, pinned, down, head,
   const bodyHeight = !whole ? 'min-h-0 flex-1' : low ? 'shrink-0' : cn(pinned ? 'min-h-48' : 'min-h-12', 'flex-1');
 
   return (
-    <div ref={root} data-sheet="" style={accent}
+    <div ref={root} data-sheet="" data-pictured={pictured || undefined} style={accent}
       className={wide ? 'h-full min-h-0 bg-surface' : cn('flex h-full min-h-0 flex-col bg-surface', whole && 'overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden')} {...rootProps}>
       {children}
       <SheetFrame wide={wide} head={headBlock} foot={foot} tabs={headTabs} seen={seen} active={tab} body={(tabId) => drawn.current.of[tabId]}
@@ -370,7 +385,7 @@ function Rings({ head, onPick }: { head: HeadModel; onPick: () => void }) {
         </HeadState>
       ))}
       {rest > 0 && (
-        <button type="button" aria-label={`${rest} more effects`} onClick={onPick} className="hit-44 inline-flex h-7 min-w-8 items-center justify-center rounded-full border border-hairline px-2 text-sm font-bold text-ink">
+        <button type="button" aria-label={`${rest} more effects`} onClick={onPick} className="hit-44 inline-flex h-7 min-w-8 items-center justify-center rounded-full border border-hairline px-2 in-data-portrait:size-8 in-data-portrait:px-0 text-sm font-bold text-ink">
           <span className={INK}>{`+${rest}`}</span>
         </button>
       )}

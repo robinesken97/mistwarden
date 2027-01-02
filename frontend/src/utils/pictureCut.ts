@@ -39,10 +39,14 @@ export interface PictureCut extends CardFraming {
   rim?: number;
   /** All that may be drawn of a picture the DM framed, as shares of it, and how far down the banner it begins, a share of that: the rest may be a caption. */
   window?: { x: number; y: number; size: number; top: number };
+  /** How far a picture without room over its head is pushed down from under a sheet's handle, as a share of the banner. */
+  drop?: number;
 }
 
 /** Where the name stands in the banner: its capitals' top and its longest line's end, in BANNER's pixels from the top and from the middle. */
-export interface NameBox { top: number; right: number }
+export interface NameBox { top: number; right: number; /** Where a sheet's handle over the banner ends, with its air: a figure begins under it. */ under?: number }
+
+type Cut = Framing & Pick<PictureCut, 'drop'>;
 
 interface Box { x: number; y: number; w: number; h: number }
 
@@ -205,6 +209,9 @@ export function pictureCut(pixels: Pixels | null, width: number, height: number,
   const [kx, ky] = pixels ? [width / pixels.width, height / pixels.height] : [1, 1];
 
   const window = framing && framing.zoom > 1 ? framingWindow(framing) : null;
+  const under = name?.under ?? 0;
+  /** Where a painting begins under a sheet's handle: half the air, its soft edge brings the rest. */
+  const start = Math.max(0, under - AIR / 2);
   const disc = measured && isDisc(found!.mask, pixels!.width, measured.box) ? measured.box : null;
   const inside = disc ? insideRim(pixels!, disc) : 1;
   // Plain corners tell of a disc alone.
@@ -225,7 +232,7 @@ export function pictureCut(pixels: Pixels | null, width: number, height: number,
   const face = fine && (disc || framed || !figure) && { end: fine(FACE_END) * height, left: fine(0.4, false) * width };
 
   /** The cut with the picture `tall` CSS pixels high, `x` (in its pixels) on the banner's middle and `y` at `at` from its top. */
-  const cut = (tall: number, x: number, y: number, at: number): Framing => {
+  const cut = (tall: number, x: number, y: number, at: number): Cut => {
     if (name && face) {
       const scale = Math.min(tall, height * MAX_BLOW_UP) / height;
       const less = (name.top - NAME_AIR - at) / ((face.end - y) * scale);
@@ -234,10 +241,14 @@ export function pictureCut(pixels: Pixels | null, width: number, height: number,
     const zoom = clamp(Math.min(tall, height * MAX_BLOW_UP) / BANNER.height, MIN_CUT_ZOOM, ASSET_LIMITS.maxFramingZoom);
     const scale = (zoom * BANNER.height) / height;
     const focus = (start: number, room: number) => (Math.abs(room) < 1 ? 0.5 : clamp(start / room, 0, 1));
+    const room = BANNER.height - height * scale;
+    const focusY = focus(at - y * scale, room);
+    const drop = at - y * scale - focusY * room;
     return {
       zoom,
       focusX: focus(BANNER.width / 2 - x * scale, BANNER.width - width * scale),
-      focusY: focus(at - y * scale, BANNER.height - height * scale),
+      focusY,
+      ...(under && drop > 1 && { drop: drop / BANNER.height }),
     };
   };
 
@@ -251,30 +262,30 @@ export function pictureCut(pixels: Pixels | null, width: number, height: number,
   } as const;
 
   if (window) {
-    const tall = Math.min(BANNER.height, window.size * height * MAX_BLOW_UP);
+    const tall = Math.min(BANNER.height - start, window.size * height * MAX_BLOW_UP);
     // A small picture's part stands in the middle of what is free over the name.
-    const down = Math.max(0, FREE - tall) / 2;
+    const down = Math.max(start, (FREE - tall) / 2);
     return { ...rest, ...cut(tall / window.size, (window.x + window.size / 2) * width, window.y * height, down), window: { ...window, top: down / BANNER.height } };
   }
   if (disc) {
     // A head often touches the rim, so the whole disc is shown; the card's mask takes the rim away.
-    const tall = (BANNER.height / (disc.h * ky)) * height;
-    return { ...rest, ...cut(tall, (disc.x + disc.w / 2) * kx, (disc.y + (disc.h * (1 - inside)) / 2) * ky, 2) };
+    const tall = ((BANNER.height - start) / (disc.h * ky)) * height;
+    return { ...rest, ...cut(tall, (disc.x + disc.w / 2) * kx, (disc.y + (disc.h * (1 - inside)) / 2) * ky, start + 2) };
   }
-  if (figure && !framed) return { ...rest, ...figureCut(pixels!, found!, figure, { kx, ky, cut, headEnd: Math.min(HEAD_END, (name?.top ?? FREE) - NAME_AIR) }) };
+  if (figure && !framed) return { ...rest, ...figureCut(pixels!, found!, figure, { kx, ky, cut, under, headEnd: Math.min(HEAD_END, (name?.top ?? FREE) - NAME_AIR) }) };
 
   const shape = height / width;
-  const tall = shape >= 1 ? 216 * shape ** 0.8 : clamp(BANNER.width * shape, 190, 216);
+  const tall = (1 - start / BANNER.height) * (shape >= 1 ? 216 * shape ** 0.8 : clamp(BANNER.width * shape, 190, 216));
   // Taller than wide, its head is near its top; else it may be all face.
-  const close = pixels && shape < 1.2 ? EYES / detailOf(pixels)(0.5) : tall;
-  return { ...rest, ...cut(clamp(close, least || 120, Math.max(least, tall)), width / 2, top, 0) };
+  const close = pixels && shape < 1.2 ? (EYES - start) / detailOf(pixels)(0.5) : tall;
+  return { ...rest, ...cut(clamp(close, least || 120, Math.max(least, tall)), width / 2, top, start) };
 }
 
 /** The cut for a figure on nothing or on an even ground; `cut` as in pictureCut. */
 function figureCut(
   pixels: Pixels, { mask, clear }: { mask: Uint8Array; clear: boolean }, { box, rows }: { box: Box; rows: number[] },
-  { kx, ky, cut, headEnd }: { kx: number; ky: number; headEnd: number; cut: (tall: number, x: number, y: number, at: number) => Framing },
-): Framing {
+  { kx, ky, cut, under, headEnd }: { kx: number; ky: number; under: number; headEnd: number; cut: (tall: number, x: number, y: number, at: number) => Cut },
+): Cut {
   const { width: w, data } = pixels;
   const height = rows.length * ky;
   const end = box.y + box.h;
@@ -292,7 +303,7 @@ function figureCut(
   const wanted = shape < 0.9 ? Math.min(140, (352 / size.w) * size.h) : 160 + 180 * standing;
   // What is over the head and the head itself, less of a standing figure than of a bust, end over the name.
   const head = (top - tip) * ky + size.h * (shape < 0.9 ? 0.6 : 0.5 - 0.33 * standing);
-  const air = tip > 0 ? AIR : 0;
+  const air = Math.max(tip > 0 ? AIR : 0, under);
   const detail = detailOf(pixels);
   // A wide one that the picture's foot cuts off is a close-up; the eyes are in its lower half, its crown counts as detail too.
   let face = end === rows.length && shape < 0.9 ? (EYES - 12 - air) / Math.max(1, detail(0.5) * height - tip * ky) : Infinity;
@@ -306,11 +317,11 @@ function figureCut(
   }
   const middle = shape > 1.3 && count ? sum / count : box.x + box.w / 2;
 
-  let placed!: Framing;
+  let placed!: Cut;
   for (const less of [1, 0.92, 0.84, 0.76]) {
     const s = scale * less;
     const tall = (end - tip) * ky * s;
-    const y = tall < FREE - 16 ? (FREE - tall) / 2 : air;
+    const y = Math.max(under, tall < FREE - 16 ? (FREE - tall) / 2 : air);
     /** How far the figure reaches right in the rows beside the X. */
     let right = 0;
     for (let row = tip; row < end; row++) {
