@@ -2015,7 +2015,14 @@ If the connection is lost on the way, close the window, reload the page or not: 
 
 ### A Travel Map
 
-A map whose **Grid scale** is set to **Miles** is a travel map. The whole party is one token there, which the app puts in the middle; drag it to where they start. In a 5E campaign you draw their way from it and press **Travel**.
+A map whose **Grid scale** is set to **Miles** is a travel map. The whole party is one token there, which the app puts in the middle. In a 5E campaign:
+
+1. Close the **Travel** card and drag the party to where they start.
+2. Open the card again with **Travel** in the toolbar, and draw from the party along the road. Or tap where the road bends.
+3. Press **Travel** in the card. **Travel time** opens the day first, for the pace, the food and who comes along.
+
+- **Drawn wrong?** A drag from any point of the route draws it anew from there. **Undo** takes back the last stroke.
+- **By hand:** dragging the party costs no time and no food, and the route you had drawn is gone. With a printed map on the table, draw and press **Travel** all the same, and the app keeps the time, the food and the place.
 
 - The party walks until the day's eight hours are over, until something comes, or until the way ends. Time passes with every walk, and the fog opens a mile and a half round their trail. Players see the trail, the party and the fog. The way ahead, the stops and the places you keep hidden are yours alone.
 - **Random encounters:** a random table of this name is rolled for each four hours begun, before they walk. A row that gives creatures always stops them. A row without creatures stops them too, unless it is empty or begins with "No", "None", "Nothing" or "Quiet".
