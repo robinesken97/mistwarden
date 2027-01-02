@@ -133,7 +133,7 @@ function roomFoot(): number {
 const roomBox = (): RoomBox => ({ x: GAP, y: GAP, width: window.innerWidth - 2 * GAP, height: roomFoot() - 2 * GAP });
 const asBox = (el: Element): RoomBox => { const { left, top, width, height } = el.getBoundingClientRect(); return { x: left, y: top, width, height }; };
 // Of two inside one another the outer: what a sheet holds runs on under its edge.
-const drawn = (selector: string, but?: Element | null) => Array.from(document.querySelectorAll(selector)).filter((el) => !(but && el.contains(but)) && !el.parentElement?.closest(selector) && !el.closest('.panel-away') && getComputedStyle(el).visibility !== 'hidden').map(asBox).filter((b) => b.width > 0 && b.height > 0);
+const drawn = (selector: string, but?: Element | null) => Array.from(document.querySelectorAll(selector)).filter((el) => !(but && el.contains(but)) && !el.parentElement?.closest(selector) && !el.closest('.panel-away, [inert]') && getComputedStyle(el).visibility !== 'hidden').map(asBox).filter((b) => b.width > 0 && b.height > 0);
 
 /**
  * What the card stands clear of, by level (cardPlace.ts): all of it and the table's other cards; the target with its panel, what
@@ -153,7 +153,8 @@ function keepClear(el: Element | null, box: Box | null, step: TourStep, practice
   const parts = !compact || !el || box?.map ? []
     : el.matches('[data-tour^="panel-"]') ? (step.parts ?? []).map((anchor) => findShown([anchor], pageDom)).filter((part) => part !== null).map(asBox)
       : [ringed(el)];
-  return [[...whole, ...brought, ...drawn(ON_MAP, el)], [...whole, ...brought], ...(parts.length > 0 ? [[...parts, ...brought]] : [])];
+  // The card a mouse resting on a token opens is clear too, where there is room.
+  return [[...whole, ...brought, ...drawn(`${ON_MAP}, [data-token-hover]`, el)], [...whole, ...brought], ...(parts.length > 0 ? [[...parts, ...brought]] : [])];
 }
 
 /**
@@ -310,7 +311,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
     if (!targets || !step || !card) return;
     // The shot or the spell's area is in hand: the map is pressed next.
     const drawing = document.querySelector(DRAWS) !== null;
-    const el = findShown(spot && (choosing || drawing) ? ['map'] : targets.includes('map') ? [COMBAT_CARD, ...(brings && !used ? [brings] : []), ...targets] : targets, pageDom);
+    const el = spot && drawing ? document.querySelector('[data-tour~="map"]') : findShown(spot && choosing ? ['map'] : targets.includes('map') ? [COMBAT_CARD, ...(brings && !used ? [brings] : []), ...targets] : targets, pageDom);
     // While its menu is open no ring runs round it, and the card leaves its side.
     const next = el && !el.matches('[aria-haspopup][aria-expanded="true"]') ? boxOf(el, compact) : null;
     if (next) found.current = true;
@@ -336,10 +337,11 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
     if (opens && hand === false) setHand(null);
     // Over the tabs at the screen's foot rather than over what it asks to press.
     const tall = { ...room, height: window.innerHeight - 2 * GAP };
+    const least = (as: Shape) => leastPlace(as === 'open' ? wish : corner, sizes.current[as], room, all);
     // Folded by itself it keeps its task, whatever it then covers.
-    const fits: Shape = opens ? 'open' : free('task') ? 'task' : free('slim') ? 'slim' : free('task', tall) ? 'task' : 'slim';
+    const fits: Shape = opens ? 'open' : free('task') ? 'task' : free('slim') ? 'slim' : free('task', tall) ? 'task' : least('slim').covers < least('task').covers ? 'slim' : 'task';
     const as = hand === null ? fits : hand ? 'line' : 'open';
-    const at = as === 'open' ? opens ?? leastPlace(wish, sizes.current.open, room, all) : free(as) ?? free(as, tall) ?? leastPlace(corner, sizes.current[as], room, all);
+    const at = as === 'open' ? opens ?? least(as).at : free(as) ?? free(as, tall) ?? least(as).at;
     if (!same(stand, { at, shape: fits })) setStand({ at, shape: fits });
   });
   // Before the browser draws: the card's size and what it holds may have changed. A few rounds between two looks at the
@@ -418,7 +420,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
       >
         <div className={folded ? 'flex items-center gap-u4' : cn('flex items-center gap-u12', DIALOG_HEAD_LINE)}>
           {!folded && <TitleTile icon={Signpost} />}
-          <h2 id={titleId} className={folded ? 'min-w-0 flex-1 break-words px-u12 font-body text-base font-semibold text-ink [text-box:trim-both_cap_alphabetic]' : cn('min-w-0 flex-1 break-words', CARD_TITLE_CLASS)}>{step.title}</h2>
+          <h2 id={titleId} className={folded ? 'min-w-0 flex-1 break-words px-u12 py-u16 font-body text-base font-semibold text-ink [text-box:trim-both_cap_alphabetic]' : cn('min-w-0 flex-1 break-words', CARD_TITLE_CLASS)}>{step.title}</h2>
           <button
             type="button"
             onClick={() => setHand(!folded)}
