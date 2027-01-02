@@ -53,6 +53,7 @@ import {
   clipOutFog, punchOutFog,
   drawTokens,
   drawCoverage,
+  sightBox,
   compositeHolds,
   drawAllDark,
   drawDynamicLighting,
@@ -3092,7 +3093,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             lastExploredSourceRef.current = { composite: lightingCompositeRef.current, explored };
             // Pixels that cannot be read back cost the report, not the darkness just drawn.
             try {
-              const seen = exploredPartsFromCoverage(lightCoverageOffscreenRef.current, explored, exploredScratchRef);
+              const seen = exploredPartsFromCoverage(lightCoverageOffscreenRef.current, explored, exploredScratchRef, undefined, sightBox(myTokens, rule.vision.tokenSight, viewport));
               // Explored ground is its person's: what they see only through a character they stand in for is not theirs to keep.
               const own = (t: Token) => viewerOwn(t) && t.controlledBy === exploringAs;
               if (seen && tokens.some((t) => viewerOwn(t) && !own(t))) {

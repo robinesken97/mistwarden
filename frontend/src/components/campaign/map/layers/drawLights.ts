@@ -306,6 +306,24 @@ function fogShadows(from: Pt, fog: readonly AreaOutline[], far: number): Pt[][] 
   return fog.some((o) => pointInArea(o, from)) ? 'all' : fog.map((o) => darknessShadow(from, o, far));
 }
 
+/** The box nothing of the coverage lies outside of: each viewer's line of sight, its blindsight, which goes through walls, and its own square. */
+export function sightBox(myTokens: readonly Token[], tokenSight: readonly VisionSource[], viewport: Viewport): { left: number; top: number; right: number; bottom: number; width: number; height: number } {
+  const { w: width, h: height } = mapSizePx(viewport);
+  const box = { left: width, top: height, right: 0, bottom: 0, width, height };
+  const add = (x: number, y: number, by = 0) => {
+    box.left = Math.min(box.left, x - by);
+    box.right = Math.max(box.right, x + by);
+    box.top = Math.min(box.top, y - by);
+    box.bottom = Math.max(box.bottom, y + by);
+  };
+  for (const { poly } of tokenSight) for (const p of poly.points) add(p.x, p.y);
+  for (const token of myTokens) {
+    const { x, y } = tokenCentre(token, viewportFrame(viewport));
+    add(x, y, Math.max((Math.max(token.size.width, token.size.height) / 2) * viewport.gridSize, sensesOf(token, viewport.gridSize).blindsightPx ?? 0));
+  }
+  return box;
+}
+
 /** Which lights glow on the map as this viewer has it: with fog, only those whose middle one of the viewers sees past it. */
 function glowingLights(state: LightingDrawState): readonly boolean[] | undefined {
   const { fog = [] } = state;

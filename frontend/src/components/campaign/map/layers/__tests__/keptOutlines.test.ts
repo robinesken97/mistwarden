@@ -9,7 +9,7 @@ import type { LightSource, WallSegment } from '@/types/walls';
 import type { Token } from '@/types';
 import { recordDrawing, type Call } from '@/test/recordingCanvas';
 import { createVisionCache, type VisionState } from '../../vision';
-import { drawDynamicLighting } from '../drawLights';
+import { drawDynamicLighting, sightBox } from '../drawLights';
 import type { Viewport } from '../types';
 
 const drawn = recordDrawing();
@@ -124,5 +124,18 @@ describe('the clip of the flames', () => {
     const points = vision.tokenSight[0].poly.points.length;
     expect(made.filter((p) => p.lineTo.mock.calls.length === points - 1).length).toBeLessThanOrEqual(2);
     vi.unstubAllGlobals();
+  });
+});
+
+describe('the box of what can be seen', () => {
+  it('holds the line of sight, the own square and blindsight, which goes through walls', () => {
+    const room = [wall('n', 130, 150, 370, 150), wall('s', 130, 350, 370, 350), wall('e', 350, 130, 350, 370), wall('w', 150, 130, 150, 370)];
+    const box = (token: Token) => { const { tokenSight } = createVisionCache().compute([token], [], room, view()); return sightBox([token], tokenSight, view()); };
+    const plain = box(viewer(4, 4));
+    expect(plain).toMatchObject({ width: 1000, height: 1000 });
+    for (const [side, at] of [['left', 150], ['top', 150], ['right', 350], ['bottom', 350]] as const) expect(plain[side]).toBeCloseTo(at, -1);
+    // Six squares round its middle at 225.
+    expect(box(viewer(4, 4, { blindsightRadius: 6 }))).toMatchObject({ left: -75, top: -75, right: 525, bottom: 525 });
+    expect(sightBox([viewer(4, 4, { visionEnabled: false })], [], view())).toMatchObject({ left: 200, right: 250, top: 200, bottom: 250 });
   });
 });
