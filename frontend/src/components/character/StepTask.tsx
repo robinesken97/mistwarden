@@ -23,7 +23,7 @@ export function Task({ title, children, end, warnings = [], undo }: { title: str
         </div>
         {!warnings.length && <p className={cn(PROSE, 'mt-3 max-w-[60rem]')}>{children}</p>}
       </div>
-      {warnings.length > 0 && undo && <Button type="button" variant="soft" onClick={undo}>Undo</Button>}
+      {warnings.length > 0 && undo && <Button type="button" variant="soft" onClick={undo} className="sm:max-lg:self-start">Undo</Button>}
       {end && <div className="ml-auto flex shrink-0 items-center gap-4 max-lg:ml-0 max-lg:flex-wrap max-lg:justify-between">{end}</div>}
     </div>
   );

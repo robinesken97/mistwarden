@@ -183,7 +183,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, className: cls
             <span className="flex items-center gap-1.5 sm:gap-2">{BASE}<span className={cn(CAP, 'font-bold')}>{state.base[a]}</span></span>
             {buy(a, 1)}
           </span>
-          <span className={cn(CAP, 'text-sm text-ink-muted')}>{`Costs ${points(POINT_BUY_COST[state.base[a]])}`}</span>
+          <span className={cn(CAP, 'mt-px text-sm text-ink-muted')}>{`Costs ${points(POINT_BUY_COST[state.base[a]])}`}</span>
         </>
       );
     }
@@ -224,7 +224,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, className: cls
                 className="relative flex items-center gap-2 before:absolute before:-inset-x-3 before:-inset-y-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand">
                 <AbilityWord ability={a} size={16} className={cn(CAP, 'text-ink!')} />
                 {main.has(a) && <span className={cn(CAP, 'text-sm font-semibold text-brand-ink')}>Main</span>}
-                <ChevronDown className={cn('size-4 text-ink-muted', uses && 'rotate-180')} aria-hidden="true" />
+                <ChevronDown className={cn('-ml-0.5 size-4 text-ink-muted', uses && 'rotate-180')} aria-hidden="true" />
               </button>
               {/* Beside each other on a low window, so the six tiles stand whole with their controls. */}
               <span className="contents short:flex short:items-center short:gap-2">
@@ -253,7 +253,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, className: cls
   const terms: readonly Term[] = uses
     ? abilityUses(clsName).map(([a, text]) => [capital(a), nameSymbol(a, { what: 'ability' }), text])
     : [
-      ['Modifier', <Dices key="i" aria-hidden="true" />, 'The big number. It is added to d20 rolls: a total of 10 or 11 gives +0, every 2 more give +1, 8 or 9 gives\u00a0−1.'],
+      ['Modifier', <Dices key="i" aria-hidden="true" />, 'The big number, added to d20 rolls: +0 at 10 or 11, +1 at 12 or 13, −1 at 8 or\u00a09.'],
       ['Total', <Sigma key="i" aria-hidden="true" />, `The number under it: your base and the ${words.one} bonus together.`],
       ['Base', <PencilLine key="i" aria-hidden="true" />, 'The number at the bottom, which you set here.'],
     ];
