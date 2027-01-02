@@ -62,6 +62,20 @@ describe('pictureCut', () => {
     expect(at(spear, 60 / 96, 0, 50 / 96).y).toBeLessThan(117);
     // Cut by its own source there is no air to keep.
     expect(at(pictureCut(guard(0), 600, 960), 60 / 96, 0, 0).y).toBeCloseTo(0, 0);
+    // Under a sheet's handle both begin below it.
+    for (const from of [10, 0]) {
+      const cut = pictureCut(guard(from), 600, 960, null, { top: 124, right: -100, under: 30 });
+      expect(at(cut, 60 / 96, 0, from / 96).y + (cut.drop ?? 0) * BANNER.height).toBeCloseTo(30, 0);
+    }
+  });
+
+  it('begins a painting, and the art inside a disc\'s rim, under a sheet\'s handle', () => {
+    const scene = picture(96, 96, (x, y) => [(x * 53 + y * 91) % 256, (x * 31) % 256, (y * 17) % 256, 255]);
+    for (const art of [scene, picture(96, 96, (x, y) => (disc(x, y) ? SKIN : CLEAR))]) {
+      const cut = pictureCut(art, 512, 512, null, { top: 124, right: -100, under: 37 });
+      const begins = at(cut, 1, 0, cut.disc ? cut.disc.y - cut.disc.ry : 0).y + (cut.drop ?? 0) * BANNER.height;
+      expect(Math.abs(begins - 30)).toBeLessThan(4);
+    }
   });
 
   it('moves a wide beast aside from the X, or draws it smaller', () => {
