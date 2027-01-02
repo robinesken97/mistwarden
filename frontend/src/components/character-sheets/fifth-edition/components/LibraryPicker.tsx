@@ -25,6 +25,7 @@ import Modal, { OVER_FOOTER } from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import { BlockHeader, Hint } from '@/components/ui/Block';
 import { queryKeys, useCampaignItemsQuery, useCampaignSpellsQuery } from '@/hooks/queries';
+import { useRowsNear } from '@/hooks/useRowsNear';
 import { cn } from '@/utils/cn';
 import { apiErrorMessage } from '@/utils/errors';
 import { levelInWords, spellOnClassList } from '@/utils/spells';
@@ -74,8 +75,8 @@ interface Row {
   symbol?: ReactElement | (SpellSymbolSpec & { fill?: string; glyph?: string });
   tone?: RingKind;
   mark?: SheetRowProps['mark'];
-  /** What a press on the row opens in place; it does not add the row. */
-  details?: ReactElement | SheetDetails;
+  /** What a press on the row opens in place; it does not add the row. A function is asked only for a row that is drawn: a library has thousands. */
+  details?: ReactElement | SheetDetails | (() => SheetDetails);
   /** In a picker that `toggles`: the row is picked (filled, a check button that takes it back). */
   chosen?: boolean;
   /** The row's action cannot be pressed (its prerequisite is unmet, or the count is full: the picker's count line says so once for the list). */
@@ -206,7 +207,7 @@ export function ItemPicker({ campaignId, onClose, onDone, onPick, title = 'Add i
         group: capital(i.kind),
         symbol: <SymbolGlyph src={itemSymbol(i.kind, i).src} className="size-5 text-ink" />,
         tone: i.kind === 'potion' && libraryItemFacts(i).useRoll ? 'helps' as const : undefined,
-        details: { facts: itemDetailFacts(i, trackEncumbrance), actions: <ItemText campaignId={campaignId} item={i} />, source: itemSourceLine(i, titles) },
+        details: () => ({ facts: itemDetailFacts(i, trackEncumbrance), actions: <ItemText campaignId={campaignId} item={i} />, source: itemSourceLine(i, titles) }),
       }))}
       onPick={(id) => onPick(items.find((i) => i.id === id)!)}
       onClose={onClose}
@@ -299,7 +300,7 @@ export function SpellPicker({ campaignId, onClose, onDone, onPick, maxLevel = 9,
         symbol: <SpellSymbol row={{ spell: s, linked: s } as unknown as SpellsRow} />,
         tone: ringOf(s),
         mark: markOf(s.castingTime),
-        details: { facts: spellFacts(s), actions: <SpellText campaignId={campaignId} spell={s} />, source: spellSourceLine(s, titles) },
+        details: () => ({ facts: spellFacts(s), actions: <SpellText campaignId={campaignId} spell={s} />, source: spellSourceLine(s, titles) }),
         ...rowState?.(s),
       }))}
       onPick={(id, group) => onPick(spells.find((s) => s.id === id)!, group)}
@@ -366,7 +367,8 @@ export function PickerDialog({ campaignId, title, subtitle, icon, what, search, 
   // A list without groups has one head too, with its count ("All options").
   const groupless = !rows.some((r) => r.group);
   const headed = groupless ? rows.map((r) => ({ ...r, group: `All ${what}` })) : rows;
-  const byGroup = grouped(headed.slice(0, SHOWN_MAX));
+  const near = useRowsNear(shownRows.length, search);
+  const byGroup = grouped(headed.slice(0, near.drawn));
   // A spell that stands under two groups says its group in the names of its buttons (a screen reader reads no region before each).
   const twice = new Set(shownRows.filter((r, i) => shownRows.findIndex((o) => o.id === r.id) !== i).map((r) => r.id));
   // The refusal, an alert, takes the place of what the last pick said.
@@ -486,6 +488,7 @@ export function PickerDialog({ campaignId, title, subtitle, icon, what, search, 
                 const shown = !!r.details && open.has(rk);
                 const where = twice.has(r.id) && group ? ` (${group})` : '';
                 const parts = typeof r.parts === 'function' ? r.parts(shown) : r.parts ?? (r.meta ? [r.meta] : []);
+                const details = typeof r.details === 'function' ? r.details() : r.details;
                 const glyph = isValidElement(r.symbol);
                 return (
                   <li key={r.id} className={cn('border-t border-hairline [&:has(>[data-open])]:border-transparent [&:has(>[data-open])+li]:border-transparent',
@@ -503,7 +506,7 @@ export function PickerDialog({ campaignId, title, subtitle, icon, what, search, 
                       parts={parts}
                       open={shown}
                       onToggle={r.details ? () => toggle(rk) : undefined}
-                      details={isValidElement(r.details) ? { actions: r.details } : r.details as SheetDetails | undefined}
+                      details={isValidElement(details) ? { actions: details } : details as SheetDetails | undefined}
                       // Chosen where the pick closes the dialog: the check alone. Else one button, so the keyboard stays on it as it turns into its take-back.
                       trailing={chosen && !toggles ? (
                         <span className="flex w-20 justify-center"><Check className="size-5 text-brand-ink" strokeWidth={2} aria-hidden="true" /><span className="sr-only">Chosen</span></span>
@@ -525,6 +528,7 @@ export function PickerDialog({ campaignId, title, subtitle, icon, what, search, 
           </section>
           );
         })}
+        {near.drawn < shownRows.length && <div ref={near.end} />}
         {rows.length > SHOWN_MAX && (
           <p className="py-2 text-center text-sm text-ink-muted">Showing {SHOWN_MAX} of {rows.length}. Search to narrow the list.</p>
         )}

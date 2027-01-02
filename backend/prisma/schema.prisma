@@ -243,6 +243,11 @@ model Campaign {
   // Chat Settings
   chatCooldownEnabled Boolean @default(false)
   chatCooldownSeconds Int     @default(5)
+  // Mistwarden, 2027-01-01: show older messages to new players. Off, whoever is
+  // not the GM reads chat and rolls from their own joinedAt on
+  // (utils/logVisibility.ts historyFrom), and what they wrote or were whispered
+  // before. On for campaigns made before it.
+  showOlderMessages   Boolean @default(false)
 
   // Mistwarden, 2026-12-26: hours without play after which an open session ends
   // by itself (services/sessionEnd.ts). 0: never.
@@ -443,8 +448,10 @@ model Campaign {
   moods               AtmosphereMood[]
   tables              CampaignTable[]
   timeClocks          TimeClock[]
+  travelWalks         TravelWalk[]
   itemSecrets         ItemSecret[]
   sourceOverrides     CampaignSource[]
+  shownEntries        CampaignShownEntry[]
   deathSaveProposals  DeathSaveProposal[]
   triggerCards        TriggerCard[]
   activeEffects       ActiveEffect[]
@@ -1012,11 +1019,18 @@ model Map {
   weather        Json?
   shelteredAreas Json  @default("[]")
 
+  // Mistwarden, 2027-01-01: the journey on a travel map (utils/travelMap.ts MapTravel): the trail everyone sees, and the DM's
+  // route, stop, day and last scene. Null on every other map.
+  travel     Json?
+  // The travel map a scene was opened from, { mapId, name } (routes/mapTravel.ts). The DM's alone.
+  travelFrom Json?
+
   // Metadata
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   // Relations
+  travelWalks     TravelWalk[]
   activeCampaigns Campaign[]       @relation("CurrentMap")
   explorations    MapExploration[]
   drawings        MapDrawing[]
@@ -1446,6 +1460,9 @@ model CreatureTemplate {
   campaignId  String? // null = available globally, set = campaign-specific
   campaign    Campaign? @relation(fields: [campaignId], references: [id], onDelete: Cascade)
 
+  /// A server row's own DM only mark: true hides it from players, false shows it whatever its source says, null follows the source (services/librarySources.ts). Left out of every read that does not ask for it
+  dmOnly Boolean?
+
   // Metadata
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1527,6 +1544,8 @@ model SpellTemplate {
   castingTimeKind    String?
   /// The classes whose spell list has it ("Wizard"), as the SRD seed or an import's Classes field gives them; empty for none known
   classes            String[]    @default([])
+  /// A server row's own DM only mark: true hides it from players, false shows it whatever its source says, null follows the source (services/librarySources.ts). Left out of every read that does not ask for it
+  dmOnly             Boolean?
   createdAt          DateTime    @default(now())
   updatedAt          DateTime    @updatedAt
 
@@ -1565,6 +1584,8 @@ model ClassTemplate {
   shorts       Json        @default("{}")
   /// A key of the class symbols (validators/classes.ts CLASS_ICONS); null shows the name's own or the generic one
   icon         String?
+  /// A server row's own DM only mark: true hides it from players, false shows it whatever its source says, null follows the source (services/librarySources.ts). Left out of every read that does not ask for it
+  dmOnly       Boolean?
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
@@ -1591,6 +1612,8 @@ model SubclassTemplate {
   featureTexts Json        @default("{}")
   /// Feature name to its own short line, one sentence; withheld with featureTexts
   shorts       Json        @default("{}")
+  /// A server row's own DM only mark: true hides it from players, false shows it whatever its source says, null follows the source (services/librarySources.ts). Left out of every read that does not ask for it
+  dmOnly       Boolean?
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
@@ -1672,6 +1695,8 @@ model ItemTemplate {
   baseItemId          String?
   baseItem            ItemTemplate?  @relation("ItemOverride", fields: [baseItemId], references: [id], onDelete: SetNull)
   overrides           ItemTemplate[] @relation("ItemOverride")
+  /// A server row's own DM only mark: true hides it from players, false shows it whatever its source says, null follows the source (services/librarySources.ts). Left out of every read that does not ask for it
+  dmOnly              Boolean?
   createdAt           DateTime       @default(now())
   updatedAt           DateTime       @updatedAt
 
@@ -1699,6 +1724,8 @@ model LibrarySource {
   edition    String   @default("2014")
   /// The SRD, which the server seeds itself
   builtIn    Boolean  @default(false)
+  /// The administrator keeps the source's rows from players, those imported later too; a row's own dmOnly goes before it
+  dmOnly     Boolean  @default(false)
   importedAt DateTime @default(now())
 
   campaignOverrides CampaignSource[]
@@ -1725,6 +1752,18 @@ model CampaignSource {
 
   @@id([campaignId, tag])
   @@index([tag])
+}
+
+/// Mistwarden, 2027-01-01: a DM only row of the instance's library that a
+/// campaign's DM shows the players there (services/librarySources.ts). An item
+/// has none: the campaign's own version of it is shown or hidden.
+model CampaignShownEntry {
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  /// The id of the row, of any kind; one of a deleted row finds nothing
+  entryId    String
+
+  @@id([campaignId, entryId])
 }
 
 // ============================================
@@ -1812,10 +1851,13 @@ model SystemSettings {
   timezone     String @default("UTC")
 
   // User Registration Settings
-  allowRegistration    Boolean @default(false)
-  requireAdminApproval Boolean @default(true)
+  allowRegistration         Boolean @default(false)
+  requireAdminApproval      Boolean @default(true)
   // Mistwarden, 2027-01-01: whether a live invitation link may create an account while allowRegistration is off
   inviteLinksCreateAccounts Boolean @default(true)
+
+  // Mistwarden, 2027-01-01: whether every signed-in user may create a campaign, and so be a DM; off, only administrators
+  usersCreateCampaigns      Boolean @default(true)
 
   // Appearance
   themeId           String  @default("mistwarden")
@@ -1933,6 +1975,8 @@ model SpeciesTemplate {
   shorts       Json        @default("{}")
   /// A key of the species symbol an administrator picked (validators/characterOptions.ts, SPECIES_ICONS), null for its own. No Prisma enum, so a new drawing is no migration.
   icon         String?
+  /// A server row's own DM only mark: true hides it from players, false shows it whatever its source says, null follows the source (services/librarySources.ts). Left out of every read that does not ask for it
+  dmOnly       Boolean?
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
@@ -1961,6 +2005,8 @@ model BackgroundTemplate {
   featureTexts Json        @default("{}")
   /// Feature name to its own short line, one sentence; withheld with featureTexts
   shorts       Json        @default("{}")
+  /// A server row's own DM only mark: true hides it from players, false shows it whatever its source says, null follows the source (services/librarySources.ts). Left out of every read that does not ask for it
+  dmOnly       Boolean?
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
@@ -1991,6 +2037,8 @@ model FeatTemplate {
   shorts       Json        @default("{}")
   /// A key of the feat symbol an administrator picked (validators/characterOptions.ts, FEAT_ICONS), null for its own. No Prisma enum, so a new drawing is no migration.
   icon         String?
+  /// A server row's own DM only mark: true hides it from players, false shows it whatever its source says, null follows the source (services/librarySources.ts). Left out of every read that does not ask for it
+  dmOnly       Boolean?
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
@@ -2054,14 +2102,34 @@ model TimeClock {
   campaignId String
   campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
 
-  /// "stable:<characterId>", "light:<tokenId>" or "potion:<characterId>"
+  /// "stable:<characterId>", "light:<tokenId>", "light:<characterId>:<gear>" (lit from the inventory), "potion:<characterId>" or "save:<characterId or tokenId>:<affliction>"
   key     String
-  /// Stable: the minutes left of the 1d4 hours. Light: the minutes burned. Potion: the minutes it may still work.
+  /// Stable: the minutes left of the 1d4 hours. Light: the minutes burned. Save: the minutes since a poison's daily save last came due. Potion: the minutes it may still work.
   minutes Int
   /// Light: which gear burns; another one starts over. Potion: which.
   source  String @default("")
 
   @@id([campaignId, key])
+}
+
+/// Mistwarden, 2027-01-01: one walk on a travel map (services/travelMap.ts), by the day's id the DM's page sent: the same id again
+/// answers it and walks nothing. Server only, in no answer and no export.
+model TravelWalk {
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  dayId      String
+  mapId      String
+  map        Map      @relation(fields: [mapId], references: [id], onDelete: Cascade)
+
+  /// The day as it is worked out for the characters (services/travelMap.ts WalkedDay), for a repeat
+  day  Json
+  /// What the walk changed, as it was before, for taking it back (services/travelUndo.ts); null once that is over
+  undo Json?
+
+  createdAt DateTime @default(now())
+
+  @@id([campaignId, dayId])
+  @@index([mapId])
 }
 
 model CampaignTable {

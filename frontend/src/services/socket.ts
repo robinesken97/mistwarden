@@ -205,7 +205,7 @@ export type ItemAck<T> = ({ ok: true; warning?: string } & T) | { ok: false; err
 export type AmmoSpentAck = ItemAck<{ spent: boolean; ammoIndex: number | null; ammoName: string | null; left: number; /** The offer's piece was taken before. */ repeated?: true }>;
 export type AmmoRecoveredAck = ItemAck<{ recovered: AmmoRecovered[] }>;
 /** `done` false: it did nothing, as `warning` says. */
-export type GearUsedAck = ItemAck<{ done: boolean; spent: boolean; left: number; /** The gear used. */ item?: string; /** Answered from memory: the earlier use counted. */ repeated?: true }>;
+export type GearUsedAck = ItemAck<{ done: boolean; spent: boolean; left: number; /** The gear used. */ item?: string; /** What a healing potion's dice gave. */ rolled?: number; /** The hit points its drinker got: for the DM and who plays the drinker. */ healed?: number; /** Answered from memory: the earlier use counted. */ repeated?: true }>;
 export type ItemCastAck = ItemAck<ItemCast & { spent: boolean; left: number | null; lastChargeD20: boolean }>;
 export type ScrollReadAck = ItemAck<ScrollReading & { spell: string; level: number; usedUp: boolean; check?: { total: number; dc: number } }>;
 /** How long a drawing, an erase or a clear waits for its answer. */
@@ -234,6 +234,22 @@ type SocketIoListener = (...args: unknown[]) => void;
 /** The server's answer to a socket whose sign-in it does not accept. */
 function isSignInRefusal(error: unknown): boolean {
   return typeof error === 'object' && error !== null && (error as { message?: unknown }).message === 'Unauthorized';
+}
+
+/**
+ * Keeps the walls and lights each `map.changed` of one connection carries, and puts them into the next ones that come
+ * without: the server leaves out what it last sent this connection for the same map, unchanged (backend
+ * websocket/shared.ts withoutKept), which on a large map is nearly all of it. The same list goes in again, so what is
+ * worked out from the walls sees that they are the same.
+ */
+export function fillKeptWalls(): (data: { mapData: CampaignMap }) => void {
+  let kept: Pick<CampaignMap, 'id' | 'wallSegments' | 'lights'> | null = null;
+  return ({ mapData }) => {
+    const held = kept?.id === mapData.id ? kept : null;
+    mapData.wallSegments ??= held?.wallSegments;
+    mapData.lights ??= held?.lights;
+    kept = { id: mapData.id, wallSegments: mapData.wallSegments, lights: mapData.lights };
+  };
 }
 
 class SocketClient {
@@ -391,6 +407,11 @@ class SocketClient {
         randomizationFactor: 0.5,
       });
 
+      // Before every listener: the walls and lights the server leaves out of
+      // a map because this page has them (`keepsWalls` below) are put back,
+      // so nothing else of the page knows of it.
+      this.socket.on('map.changed', fillKeptWalls());
+
       // Re-attach application listeners to the new socket. Without this every
       // component subscription registered before a reconnect is lost — see the
       // note on `listeners` above.
@@ -422,7 +443,7 @@ class SocketClient {
           return;
         }
 
-        this.socket.emit('authenticate', { campaignId });
+        this.socket.emit('authenticate', { campaignId, keepsWalls: true });
       });
 
       // Connection error
@@ -685,8 +706,8 @@ class SocketClient {
     return this.askFor<AmmoRecoveredAck>('item.ammo.recover', { characterId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
-  /** Use a healer's kit or an antitoxin on the character or the creature of `targetTokenId`, or coat `weapon` with an injury poison: the server counts the use. */
-  applyItem(data: { characterId: string; itemIndex: number; itemName: string; targetTokenId?: string; weapon?: string; /** A poison as the bonus action (Fast Hands). */ slot?: 'action' | 'bonus'; /** A hooded lantern: how it is left. */ light?: 'lit' | 'hooded' | 'out'; spend?: boolean; /** A weapon reloaded, or fire sprayed at `targetTokenId` (the house rule `firearms`). */ fire?: 'reload' | 'spray'; /** The same again after no answer came: nothing is counted twice. */ requestId?: string }): Promise<GearUsedAck> {
+  /** Use a healer's kit, an antitoxin or a healing potion on the character or the creature of `targetTokenId`, light a torch, a candle or a lamp, or coat `weapon` with an injury poison: the server counts the use. */
+  applyItem(data: { characterId: string; /** Left out only to put out what the gear lit (`light: 'out'`). */ itemIndex?: number; itemName?: string; targetTokenId?: string; weapon?: string; /** A poison as the bonus action (Fast Hands). */ slot?: 'action' | 'bonus'; /** A hooded lantern, a torch, a candle or a lamp: how it is left (`hooded`: the lantern alone). */ light?: 'lit' | 'hooded' | 'out'; /** A healing potion's total, rolled with real dice. */ typed?: { total: number }; spend?: boolean; /** A weapon reloaded, or fire sprayed at `targetTokenId` (the house rule `firearms`). */ fire?: 'reload' | 'spray'; /** The same again after no answer came: nothing is counted twice. */ requestId?: string }): Promise<GearUsedAck> {
     return this.askFor<GearUsedAck>('item.use', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server. Check the inventory before you try again.');
   }
 
@@ -1270,7 +1291,7 @@ class SocketClient {
   }
 
   /** Real dice: what the server would roll for a check, for the number window; the same request with `typed` then makes it. */
-  askThrow(event: 'stealth.roll' | 'effect.escape' | 'effect.dispel', data: object): Promise<AskedThrow> {
+  askThrow(event: 'stealth.roll' | 'effect.escape' | 'effect.dispel' | 'door.try', data: object): Promise<AskedThrow> {
     return this.askFor<Extract<AskedThrow, { ok: true }>>(event, { ...data, ask: true }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
@@ -1486,7 +1507,12 @@ class SocketClient {
     this.addListener('combat.area', callback);
   }
 
-  /** An attack or a spell ended the hiding this member rolled for this token (backend services/stealth.ts endHiding). */
+  /** The Stealth total this member rolled for a token, as it is kept; those that stand come again with `reactions.request_state`. */
+  onStealthKept(callback: EventCallback<{ tokenId: string; mapId: string; total: number }>) {
+    this.addListener('stealth.kept', callback);
+  }
+
+  /** The hiding this member rolled for this token is over: an attack, a spell, the DM or another map ended it (backend services/stealth.ts). */
   onStealthEnded(callback: EventCallback<{ tokenId: string }>) {
     this.addListener('stealth.ended', callback);
   }
@@ -1731,9 +1757,9 @@ class SocketClient {
     return this.askFor<DoorKnockAck>('door.knock', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
-  /** A player forces or picks a locked door (`door.try`). The door comes as `wall:updated`; what the table is to be told of the try goes to the `error` listeners, as a refusal does. */
-  async tryDoor(doorId: string, how: 'force' | 'pick'): Promise<void> {
-    const answer = await this.askAndSayRefusal<{ ok: true; opened: boolean; total: number; warning?: string }>('door.try', { doorId, how, requestId: randomId() });
+  /** A player forces or picks a locked door (`door.try`), `typed` the total thrown with real dice. The door comes as `wall:updated`; what the table is to be told of the try goes to the `error` listeners, as a refusal does. */
+  async tryDoor(doorId: string, how: 'force' | 'pick', typed?: TypedRoll): Promise<void> {
+    const answer = await this.askAndSayRefusal<{ ok: true; opened: boolean; total: number; warning?: string }>('door.try', { doorId, how, requestId: randomId(), ...(typed && { typed }) });
     if (!answer.ok) return;
     const said = answer.opened ? (how === 'pick' ? 'The lock is open.' : 'The door gives way.') : `The door holds (${answer.total}).`;
     for (const callback of this.listeners.get('error') ?? []) (callback as (data: { message: string }) => void)({ message: answer.warning ? `${said} ${answer.warning}` : said });

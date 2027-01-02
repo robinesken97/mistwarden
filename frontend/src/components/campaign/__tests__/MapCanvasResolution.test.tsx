@@ -178,11 +178,13 @@ class RecordingResizeObserver {
 
 /** The listeners on each media query, by query. */
 const media = new Map<string, Set<() => void>>();
+/** Whether the page is asked for less motion. */
+let lessMotion = false;
 function fakeMatchMedia(query: string): MediaQueryList {
   const listeners = media.get(query) ?? new Set<() => void>();
   media.set(query, listeners);
   const mql = {
-    matches: false,
+    matches: lessMotion && query.includes('prefers-reduced-motion'),
     media: query,
     onchange: null,
     addEventListener: (_type: string, fn: () => void) => { listeners.add(fn); },
@@ -468,6 +470,10 @@ describe("a player's fog and darkness while the map moves", () => {
   const drawn = () => layers().map((c) => drawing.take(c).length > 0);
   /** Every frame the drawing takes until it rests. */
   const settle = async () => { for (let i = 0; i < 6; i++) await nextFrame(); drawn(); };
+  // The fog's mist stands still: drifting, it draws the top layer again about every 100 ms, on a slow machine also in the
+  // frame a test says nothing is drawn in.
+  beforeAll(() => { lessMotion = true; });
+  afterAll(() => { lessMotion = false; });
 
   beforeEach(async () => {
     h.set({

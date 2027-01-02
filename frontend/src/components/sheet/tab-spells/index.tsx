@@ -275,7 +275,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
 
       {/* Trimmed to the baseline: the head below then stands 28 px of ink under it, as drawn (bogen-offen 4-zauber). */}
       {preparing && room && !!named?.length && (
-        // 26 px: the parts' own -4 px margin and the symbol's air then make 24 px of ink under the tab band.
+        // 26 px: the parts' own -4 px margin and the symbol's air then make 24 px of ink under the tab bar.
         <div data-class-room="" role="status" className="parts-line mt-[1.625rem] text-sm">
           <span className="library-row-parts">
             {named.map(({ name }) => <span key={name}><OriginGlyph kind="class" name={name}>{`${name} ${room.counts.get(name) ?? 0} of ${maxOf(name)}`}</OriginGlyph></span>)}

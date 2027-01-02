@@ -6,6 +6,7 @@ import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import type { PoolConfig } from 'pg';
 import logger from '../utils/logger';
+import { WatchedPg } from './writeWatch';
 
 /**
  * Query parameters a Prisma database address may carry that the pg driver
@@ -123,7 +124,7 @@ export function createPrismaClient(url: string | undefined = process.env.DATABAS
   let adapter: PrismaPg;
   if (url) {
     const { pool, schema } = databaseConnectionSettings(url);
-    adapter = new PrismaPg(pool, {
+    adapter = new WatchedPg(pool, {
       schema,
       // An idle connection is dropped whenever PostgreSQL stops or restarts;
       // the pool opens a new one for the next query.
@@ -143,12 +144,22 @@ export function createPrismaClient(url: string | undefined = process.env.DATABAS
     // state, which holds hidden combatants. Mistwarden, 2026-12-14: and the
     // gallery's folder order. Mistwarden, 2026-12-23: and since when each
     // reader sees a picture or a document, which names the others.
-    // Mistwarden, 2026-12-26: and the DM's event prompts.
+    // Mistwarden, 2026-12-26: and the DM's event prompts. Mistwarden,
+    // 2027-01-01: and a library row's DM only mark, which says to a player
+    // whom it is shown that it is one (services/librarySources.ts).
     omit: {
       campaign: { sceneFolderOrder: true, galleryFolderOrder: true, combatState: true, combatChangedAt: true, eventPrompts: true },
       campaignMembership: { noteFolderOrder: true, scores: true },
       campaignDocument: { shownAt: true },
       galleryPicture: { shownAt: true },
+      creatureTemplate: { dmOnly: true },
+      spellTemplate: { dmOnly: true },
+      itemTemplate: { dmOnly: true },
+      classTemplate: { dmOnly: true },
+      subclassTemplate: { dmOnly: true },
+      speciesTemplate: { dmOnly: true },
+      backgroundTemplate: { dmOnly: true },
+      featTemplate: { dmOnly: true },
     },
     log: [
       ...(process.env.NODE_ENV === 'development' ? [{ emit: 'stdout' as const, level: 'query' as const }] : []),

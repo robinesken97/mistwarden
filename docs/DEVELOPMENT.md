@@ -73,7 +73,7 @@ cozyvtt/
 │   │   ├── types/         TypeScript type definitions
 │   │   └── utils/         Client-side helpers
 │   ├── e2e/               Playwright smoke tests against a running instance
-│   ├── scripts/           The panel geometry sweep (Playwright, run by hand)
+│   ├── scripts/           The panel geometry sweep, what a large map costs, the library's speed (Playwright, run by hand)
 │   └── public/            Static assets
 │
 ├── .github/               The CI workflow, Dependabot's settings and the issue templates
@@ -544,6 +544,60 @@ findings, which the primitives migration (`components/ui`) works through; CI run
 only `node scripts/geometry-sweep.mjs --selftest`, which checks that each rule
 still catches a made-up break.
 
+### What a large map costs
+
+Two scripts measure it on castles they make themselves (500, 2000 and 5000
+wall pieces, 100 lights), each in about a minute. Run them before and after a
+change to sight, lights, walls or what a token move sends:
+
+```bash
+cd backend    # one token move, from the drop to the last answer, at a table of six
+LOG_LEVEL=error DATABASE_URL=postgresql://cozyvtt:cozyvtt@localhost:55500/cozyvtt_test \
+  npx ts-node -T src/__tests__/helpers/measureMapSpeed.ts   # --top 30 names the functions
+cd frontend   # the page's polygons and what a move, a door, a light and a pan redo
+node scripts/measure-map-speed.mjs
+```
+
+The first needs a test database as the backend tests do, and removes what it
+made. Compare only numbers from the same machine.
+
+A fresh install hides what a server in long use feels. `serverSize.ts`, beside
+the first script, seeds one campaign of such a size (334 scenes, 1090
+creatures, 2640 assets and the rest, all made up), and a third script times
+what the pages ask for on a fresh install, on that size and on twice that. Run
+it before a release:
+
+```bash
+cd backend
+LOG_LEVEL=error DATABASE_URL=postgresql://cozyvtt:cozyvtt@localhost:55500/cozyvtt_test \
+  npx ts-node -T src/__tests__/helpers/measureServerSize.ts
+# a move on that campaign's largest scene
+LOG_LEVEL=error DATABASE_URL=postgresql://cozyvtt:cozyvtt@localhost:55500/cozyvtt_test \
+  npx ts-node -T src/__tests__/helpers/measureMapSpeed.ts --server 1 --walls 1486 --lights 137 --tokens 48
+```
+
+### Measuring the libraries
+
+Two scripts, run by hand, say how fast the lists are: the Library's, and the
+scenes, pictures, notes, gallery and playlists. The first fills its database
+with one campaign of the size of a real, well-used server
+(`backend/src/__tests__/helpers/measure-library-seed.ts` has the numbers), twice that
+with `--size double`, or a fresh install with `--size fresh`. Run it before a
+release, and before and after a change, on the same machine.
+
+```bash
+cd backend    # each list route, as the DM and as a player: time, database statements, bytes
+DATABASE_URL=postgresql://cozyvtt:cozyvtt@localhost:55500/cozyvtt_test \
+  npx ts-node -T src/__tests__/helpers/measure-library.ts      # --only creatures for some, --sql for each statement's time
+
+cd frontend   # the tabs, scenes, notes and the sheet's pickers while somebody types, on the sample pages
+npx vite --port 5199 &
+node scripts/measure-library.mjs --base http://localhost:5199 --many 667
+```
+
+The first empties the database of its rows again, and refuses one without
+`test` in its name, as the suite does.
+
 ### Checking sign-in by hand
 
 The automated suites cover sign-in from both ends: the backend's route tests
@@ -606,6 +660,12 @@ Some of those deserve a note:
   `scripts/tests/test_gm_wording.py` reads the prose of `README.md` and the
   user guides and fails on "GM" there. The stored value is `GM`, so code and
   the pages for developers use that. Code spans and fenced blocks are not read.
+- **Bold in a guide is a name of the app.** `scripts/tests/test_guide_names.py`
+  looks up every bold name of `README.md` and the user guides in the frontend's
+  source. Rename a button and it fails until the guides follow. A bold lead-in
+  that is no name ends in its full stop or colon inside the bold
+  (`**Who can read it.**`). `EXCEPTIONS` in the test lists the few others. It
+  does not know where in the app a name stands.
 - **A game system goes by its Mistwarden name.** `scripts/tests/test_system_names.py`
   fails on a tracked line or path that names a game, its publisher or its
   setting, outside the licence attribution lines, and on a game system value
@@ -821,6 +881,12 @@ Some of those deserve a note:
   route needs one line in its `ROWS`. The server-wide limit on every `/api`
   request is mounted by `createApp` ahead of every router; the same file
   checks it is there and fires it.
+- **Every route and live event has a named decision about who may use it.**
+  `campaignRoleGuards.e2e.test.ts` lists the routes by who they are open to,
+  and `everyEvent.integration.test.ts` places every event a live connection
+  listens for. A new one fails there until it is added, with what a stranger, a
+  player and the DM are answered. `secretsSweep.e2e.test.ts` and the leak sweep
+  read a new GET route by themselves.
 - **A limiter key that uses the client address passes it through
   `ipKeyGenerator`.** express-rate-limit 8 counts an IPv6 client by its /56
   network, and a custom `keyGenerator` that reads `req.ip` must call

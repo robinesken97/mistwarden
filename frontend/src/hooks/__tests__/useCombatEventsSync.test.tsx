@@ -36,7 +36,7 @@ const client = {
   onReactionResolved: vi.fn((cb: (r: { id: string }) => void) => handlers.set('reaction.resolved', cb)),
   ...Object.fromEntries(Object.entries({
     onCombatArea: 'combat.area', onCheckPrompt: 'check.prompt', onCheckAnswered: 'check.answered', onCheckOver: 'check.over', onCheckState: 'check.state', onRestOffer: 'rest.offer', onRestOver: 'rest.over', onEventPrompt: 'event.prompt', onEventPromptClosed: 'event.prompt.close',
-    onStealthEnded: 'stealth.ended', onLairTurn: 'initiative.lair', onLegendaryActions: 'initiative.legendary', onCreatureState: 'token.creature.state', onTurnUndeadCard: 'undead.turn.card', onTurnUndeadClosed: 'undead.turn.closed', onUndeadTurned: 'undead.turned',
+    onStealthKept: 'stealth.kept', onStealthEnded: 'stealth.ended', onLairTurn: 'initiative.lair', onLegendaryActions: 'initiative.legendary', onCreatureState: 'token.creature.state', onTurnUndeadCard: 'undead.turn.card', onTurnUndeadClosed: 'undead.turn.closed', onUndeadTurned: 'undead.turned',
   }).map(([method, event]) => [method, (cb: (data: never) => void) => handlers.set(event, cb)])),
   on: vi.fn((event: string, cb: (data: never) => void) => handlers.set(event, cb)),
   off: vi.fn((event: string) => handlers.delete(event)),
@@ -292,6 +292,16 @@ describe('hiding', () => {
     useHidden.setState({ pc: { mapId: 'm', total: 17 }, cat: { mapId: 'm', total: 9 } }, true);
     push('stealth.ended', { tokenId: 'pc' });
     expect(useHidden.getState()).toEqual({ cat: { mapId: 'm', total: 9 } });
+    useHidden.setState({}, true);
+  });
+
+  it('kept by the server is on the sheet of any page of its roller, and nothing of an earlier visit to the table stays', () => {
+    useHidden.setState({ cat: { mapId: 'm', total: 9 } }, true);
+    renderHook(() => useCombatEventsSync('c1'));
+    expect(useHidden.getState()).toEqual({});
+    push('stealth.kept', { tokenId: 'pc', mapId: 'm', total: 14 });
+    push('stealth.kept', { tokenId: 'pc', mapId: 'm', total: 18 });
+    expect(useHidden.getState()).toEqual({ pc: { mapId: 'm', total: 18 } });
     useHidden.setState({}, true);
   });
 });

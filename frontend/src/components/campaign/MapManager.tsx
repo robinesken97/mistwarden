@@ -64,6 +64,7 @@ import {
 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useCompactLayout } from '@/contexts/LayoutContext';
+import { sharedRows, useRowsNear } from '@/hooks/useRowsNear';
 import { useTableSwitch } from '@/hooks/useTableSwitch';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore, useTokenListIgnoringMovement } from '@/stores/gameStore';
@@ -86,6 +87,7 @@ import SceneCopyDialog, { type SceneCopyKind } from './SceneCopyDialog';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import MoveToFolderDialog from './MoveToFolderDialog';
 import { folderOrderAfterMove, matchesSearch, positionAfterMove, shownFolders, withFolders } from '@/utils/folders';
+import { isTravelMap } from '@/utils/travelRoute';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import SlideOver, { PanelTabsContext, SlideOverHeader } from '@/components/ui/SlideOver';
 import { Row, RowGroup } from '@/components/ui/Row';
@@ -218,6 +220,9 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
     decision: UvttImportDecision;
   } | null>(null);
   const [includeObjectWalls, setIncludeObjectWalls] = useState(false);
+
+  /** The scenes near the part on screen, over all folders. */
+  const near = useRowsNear(Infinity, JSON.stringify([tab, search, flat]));
 
   // Fetch maps when the panel opens; `quiet` after a change, without the spinner.
   const fetchMaps = useCallback(async (quiet = false) => {
@@ -611,6 +616,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
           tag={(flat || query !== '') && (active ? 'Live' : preparing && 'Preparing')}
           line={(
             <span className="library-row-parts text-sm">
+              {isTravelMap(map) && <span>Travel map</span>}
               <span>{map.width} × {map.height}</span>
               <span>{map.gridSize} px</span>
               {/* A search hit says where it stands. */}
@@ -632,7 +638,8 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
       </Fragment>
     );
   };
-  const rows = (list: CampaignMap[]) => <div className="row-list">{list.map(sceneRow)}</div>;
+  const shared = sharedRows(near.drawn);
+  const rows = (list: CampaignMap[]) => <div className="row-list">{shared.take(list).map(sceneRow)}</div>;
   const group = (title: string, list: CampaignMap[], { count = true } = {}) => list.length > 0 && (
     <RowGroup key={title} title={title} count={count ? list.length : undefined}>{rows(list)}</RowGroup>
   );
@@ -778,6 +785,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
               <div {...menuHandlers}>
                 {tab === 'templates' && <p className="pt-6 text-sm leading-5 text-ink-muted">Templates are never active and never reach players.</p>}
                 {sceneList()}
+                {shared.more() && <div ref={near.end} />}
               </div>
             )}
           </LibraryScroll>

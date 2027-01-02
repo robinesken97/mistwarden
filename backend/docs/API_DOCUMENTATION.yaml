@@ -2567,6 +2567,8 @@ paths:
                               $ref: '#/components/schemas/CampaignMembership'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '403':
+          description: The server lets only administrators create campaigns (`usersCreateCampaigns`)
 
   /api/campaigns/{campaignId}:
     get:
@@ -2808,6 +2810,13 @@ paths:
                   type: integer
                   minimum: 1
                   maximum: 300
+                showOlderMessages:
+                  type: boolean
+                  description: >-
+                    Show older messages to new players. Off, a member who is
+                    not the GM reads chat, rolls and combat events from when
+                    they joined on, and of the older ones what they wrote,
+                    rolled or were whispered.
                 endSessionAfterHours:
                   type: integer
                   enum: [0, 12, 24, 48]
@@ -2876,6 +2885,16 @@ paths:
                         Read in 5E campaigns alone; left out, `suggest`.
                         Anything else answers 400 with "automation.encounters
                         must be off or suggest".
+                    encountersNear:
+                      type: string
+                      enum: ['off', 'suggest']
+                      description: >-
+                        Whether the GM is told over the socket
+                        (`encounter.near`) that hostile creatures are within
+                        60 feet of a player's character before either side
+                        sees the other. Off wherever `encounters` is; left
+                        out, `suggest`. Anything else answers 400 with
+                        "automation.encountersNear must be off or suggest".
                 abilityMethods:
                   type: array
                   minItems: 1
@@ -2986,6 +3005,7 @@ paths:
                               id: { type: string, format: uuid }
                               name: { type: string }
                               tokenImageUrl: { type: string, nullable: true }
+                              npc: { type: boolean, description: Whether the sheet is an NPC's. Sent to the GM alone. }
                               gameSystem: { type: string, nullable: true }
                               userId: { type: string, format: uuid }
                               icon:
@@ -3694,6 +3714,7 @@ paths:
                 color:
                   type: string
                   description: One of the table's colors, as `#rrggbb`.
+                  enum: ['#e05252', '#e0873f', '#d9c33c', '#5fbf5f', '#3fbfa3', '#45a8e0', '#5b6fe0', '#9b5fd9', '#d95fb0', '#b0785a', '#e8e6df', '#8fa0b8']
                   example: '#45a8e0'
       responses:
         '200':
@@ -6157,7 +6178,9 @@ paths:
         - Messages
       summary: Get message history
       description: >
-        Chat history for a campaign, newest first, for a campaign member.
+        Chat history for a campaign, newest first, for a campaign member. One
+        who is not the GM reads it from when they joined on, unless the
+        campaign's `showOlderMessages` is on.
 
         Paging is by keyset, not offset: take `pagination.nextCursor` from one
         response and send it back as `cursor` to get the page before it. Repeat
@@ -7140,6 +7163,140 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /api/campaigns/{campaignId}/maps/{mapId}/travel:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - name: mapId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Maps]
+      summary: Walk the party's route on a travel map
+      description: >-
+        GM only. A day of travel as `travel/apply` takes it, along `route`. The campaign's table named Random encounters is rolled for each four hours begun before anyone walks; the party walks to what comes, to the end of the day's march or to the end of the way. A repeated `dayId` walks nothing and answers the day again.
+      operationId: walkTravelRoute
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dayId, route, characterIds, pace, hours, perCharacter]
+              properties:
+                dayId: { type: string, maxLength: 64 }
+                route:
+                  type: array
+                  minItems: 2
+                  maxItems: 5000
+                  description: The cells from the party on, each beside the one before it.
+                  items:
+                    type: object
+                    required: [x, y]
+                    properties:
+                      x: { type: integer }
+                      y: { type: integer }
+                      hard: { type: boolean, description: Difficult terrain on the way to this cell. }
+                rest: { type: string, enum: [long], description: They sleep first and set out the next morning. }
+                characterIds: { type: array, minItems: 1, maxItems: 20, items: { type: string } }
+                pace: { type: string, enum: [fast, normal, slow] }
+                hours: { type: number, minimum: 0, maximum: 24 }
+                perCharacter: { type: object, description: "`{ pounds, gallons }` for everyone, or one such object by character id" }
+                passTime: { type: boolean }
+                announce: { type: boolean }
+      responses:
+        '200':
+          description: "The answer of `travel/apply`, with the miles walked"
+        '400':
+          description: Invalid body, no travel map or no party on it, a route with a gap or another start, or not a 5E campaign; nothing moves
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Map not found
+        '409':
+          description: The table kept changing while the party set out; nothing moved
+
+  /api/campaigns/{campaignId}/maps/{mapId}/travel/scene:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - name: mapId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Maps]
+      summary: Put the party into a scene
+      description: >-
+        GM only. Puts the characters, and hidden from the players the creatures, into a scene of the campaign or a new one made from a template. A character who stands there is not put in twice, and a repeat at the same stop sets up nothing again. The table does not switch.
+      operationId: openTravelScene
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [characterIds]
+              description: Exactly one of `sceneId` and `templateId`.
+              properties:
+                sceneId: { type: string, format: uuid }
+                templateId: { type: string, format: uuid }
+                characterIds: { type: array, maxItems: 20, items: { type: string, format: uuid } }
+                creatures:
+                  type: array
+                  maxItems: 20
+                  items:
+                    type: object
+                    required: [name, count]
+                    properties:
+                      name: { type: string }
+                      count: { type: integer, minimum: 0, maximum: 100 }
+      responses:
+        '200':
+          description: "`map`, the scene as `GET /maps/{id}` answers it for the GM"
+        '400':
+          description: Invalid body, no travel map, or a character of another campaign
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Map, scene or template not found in this campaign
+        '409':
+          description: A template named as the scene, or a scene as the template
+
+  /api/campaigns/{campaignId}/maps/{mapId}/travel/undo:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - name: mapId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Maps]
+      summary: Take back the last walk
+      description: >-
+        GM only. Puts back everything the last walk on this map changed, or nothing.
+      operationId: takeBackTravel
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: "Taken back"
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Map not found
+        '409':
+          description: No walk to take back, or something else has happened since; nothing was changed
+
   /api/campaigns/{campaignId}/travel/apply:
     parameters:
       - $ref: '#/components/parameters/CampaignId'
@@ -7269,7 +7426,7 @@ paths:
       tags: [Campaigns]
       summary: Apply the days between adventures
       description: >-
-        GM only, in a 5E campaign. Takes the costs from each purse and keeps what is learned or made so far. A purse that holds too little pays nothing. A repeated `downtimeId` takes nothing twice, and is told again what the checks came to.
+        GM only, in a 5E campaign. Takes the costs from each purse and keeps what is learned or made so far. A purse that holds too little pays nothing. A repeated `downtimeId` takes nothing twice, and is told again what the checks came to and whether the time passed.
       operationId: applyDowntime
       security:
         - cookieAuth: []
@@ -8821,7 +8978,14 @@ paths:
                   type: string
                   nullable: true
                   description: A bare asset id, or an asset's exact `/api/assets/<kind>/<id>` address.
+                requestId:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                  description: One creation. Sent again with it by the same account, no second character is made while the first exists.
       responses:
+        '200':
+          description: The `requestId` made this character before; nothing is created. The same body as for 201.
         '201':
           description: Character created. The `character` carries no `campaign` object.
           content:
@@ -9595,7 +9759,7 @@ paths:
                     properties:
                       do:
                         type: string
-                        enum: [add, reduce, set20]
+                        enum: [add, reduce, set20, reroll, hit, straight]
                       sides:
                         type: integer
         '400':
@@ -9646,6 +9810,35 @@ paths:
           description: '`dryRun` is not a boolean, the sheet is not a 5E one, or a changed entry fails the sheet schema.'
         '404':
           description: No character with this id that the caller may change.
+
+  /api/characters/{id}/library:
+    get:
+      tags:
+        - Characters
+      summary: What a 5E sheet has of the library's DM only entries
+      description: |
+        The library's lists leave a DM only entry out for players. What a
+        sheet has of them stays readable with the sheet: its class,
+        subclass, species, background and feats, as those lists carry them,
+        and the feature mappings of what it has. An item and a spell a sheet
+        links to are read by their id. Nearly always empty. Whoever may read
+        the sheet whole; anyone else is answered 404.
+      operationId: readHeldLibraryEntries
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: '`{ classes, subclasses, species, backgrounds, feats, mappings }`'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /api/characters/{id}/choices:
     get:
@@ -9732,7 +9925,7 @@ paths:
               properties:
                 action:
                   type: string
-                  enum: [pick, unpick, swap, imbue]
+                  enum: [pick, unpick, swap, learn, forget, imbue]
                 feature:
                   type: string
                   description: The choice's key from the list, e.g. `class:warlock:eldritch invocations`.
@@ -9741,6 +9934,12 @@ paths:
                 out:
                   type: string
                   description: For `swap`, the option replaced.
+                spellId:
+                  type: string
+                  description: For `learn`, the library id of the spell.
+                spell:
+                  type: string
+                  description: For `forget`, the name of the spell.
                 detail:
                   type: string
                   description: Text an option asks for (Favored Enemy's humanoid races).
@@ -10476,10 +10675,12 @@ paths:
         A campaign asset with no campaign recorded is its uploader's and an
         admin's alone. `campaign` and `campaignId` name the asset's campaign
         only to that campaign's members and to admins; anyone else is sent
-        both as `null`. A campaign's token picture or sound is named `Token`
-        or `Audio`, with no description or tags, to a caller who neither runs
-        the campaign nor uploaded it. So is any other track a GM plays, or has
-        next, to that campaign's other members while `playersSeeTitles` is off.
+        both as `null`. A token picture or sound of a campaign, or of someone's
+        own library, is answered 404 to a caller who neither runs the campaign
+        nor uploaded it, though its file is served. A track of the server's
+        library that a GM plays, or has next, is named `Audio`, with no
+        description or tags, to that campaign's other members while
+        `playersSeeTitles` is off.
       operationId: getAssetById
       security:
         - cookieAuth: []
@@ -11872,7 +12073,7 @@ paths:
         `gridSize`, `feetPerSquare`, `diagonalRule` and `drawnBackground` are
         never rejected: a missing or out-of-range value is replaced with its
         default (50, 5, `flat`, null). `gridSize` is in range as a number from 10 to 500,
-        not necessarily whole, `feetPerSquare` as a whole number from 1 to 100.
+        not necessarily whole, `feetPerSquare` as a whole number from 1 to 158400 (30 miles).
         `gridType` (`square`, `hexPointy`, `hexFlat`; default `square`) and
         `gridOffsetX`/`gridOffsetY` (numbers from -500 to 500, default 0)
         may be left out, but one sent that is not one of these answers 400.
@@ -11953,7 +12154,7 @@ paths:
                 feetPerSquare:
                   type: integer
                   default: 5
-                  description: Falls back to 5 when omitted or not an integer from 1 to 100.
+                  description: Falls back to 5 when omitted or not an integer from 1 to 158400. Over 100 it is a travel map, which begins with the party's token.
                 diagonalRule:
                   type: string
                   enum: [flat, alternating]
@@ -12114,7 +12315,7 @@ paths:
         field sent is checked and a bad one answers 400; unlike on create,
         nothing is replaced with a default. `width` and `height` must be
         whole numbers from 1 to 500, `gridSize` a number from 10 to 500,
-        `feetPerSquare` from 1 to 100, `diagonalRule` `flat` or
+        `feetPerSquare` from 1 to 158400, `diagonalRule` `flat` or
         `alternating`, `gridType` `square`, `hexPointy` or `hexFlat`,
         `gridOffsetX` and `gridOffsetY` numbers from -500 to 500,
         `snapTokens` a boolean, `gridColor` a colour as `#rrggbb`,
@@ -12338,6 +12539,11 @@ paths:
                   type: array
                   maxItems: 100
                   description: The boxes no weather falls inside, the whole list (replaces the stored one). A player is never sent it, only the sheltered ground they see or have seen, in `weather:state`. The app's From walls and the MCP server's `shelter_rooms` work out the rooms that walls close in themselves and send the longer list here; the server has no route of its own for it.
+                  items: { $ref: '#/components/schemas/ShelteredArea' }
+                shelteredAreasFrom:
+                  type: array
+                  maxItems: 100
+                  description: The list `shelteredAreas` was made from. With it only what the two differ in is changed in the stored list, so that an area another page added or removed meanwhile stays so; 409 where that makes more than 100. Without it the whole list is replaced. 400 without `shelteredAreas`.
                   items: { $ref: '#/components/schemas/ShelteredArea' }
                 sceneConditions:
                   type: array
@@ -13046,7 +13252,7 @@ paths:
                 icon:
                   type: string
                   nullable: true
-                  enum: [aberration, beast, celestial, construct, dragon, elemental, fey, fiend, giant, humanoid, monstrosity, ooze, plant, undead, barbarian, bard, cleric, druid, fighter, monk, paladin, ranger, rogue, sorcerer, warlock, wizard, person]
+                  enum: [aberration, beast, celestial, construct, dragon, elemental, fey, fiend, giant, humanoid, monstrosity, ooze, plant, undead, barbarian, bard, cleric, druid, fighter, monk, paladin, ranger, rogue, sorcerer, warlock, wizard, person, party]
                   description: The symbol drawn when the token has no picture; null works it out. GM only (403 for a player); a name not on the list answers 400.
                 nameHidden:
                   type: boolean
@@ -14427,6 +14633,14 @@ paths:
             Filter by game system. A creature with no system recorded is
             system-agnostic and is always included, regardless of this filter.
             A value outside the enum answers 400.
+        - name: menus
+          in: query
+          schema:
+            type: string
+            enum: ['0']
+          description: >-
+            `0` leaves out `importedSources` and `creatureKinds`, which are the
+            same for every search, filter and page: the client reads them once.
         - name: limit
           in: query
           description: Clamped into 1-100; 0 or a non-number gives the default.
@@ -15128,6 +15342,9 @@ paths:
                   type: string
                   maxLength: 200
                   description: A heading's text, with or without its `#`s.
+                dmOnly:
+                  type: boolean
+                  description: Keeps the book from players (DM only) from its first row on; left out, its mark stays.
                 dryRun:
                   type: boolean
                 replaceExisting:
@@ -15478,6 +15695,9 @@ paths:
                   type: string
                   pattern: '^[a-z0-9][a-z0-9-]{0,31}$'
                   description: Read in lower case.
+                dmOnly:
+                  type: boolean
+                  description: Keeps the book from players (DM only) from its first row on; left out, its mark stays.
                 dryRun:
                   type: boolean
       responses:
@@ -15501,6 +15721,7 @@ paths:
                       imported: { type: integer }
                       updated: { type: integer }
                       unchanged: { type: integer }
+                      kept: { type: integer }
                       skipped: { type: integer }
                       errors: { type: integer }
                   rows:
@@ -15515,7 +15736,7 @@ paths:
                           type: string
                         status:
                           type: string
-                          enum: [imported, updated, unchanged, skipped, error]
+                          enum: [imported, updated, unchanged, kept, skipped, error]
                         reason:
                           type: string
                           description: Why a heading was skipped.
@@ -15978,6 +16199,9 @@ paths:
                 sourceTag:
                   type: string
                   description: 1 to 32 lower-case letters, digits and dashes
+                dmOnly:
+                  type: boolean
+                  description: Keeps the book from players (DM only) from its first row on; left out, its mark stays.
                 dryRun:
                   type: boolean
                 classes:
@@ -16041,7 +16265,7 @@ paths:
                           type: string
                         status:
                           type: string
-                          enum: [imported, updated, unchanged, skipped, error]
+                          enum: [imported, updated, unchanged, kept, skipped, error]
                         warnings:
                           type: array
                           items:
@@ -16225,7 +16449,9 @@ paths:
         campaign. Homebrew (`custom`) and the campaign's own rows are always
         listed. The campaign's library lists and searches (creatures, spells,
         items, classes, character options) leave out the sources not
-        allowed; a row read by its id still answers.
+        allowed; a row read by its id still answers. A DM only source
+        (`dmOnly`, told the DM and an administrator) is listed for a player
+        only while entries of it are left for them, and counts those alone.
       operationId: listCampaignSources
       security:
         - cookieAuth: []
@@ -16270,6 +16496,50 @@ paths:
       responses:
         '200':
           description: '`{ tag, edition, allowed, isDefault }`'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/campaigns/{campaignId}/sources/entries/shown:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+    put:
+      tags: [Campaigns]
+      summary: Show a DM only entry to the campaign's players, or hide it again
+      description: >-
+        GM only (Mistwarden). An entry of the server's library that an
+        administrator marked DM only is hidden from the campaign's players
+        until its GM shows it here, for this campaign alone. An item is shown
+        by the campaign's own version of it instead
+        (`POST …/items/{itemId}/override`, whose `hidden` is true for a DM
+        only item unless given). An entry players may see anyway answers 400.
+      operationId: setShownEntry
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind, id, shown]
+              properties:
+                kind:
+                  type: string
+                  enum: [creatures, spells, classes, subclasses, species, backgrounds, feats]
+                id:
+                  type: string
+                shown:
+                  type: boolean
+      responses:
+        '200':
+          description: '`{ kind, id, shown }`'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -16405,6 +16675,9 @@ paths:
                 onlyUnderHeading:
                   type: string
                   maxLength: 200
+                dmOnly:
+                  type: boolean
+                  description: Keeps the book from players (DM only) from its first row on; left out, its mark stays.
                 dryRun:
                   type: boolean
       responses:
@@ -16486,6 +16759,9 @@ paths:
                 onlyUnderHeading:
                   type: string
                   maxLength: 200
+                dmOnly:
+                  type: boolean
+                  description: Keeps the book from players (DM only) from its first row on; left out, its mark stays.
                 dryRun:
                   type: boolean
       responses:
@@ -16567,6 +16843,9 @@ paths:
                 onlyUnderHeading:
                   type: string
                   maxLength: 200
+                dmOnly:
+                  type: boolean
+                  description: Keeps the book from players (DM only) from its first row on; left out, its mark stays.
                 dryRun:
                   type: boolean
       responses:
@@ -16790,6 +17069,9 @@ paths:
                   type: string
                   pattern: '^[a-z0-9][a-z0-9-]{0,31}$'
                   description: Read in lower case.
+                dmOnly:
+                  type: boolean
+                  description: Keeps the book from players (DM only) from its first row on; left out, its mark stays.
                 dryRun:
                   type: boolean
       responses:
@@ -16810,6 +17092,7 @@ paths:
                       imported: { type: integer }
                       updated: { type: integer }
                       unchanged: { type: integer }
+                      kept: { type: integer }
                       skipped: { type: integer }
                       errors: { type: integer }
                   rows:
@@ -16824,7 +17107,7 @@ paths:
                           type: string
                         status:
                           type: string
-                          enum: [imported, updated, unchanged, skipped, error]
+                          enum: [imported, updated, unchanged, kept, skipped, error]
                         reason:
                           type: string
                         errors:
@@ -18133,7 +18416,9 @@ paths:
       tags: [Campaign Export/Import]
       summary: Export campaign
       description: |
-        Export a campaign as a .mistwarden ZIP archive (GM only). The archive is
+        Export a campaign as a .mistwarden ZIP archive (GM only). It carries
+        the caller's own notes with the pictures their text shows, and nobody
+        else's. The archive is
         sent as it is made, with no `Content-Length`; asset files are stored
         in it uncompressed. Before anything is sent, the asset files' recorded
         sizes, the JSON files and the ZIP's own overhead are added up, and an
@@ -18185,6 +18470,12 @@ paths:
         - name: includeTokens
           in: query
           description: Map tokens are left out only for exactly `false`.
+          schema:
+            type: boolean
+            default: true
+        - name: includeNotes
+          in: query
+          description: The caller's own notes are left out only for exactly `false`.
           schema:
             type: boolean
             default: true
@@ -18372,7 +18663,7 @@ paths:
       summary: Import campaign
       description: |
         Upload a .mistwarden (or older .cozyvtt) archive and create a new campaign from it. Any
-        signed-in user may call it; they become the new campaign's owner and
+        signed-in user who may create campaigns may call it (403 otherwise, as for `POST /api/campaigns`); they become the new campaign's owner and
         GM. The upload rules are those of the preview route, and the
         `campaignExportSizeLimit` setting bounds both the archive and the
         total size of the files read out of it. Each user may import 20
@@ -18827,6 +19118,9 @@ paths:
                       inviteLinksCreateAccounts:
                         type: boolean
                         description: Whether a campaign's invitation link may create an account while `allowRegistration` is off. On by default.
+                      usersCreateCampaigns:
+                        type: boolean
+                        description: Whether everyone may create a campaign, and so be its DM. On by default; off, administrators only.
                       themeId:
                         type: string
                       customThemeColors:
@@ -18915,6 +19209,8 @@ paths:
                   type: boolean
                 requireAdminApproval:
                   type: boolean
+                usersCreateCampaigns:
+                  type: boolean
                 inviteLinksCreateAccounts:
                   type: boolean
                 themeId:
@@ -18934,7 +19230,7 @@ paths:
                     scheme: { type: string, enum: [light, dark], description: Light or dark while no background is chosen. }
                 fontId:
                   type: string
-                  enum: [default, medieval, elegant, modern, handwritten, clean, scholarly, gothic]
+                  enum: [mistwarden, default, medieval, elegant, modern, handwritten, clean, scholarly, gothic]
                 customLogoUrl:
                   type: string
                   nullable: true
@@ -19768,6 +20064,76 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /api/admin/library/entries:
+    get:
+      tags: [Admin]
+      summary: Entries of the server's library, with whether they are DM only
+      description: >-
+        **Platform admins only** (Mistwarden). The entries of every kind but
+        random tables whose name holds `search`, by name, at most 50; without
+        a search those with a mark of their own. `more` says that there are
+        others.
+      operationId: listAdminLibraryEntries
+      security:
+        - cookieAuth: []
+      parameters:
+        - { name: search, in: query, schema: { type: string, maxLength: 200 } }
+      responses:
+        '200':
+          description: '`{ entries: [{ kind, id, name, source, className?, dmOnly, ownMark }], more }`'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/admin/library/entries/{kind}/{id}:
+    parameters:
+      - name: kind
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [creatures, spells, items, classes, subclasses, species, backgrounds, feats]
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      tags: [Admin]
+      summary: Keep one entry from players, or let them see it
+      description: >-
+        **Platform admins only** (Mistwarden). The mark is the entry's own
+        and goes before its source's; one equal to what the source says is
+        not kept (`ownMark` false). Its `updatedAt` stays.
+      operationId: setLibraryEntryDmOnly
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [dmOnly]
+              properties:
+                dmOnly:
+                  type: boolean
+      responses:
+        '200':
+          description: '`{ kind, id, name, source, className?, dmOnly, ownMark }`'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /api/admin/library/versions:
     put:
       tags: [Admin]
@@ -19779,7 +20145,8 @@ paths:
         edition, so it outlives a re-import; where the book is off or gone,
         the fullest one left is shown. `source` `players` lets each player
         choose between the books, `srd` shows the SRD's version, null goes
-        back to the fullest.
+        back to the fullest. A DM only version is refused, as no list for
+        players has it.
       operationId: setAdminShownVersion
       security:
         - cookieAuth: []
@@ -19832,7 +20199,9 @@ paths:
       summary: Set a library source's title and edition
       description: >-
         **Platform admins only** (Mistwarden). A source's display `name`
-        (null clears it) and `edition`.
+        (null clears it), its `edition`, and `dmOnly`: whether its entries,
+        those imported later included, are kept from players. An entry's own
+        mark goes before it.
       operationId: updateAdminLibrarySource
       security:
         - cookieAuth: []
@@ -19851,6 +20220,8 @@ paths:
                 edition:
                   type: string
                   enum: ['2014', '2024']
+                dmOnly:
+                  type: boolean
       responses:
         '200':
           description: The source as stored
@@ -19899,15 +20270,24 @@ paths:
         Any signed-in user (Mistwarden). The mappings as the feature re-sync
         reads them, for the level-up, the character builder and the sheet:
         `kind`, `owner`, `name` and `mapping`, without the admin fields.
-        Writing stays with `PUT /api/admin/feature-mappings`.
+        Writing stays with `PUT /api/admin/feature-mappings`. Those of DM
+        only entries are left out, but for what the reader's own sheets have;
+        an administrator, and with `campaignId` that campaign's GM, is sent
+        them. `campaignId` needs membership (403 otherwise).
       operationId: readFeatureMappings
       security:
         - cookieAuth: []
+      parameters:
+        - { name: campaignId, in: query, schema: { type: string, format: uuid } }
       responses:
         '200':
           description: '`{ mappings: [{ kind, owner, name, mapping }] }`'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /api/feature-mappings/origins:
     get:
@@ -19920,7 +20300,8 @@ paths:
         feature by it. The rows are those the library's own read routes list
         for the reader. `campaignId` adds that campaign's own rows and listed
         sources and needs membership (403 otherwise); without it, the
-        instance's rows alone.
+        instance's rows alone. `characterId`, a character whose sheet the
+        reader may read, adds what that sheet has of DM only entries.
       operationId: readFeatureOrigins
       security:
         - cookieAuth: []
@@ -19930,6 +20311,7 @@ paths:
         - { name: race, in: query, schema: { type: string } }
         - { name: background, in: query, schema: { type: string } }
         - { name: campaignId, in: query, schema: { type: string, format: uuid } }
+        - { name: characterId, in: query, schema: { type: string, format: uuid } }
       responses:
         '200':
           description: '`{ library: { classes, subclasses, species, backgrounds, feats } }`'
@@ -19998,7 +20380,7 @@ paths:
               properties:
                 kind:
                   type: string
-                  enum: [class, subclass, species, background, feat, item]
+                  enum: [class, subclass, species, background, feat, item, spell]
                 owner:
                   type: string
                 name:
@@ -20716,7 +21098,9 @@ paths:
         Everything is filtered server-side for the caller: rolls and messages
         by the rules of their own routes, an event as the caller stands now
         and never saying more than when it was made. An event kept from the
-        caller takes no place on the page, and neither `hasMore` nor
+        caller takes no place on the page (nor does anything from before a
+        member who is not the GM joined, while the campaign's
+        `showOlderMessages` is off), and neither `hasMore` nor
         `nextCursor` tells of it. Only where more than about 900 events in a
         row are kept from the caller can `items` be shorter than `limit`, or
         empty, while `hasMore` is true.
@@ -20795,7 +21179,9 @@ paths:
         sent: a player receives public rolls plus their own secret ones, a GM
         receives everything. Initiative rolls that threw dice are included,
         as a secret roll when the token was not sent to every player. Rolls
-        older than the last history clear are omitted; the rows themselves
+        older than the last history clear are omitted, and for a member who is
+        not the GM those from before they joined while the campaign's
+        `showOlderMessages` is off; the rows themselves
         are kept, so a GM can still audit them. `realName` is in a GM's copy
         only; a player's has no such key.
       operationId: getCampaignDiceRolls
@@ -22423,6 +22809,12 @@ components:
             For an administrator without MFA, when it becomes required; null
             for everyone else. Present on the `user` of /api/auth/login,
             /api/auth/mfa/verify-login, /api/setup/init and /api/auth/me.
+        mayCreateCampaigns:
+          type: boolean
+          description: >-
+            Whether this account may create or import a campaign (the setting
+            `usersCreateCampaigns`; an administrator always may). Sent with
+            `adminMfaDeadline`.
         mfaBackupCodesRemaining:
           type: integer
           minimum: 0
@@ -22482,6 +22874,7 @@ components:
         fontId:
           type: string
           enum:
+            - mistwarden
             - default
             - medieval
             - elegant
@@ -22538,6 +22931,10 @@ components:
           type: integer
           default: 5
           description: 1 to 300 when written.
+        showOlderMessages:
+          type: boolean
+          default: false
+          description: Whether members who are not the GM read chat, rolls and combat events from before they joined.
         playersMayDraw:
           type: boolean
           default: true
@@ -23246,6 +23643,24 @@ components:
           type: array
           description: Boxes no weather falls inside. The GM's alone, anyone else is always sent an empty list.
           items: { $ref: '#/components/schemas/ShelteredArea' }
+        travel:
+          type: object
+          nullable: true
+          description: The journey on a travel map (`feetPerSquare` over 100), null on any other. Anyone but the GM is sent `trail` and nothing else.
+          properties:
+            trail: { type: array, items: { type: object, properties: { x: { type: integer }, y: { type: integer } } } }
+            route: { type: array, description: 'GM only. The way ahead, `{ x, y, hard? }`.', items: { type: object } }
+            stop: { type: object, nullable: true, description: 'GM only. `encounter`, `placeTokenId` or `night`.' }
+            today: { type: object, description: 'GM only. `hours` and `miles` walked, and when they set out (`began`).' }
+            canTakeBack: { type: boolean, description: GM only. }
+            lastSceneId: { type: string, description: GM only. }
+        travelFrom:
+          type: object
+          nullable: true
+          description: The travel map the scene was opened from. The GM's alone, left out for anyone else.
+          properties:
+            mapId: { type: string, format: uuid }
+            name: { type: string }
         sceneConditions:
           type: array
           description: The scene's conditions, at most 5. A player is sent the shown ones, without the key `shown`.
@@ -23455,10 +23870,23 @@ components:
           type: boolean
           default: false
           description: The GM has hidden what this token is. GM only on write; players who do not control it receive it masked (see the schema description).
+        party:
+          type: boolean
+          description: The whole party's one token on a travel map, at most one a map. No fog covers it. GM only on write.
+        sceneId:
+          type: string
+          format: uuid
+          nullable: true
+          description: The scene a place of a travel map opens, null once that is deleted. GM only.
+        hiddenGround:
+          type: integer
+          minimum: 1
+          maximum: 3
+          description: The cells round a hidden place that the trail leaves under the fog; absent is 1. GM only.
         icon:
           type: string
           nullable: true
-          enum: [aberration, beast, celestial, construct, dragon, elemental, fey, fiend, giant, humanoid, monstrosity, ooze, plant, undead, barbarian, bard, cleric, druid, fighter, monk, paladin, ranger, rogue, sorcerer, warlock, wizard, person]
+          enum: [aberration, beast, celestial, construct, dragon, elemental, fey, fiend, giant, humanoid, monstrosity, ooze, plant, undead, barbarian, bard, cleric, druid, fighter, monk, paladin, ranger, rogue, sorcerer, warlock, wizard, person, party]
           description: |
             The symbol the token is drawn with when it has no picture. GM only on
             write; null works it out: the creature type the stat block gives,
@@ -23577,6 +24005,14 @@ components:
           minimum: 0.5
           maximum: 100
           description: Dim-light radius in grid squares; at least brightRadius
+        reach:
+          type: object
+          description: The whole reach in feet, where a change of the map's scale cut the radii; it counts while the radii are still those in `bright` and `dim`.
+          properties:
+            brightFt: { type: number }
+            dimFt: { type: number }
+            bright: { type: number }
+            dim: { type: number }
         color:
           type: string
           pattern: '^#[0-9a-fA-F]{6}$'
@@ -23600,7 +24036,7 @@ components:
         icon:
           type: string
           nullable: true
-          enum: [aberration, beast, celestial, construct, dragon, elemental, fey, fiend, giant, humanoid, monstrosity, ooze, plant, undead, barbarian, bard, cleric, druid, fighter, monk, paladin, ranger, rogue, sorcerer, warlock, wizard, person]
+          enum: [aberration, beast, celestial, construct, dragon, elemental, fey, fiend, giant, humanoid, monstrosity, ooze, plant, undead, barbarian, bard, cleric, druid, fighter, monk, paladin, ranger, rogue, sorcerer, warlock, wizard, person, party]
           description: The symbol drawn when the token has no picture; null (the default) works it out. A name not on the list answers 400.
         nameHidden:
           type: boolean
@@ -23851,8 +24287,7 @@ components:
           description: "null means system-agnostic: the creature is included regardless of which gameSystem a listing filters by. A row that held the value of an unreleased game system before 1.7.0 has none since that version's migration."
         source:
           type: string
-          enum: [srd, custom]
-          description: "'srd' = imported from Open5e (global, read-only), 'custom' = campaign-specific"
+          description: "`srd`: imported from Open5e (global, read-only). `custom:<tag>`: imported from Markdown under that tag. `custom`: every other."
         challengeRating:
           type: string
           nullable: true
@@ -24401,6 +24836,14 @@ components:
           maximum: 100
           description: Dim-light radius in grid squares (must be ≥ brightRadius)
           example: 8
+        reach:
+          type: object
+          description: The whole reach in feet, where a change of the map's scale cut the radii; it counts while the radii are still those in `bright` and `dim`.
+          properties:
+            brightFt: { type: number }
+            dimFt: { type: number }
+            bright: { type: number }
+            dim: { type: number }
         color:
           type: string
           pattern: '^#[0-9a-fA-F]{6}$'

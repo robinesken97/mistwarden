@@ -50,6 +50,7 @@
  * import never carries it.
  */
 
+import { dmOnlyRule, SERVER } from './librarySources';
 import { createHash, randomUUID } from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
@@ -820,8 +821,13 @@ async function writeLibrary(tx: Prisma.TransactionClient, campaignId: string, gm
 /** Practice Scout's sheet rows for SCOUT_SPELLS, each linked to the instance's library spell of that name, else to a copy in the campaign's, made where it has none. */
 async function scoutSpellRows(tx: Prisma.TransactionClient, campaignId: string, gmId: string) {
   const rows: unknown[] = [];
+  // Everybody may have a practice campaign: from the server's library only the SRD's rows, and of those none that is DM only.
+  const { without } = await dmOnlyRule(null, SERVER, tx);
   for (const raw of SCOUT_SPELLS) {
-    const found = await tx.spellTemplate.findMany({ where: { name: raw.name, OR: [{ campaignId: null }, { campaignId }], gameSystem: 'FIFTH_EDITION' }, orderBy: { createdAt: 'asc' } });
+    const found = await tx.spellTemplate.findMany({
+      where: { name: raw.name, gameSystem: 'FIFTH_EDITION', OR: [{ AND: [{ campaignId: null, source: 'srd' }, without] }, { campaignId }] },
+      orderBy: { createdAt: 'asc' },
+    });
     let spell = found.find((s) => s.source === 'srd') ?? found[0];
     if (!spell) {
       const data = CreateSpellSchema.parse(raw);
@@ -914,12 +920,12 @@ function linkScout(campaignId: string, tokens: Token[], characterId: string, pla
  */
 async function scenesWithCreatures(tx: Prisma.TransactionClient, pictureId: string) {
   const found = await tx.creatureTemplate.findMany({
-    where: { name: { in: PRACTICE_CREATURES }, campaignId: null },
-    select: { id: true, name: true, source: true, statBlock: true },
+    where: { AND: [{ name: { in: PRACTICE_CREATURES }, campaignId: null, source: 'srd' }, (await dmOnlyRule(null, SERVER, tx)).without] },
+    select: { id: true, name: true, statBlock: true },
     orderBy: { createdAt: 'asc' },
   });
   const creatures: Record<string, LinkedCreature> = {};
-  for (const c of [...found.filter((f) => f.source === 'srd'), ...found.filter((f) => f.source !== 'srd')]) {
+  for (const c of found) {
     creatures[c.name] ??= { id: c.id, statBlock: c.statBlock };
   }
   // The yard's picture is the courtyard's, and so are its creatures.

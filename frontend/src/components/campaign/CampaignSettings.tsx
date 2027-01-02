@@ -209,6 +209,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
 
   // ── Export ────────────────────────────────────
   const [exporting, setExporting] = useState(false);
+  const [exportIncludeNotes, setExportIncludeNotes] = useState(true);
   const [exportIncludeAudio, setExportIncludeAudio] = useState(false);
 
   // ── Practice campaign ────────────────────────
@@ -346,6 +347,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
 
   const chatCooldownEnabled = shown.chatCooldownEnabled ?? campaign.chatCooldownEnabled;
   const playersMayUseAi = aiOnServer && (shown.playersMayUseAi ?? campaign.playersMayUseAi ?? false);
+  const showOlderMessages = shown.showOlderMessages ?? campaign.showOlderMessages ?? false;
   const chatCooldownSeconds = shown.chatCooldownSeconds ?? campaign.chatCooldownSeconds;
 
   /** The seconds, one to 300, saved when the box is left or Enter is pressed. */
@@ -493,7 +495,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
       const safeName = campaign.name.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 50);
       const outcome = await api.downloadCampaignExport(
         campaign.id,
-        { includeAudio: exportIncludeAudio },
+        { includeAudio: exportIncludeAudio, includeNotes: exportIncludeNotes },
         `${safeName}-export.mistwarden`
       );
       if (outcome === 'saved') showToast('Campaign exported successfully', 'success');
@@ -559,7 +561,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
             <X aria-hidden="true" />
           </button>
         )}
-        // One tab is no choice: a player gets the head's line instead of the band.
+        // One tab is no choice: a player gets the head's line instead of the bar.
         tabs={tabs.length > 1 ? <HeadTabs id="settings" label="Settings sections" flush tabs={tabs} active={tab} onSelect={setActiveTab} /> : undefined}
       >
       <div {...(tabs.length > 1 ? sheetTabPanel('settings', tab) : {})} className="pb-4">
@@ -617,6 +619,13 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                 </RowGroup>
 
                 <RowGroup title="Chat and players" icon={MessageSquare}>
+                    <SettingsRow label="Show older messages to new players" hint="Off, they read chat and rolls from when they joined.">
+                      <OnOff
+                        label="Show older messages to new players"
+                        checked={showOlderMessages}
+                        onChange={(on) => void save({ showOlderMessages: on }, 'Failed to save chat settings.', 'Chat settings saved')}
+                      />
+                    </SettingsRow>
                     <SettingsRow label="Message cooldown" hint="Stops players from sending messages too quickly.">
                       <OnOff
                         label="Message cooldown"
@@ -839,8 +848,11 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
               <RowGroup
                 title="Export"
                 icon={Download}
-                note={<>A .mistwarden archive with scenes, tokens, your own creatures, spells, items, options and tables, their files and the campaign’s settings. It is no full backup. Left out are characters, everyone’s notes, handouts, sessions, chat and dice log, running effects and clocks, the initiative order, secrets of items, saved rolls, favorite creatures, members and invitations, the choice of books, and files nothing in the archive uses. Download notes in the Notes panel. Audio adds the tracks your atmosphere plays.</>}
+                note={<>A .mistwarden archive with scenes, tokens, your own creatures, spells, items, options and tables, their files and the campaign’s settings. It is no full backup. Left out are characters, everyone else’s notes, handouts, sessions, chat and dice log, running effects and clocks, the initiative order, secrets of items, saved rolls, favorite creatures, members and invitations, the choice of books, and files nothing in the archive uses. Download notes in the Notes panel. Notes add yours and your lore, for whoever gets the file to read. Audio adds the tracks your atmosphere plays.</>}
               >
+                <SettingsRow label="Include my notes" hint="Whoever gets the file can read them.">
+                  <OnOff label="Include my notes" checked={exportIncludeNotes} onChange={setExportIncludeNotes} />
+                </SettingsRow>
                 <SettingsRow label="Include audio" hint="The atmosphere music, a larger file.">
                   <OnOff label="Include audio" checked={exportIncludeAudio} onChange={setExportIncludeAudio} />
                 </SettingsRow>

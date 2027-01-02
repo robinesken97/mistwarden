@@ -767,7 +767,7 @@ export default function DesktopTable({
   // The tab's icon, name and line, what its panel puts in the header slot, and the fold button: the Library's tall header.
   const panelHeader = inSheet ? createPortal(foldButton, inSheet) : (
     <PanelHeader
-      className={cn(drawnPeek ? 'border-transparent' : 'border-ink/20', layout === 'phone' && UNDER_HANDLE)}
+      className={cn(drawnPeek || activeTab === 'notes' ? 'border-transparent' : 'border-ink/20', layout === 'phone' && UNDER_HANDLE)}
       icon={WIDE_TAB_LOOKS[activeTab].icon}
       title={WIDE_TAB_LOOKS[activeTab].title ?? WIDE_TAB_LOOKS[activeTab].label}
       subtitle={wideTabSubtitle(activeTab, isGM)}

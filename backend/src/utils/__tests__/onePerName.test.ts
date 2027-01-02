@@ -71,6 +71,16 @@ describe('onePerName', () => {
     expect(choosesVersion(onePerName([open[0], open[2]])[0])).toBe(false);
   });
 
+  it('starts from what players get where a DM only row of the name is there, which only the DM is sent and may choose', () => {
+    const sparse = species('custom:sparse', { size: 'Small', speed: 25, traits: ['Roots'] });
+    const secret = { ...FULL, dmOnly: true };
+    const [row, ...more] = onePerName([secret, sparse]);
+    expect([more, row.source, row.versions?.map((v) => v.source), choosesVersion(row)]).toEqual([[], 'custom:sparse', ['custom:full'], true]);
+    // Shown to the players it is a book like any other.
+    const [shown] = onePerName([{ ...secret, shownToPlayers: true }, sparse]);
+    expect([shown.source, choosesVersion(shown)]).toEqual(['custom:full', false]);
+  });
+
   it('makes the version an administrator shows the base, the rest joining it, and asks nobody', () => {
     const other = species('custom:other', { speed: 25, traits: ['Roots'] });
     const [row] = onePerName([FULL, { ...other, pinned: true }, ADDS]);

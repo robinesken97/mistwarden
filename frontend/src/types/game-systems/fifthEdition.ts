@@ -285,6 +285,8 @@ export interface FifthEditionInventoryItem {
   shotsFired?: number;
   /** The spells an item not in SRD_ITEM_SPELLS casts, and whose save DC they use (utils/rules/itemUse.ts). */
   itemSpells?: ItemSpellList;
+  /** The DM only spells of the library it casts, linked by the server; kept as sent. */
+  itemSpellIds?: string[];
   /** The option of a feature that is in the item (rules/effects/imbue.ts); the server puts it in and takes it out. */
   imbued?: Imbued;
   /** The warlock's pact weapon, the paladin's Sacred Weapon, the one weapon chosen for a feature: one row each (utils/sheetMechanics.ts markWeapon). */
@@ -526,7 +528,7 @@ export interface FifthEditionCharacterData extends SheetChrome {
   /** When the last long rest ended, in the campaign's passed time (rules/dayRules.ts LastLongRest). */
   longRest?: LastLongRest;
   /** The days between adventures: the ids of the last few applied, and what is learned or made so far (the server writes it). */
-  downtime?: { applied?: string[]; projects?: Array<{ kind: 'training' | 'crafting' | 'magicItem' | 'level'; name: string; days: number; of: number }> };
+  downtime?: { applied?: string[]; passed?: string[]; stood?: string[]; projects?: Array<{ kind: 'training' | 'crafting' | 'magicItem' | 'level'; name: string; days: number; of: number }> };
   /** The unused d20 results of a feature that foretells them (`FeatureEntry.foretold`); the owner and the GM read them (utils/foretold.ts). */
   foretoldRolls?: number[];
   /** Dice other characters' features granted this one (`FeatureEntry.grant`), each spent by a roll; the server adds and spends them. */

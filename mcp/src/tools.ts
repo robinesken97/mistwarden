@@ -1334,7 +1334,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
       }
       const present = areasOf(map);
       if (!dryRun && plan.added.length > 0) {
-        await ctx.api.json('PUT', `/api/campaigns/${campaignId}/maps/${mapId}`, { json: { shelteredAreas: [...present, ...plan.added.map((box) => ({ id: randomUUID(), ...box }))] } });
+        await ctx.api.json('PUT', `/api/campaigns/${campaignId}/maps/${mapId}`, { json: { shelteredAreasFrom: present, shelteredAreas: [...present, ...plan.added.map((box) => ({ id: randomUUID(), ...box }))] } });
       }
       return {
         mapId, dryRun, added: plan.added.length, areasBefore: present.length, rooms: plan.rooms, roomsLeftOut: plan.leftOut, roomsInPart: plan.inPart, yardsLeftOut: plan.yards, secretRoomsLeftOut: plan.secret,

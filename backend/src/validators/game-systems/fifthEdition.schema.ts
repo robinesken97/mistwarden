@@ -419,6 +419,8 @@ const inventoryItemSchema = z.object({
     attackBonus: z.number().int().min(-10).max(20).optional(),
   }).optional(),
   scroll: z.object({ spell: shortText.min(1), level: z.number().int().min(0).max(9).optional() }).optional(),
+  // Mistwarden (2027-01-01): the DM only spells of the library this item casts, as the server links them where a DM gives it (services/itemLinks.ts linkItemSpells).
+  itemSpellIds: z.array(z.string().min(1).max(100)).max(ITEM_SPELLS_MAX + 1).optional(),
 });
 
 /**
@@ -753,9 +755,11 @@ export const fifthEditionCharacterDataSchema = z.object({
   lastTravelDay: z.string().max(64).optional(),
   // When the last long rest ended, in the campaign's passed time (utils/rules/dayRules.ts LastLongRest).
   longRest: z.object({ minutes: z.number().int().min(0).max(1440), passed: z.literal(true).optional() }).strict().optional(),
-  // The days between adventures (services/downtime.ts): the ids of the last few applied, and what is learned or made so far.
+  // The days between adventures (services/downtime.ts): the ids of the last few applied, those of them the time passed with and those it did not, and what is learned or made so far.
   downtime: z.object({
     applied: z.array(z.string().max(64)).max(10).optional(),
+    passed: z.array(z.string().max(64)).max(10).optional(),
+    stood: z.array(z.string().max(64)).max(10).optional(),
     projects: z.array(z.object({ kind: z.enum(['training', 'crafting', 'magicItem', 'level']), name: z.string().min(1).max(100), days: z.number().int().min(0).max(100000), of: z.number().int().min(1).max(100000) }).strict()).max(20).optional(),
   }).strict().optional(),
   hitDice: sheetList(hitDiceSchema).optional(),

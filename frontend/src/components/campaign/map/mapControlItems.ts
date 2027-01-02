@@ -40,7 +40,7 @@ export interface MapControlsActions {
 }
 
 /** The cards beside the rail; one shows at a time. */
-export type RailCardKey = 'teleport' | 'draw' | 'measure' | 'aoe' | 'effects' | 'gm';
+export type RailCardKey = 'teleport' | 'travel' | 'draw' | 'measure' | 'aoe' | 'effects' | 'gm';
 
 /**
  * The card to show, of those whose tool is up: one at a time, so two never
@@ -49,7 +49,7 @@ export type RailCardKey = 'teleport' | 'draw' | 'measure' | 'aoe' | 'effects' | 
  * Place area) still shows only one.
  */
 export function shownRailCard(up: Record<RailCardKey, boolean>): RailCardKey | null {
-  return (['teleport', 'draw', 'measure', 'aoe', 'effects', 'gm'] as const).find((key) => up[key]) ?? null;
+  return (['teleport', 'travel', 'draw', 'measure', 'aoe', 'effects', 'gm'] as const).find((key) => up[key]) ?? null;
 }
 
 /**
@@ -67,7 +67,10 @@ export const wallSnapOf = (snapToGrid: boolean, snapToEndpoint: boolean): WallSn
 export const wallSnapFlags = (snap: WallSnap): { snapToGrid: boolean; snapToEndpoint: boolean } =>
   ({ snapToGrid: snap === 'grid', snapToEndpoint: snap === 'endpoints' });
 
+/** Within a rounding: a light worked out again for another scale is off by one. */
+const sameRadius = (a: number, b: number): boolean => Math.abs(a - b) < 0.01;
+
 /** The preset whose radii these are, or "Custom" when the sliders match none. */
 export function presetNameOf(presets: { label: string; bright: number; dim: number }[], bright: number, dim: number): string {
-  return presets.find((p) => p.bright === bright && p.dim === dim)?.label ?? 'Custom';
+  return presets.find((p) => sameRadius(p.bright, bright) && sameRadius(p.dim, dim))?.label ?? 'Custom';
 }

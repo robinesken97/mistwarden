@@ -601,6 +601,8 @@ erDiagram
         bool lightingEnabled
         bool fogEnabled
         bool explorationEnabled
+        json travel
+        json travelFrom
     }
 
     TriggerCard {
@@ -721,6 +723,15 @@ erDiagram
         string assetId FK
         int position
         float durationSeconds
+    }
+
+    TravelWalk {
+        string campaignId PK
+        string dayId PK
+        string mapId FK
+        json day
+        json undo
+        datetime createdAt
     }
 
     TimeClock {
@@ -950,6 +961,12 @@ erDiagram
         string name
         string edition
         boolean builtIn
+        boolean dmOnly
+    }
+
+    CampaignShownEntry {
+        string campaignId FK
+        string entryId
     }
 
     ShownVersion {
@@ -1024,6 +1041,7 @@ erDiagram
         bool allowRegistration
         bool requireAdminApproval
         bool inviteLinksCreateAccounts
+        bool usersCreateCampaigns
         string themeId
         string fontId
     }
@@ -1104,6 +1122,7 @@ erDiagram
     Campaign ||--o{ FeatTemplate : "scoped to"
     User ||--o{ FeatTemplate : "made"
     Campaign ||--o{ CampaignSource : "chooses"
+    Campaign ||--o{ CampaignShownEntry : "shows"
     LibrarySource ||--o{ CampaignSource : "chosen in"
     Campaign ||--o{ ItemTemplate : "scoped to"
     User ||--o{ ItemTemplate : "made"
@@ -1127,6 +1146,8 @@ erDiagram
     Campaign ||--o{ AtmosphereMood : "sets"
     Campaign ||--o{ CampaignTable : "keeps"
     Campaign ||--o{ TimeClock : "counts"
+    Campaign ||--o{ TravelWalk : "walks"
+    Map ||--o{ TravelWalk : "walked on"
     Campaign ||--o{ ItemSecret : "keeps"
     Character ||--o{ ItemSecret : "carries"
     User ||--o{ AtmosphereMood : "keeps"
@@ -1139,11 +1160,13 @@ erDiagram
 - **Walls, lights and fog are JSON on the map row too** (`Map.wallSegments`, `Map.lights`, `Map.fogData`). A write to any of these columns, or to `Map.tokens`, reads the whole value, changes it and writes it back, so it runs inside `withMapsLocked` (`utils/mapTokens.ts`): a transaction holding a PostgreSQL advisory lock on the map, which reads the value through the transaction after taking the lock. Edits sent together, from the socket or the REST routes, then apply one after another instead of the later write dropping the earlier change. Writers to the same map in the backend wait their turn in the process before opening the transaction, so only one of them holds a pooled connection at a time; the advisory lock still covers any other process on the same database. Every other edit of the map waits while the lock is held, so slow work belongs before it is taken, and so does any read through the global `prisma` client, which would hold a second connection while the transaction holds one. A player's door toggle, for instance, works out their line of sight first (`doorSightFor` in `websocket/handlers/walls.ts`), then judges the door as it reads it under the lock.
 - **Character sheet data is stored as JSON in `Character.data`** — the schema is validated at the API layer by game-system-specific Zod schemas (a Flexible sheet, with no game system, by `flexible.schema.ts`) but stored untyped in Postgres. This allows flexible incremental saves. Every text field a sheet stores has a length limit, from `validators/game-systems/sheetLimits.ts`, which the frontend keeps an identical copy of for its editors. Counts are limited where a list could grow without bound in play: Flexible sections, stats, list entries, table rows, columns and cells; 5E spell slots (0 to 20 a level); the 5E manual bonuses (-30 to +30); every list on a 5E, Fantasy d20 or Horror d100 sheet (500 entries, `SHEET_LIST_MAX`, through `sheetList` in `sheetLists.ts`; the editors turn an add button off at the limit), with lower limits for a 5E sheet's own skills (30) and one attack's further damage lines (10); Fantasy d20 spell slots (0 to 20 a rank, no more used than the total) and item bonuses (-30 to +30); and a Horror d100 sheet's ratings, its characteristics, skills, MOV and armour values (0 to 999, `HORROR_D100_VALUE_MAX`). A Horror d100 sheet converted from the shape before 1.7.0 can hold three firearms and four skills of its own more than other lists take, so its Firearm and own skills lists take 503 and 504; its conversion record (`converted`) has no limit of its own: a conversion writes it, a request may carry one only when it creates a character, within the body limit, and an update keeps the stored one (legacy/sheetConversion.ts).
 - **A Horror d100 sheet's GM's Notes are its campaign GM's alone.** They are the sheet's top-level `notes`, kept inside `Character.data`, so the schema, exports and imports are unchanged. `utils/gmNotes.ts` holds the rule: every route and event that sends a sheet passes it through `characterForReader`, which leaves the field out for anyone but the GM of the character's campaign; a save by anyone else keeps the stored notes (`sheetKeepingGmNotes`); and a character that enters another campaign has them cleared, since they were the last campaign's GM's.
+- **The journey on a travel map is `Map.travel`** (JSON, null on every other map; `utils/travelMap.ts`). A map is a travel map by its scale alone: `feetPerSquare` over `MAP_LIMITS.maxBattleFeetPerSquare`. `travelSentTo` builds what each reader is sent field by field: the trail for everyone, the rest for the DM. `services/travelMap.ts` walks the route in one transaction and then hands the hours to the day of travel (`services/travelDay.ts`) as a part of a day. `TravelWalk` keeps each walk by its `dayId`, so a repeat walks nothing, and for the last one what it changed (`services/travelUndo.ts`): each row the walk itself wrote, as it was before, and put back only while it is still as the walk left it. `config/writeWatch.ts` shows a piece of work the statements it writes with, whichever service sends them; the transaction that wrote a row last tells them from everybody else's. That row is in no answer, no export and no log. `utils/travelSteps.ts` is the same file on both sides.
 - **A 5E ability score's bonuses are the GM's.** `scoreParts` on the sheet says what each score is made of (`utils/rules/scoreParts.ts`, the same file in both packages); the total stays in `stats` and is what the rules read. Under the row's lock, `keepScoreParts` (`utils/scoreParts.ts`) has a player's save in a campaign change the base alone, and lets a level-up bring the increases its `levelUps` entry records.
 - **`vibeSettings` and `Session.savedState` are JSON columns** — used to persist complex nested state that changes frequently.
 - **`CreatureTemplate` uses two scopes** — SRD creatures have `campaignId = null` (global, read-only) while custom creatures have a campaign FK. The `source` field distinguishes them (`'srd'` vs `'custom'`).
 - **`SpellTemplate` uses three scopes** — SRD spells and the server's own have `campaignId = null` (`source` `'srd'` or `'custom'`), a campaign's own has its FK. Every member of a campaign reads the three, never another campaign's; where several share a name the frontend's `resolveSpellByName` picks the campaign's, then the server's, then the SRD's. Each SRD spell's area is read from its own text (`services/spellAreaText.ts`), since Open5e has no reliable area fields.
 - **`ItemTemplate` has two scopes and decides visibility on the server** (`services/itemLinks.ts`). The instance's items (`campaignId = null`: imported as `custom:<tag>`, or an administrator's `custom`) and a campaign's own. A campaign row with `baseItemId` overrides that instance row in its campaign: the list leaves the instance row out, and reading it by id answers with the override; deleting the base sets `baseItemId` null, and one campaign holds one override per base (`@@unique([campaignId, baseItemId])`). An override keeps its base's `source`, so an imported item's description stays the GM's and an administrator's to read (`services/libraryText.ts`, shared with the Spell Library). A `hidden` campaign row is shown only to the GM and to a member one of whose characters in the campaign links to it; to anyone else it is not there, and a sheet sent to them (`GET /api/characters/:id`, `character.updated`) has that row's link fields taken out. A 5E inventory row links by `libraryItemId` (the root: an override's base) and `libraryAppliedId` (the row copied), a spell row by `librarySpellId`; a save may add only links its editor is shown, or the stored sheet already has (else 400); a new character's sheet, and one going into a campaign (`dropLinksOnMove`: assign, invitation), has the others dropped, its rows kept. `costCp` is copper; a sheet's `value` is gold pieces (`costCp / 100`).
+- **A DM only entry of the server's library is kept from players by one rule** (`dmOnlyRule` in `services/librarySources.ts`). An administrator marks a source (`LibrarySource.dmOnly`, which covers later imports and keeps the source's row when its entries are deleted by kind) or one row (its own `dmOnly`: true, false, or null for what the source says). Every read takes the reader (`LibraryReader`): an administrator and the GM of the campaign asked about see such rows, told apart by `dmOnly` and `shownToPlayers`; the GM of a practice campaign does not count, as everybody may have one. For anyone else the query leaves them out before rows of one name are merged, so none stands behind another row. The Prisma client omits the column from every read that does not ask for it. A campaign's GM shows an entry by `CampaignShownEntry`, an item by an override that is not hidden. What a sheet has stays readable to whoever may read the sheet (`services/heldEntries.ts`): items and spells by their id, the rest through `GET /api/characters/:id/library`. The rest a sheet knows by name, and a name alone means an entry players may see where there is one: a DM only one counts for the sheet only where no such entry has the name, or where a feature of the sheet names the source (`origin.source`). Where the lists show one row per name (`utils/onePerName.ts`), a player's rows are filtered before they are merged, the GM's merged row starts from what players get with a DM only one as a version, and `duplicateGroups` offers an administrator no DM only book to show. The options of a choice go by the source of the option, so a DM only book that adds one to an SRD feature gives it to no player but one whose sheet has it. What the server finds by a typed name in play (a cast, a scroll, a mapping's effect) is a DM only row only for the GM, or where the sheet links that row; else the name is unknown (`askedSpell`, `rowsInPlay`). An item the GM gives, or writes on a sheet, that casts such a spell is linked to it (`itemSpellIds`, `linkItemSpells`), so its holder can cast it.
 - **`DiceMacro` is private to whoever saved it**, on the same terms as `PersonalNote` and enforced the same way. Its `expression` is validated when written by rolling it and discarding the result, so a stored macro is always one the roller accepts — ordered by `createdAt` rather than `updatedAt` because these are buttons, and editing one must not move it.
 - **`PersonalNote` is private to its author** — every query is scoped by both `campaignId` and the signed-in `userId`, and a note belonging to someone else answers 404 rather than 403 so the response cannot confirm that it exists. Nobody reads these but the person who wrote them, the GM included. Removing a member, or their leaving, keeps both kinds of row; `GET /api/campaigns/left`, `/left/:campaignId`, `/left/:campaignId/notes` and `/left/:campaignId/notes/:noteId` let the author read their own afterwards, only while they are not a member, and deleting the campaign deletes them. The lists carry titles only. A note's text comes from `/notes/:noteId` one note at a time, or from `/left/:campaignId/notes` for all of a campaign's notes in one answer, which the Download button uses: it is written out ten notes at a time, since a campaign can hold 1,000 notes of 100,000 characters, and limited to 60 requests an hour per user. A member downloads their own with `/:campaignId/notes/download`, and the GM the campaign's (their lore, what a former GM shared, and the session recaps, no player's note) with `/:campaignId/notes/download/campaign`; all three are written by `services/notesDownload.ts` and share the limit.
 - **`CreatureFavorite` is a per-campaign, per-user join table** — with a unique constraint on `(campaignId, userId, creatureId)` to prevent duplicate favorites. Cascade deletes ensure cleanup when creatures, users, or campaigns are removed.
@@ -1750,7 +1773,7 @@ Early in development, the client passed `campaignId` in every WebSocket event pa
 
 ### Why HTML Canvas instead of a SVG or DOM-based map renderer?
 
-Canvas provides the best performance for the use case: pan, zoom, token rendering, and real-time movement at 60fps with potentially hundreds of tokens. SVG struggles at scale, and DOM-based approaches add layout overhead that compounds with zoom transforms. The map draws on three stacked canvases (terrain / tokens / overlay) coordinated by a single animation-frame loop, so dragging a token repaints only the token layer, and vision polygons are memoized so panning re-raycasts nothing. Each layer draws between a save and a restore that always runs, and fails alone: the loop logs a layer's error once and draws the other layers. Within the overlay, a player's fog is drawn in a `finally` after the lighting, walls, measurements and selections. When one of those throws, the overlay is reset first (`resetLayer`: `ctx.reset()`, or the canvas's width set again) and holds the fog alone for that frame, over the whole map, so a clip, a transform or saves the step left behind cannot cut the fog short.
+Canvas provides the best performance for the use case: pan, zoom, token rendering, and real-time movement at 60fps with potentially hundreds of tokens. SVG struggles at scale, and DOM-based approaches add layout overhead that compounds with zoom transforms. The map draws on three stacked canvases (terrain / tokens / overlay) coordinated by a single animation-frame loop, so dragging a token repaints only the token layer, and vision polygons are memoized so panning re-raycasts nothing. After a wall or door change only what has the changed wall within its radius is raycast again, and every line of sight; one that comes out the same stays the same object, by which the lighting composite knows it still holds (`map/vision.ts`). Values worked out from the map go by what it says, not by its object, since every `map.changed` is a new one (`hooks/useByContent.ts`). Each layer draws between a save and a restore that always runs, and fails alone: the loop logs a layer's error once and draws the other layers. Within the overlay, a player's fog is drawn in a `finally` after the lighting, walls, measurements and selections. When one of those throws, the overlay is reset first (`resetLayer`: `ctx.reset()`, or the canvas's width set again) and holds the fog alone for that frame, over the whole map, so a clip, a transform or saves the step left behind cannot cut the fog short.
 
 Each canvas holds its CSS size times the screen's pixel ratio in pixels and keeps its CSS size, so a phone or a high-density display gets one canvas pixel per screen pixel (`map/layerCanvas.ts`). The ratio is the browser's `devicePixelRatio`, read again on every resize (the browser's zoom) and when a `(resolution: …dppx)` media query stops matching (a window moved to another screen); it is capped at 3 and lowered so no canvas holds more than 16,777,216 pixels, the largest Safari on iOS draws, but never below 1 on a screen of ratio 1 or more. Every layer clears with `clearLayer` and draws through one transform, `applyViewport`: the zoom and the pan, multiplied by the ratio. At ratio 1 that is the same matrix as the old translate then scale. The viewport, hit testing, `screenToGrid` and every tool stay in CSS pixels; only the pixel store and that transform know the ratio. The explored-memory pass, which works on screen-sized scratch canvases, builds its mask through the same transform, and the darkness's blur is given in canvas pixels, so it is multiplied by the ratio too.
 
