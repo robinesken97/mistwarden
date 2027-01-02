@@ -1280,7 +1280,10 @@ router.put('/:id', authenticated, undoableSheet(async (req: AuthenticatedRequest
 
     if (settlesHitPoints && character.campaignId !== null && (castEventId || rest)) {
       const { campaignId } = character;
-      await bestEffort('combat.castSlot', () => (rest ? forgetRestedSlots(campaignId, id, character.data, sheetData) : noteCastSlot(getSocketInstance(), campaignId, castEventId!, id, character.data, sheetData)));
+      let freed = false;
+      await bestEffort('combat.castSlot', async () => { if (rest) await forgetRestedSlots(campaignId, id, character.data, sheetData); else freed = await noteCastSlot(getSocketInstance(), campaignId, castEventId!, id, character.data, sheetData); });
+      // The DM had taken the cast back already: the answer holds the sheet with its slot free.
+      if (freed) updatedCharacter = await prisma.character.findUniqueOrThrow({ where: { id }, include: withCampaign });
     }
 
     if (mayAnswer) await bestEffort('concentration.hit', () => savedPutAside(character.campaignId!, id, character.data, sheetData));

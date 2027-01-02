@@ -77,10 +77,21 @@ export function wordsOf({ rowId, name, count, hpUnsaid }: Subject, changes: read
   return { label: `${name} changed`, back: `${name} is as it was.`, again: `${name} is changed again.` };
 }
 
-/** Whether the order says another thing now: who is in it, their initiative, in which order. What a creature spends on its turn is no act of this kind. */
-export function orderChanged(was: CombatState, is: CombatState): boolean {
-  const said = (s: CombatState) => s.combatants.map((c) => [c.tokenId, c.initiative]);
+/** Whether the order says another thing now: who is in it, their initiative, in which order; of `ids`, whether they are in it and with what. What a creature spends on its turn is no act of this kind. */
+export function orderChanged(was: CombatState, is: CombatState, ids?: readonly string[]): boolean {
+  const all = (s: CombatState) => s.combatants.map((c) => [c.tokenId, c.initiative] as const);
+  const said = (s: CombatState) => (ids ? ids.map((id) => all(s).find((c) => c[0] === id) ?? null) : all(s));
   return !isDeepStrictEqual(said(was), said(is));
+}
+
+/** `order` with these alone where `like` has them: the others were moved by somebody else meanwhile. */
+function put(order: readonly string[], like: readonly string[], ids: readonly string[]): string[] {
+  const out = order.filter((id) => !ids.includes(id));
+  for (const id of like.filter((l) => ids.includes(l)).reverse()) {
+    const after = like.slice(like.indexOf(id) + 1).find((l) => out.includes(l));
+    out.splice(after ? out.indexOf(after) : out.length, 0, id);
+  }
+  return out;
 }
 
 /** The order `now` with that change turned, whatever else has gone on in it since; null where what it changed has changed since. */
@@ -105,9 +116,9 @@ export function fightTurned(now: CombatState, { was, is, ids }: FightChange, aga
     }
   }
   const common = (s: CombatState) => s.combatants.map((c) => c.tokenId).filter((id) => at(from, id) && at(to, id) && at(now, id));
-  if (!isDeepStrictEqual(common(from), common(to))) {
+  const wanted = ids ? put(common(from), common(to), ids) : common(to);
+  if (!isDeepStrictEqual(common(from), wanted)) {
     if (!isDeepStrictEqual(common(now), common(from))) return null;
-    const wanted = common(to);
     const places = new Set(wanted);
     let place = 0;
     next.combatants = next.combatants.map((c) => (places.has(c.tokenId) ? at(next, wanted[place++])! : c));

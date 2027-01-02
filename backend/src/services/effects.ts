@@ -1073,22 +1073,22 @@ export async function markEffect(io: Server, member: EffectMember, id: string, t
 // ── End ──
 
 /** Whether the row is this player's own doing: their character's, or a creature's whose token they control. */
-export async function isSource(member: EffectMember, row: Pick<ActiveEffect, 'sourceCharacterId' | 'sourceTokenId'>): Promise<boolean> {
+export async function isSource(member: EffectMember, row: Pick<ActiveEffect, 'sourceCharacterId' | 'sourceTokenId'>, db: Prisma.TransactionClient | typeof prisma = prisma): Promise<boolean> {
   if (member.role !== 'PLAYER') return false;
-  return (!!row.sourceCharacterId && !!(await prisma.character.findFirst({ where: { id: row.sourceCharacterId, campaignId: member.campaignId, ...playedBy(member.userId) }, select: { id: true } })))
-    || (!!row.sourceTokenId && playsToken(member.userId, (await campaignTokens(member.campaignId)).get(row.sourceTokenId)));
+  return (!!row.sourceCharacterId && !!(await db.character.findFirst({ where: { id: row.sourceCharacterId, campaignId: member.campaignId, ...playedBy(member.userId) }, select: { id: true } })))
+    || (!!row.sourceTokenId && playsToken(member.userId, (await campaignTokens(member.campaignId, db)).get(row.sourceTokenId)));
 }
 
 /** Whether `member` may end (decline, for a pending one) this row. */
-export async function mayEnd(member: EffectMember, row: ActiveEffect): Promise<boolean> {
+export async function mayEnd(member: EffectMember, row: ActiveEffect, db: Prisma.TransactionClient | typeof prisma = prisma): Promise<boolean> {
   if (member.role === 'SPECTATOR') return false;
   if (member.role === 'GM') return true;
-  if (isSpellForm(row)) return isSource(member, row);
+  if (isSpellForm(row)) return isSource(member, row, db);
   // Of a character's effect its players speak, below: a stand-in who applied it does no more once their turn is over.
   if (row.appliedById === member.userId && !row.sourceCharacterId) return true;
   const characterIds = [row.sourceCharacterId, row.targetCharacterId].filter((id): id is string => !!id);
-  if (characterIds.length && (await prisma.character.findFirst({ where: { id: { in: characterIds }, campaignId: row.campaignId, ...playedBy(member.userId) }, select: { id: true } }))) return true;
-  if (row.targetTokenId) return playsToken(member.userId, (await campaignTokens(row.campaignId)).get(row.targetTokenId));
+  if (characterIds.length && (await db.character.findFirst({ where: { id: { in: characterIds }, campaignId: row.campaignId, ...playedBy(member.userId) }, select: { id: true } }))) return true;
+  if (row.targetTokenId) return playsToken(member.userId, (await campaignTokens(row.campaignId, db)).get(row.targetTokenId));
   return false;
 }
 

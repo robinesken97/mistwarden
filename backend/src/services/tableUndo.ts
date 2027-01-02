@@ -12,6 +12,8 @@
  *
  * Nothing is set off by it (TokenMovedEvent `undo`), fog that was explored stays so, and the feet of a move come back while its turn runs.
  * shortcut: kept in memory, so a restart of the server forgets them, as a reload of the page does; store them once a table misses them.
+ * What hangs on a concentration (an effect, an area, a summoned creature) comes back only while its holder still has the one it had as it went; else it is
+ * left out, for Redo too, and the answer says so. A move by who is no DM goes back only in the turn it was made in, or while there is still no fight.
  * shortcut: the order is compared before and after the act, so a change to the same combatant by somebody else within that moment counts as the act's.
  */
 
@@ -21,7 +23,7 @@ import type { NextFunction, Response } from 'express';
 import { Prisma, type ActiveEffect } from '@prisma/client';
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
-import { watchWrites, type Sql } from '../config/writeWatch';
+import { watchWrites, type Queryable, type Sql } from '../config/writeWatch';
 import type { AuthenticatedRequest } from '../middleware/rbac';
 import logger from '../utils/logger';
 import { withMapsLocked } from '../utils/mapTokens';
@@ -31,6 +33,7 @@ import { readTokens, toJson } from '../utils/prisma-json';
 import { canActOnTokenPlane } from '../utils/spirit-layer';
 import { playsSheet } from '../utils/standIns';
 import { fightTurned, orderChanged, wordsOf, type FightChange, type RowChange, type StepWords } from '../utils/tableUndo';
+import { sameConcentration } from '../utils/concentrationSaves';
 import { differences, turnBack } from '../utils/takeBack';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { MAP_LIMITS } from '../validators/mapLimits';
@@ -40,6 +43,8 @@ import { economyOf, getState, setState, turnIdNow, type TurnEconomy } from '../w
 import { broadcastMapData, type Token } from '../websocket/shared';
 import { bestEffort, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
 import { goesBy, look, type Seen } from './appliedChanges';
+import { endedConcentration } from './concentrationHits';
+import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { dropStaleCrossings } from './areaTriggers';
 import { syncZones } from './areaZones';
 import { oneAtATime } from './combatEvents';
@@ -76,10 +81,12 @@ interface Step extends StepWords {
   name: string;
   changes: RowChange[];
   fight?: FightChange;
-  move?: { leads: readonly string[]; held: string; carried: readonly Pt[] | null; reserved: ReservedMove | null; /** Its turn's economy as the undo found it and as it left it. */ counted?: { before: TurnEconomy; after: TurnEconomy; turn: string } };
+  move?: { leads: readonly string[]; held: string; carried: readonly Pt[] | null; reserved: ReservedMove | null; /** The turn it was made in (moveTurn). */ turn: string | null; /** Its turn's economy as the undo found it and as it left it. */ counted?: { before: TurnEconomy; after: TurnEconomy; turn: string } };
   /** A turn passed on: the turn that began by it. */
   turn?: { id: string; before: string };
   undone: boolean;
+  /** What each holder concentrated on as something that hung on it went, by sheet or token. */
+  held: ReadonlyMap<string, unknown>;
 }
 
 /** `gone`: it can never be taken back any more. */
@@ -93,20 +100,69 @@ class Stopped extends Error { constructor(message: string, readonly gone = true)
 const steps = new Map<string, Step[]>();
 const keyOf = ({ campaignId, userId }: Pick<Page, 'campaignId' | 'userId'>) => `${campaignId}:${userId}`;
 
+/** How many steps are kept of this member. */
+export const stepsHeld = (campaignId: string, userId: string): number => steps.get(keyOf({ campaignId, userId }))?.length ?? 0;
+/** Forget the steps of a member who left, of a campaign that is deleted, or all (a restore replaces everything). */
+export function forgetSteps(campaignId?: string, userId?: string): void {
+  for (const key of steps.keys()) if (campaignId === undefined || key === `${campaignId}:${userId ?? ''}` || (userId === undefined && key.startsWith(`${campaignId}:`))) steps.delete(key);
+}
+
+/** The turn a move is made in; null while there is no fight. */
+export const moveTurn = (campaignId: string): string | null => { const state = getState(campaignId); return state.active ? state.turnId ?? turnOf(state) : null; };
+
+// ── What hangs on a concentration ──
+
+type WholeRow = Extract<RowChange, { was: Plain | null }>;
+/** Whose concentration this row hangs on: a sheet or a token without one. Null for none. */
+function holderOf({ table }: Pick<RowChange, 'table'>, row: Plain): string | null {
+  const summon = row.summon as { casterCharacterId: string; concentration?: boolean; released?: boolean } | null | undefined;
+  const id = table === 'token' ? (summon?.concentration && !summon.released ? summon.casterCharacterId : null) : row.concentrationOf;
+  return typeof id === 'string' ? id : null;
+}
+/** What a sheet or a token without one concentrates on. */
+const heldIn = (data: Plain | null | undefined): unknown => data?.concentration ?? (data?.creatureState as Plain | null | undefined)?.concentration ?? null;
+/** The sheet or token of this id as it stands, a copy. */
+async function holderNow(db: Tx, campaignId: string, id: string): Promise<Plain | undefined> {
+  const sheet = await db.character.findFirst({ where: { id, campaignId }, select: { data: true } });
+  const found = sheet?.data ?? (await db.map.findMany({ where: { campaignId }, select: { tokens: true } })).flatMap((m) => readTokens(m.tokens)).find((t) => t.id === id);
+  return found ? copyOf(found) as unknown as Plain : undefined;
+}
+/** What the holders concentrated on as what hung on them went with the act. */
+async function heldBefore(campaignId: string, changes: readonly RowChange[]): Promise<Map<string, unknown>> {
+  const held = new Map<string, unknown>();
+  for (const c of changes) {
+    const id = 'was' in c && c.was && !c.is ? holderOf(c, c.was) : null;
+    if (!id || held.has(id)) continue;
+    const own = changes.filter((o) => o.rowId === id);
+    const ended = own.flatMap((o) => ('differences' in o ? endedConcentration(o)?.was ?? [] : []))[0];
+    const went = own.find((o): o is WholeRow => 'was' in o && !!o.was && !o.is);
+    held.set(id, ended ?? heldIn(went ? went.was : await holderNow(prisma, campaignId, id)));
+  }
+  return held;
+}
+/** What an effect takes off or puts on its creature besides itself: nothing to take back where the effect is not. */
+const WITH_EFFECTS: ReadonlySet<string> = new Set(['conditions', 'hiddenConditions', 'size', 'elevation', 'mountedOn', 'creatureState']);
+const listed = (names: readonly string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names.join(''));
+
 // ── What was done ──
 
+/** What an act is about that changes the initiative order and may change nothing else: the order as a whole, or the place of its own token. */
+type OfOrder = 'whole' | 'own';
 /** Do an act of this page's member, keeping what it changes. `done`: whether it was carried out, `keep`: whether what it changed is a step. */
-export async function recordAct<T>(page: Page, about: About, work: () => Promise<T>, { done, keep, wholeOrder }: { done?: () => boolean; keep?: (changes: readonly RowChange[]) => boolean; wholeOrder?: boolean } = {}): Promise<T> {
+export async function recordAct<T>(page: Page, about: About, work: () => Promise<T>, { done, keep, order }: { done?: () => boolean; keep?: (changes: readonly RowChange[]) => boolean; order?: OfOrder } = {}): Promise<T> {
   const { campaignId } = page;
   const changes: RowChange[] = [];
   const seen = new WeakMap<Sql, Seen>();
+  /** What was written in transactions that are still open: one that is rolled back wrote nothing. */
+  const open = new Map<Queryable, RowChange[]>();
   const was = copyOf(getState(campaignId));
   let over = false;
   let out: T;
   try {
     out = await watchWrites({
       before: async (db, write) => { const rows = over ? null : await look(db, write, campaignId); if (rows) seen.set(write, rows); },
-      after: async (db, write) => { const rows = seen.get(write); if (rows) changes.push(...changesOf(write, rows, (await look(db, write, campaignId))!, campaignId)); },
+      after: async (db, write) => { const rows = seen.get(write); if (rows) open.set(db, [...(open.get(db) ?? []), ...changesOf(write, rows, (await look(db, write, campaignId))!, campaignId)]); },
+      settled: (db, held) => { if (held && !over) changes.push(...(open.get(db) ?? [])); open.delete(db); },
     }, work);
   } finally {
     // What the act left running goes its own way.
@@ -118,8 +174,11 @@ export async function recordAct<T>(page: Page, about: About, work: () => Promise
     // A token that was added is known by what was written.
     const added = changes.find((c) => c.table === 'token' && 'was' in c && c.was === null);
     const whom = about.tokenId || about.characterId ? about : added ? { tokenId: added.rowId } : targetOf(changes);
-    if (changes.length === 0 && !orderChanged(was, is)) return;
-    await keepStep(page, whom, changes, orderChanged(was, is) ? { was, is, ...(!wholeOrder && whom.tokenId && { ids: [whom.tokenId] }) } : undefined);
+    // The order is the DM's. Of any other act only its own tokens count: what else moved in it was somebody else's doing meanwhile.
+    const ids = order === 'whole' ? undefined : [...new Set([whom.tokenId, ...changes.map((c) => (c.table === 'token' ? c.rowId : undefined))])].filter((id): id is string => !!id);
+    const fight = page.role === 'GM' && (order || changes.length > 0) && orderChanged(was, is, ids) ? { was, is, ...(ids && { ids }) } : undefined;
+    if (changes.length === 0 && !fight) return;
+    await keepStep(page, whom, changes, fight);
   });
   return out;
 }
@@ -195,6 +254,8 @@ export async function turnPassed(page: Page, before: { id: string | undefined; t
 }
 
 async function keepStep(page: Page, about: About, changes: RowChange[], fight?: FightChange, more: Partial<Step> = {}): Promise<void> {
+  // Gone from the table meanwhile: nobody is left to take it back.
+  if ((getSocketInstance().sockets.sockets.get(page.socketId) as AuthenticatedSocket | undefined)?.campaignId !== page.campaignId) return;
   const token = about.tokenId ? await tokenNamed(page.campaignId, about.tokenId, changes) : undefined;
   const characterId = about.characterId ?? (token?.characterId || undefined);
   const sheet = about.tokenId || !characterId ? null : await prisma.character.findFirst({ where: { id: characterId, campaignId: page.campaignId }, select: { id: true, userId: true, name: true } });
@@ -206,7 +267,7 @@ async function keepStep(page: Page, about: About, changes: RowChange[], fight?: 
     : wordsOf({ rowId: about.tokenId ?? characterId ?? '', name, ...(more.move && { count: more.move.leads.length }), hpUnsaid: page.role !== 'GM' && !!characterId && await hpCapped(page.campaignId, characterId) },
       // What the DM hides is not named to a player.
       page.role === 'GM' ? changes : changes.filter((c) => !(c.table === 'effect' && 'was' in c && (c.is ?? c.was)!.hidden)), fight);
-  const step: Step = { id: randomUUID(), role: page.role, about: { ...about, ...(characterId && { characterId }) }, name, changes, undone: false, ...(fight && { fight }), ...words, ...more };
+  const step: Step = { id: randomUUID(), role: page.role, about: { ...about, ...(characterId && { characterId }) }, name, changes, undone: false, held: await heldBefore(page.campaignId, changes), ...(fight && { fight }), ...words, ...more };
   steps.set(keyOf(page), [...(steps.get(keyOf(page)) ?? []), step].slice(-STEPS_MAX));
   getSocketInstance().to(page.socketId).emit('undo.step', { id: step.id, label: step.label });
 }
@@ -264,15 +325,20 @@ function pageOfRequest(req: AuthenticatedRequest): Page | null {
   return socket?.campaignId && socket.role && socket.userId === req.session.userId ? pageOf(socket) : null;
 }
 
-/** A socket event whose change its page may take back; `about` says null for one that is no step of its own. `wholeOrder`: it is about the initiative order as a whole. */
-export function undoableEvent<A extends unknown[]>(socket: AuthenticatedSocket, about: (...args: A) => About | null, act: (...args: A) => Promise<void>, wholeOrder = false): (...args: A) => Promise<void> {
-  return (...args) => {
-    if (!socket.campaignId || !socket.userId || !socket.role) return act(...args);
+/** A socket event whose change its page may take back; `about` says null for one that is no step of its own. An act that answers false, or its page with `ok: false`, was refused and is none. */
+export function undoableEvent<A extends unknown[]>(socket: AuthenticatedSocket, about: (...args: A) => About | null, act: (...args: A) => Promise<boolean | void>, order?: OfOrder): (...args: A) => Promise<void> {
+  return async (...args) => {
+    if (!socket.campaignId || !socket.userId || !socket.role) return void await act(...args);
     const whom = about(...args);
-    if (!whom) return act(...args);
+    if (!whom) return void await act(...args);
     // What the page sent is checked by the act; here it is only looked up.
     const { tokenId, characterId } = whom;
-    return recordAct(pageOf(socket), { ...(typeof tokenId === 'string' && { tokenId }), ...(typeof characterId === 'string' && { characterId }) }, () => act(...args), { wholeOrder });
+    let refused = false;
+    const heard = args.map((arg: unknown) => (typeof arg !== 'function' ? arg : (...answer: unknown[]) => {
+      if ((answer[0] as { ok?: unknown } | null | undefined)?.ok === false) refused = true;
+      return arg(...answer) as unknown;
+    })) as unknown as A;
+    await recordAct(pageOf(socket), { ...(typeof tokenId === 'string' && { tokenId }), ...(typeof characterId === 'string' && { characterId }) }, async () => { if ((await act(...heard)) === false) refused = true; }, { done: () => !refused, order });
   };
 }
 
@@ -285,17 +351,19 @@ export async function takeStep(io: Server, socket: AuthenticatedSocket, { id, ag
   if (!step) return { ok: false, error: GONE, gone: true };
   return oneAtATime(`undo:${campaignId}`, async () => {
     if (step.undone !== again) return { ok: false, error: again ? 'That is done again already.' : 'That is taken back already.', gone: true };
-    const role = socket.role!;
-    if (step.role === 'GM' && role !== 'GM') return { ok: false, error: GONE, gone: true };
+    // As they sit at the table now: who only watches does nothing there, and so takes nothing back.
+    const role = (await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId, campaignId } }, select: { role: true } }))?.role;
+    if (!role || role === 'SPECTATOR' || (step.role === 'GM' && role !== 'GM')) return { ok: false, error: GONE, gone: true };
+    let leftOut: string | null = null;
     try {
       if (step.turn) await turnTurn(io, step, { campaignId, userId, role }, again);
-      else await new Taking(io, { campaignId, userId, role }, step, again).run();
+      else leftOut = await new Taking(io, { campaignId, userId, role }, step, again).run();
     } catch (error) {
       if (!(error instanceof Stopped)) throw error;
       return { ok: false, error: error.message, ...(error.gone && { gone: true as const }) };
     }
     step.undone = !again;
-    return { ok: true, said: again ? step.again : step.back };
+    return { ok: true, said: [again ? step.again : step.back, ...(leftOut ? [leftOut] : [])].join(' ') };
   });
 }
 
@@ -322,8 +390,16 @@ class Taking {
   private effects = false;
   /** The tokens this member is sent; null for a DM, who is sent all. */
   private sent: ReadonlySet<string> | null = null;
+  /** What of the step is turned: all of it, but for what hung on a concentration that is over. */
+  private changes: RowChange[];
+  private fight: FightChange | undefined;
+  /** The effects that hung on one, whose conditions and size go with them. */
+  private readonly leftOut: WholeRow[] = [];
+  private readonly held: Map<string, unknown>;
 
-  constructor(private readonly io: Server, private readonly actor: { campaignId: string; userId: string; role: string }, private readonly step: Step, private readonly again: boolean) {}
+  constructor(private readonly io: Server, private readonly actor: { campaignId: string; userId: string; role: string }, private readonly step: Step, private readonly again: boolean) {
+    [this.changes, this.fight, this.held] = [step.changes, step.fight, new Map(step.held)];
+  }
 
   /** What the act made of a row, and what it is to be: the other way round for Redo. */
   private sides = (c: { was: Plain | null; is: Plain | null }) => (this.again ? { from: c.was, to: c.is } : { from: c.is, to: c.was });
@@ -335,46 +411,105 @@ class Taking {
     throw new Stopped(`${(own ? this.step.name : name) || this.step.name || 'That'} has ${what === 'position' ? 'been moved' : 'changed'} since.`);
   }
 
-  async run(): Promise<void> {
+  /** Turn it, all or nothing. Answers what is said of what was left out. */
+  async run(): Promise<string | null> {
     const { io, step, actor, again } = this;
     const { campaignId, userId, role } = actor;
     if (role !== 'GM') this.sent = (await seenBy(campaignId, [{ userId, role }])).get(userId)?.sent ?? new Set();
     const of = (table: RowChange['table']) => step.changes.filter((c) => c.table === table);
-    const ordered = again ? step.changes : [...step.changes].reverse();
     const mapIds = [...new Set(of('token').map((c) => c.mapId!))];
     const sheetIds = [...new Set(of('sheet').map((c) => c.rowId))].sort();
     const comesOrGoes = [...new Set(of('token').flatMap((c) => ('was' in c ? [(c.was ?? c.is)!.characterId] : [])))].filter((id): id is string => typeof id === 'string');
     const readers = new Map(await Promise.all(comesOrGoes.map(async (id) => [id, await sheetHpReaders(io, campaignId, id)] as const)));
+    const holders = step.changes.flatMap((c) => ('was' in c ? holderOf(c, (c.was ?? c.is)!) ?? [] : []));
+    let said: string | null = null;
     const told = await viewsBefore(io, campaignId);
     await primeCopies(io, told, campaignId, userId, new Set(sheetIds), new Set(of('area').map((c) => c.mapId ?? String((('was' in c && (c.was ?? c.is)) || {} as Plain).mapId)).filter((id) => id !== 'undefined')));
     await told.during(async () => {
       await withMapsLocked(mapIds, async (tx) => {
         for (const m of await tx.map.findMany({ where: { id: { in: mapIds }, campaignId }, select: { id: true, tokens: true } })) {
           this.tokens.set(m.id, readTokens(m.tokens));
-          this.stood.set(m.id, readTokens(m.tokens));
+          // A list of its own: the other one is changed below.
+          this.stood.set(m.id, [...readTokens(m.tokens)]);
         }
         await holdOwnerCreates(tx, 'activeEffect', campaignId);
-        for (const id of sheetIds) {
+        for (const id of [...new Set([...sheetIds, ...holders])].sort()) {
           const [row] = await tx.$queryRaw<Array<{ data: Plain }>>`SELECT data FROM "Character" WHERE id = ${id} AND "campaignId" = ${campaignId} FOR UPDATE`;
-          if (row) this.sheets.set(id, row.data);
+          if (row && sheetIds.includes(id)) this.sheets.set(id, row.data);
         }
         await this.allowed(tx);
-        for (const c of ordered) {
+        said = await this.hanging(tx);
+        for (const c of again ? this.changes : [...this.changes].reverse()) {
           if (c.table === 'token') await this.token(tx, c);
           else if (c.table === 'sheet') this.sheet(c);
           else await this.row(tx, c);
         }
-        if (step.fight && !fightTurned(getState(campaignId), step.fight, again)) throw new Stopped(step.fight.ids ? `${step.name}'s initiative has changed since.` : 'The order has changed since.');
+        if (this.fight && !fightTurned(getState(campaignId), this.fight, again)) throw new Stopped(this.fight.ids ? `${step.name}'s initiative has changed since.` : 'The order has changed since.');
         for (const id of mapIds) await this.seat(tx, id);
         for (const [id, data] of this.sheets) await tx.character.update({ where: { id }, data: { data: toJson(data) } });
         for (const [id, list] of this.tokens) await tx.map.update({ where: { id }, data: { tokens: toJson(list) }, select: { id: true } });
       });
-      if (step.fight) {
-        const fight = fightTurned(getState(campaignId), step.fight, again);
+      if (this.fight) {
+        const fight = fightTurned(getState(campaignId), this.fight, again);
         if (fight) setState(campaignId, fight);
       }
       this.feet();
+      await this.withoutLeftOut();
+      // So goes the next press: what was left out is no part of it any more.
+      [step.changes, step.fight, step.held] = [this.changes, this.fight, this.held];
       await this.tell(readers);
+    });
+    return said;
+  }
+
+  /**
+   * What is to come back and hung on a concentration its holder has no more, as this press leaves them, stays out of it, with all that hung on that.
+   * Answers it in a sentence; where nothing else is left of the step, nothing is turned.
+   */
+  private async hanging(tx: Tx): Promise<string | null> {
+    const { campaignId } = this.actor;
+    const ordered = this.again ? this.changes : [...this.changes].reverse();
+    const whole = ordered.filter((c): c is WholeRow => 'was' in c);
+    const stands = new Map<string, unknown>();
+    for (const c of whole) {
+      const id = holderOf(c, (c.was ?? c.is)!);
+      if (!id || stands.has(id)) continue;
+      let data = await holderNow(tx, campaignId, id);
+      const before = heldIn(data);
+      for (const own of ordered.filter((o) => o.rowId === id)) {
+        if ('was' in own) data = copyOf(this.sides(own).to) ?? undefined;
+        else if (data) turnBack(data, own.differences, this.again);
+      }
+      stands.set(id, heldIn(data));
+      if (this.sides(c).from) this.held.set(id, before);
+    }
+    const over = whole.filter((c) => { const { to } = this.sides(c); const id = to && holderOf(c, to); return !!id && !sameConcentration(stands.get(id), this.step.held.get(id)); });
+    if (over.length === 0) return null;
+    const out = new Set(over.map((c) => c.rowId));
+    // And what was on a creature that stays away, or hung on its own concentration.
+    for (const c of whole) { const row = (c.was ?? c.is)!; if (c.table !== 'token' && [row.targetTokenId, row.concentrationOf, row.followTokenId].some((id) => typeof id === 'string' && out.has(id))) out.add(c.rowId); }
+    this.changes = this.changes.filter((c) => !out.has(c.rowId));
+    if (this.fight?.ids) { const ids = this.fight.ids.filter((id) => !out.has(id)); this.fight = ids.length > 0 ? { ...this.fight, ids } : undefined; }
+    const told = over.filter(({ table, rowId, was, is }) => { const row = (was ?? is)!; return !this.sent || (!row.hidden && (table === 'token' ? row.visible !== false : typeof row.targetTokenId !== 'string' || this.sent.has(row.targetTokenId)) && !!rowId); });
+    const names = [...new Set(told.map(({ table, was, is }) => { const row = (was ?? is)!; return String((table === 'effect' ? (row.effect as { name?: unknown } | null)?.name : table === 'area' ? row.label : row.name) || 'Something'); }))];
+    const sentence = names.length === 0 ? null : `${listed(names)} hung on a concentration that is over and ${names.length > 1 ? 'do' : 'does'} not come back.`;
+    if (!this.fight && this.changes.every((c) => 'differences' in c && c.differences.every((d) => WITH_EFFECTS.has(String(d.path[0]))))) throw new Stopped(sentence ?? GONE);
+    this.leftOut.push(...over.filter((c) => c.table === 'effect'));
+    return sentence;
+  }
+
+  /** What an effect that stays away had put on its creature goes again with it, and a token that came is kept as it stands without it. */
+  private async withoutLeftOut(): Promise<void> {
+    if (this.leftOut.length === 0) return;
+    const { campaignId } = this.actor;
+    await bestEffort('undo.leftOut', async () => {
+      const rows = this.leftOut.map((c) => { const row = this.sides(c).to!; return { ...row, createdAt: new Date(String(row.createdAt)) } as unknown as EndedRow; });
+      await clearEffectConditions(rows, { endHooks: false, concentration: false, undone: true });
+      const now = new Map((await prisma.map.findMany({ where: { campaignId, id: { in: [...this.tokens.keys()] } }, select: { tokens: true } })).flatMap((m) => readTokens(m.tokens)).map((t) => [t.id, t as unknown as Plain]));
+      this.changes = this.changes.map((c) => {
+        const stands = now.get(c.rowId);
+        return c.table === 'token' && 'was' in c && stands && this.sides(c).to ? { ...c, ...(this.again ? { is: stands } : { was: stands }) } : c;
+      });
     });
   }
 
@@ -382,6 +517,8 @@ class Taking {
   private async allowed(tx: Tx): Promise<void> {
     const { campaignId, userId, role } = this.actor;
     if (role === 'GM') return;
+    // The order is the DM's.
+    if (this.step.fight) throw new Stopped(GONE);
     const { move } = this.step;
     const campaign = await tx.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { status: true, currentMapId: true, rules: true } });
     for (const id of this.sheets.keys()) {
@@ -389,13 +526,12 @@ class Taking {
     }
     for (const tokenId of move ? move.leads : this.step.changes.flatMap((c) => (c.table === 'token' ? [c.rowId] : []))) {
       const found = [...this.tokens].flatMap(([mapId, list]) => list.filter((t) => t.id === tokenId).map((token) => ({ mapId, token })))[0];
-      if (!found || !this.sent!.has(tokenId) || !canReadMap(role, found.mapId, campaign.currentMapId) || !canControlToken(role, found.token, userId) || !(await canActOnTokenPlane(role, found.token, campaignId, userId))) throw new Stopped(GONE);
+      if (!found || !this.sent!.has(tokenId) || !canReadMap(role, found.mapId, campaign.currentMapId) || !canControlToken(role, found.token, userId) || !(await canActOnTokenPlane(role, found.token, campaignId, userId, tx))) throw new Stopped(GONE);
     }
     if (!move) return;
     if (!canMoveTokensNow(role, campaign.status)) throw new Stopped(PAUSED_MOVE_REFUSAL, false);
-    // Feet already walked are given back in their turn only: a later one has its own.
-    const counted = this.again ? move.counted?.turn : move.reserved?.turn;
-    if (counted && counted !== turnOf(getState(campaignId))) throw new Stopped('That turn is over.');
+    // What was done about it since, by who acted after it, would be for nothing.
+    if (move.turn !== moveTurn(campaignId)) throw new Stopped(move.turn === null ? 'A fight has started since.' : 'That turn is over.');
     if (this.again && move.counted && !isDeepStrictEqual(this.economy(), move.counted.after)) throw new Stopped(`${this.step.name} has used its turn otherwise since.`);
   }
 
@@ -447,7 +583,7 @@ class Taking {
     const own = new Set(this.step.changes.flatMap((e) => (e.table === 'effect' ? [e.rowId] : [])));
     const on = await tx.activeEffect.findMany({ where: { campaignId, targetTokenId: c.rowId }, select: { id: true, effect: true } });
     const since = on.some((e) => !own.has(e.id) && !zoneHeld(e));
-    if (since || (!this.step.fight && getState(campaignId).combatants.some((e) => e.tokenId === c.rowId))) this.changed(c);
+    if (since || (!this.fight && getState(campaignId).combatants.some((e) => e.tokenId === c.rowId))) this.changed(c);
   }
 
   /** An effect or an area. */
@@ -458,7 +594,7 @@ class Taking {
     const own = isEffect ? Prisma.sql`t."campaignId" = ${campaignId}` : Prisma.sql`t."mapId" IN (SELECT id FROM "Map" WHERE "campaignId" = ${campaignId})`;
     const [found] = await tx.$queryRaw<Array<{ row: Plain }>>`SELECT to_jsonb(t) AS row FROM ${table} t WHERE t.id = ${c.rowId} AND ${own} FOR UPDATE`;
     const now = found?.row;
-    if (isEffect && this.actor.role !== 'GM' && !(await mayEnd(this.actor as EffectMember, (now ?? ('was' in c ? c.was ?? c.is : null)) as unknown as ActiveEffect))) throw new Stopped(GONE);
+    if (isEffect && this.actor.role !== 'GM' && !(await mayEnd(this.actor as EffectMember, (now ?? ('was' in c ? c.was ?? c.is : null)) as unknown as ActiveEffect, tx))) throw new Stopped(GONE);
     const done = (row: Plain) => { if (isEffect) this.effects = true; else this.areasOf.add(String(row.mapId)); };
     if ('differences' in c) {
       if (!now || turnBack(now, c.differences, this.again).length > 0) this.changed(c);
@@ -524,7 +660,7 @@ class Taking {
 
   /** What changed, to everyone who may read it, by the paths that send it always. */
   private async tell(readers: ReadonlyMap<string, Set<string>>): Promise<void> {
-    const { io, step } = this;
+    const { io, step, fight } = this;
     const { campaignId, userId } = this.actor;
     if (this.effects) await bestEffort('undo.effects', () => resendEffects(campaignId, io));
     await startAuras(io, campaignId, this.back);
@@ -554,7 +690,7 @@ class Taking {
       await bestEffort('undo.sheetHp', () => resendSheetHp(io, campaignId, characterId, readers.get(characterId), left ? [token] : []));
       if (controlledBy) await bestEffort('undo.sheetReaders', () => sheetControlChanged(io, campaignId, characterId, left ? controlledBy : null));
     }
-    if (this.gone.length > 0 || step.fight) {
+    if (this.gone.length > 0 || fight) {
       await dropMootOpportunities(campaignId);
       await bestEffort('undo.crossings', () => dropStaleCrossings(io, campaignId));
     }

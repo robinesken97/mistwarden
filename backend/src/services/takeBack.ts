@@ -84,6 +84,14 @@ function scopeOf(event: CombatEvent, tokenId: string | undefined): CombatTarget[
   return tokenId === undefined ? event.targets : event.targets.filter((t) => t.creature.tokenId === tokenId || (!!named?.characterId && t.creature.characterId === named.characterId));
 }
 
+/** Whom what the event did is on. */
+const changedOf = (eventId: string) => prisma.appliedChange.findMany({ where: { eventId, spent: false }, select: { targetId: true }, distinct: ['targetId'] });
+/** The targets there is something to take back of. A miss, a passed save: nothing of the event is on those. What only came of the whole is said at each. */
+function markedOf(event: CombatEvent, changes: ReadonlyArray<{ targetId: string | null }>): CombatTarget[] {
+  const on = (t: CombatTarget) => scopeOf(event, t.creature.tokenId).some((s) => changes.some((c) => c.targetId === s.creature.tokenId));
+  return event.targets.some(on) ? event.targets.filter(on) : event.targets;
+}
+
 /** `closed`: the server's own, for an event that was closed before all of it was applied (services/siege.ts): what of it had landed goes back. */
 export async function undoEvent(io: Server, member: CombatMember, { eventId, targetTokenId, ...how }: CombatUndo, closed = false): Promise<CombatOutcomeOf> {
   if (member.role !== 'GM') return refuse('Only the DM can take back an event');
@@ -93,10 +101,8 @@ export async function undoEvent(io: Server, member: CombatMember, { eventId, tar
     const event = closed ? await closedEvent(campaignId, eventId) : await readEvent(campaignId, eventId);
     if (!event) return refuse(OVER);
     if (event.stage !== 'applied' && !closed) return refuse('That event is not applied yet');
-    const changes = await prisma.appliedChange.findMany({ where: { eventId, spent: false }, select: { targetId: true }, distinct: ['targetId'] });
-    // A miss, a passed save: nothing of the event is on those, so nothing is taken back there. What only came of the whole is said at each.
-    const on = (t: CombatTarget) => scopeOf(event, t.creature.tokenId).some((s) => changes.some((c) => c.targetId === s.creature.tokenId));
-    const marked = event.targets.some(on) ? event.targets.filter(on) : event.targets;
+    const changes = await changedOf(eventId);
+    const marked = markedOf(event, changes);
     const scope = scopeOf(event, targetTokenId).filter((t) => marked.includes(t)).filter((t) => (again ? t.takenBack === true : changedToo ? t.leftAsIs !== undefined : !t.takenBack));
     if (changes.length === 0) return refuse(NOTHING);
     if (scope.length === 0) return refuse(again ? 'That is applied as it is' : changedToo ? 'Nothing was left as it is' : TAKEN_BACK);
@@ -125,19 +131,32 @@ const slotChanges = (was: unknown, is: unknown, by: 1 | -1): Difference[] =>
 /**
  * The caster's own slot, which the sheet spends once the server took the cast (frontend utils/combatCast.ts): kept with the event as a whole, so it
  * goes back with the last target and is spent again with the first. Of a cast at targets alone, as no other has an Undo.
+ * True where the cast is taken back already: the slot this save has just spent is free again on the stored sheet.
  */
-export async function noteCastSlot(io: Server, campaignId: string, eventId: string, characterId: string, was: unknown, is: unknown): Promise<void> {
+export async function noteCastSlot(io: Server, campaignId: string, eventId: string, characterId: string, was: unknown, is: unknown): Promise<boolean> {
   const spent = slotChanges(was, is, 1);
-  if (spent.length === 0) return;
-  await oneAtATime(eventId, async () => {
+  if (spent.length === 0) return false;
+  return oneAtATime(eventId, async () => {
     const event = await readEvent(campaignId, eventId);
-    if (event?.actor?.characterId !== characterId || event.targets.length === 0) return;
+    if (event?.actor?.characterId !== characterId || event.targets.length === 0) return false;
+    if (markedOf(event, await changedOf(eventId)).every((t) => t.takenBack)) {
+      await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
+        const { data } = await tx.character.findUniqueOrThrow({ where: { id: characterId }, select: { data: true } });
+        const sheet = JSON.parse(JSON.stringify(data)) as Plain;
+        turnBack(sheet, spent);
+        await tx.character.update({ where: { id: characterId }, data: { data: toJson(sheet) } });
+        await tx.appliedChange.create({ data: { campaignId, eventId, kind: 'sheet', rowId: characterId, change: toJson({ differences: spent }), undone: true } });
+      });
+      return true;
+    }
     const before = JSON.parse(JSON.stringify(event)) as CombatEvent;
     await prisma.appliedChange.create({ data: { campaignId, eventId, kind: 'sheet', rowId: characterId, change: toJson({ differences: spent }) } });
     // Of a cast that changed nobody, its slot is all there is to take back: the DM's card says so only now.
-    if (event.stage !== 'applied' || event.undoable) return;
+    if (event.stage !== 'applied' || event.undoable) return false;
     await markUndoable(event);
     await sendCombatEvent(io, campaignId, event, false, false, before);
+    return false;
   });
 }
 

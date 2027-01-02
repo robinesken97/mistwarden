@@ -27,7 +27,7 @@ export type TokenMovedEvent = {
    * listener (a grapple ended, an area entered) takes it as a move. `push` (token.push, services/forcedMove.ts) is
    * forced movement: it provokes no opportunity attack and costs no movement, and its `path` is the squares it crossed.
    * `undo` is a move taken back or done again (services/tableUndo.ts): what depends on where it stands follows, and nothing is
-   * set off: no opportunity attack or reaction, no trap or trigger, no area's or aura's damage or save.
+   * set off or ended: no opportunity attack or reaction, no trap or trigger, no area's or aura's damage or save, no grapple out of reach.
    */
   kind: 'move' | 'drop' | 'put' | 'teleport' | 'push' | 'undo';
 };
