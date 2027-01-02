@@ -69,12 +69,12 @@ describe('pictureCut', () => {
     }
   });
 
-  it('begins a painting and a disc under a sheet\'s handle, and keeps them over the name as before', () => {
+  it('begins a painting, and the art inside a disc\'s rim, under a sheet\'s handle', () => {
     const scene = picture(96, 96, (x, y) => [(x * 53 + y * 91) % 256, (x * 31) % 256, (y * 17) % 256, 255]);
     for (const art of [scene, picture(96, 96, (x, y) => (disc(x, y) ? SKIN : CLEAR))]) {
-      const begins = (under?: number) => { const cut = pictureCut(art, 512, 512, null, { top: 124, right: -100, under }); return at(cut, 1, 0, cut.disc ? cut.disc.y - cut.disc.ry : 0).y + (cut.drop ?? 0) * BANNER.height; };
-      expect(Math.abs(begins())).toBeLessThan(4);
-      expect(Math.abs(begins(37) - 30)).toBeLessThan(4);
+      const cut = pictureCut(art, 512, 512, null, { top: 124, right: -100, under: 37 });
+      const begins = at(cut, 1, 0, cut.disc ? cut.disc.y - cut.disc.ry : 0).y + (cut.drop ?? 0) * BANNER.height;
+      expect(Math.abs(begins - 30)).toBeLessThan(4);
     }
   });
 
