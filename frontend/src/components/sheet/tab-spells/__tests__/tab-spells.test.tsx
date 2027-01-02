@@ -417,6 +417,7 @@ describe('a class that prepares from its whole list', () => {
     expect(ring('Command')).not.toBeChecked();
     expect(row('Command').getByText('Paladin')).toBeInTheDocument();
     await userEvent.click(button('Command'));
+    expect(screen.queryByText(/^Library changed/)).toBeNull();
     expect(screen.queryByRole('button', { name: /^(Remove|Cast|Concentrate)/ })).toBeNull();
     await userEvent.type(screen.getByRole('searchbox', { name: 'Search spells' }), 'steed');
     expect(screen.queryByRole('checkbox', { name: 'Prepare Command' })).toBeNull();

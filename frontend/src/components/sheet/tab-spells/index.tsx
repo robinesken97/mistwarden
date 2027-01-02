@@ -300,7 +300,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   ].filter(Boolean).join(' ');
 
   return (
-    <div ref={setRoot} data-spells-tab="">
+    <div ref={setRoot} data-spells-tab="" className="scroll-mt-16">
       {core.castOutOfUse && <div id={formNoteId} className="mt-4">{core.castOutOfUse.note}</div>}
       {castBlock && castBlock.id !== formNoteId && <div className="mt-4"><ArmorNoCasting block={castBlock} /></div>}
       {rage && rows.length > 0 && <Hint role="status" className="mt-4">{rage}.</Hint>}

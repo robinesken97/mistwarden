@@ -229,7 +229,9 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
 
   // In the opened row, with what else is pressed there: beside Cast it squeezes the second line.
   const placed = !prepare && area ? <PlaceAreaButton area={area} /> : null;
-  const removable = !!live?.changeSpells && !innate && !row.slotsBy && !(row.list && row.index < 0);
+  /** A row of the class's whole list that the sheet does not have. */
+  const listOnly = !!row.list && row.index < 0;
+  const removable = !!live?.changeSpells && !innate && !row.slotsBy && !listOnly;
   const repick = live?.changeSpells && innate?.pick ? () => onRepick(innate.key) : undefined;
 
   const concentrate = live && !prepare && spell.concentration && !running ? () => live.concentrate({ spell: spell.name, librarySpellId: spell.librarySpellId, duration: duration ?? undefined }) : undefined;
@@ -265,7 +267,7 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
         </RollEntry>
       ))}
       {innate?.uses && !innate.cost && <UsePips name={spell.name} uses={innate.uses} onSet={live?.setInnateUsed ? (used) => live.setInnateUsed!(innate.key, used) : undefined} />}
-      {linked && !innate && libraryChanged(spell, linked) && <LibraryChangedNotice name={spell.name} />}
+      {linked && !innate && !listOnly && libraryChanged(spell, linked) && <LibraryChangedNotice name={spell.name} />}
       {/* One row, filling the width. */}
       {((end && !prepare) || concentrate || removable || repick || placed) && (
         <div className="mt-1 flex items-center gap-2">

@@ -31,7 +31,7 @@ import { cn } from '@/utils/cn';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { uploadTokenPicture } from '@/utils/tokenPicture';
 import { dropDraft, keepDraft, readDraft, settleDraft, settleSpells, creationId, stillGone, stillMoved, type BuilderDraft, type Gone, type Moved } from '@/utils/builderDraft';
-import { POINT_BUY_BUDGET, buildCharacter, chosenExtraFeats, chosenImprovements, chosenSpeciesFeats, emptyBuilderState, featBonus, previewBuild, rollAbility, speciesNumbers, lessonSpells, pointBuySpent, spellRulesOf, startingItems, traitUnder, withClassFields, type BuilderFeat, type BuilderState } from '@/utils/characterBuilder';
+import { POINT_BUY_BUDGET, buildCharacter, chosenExtraFeats, chosenImprovements, chosenSpeciesFeats, emptyBuilderState, featBonus, previewBuild, rollAbility, speciesNumbers, pointBuySpent, spellRulesOf, startingItems, traitUnder, withClassFields, type BuilderFeat, type BuilderState } from '@/utils/characterBuilder';
 import { GameSystem, type Campaign, type Character } from '@/types';
 import { optionalRulesOf } from '@/utils/rules/optionalRules';
 import { pickedRow, sameName } from '@/utils/onePerName';
@@ -45,8 +45,9 @@ import { DetailsStep, EquipmentStep, SpellsStep, type SheetGets } from './gearSt
 import ClassSpells from './ClassSpells';
 import { openChoices } from './openChoices';
 import { leftOutNote, withPicks } from '@/utils/featureChoices';
-import { classSpells, openSpells } from '@/utils/rules/classSpells';
-import { leftWords, spellKey, spellTask } from '@/utils/spellTask';
+import { builderSpells } from '@/utils/builderSpells';
+import { classSpells } from '@/utils/rules/classSpells';
+import { leftWords } from '@/utils/spellTask';
 import { sheetChoices } from '@/utils/rules/effects';
 import { Marks, PROSE } from './lists';
 import { AbilitiesSymbol, BackgroundSymbol, ClassSymbol, EquipmentSymbol, SkillsSymbol, SpeciesSymbol, SpellsSymbol } from '../stepSymbols';
@@ -184,19 +185,13 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
   const choices = made.sheet ? sheetChoices(made.sheet, mappingList) : [];
   const spellRows = spellQuery.data;
   const spells = useMemo(() => {
-    // The 2024 rules have no list of their own here yet: their step stays the library beside what is chosen.
-    if (!spellRows || !made.sheet || !read.cls || campaign?.edition === '2024') return null;
-    const { classes, others } = openSpells(made.sheet, spellRows, spellRulesOf({ cls: detail, subclass, library: classRows, mappings: mappingList, edition: campaign?.edition }));
-    const cls = classes.find((c) => c.listed && sameName(c.name, read.cls!.name));
-    if (!cls) return null;
-    const taughtBy = (lessons: typeof preview.lessons) => new Set(lessons.flatMap((l) => lessonSpells(l, read).map((s) => spellKey(s.name))));
-    const open = { cantrips: 0, within: 0, beside: 0 };
-    for (const { key, pick } of preview.lessons) if (pick) open[pick.level === 0 ? 'cantrips' : pick.withinKnown ? 'within' : 'beside'] += Math.max(0, pick.count - (read.lessons?.[key]?.spells.length ?? 0));
-    const taught = { all: taughtBy(preview.lessons), beside: taughtBy(preview.lessons.filter((l) => !l.pick?.withinKnown)), within: open.within };
-    const task = spellTask(cls, taught);
+    if (!spellRows || !made.sheet || !read.cls) return null;
+    const list = builderSpells(made.sheet, read.cls.name, read, preview.lessons, spellRows, spellRulesOf({ cls: detail, subclass, library: classRows, mappings: mappingList, edition: campaign?.edition }));
+    if (!list) return null;
     /** With what a species, a feat or a feature lets one choose on a card of its own. */
-    const left = { ...task.left, cantrips: task.left.cantrips + open.cantrips, spells: task.left.spells + open.within + open.beside };
-    return { cls, others, taught, task, left, sheet: made.sheet };
+    const left = { ...list.task.left };
+    for (const { key, pick } of preview.lessons) if (pick) left[pick.level === 0 ? 'cantrips' : 'spells'] += Math.max(0, pick.count - (read.lessons?.[key]?.spells.length ?? 0));
+    return { ...list, left };
   }, [spellRows, made.sheet, read, preview, detail, subclass, classRows, mappingList, campaign?.edition]);
   useEffect(() => {
     // A species, a feat or a mapping may add a spell to the class's list, so they come first; mappings that cannot be read hold nothing up.
