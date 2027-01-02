@@ -120,10 +120,10 @@ function useBlock({ table, feature, index, icon, block, which }: BlockProps & { 
 
 const Problem = ({ text }: { text: string }) => (text ? <p role="alert" className="text-sm text-danger-ink">{text}</p> : null);
 
-/** A block's button: at the row's end (`slot`) under the word it has there closed, else here. */
-const BlockButton = ({ of: { slot }, block, children, ...rest }: Omit<ButtonProps, 'children'> & { of: BlockProps; block: Of<BlockKind>; /** What it says among others. */ children?: string }) => (slot === undefined
-  ? <Button variant="soft" {...rest}>{children ?? blockWord(block)}</Button>
-  : slot && createPortal(<SheetRowButton {...rest}>{blockWord(block)}</SheetRowButton>, slot));
+/** A block's button: at the row's end (`slot`) under the word it has there closed, else here. There a double click on the closed one opens the row and no more. */
+const BlockButton = ({ of: { slot }, block, children, onClick, ...rest }: Omit<ButtonProps, 'children'> & { of: BlockProps; block: Of<BlockKind>; /** What it says among others. */ children?: string }) => (slot === undefined
+  ? <Button variant="soft" onClick={onClick} {...rest}>{children ?? blockWord(block)}</Button>
+  : slot && createPortal(<SheetRowButton onClick={(e) => { if (e.detail < 2) onClick?.(e); }} {...rest}>{blockWord(block)}</SheetRowButton>, slot));
 
 /** A block: its button or buttons, what it costs and does under them, a refusal last. With its button at the row's end, "..." stands beside the lines. */
 const Shown = ({ buttons, of: { more, slot }, lines, problem }: { buttons: ReactNode; of: BlockProps; lines: (string | undefined | false)[]; problem: string }) => {

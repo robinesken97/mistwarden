@@ -90,6 +90,23 @@ describe('a trade with the spell slots', () => {
     expect(showToast).not.toHaveBeenCalled();
   });
 
+  it('has the way back it names where another feature pays, and asks no use of a feature whose uses it gives back', async () => {
+    await open(sheetOf([pool(3), gift({ ...trade, points: undefined }, {})], slots([4, 1])));
+    await press('Make');
+    await press('Make a slot');
+    await waitFor(() => expect(toast()[0]).toContain('use the menu beside the button'));
+    await press(`More for ${NAME}`);
+    expect(await screen.findByRole('button', { name: 'Give back 2 points' })).toBeInTheDocument();
+    cleanup();
+    showToast.mockReset();
+    // All its uses are spent: that is what the slot is given up for.
+    await open(sheetOf([gift({ kind: 'slotTrade', points: { each: 1, highest: 1 } }, { uses: { max: 2, used: 2, recharge: 'long' } })], slots([4, 1])));
+    await press('Make');
+    expect(screen.getByText('Gives 1 use. Costs the slot.')).toBeInTheDocument();
+    await press('Make uses');
+    await waitFor(() => expect(toast()).toEqual(['A level 1 slot became 1 use.']));
+  });
+
   it('has nothing to press where the points are full and the slots too dear', async () => {
     await openSpent(sheetOf([pool(0), gift({ ...trade, slot: undefined }, {})], slots([4, 1])));
     expect(button('Make')).toBeDisabled();
@@ -259,6 +276,52 @@ describe('the one button of an opened row', () => {
     await open(sheetOf([{ ...sign, effects: [{ name: NAME, source: { kind: 'feature', name: NAME }, modifiers: [{ kind: 'allyActs', does: ['attack'], feet: 60 }, { kind: 'showsDefenses', feet: 30 }] }] }]));
     expect(button('Order').closest('.row-trail')).toBeNull();
     expect(button('Study')).toBeInTheDocument();
+  });
+
+  describe('beside another control of the row', () => {
+    const ahead = { kind: 'rollAhead', count: 2, sides: 6, does: 'add', on: ['check'] };
+    const source = { kind: 'feature', name: NAME };
+    const state = (word?: string, more: object = {}) => ({ name: word ? `${NAME} (${word})` : NAME, source, modifiers: [], state: { key: `gift-${word ?? 'on'}`, duration: { rounds: 10 }, ...(word && { group: 'gift' }), ...more } });
+    const mixed = (states: object[], entry: object = { uses: { max: 3, used: 1, recharge: 'long' } }, block: object = ahead) => sheetOf([{ name: NAME, effects: [{ name: NAME, source, modifiers: [block] }, ...states], ...entry }]);
+    const openRow = () => press(new RegExp(`^${NAME}`));
+
+    it('stands in the opened row where a state has the row\'s end, or a die to give', async () => {
+      show(mixed([state()]));
+      await openRow();
+      expect(button(`Use ${NAME}`).closest('.row-trail')).not.toBeNull();
+      expect(button('Roll').closest('.row-trail')).toBeNull();
+      await press('Roll');
+      expect(sent()).toEqual([{ do: 'rollAhead' }]);
+      cleanup();
+      const give = { campaignId: 'k1', selfId: 'c1', send: vi.fn() };
+      render(<QueryClientProvider client={new QueryClient()}><Sheet character={character(mixed([], { uses: { max: 3, used: 1, recharge: 'long' }, grant: { die: 6 } }), { campaignId: 'k1' })} onRoll={vi.fn()} onSetFeatureUses={vi.fn()} live={{ slotsOnCast: 'auto', featurePools: { ...featurePools, give } } as never} /></QueryClientProvider>);
+      await openRow();
+      expect(button(`Give ${NAME}`).closest('.row-trail')).not.toBeNull();
+      expect(button('Roll').closest('.row-trail')).toBeNull();
+    });
+
+    it('stands under three states to choose from, which stay usable where the block is not', async () => {
+      const three = [state('Cup'), state('Bow'), state('Star')];
+      await open(mixed(three));
+      for (const word of ['Cup', 'Bow', 'Star']) expect(button(`Use ${NAME} (${word})`)).toBeEnabled();
+      expect(button('Roll')).toBeEnabled();
+      cleanup();
+      const shaped = { kind: 'chosenCost', slot: true, inForm: true, most: 9, does: { heal: { count: 1, sides: 8 } }, each: { dice: 1 } };
+      show(mixed(three, {}, shaped));
+      expect(button(CLOSED)).toBeEnabled();
+      await press(CLOSED);
+      expect(button(`Use ${NAME} (Cup)`)).toBeEnabled();
+      expect(button('Heal')).toBeDisabled();
+    });
+  });
+
+  it('opens its row with a double click and spends nothing', async () => {
+    show(sheetOf([gift({ kind: 'rollAhead', count: 2, sides: 6, does: 'add', on: ['check'] })]));
+    fireEvent.click(button(CLOSED), { detail: 1 });
+    fireEvent.click(button('Roll'), { detail: 2 });
+    expect(socket.useFeature).not.toHaveBeenCalled();
+    fireEvent.click(button('Roll'), { detail: 1 });
+    expect(sent()).toEqual([{ do: 'rollAhead' }]);
   });
 
   it('has the mark of a bonus action on its ring, closed and open', async () => {

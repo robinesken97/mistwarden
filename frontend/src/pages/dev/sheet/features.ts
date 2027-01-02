@@ -5,7 +5,7 @@
  * - use-heal `Use Lay on Hands` (target and points), use-turn `Use Channel Divinity: Preserve Life` (points for several);
  * - use-monk `Use Stillness of Mind` (the question asked back), `Use Dodge` (two ways, 1 ki);
  * - use-state: a rage that can be taken back (Undo), Sacred Weapon on in Channel Divinity's opened row (`&open=Channel Divinity`), Holy Nimbus with a round gone (End);
- * - use-forms: a feature with three forms, one on (Change), a heal for a spell slot that waits for another shape; use-balm: in that shape; use-maw: weapons that go with a rage; use-blocks: points, an order, used up, dice rolled ahead (`&press=Heal Mending Light`); use-ward: a ward with points left (`&tab=effects`);
+ * - use-forms: a feature with three forms, one on (Change), a heal for a spell slot that waits for another shape; use-balm: in that shape; use-maw: weapons that go with a rage; use-mix: one block beside one state, and beside three; use-blocks: points, an order, used up, dice rolled ahead (`&press=Heal Mending Light`); use-ward: a ward with points left (`&tab=effects`);
  * - use-hide `More,Use Hide` (then Stop hiding); use-sync and use-synced `Sheet menu,Update features` (rows, nothing to do).
  */
 
@@ -79,6 +79,9 @@ const BLOCKS = [
   block('Keen Study', { kind: 'showsDefenses', feet: 30 }, uses(2, 2)),
   block('Glimpse Ahead', { kind: 'rollAhead', count: 2, sides: 6, does: 'add', on: ['check'] }, uses(2, 1, 'long')),
 ];
+/** A feature with one block beside its states: one stands at the row's end, three in the opened row. */
+const omen = (names: string[]) => names.map((name) => ({ name: name ? `Night Omen (${name})` : 'Star Cloak', source: { kind: 'feature', name: name ? 'Night Omen' : 'Star Cloak' }, modifiers: [], state: { key: `omen-${name || 'cloak'}`, duration: { rounds: 100 }, action: 'bonus', ...(name && { group: 'omen' }) } }));
+const mix = (name: string, states: object[]) => { const one = block(name, { kind: 'rollAhead', count: 1, sides: 6, does: 'add', on: ['check'] }, uses(3, 1, 'long')); return { ...one, effects: [...one.effects, ...states] }; };
 const WARD = [{ kind: 'absorb', points: 14, stays: true }];
 
 const part: DevPart = {
@@ -96,6 +99,7 @@ const part: DevPart = {
     own('use-balm', 'A healing for a spell slot in another shape', 'Linnea', 'Druid', 10, [{ name: 'Wild Shape', ...uses(2, 1) }, BALM],
       { spellcasting: SLOTS, hp: { current: 38, maximum: 44, temporary: 0, form: { creatureId: 'bear', name: 'Brown Bear', current: 20, maximum: 34, source: { kind: 'feature', name: 'Wild Shape' }, mind: 'own' } } }),
     own('use-blocks', 'Buttons of features: points, an order, used up, dice rolled ahead', 'Linnea', 'Druid', 10, BLOCKS, { aheadDice: [{ id: 'a', sides: 6, value: 4, feature: 'Glimpse Ahead' }, { id: 'b', sides: 6, value: 2, feature: 'Glimpse Ahead' }] }),
+    own('use-mix', 'A button of a feature beside one state, and beside three', 'Linnea', 'Druid', 10, [mix('Star Cloak', omen([''])), mix('Night Omen', omen(['Cup', 'Bow', 'Star']))]),
     own('use-maw', 'Weapons that go with a rage', 'Korga', 'Barbarian', 5, [{ name: 'Rage', ...uses(3, 1, 'long') }, { name: 'Wild Weapons', effects: [maw('Fangs', 'fangs', 8, 'piercing'), maw('Claws', 'claws', 6, 'slashing'), maw('Tail', 'tail', 8, 'piercing')] }]),
     own('use-ward', 'A ward with points of its own', 'Ottilie', 'Wizard', 6, [{ name: 'Guardian Light' }]),
     own('use-heal', 'Lay on Hands at a table', 'Aldric', 'Paladin', 5, [{ name: 'Lay on Hands', pool: { max: 25, used: 5, recharge: 'long' } }]),

@@ -167,13 +167,13 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
     if (from && /^(block|state):/.test(from.key) && from.sheet === table?.characterId) cancelTargets();
   };
   const forms = control?.forms;
-  // A feature's one button keeps its place and its word while the row stands open (FeatureBlocks.tsx draws it there).
-  const sole = hasBlocks ? rowWord(data, feature) : undefined;
+  // A feature's one button keeps its place and its word while the row stands open (FeatureBlocks.tsx draws it there), unless another control has that place.
+  const sole = hasBlocks && !control ? rowWord(data, feature) : undefined;
   const opens = sole ?? (hasBlocks || forms ? 'Open' : 'Use');
   if (!control?.node && ((amount && poolActions) || hasBlocks || forms)) {
-    control = { ...control, part: control?.part ?? (hasBlocks && !open ? blocksWait(data, feature) : undefined), node: (hasBlocks || forms) && open
+    control = { ...control, part: control?.part ?? (hasBlocks && !forms && !open ? blocksWait(data, feature) : undefined), node: (hasBlocks || forms) && open
       ? sole ? <span ref={setSlot} className={`flex h-11 ${ROW_SLOT}`} /> : <span aria-hidden="true" className={`block h-11 ${ROW_SLOT}`} />
-      : <SheetRowButton disabled={hasBlocks && !canUseBlocks(data, feature, table!.isGm)} aria-label={`${opens} ${feature.name}`} onClick={() => { if (!open) { setByUse(true); leaveAim(); openRow.toggle(key); } }}>{opens}</SheetRowButton> };
+      : <SheetRowButton disabled={hasBlocks && !forms && !canUseBlocks(data, feature, table!.isGm)} aria-label={`${opens} ${feature.name}`} onClick={() => { if (!open) { setByUse(true); leaveAim(); openRow.toggle(key); } }}>{opens}</SheetRowButton> };
   }
   const trailing = control?.node ?? (spend && <SheetRowButton disabled={count.left <= 0} aria-label={`Use ${feature.name}`} onClick={spend}>Use</SheetRowButton>);
 
@@ -220,7 +220,8 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
       {held.length > 0 && <ForetoldRolls name={feature.name} ahead={aheadRule(data, held[0]) ?? { does: 'add', sides: held[0].sides }} values={held.map((d) => d.value)} />}
     </div>
   ) : undefined;
-  const details = body || facts.length || hasBlocks || forms ? { first: hasBlocks ? <OpenedBlocks {...blocks!} {...(sole && { slot })} counter={counter} elsewhere={elsewhere} pooled={pooled} /> : forms, facts, actions: body, source: pointer ? pointer.library[0].toUpperCase() + pointer.library.slice(1) : undefined } : undefined;
+  const details = body || facts.length || hasBlocks || forms ? {
+    first: (hasBlocks || forms) && <div className="flex flex-col gap-6">{forms}{hasBlocks && <OpenedBlocks {...blocks!} {...(sole && { slot })} counter={counter} elsewhere={elsewhere} pooled={pooled} />}</div>, facts, actions: body, source: pointer ? pointer.library[0].toUpperCase() + pointer.library.slice(1) : undefined } : undefined;
   // Open, its facts say when it comes back.
   const parts = [...rules(feature.name), count.text, !open && count.recharge, control?.part].filter((part): part is string => !!part);
   return (

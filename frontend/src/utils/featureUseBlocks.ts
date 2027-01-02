@@ -108,8 +108,8 @@ export function tradeLevels(sheet: Sheet, feature: FeatureEntry, trade: SlotTrad
   if (!points) return [];
   const payer = collectSheetFeatures(sheet).find((f) => names.some((n) => baseFeatureName(n) === baseFeatureName(f.name)));
   const spent = payer?.pool?.used ?? payer?.uses?.used ?? 0;
-  // The price of this way is the slot: what the feature limits it to, and its action.
-  const cost = names.some((n) => baseFeatureName(n) === baseFeatureName(feature.name)) ? price(sheet, feature, [], 0, trade.action) : priceOf(sheet, feature, { action: trade.action });
+  // The price of this way is the slot: what the feature limits it to, and its action. Uses it gives back are no limit.
+  const cost = names.some((n) => baseFeatureName(n) === baseFeatureName(feature.name)) ? price(sheet, { ...feature, uses: undefined }, [], 0, trade.action) : priceOf(sheet, feature, { action: trade.action });
   return Array.from({ length: points.highest ?? 9 }, (_, i) => i + 1).flatMap((level) => {
     const { total, left } = slotsAt(sheet, level);
     if (total === 0) return [];
