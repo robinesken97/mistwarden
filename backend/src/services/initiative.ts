@@ -111,6 +111,7 @@ import { actTraps, trapsDue, trapsInOrder } from './trapTurns';
 import { lairNotice, lairRoundDue, lairTokens, liftStop, sendLairNotice, startsBelow, tellCountPassed, tellHeld, tellLegendary } from './lairTurn';
 import { skipCardsOpen, turnPassRefusal } from './combatEvents';
 import { cardsOfTurn } from './reactions';
+import { leadersOf } from './companionTurn';
 import { playsSheet } from '../utils/standIns';
 
 /** What a send needs of a socket; a connected one and a fetched one both have it. */
@@ -471,6 +472,8 @@ export async function addCombatants(io: Server, actor: InitiativeActor, data: { 
   const tokens = named.flatMap((id) => onMap.get(id) ?? []);
   const missing = named.filter((id) => !onMap.has(id));
   if (tokens.length === 0) return refuse(404, 'Token not found');
+  // Before the order is read: from there to its write nothing is awaited.
+  const leaders = await leadersOf(actor.campaignId, tokens);
 
   const state = getCombatState(actor.campaignId);
   if (data.fight === 'before' && state.active) return refuse(409, FIGHT_RUNS);
@@ -501,6 +504,7 @@ export async function addCombatants(io: Server, actor: InitiativeActor, data: { 
     characterId: token.characterId ?? null,
     economy: freshEconomy(),
     ...(data.surprised?.has(token.id) && { surprised: true as const }),
+    ...(leaders.has(token.id) && { follows: leaders.get(token.id)! }),
   }));
 
   state.combatants = sortCombatants([...state.combatants, ...entries]);
@@ -753,7 +757,7 @@ function throwInitiative(campaignId: string, { resolution, rerolls }: Pick<Resol
  * concurrent roll re-sorts it, a remove shortens it, and the GM may have ended
  * the fight, which writing the old copy back would undo.
  */
-function placeRolled(actor: InitiativeActor, mapId: string, rolled: ReadonlyArray<{ token: MapToken; value: number }>, inOrder: ReadonlySet<string>, arrange?: (sorted: CombatantEntry[]) => CombatantEntry[]): void {
+function placeRolled(actor: InitiativeActor, mapId: string, rolled: ReadonlyArray<{ token: MapToken; value: number }>, inOrder: ReadonlySet<string>, /** leadersOf the tokens. */ leaders: ReadonlyMap<string, string>, arrange?: (sorted: CombatantEntry[]) => CombatantEntry[]): void {
   const current = getCombatState(actor.campaignId);
   let changed = false;
   for (const { token, value } of rolled) {
@@ -774,6 +778,7 @@ function placeRolled(actor: InitiativeActor, mapId: string, rolled: ReadonlyArra
       type: token.type ?? 'npc',
       disposition: token.disposition ?? null,
       characterId: token.characterId ?? null,
+      ...(leaders.has(token.id) && { follows: leaders.get(token.id)! }),
     });
   }
   if (!changed) return;
@@ -971,7 +976,8 @@ export async function rollInitiative(
     }
 
     if (rolled.typed) byHand(actor.campaignId, { tokenId });
-    placeRolled(actor, mapId, [{ token, value: rolled.value }], new Set(existingIndex === -1 ? [] : [tokenId]));
+    const leaders = await leadersOf(actor.campaignId, [token]);
+    placeRolled(actor, mapId, [{ token, value: rolled.value }], new Set(existingIndex === -1 ? [] : [tokenId]), leaders);
     if (side) await shareWithSide(actor.campaignId, side, rolled.value);
 
     const campaignId = actor.campaignId;
@@ -1045,6 +1051,7 @@ export async function rollInitiativeGroup(
   const valued = () => new Map(!data.unsetOnly ? [] : getCombatState(campaignId).combatants.flatMap((c) => (inRoll.has(c.tokenId) && c.initiative !== null ? [[c.tokenId, c.initiative] as const] : [])));
   const early = valued();
   const there = await setTokenInitiatives(data.mapId, new Map(thrown.flatMap(({ group, rolled }) => group.flatMap((m) => (early.has(m.tokenId) ? [] : [[m.tokenId, rolled.value] as const])))));
+  const leaders = await leadersOf(campaignId, tokens);
   // From here to placeRolled nothing is awaited.
   const late = valued();
   const groups = thrown.map(({ group, rolled }) => ({ rolled, group: group.filter((m) => there.has(m.tokenId) && !late.has(m.tokenId)) })).filter(({ group }) => group.length > 0);
@@ -1053,7 +1060,7 @@ export async function rollInitiativeGroup(
   // Of the tokens as they were under the lock: one hidden or obscured while the dice were worked out is not named.
   const sent = sentOf([...there.values()]);
   const values = new Map(groups.flatMap(({ group, rolled }) => group.map((m) => [m.tokenId, rolled.value] as const)));
-  placeRolled(actor, data.mapId, tokens.flatMap(({ id }) => (values.has(id) ? [{ token: there.get(id)!, value: values.get(id)! }] : [])), inOrder, (sorted) =>
+  placeRolled(actor, data.mapId, tokens.flatMap(({ id }) => (values.has(id) ? [{ token: there.get(id)!, value: values.get(id)! }] : [])), inOrder, leaders, (sorted) =>
     groups.reduce((order, { group }) => standTogether(order, group.map((m) => m.tokenId), sent), sorted));
   // One valued between the two writes: its token says what the order says.
   const back = new Map([...late].filter(([id]) => there.has(id)));

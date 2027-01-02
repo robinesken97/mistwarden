@@ -481,9 +481,9 @@ const modifierUnion = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('bonusAction'), does: z.array(z.enum(BONUS_ACTION_MOVES)).min(1).max(BONUS_ACTION_MOVES.length), when: stateWhen }).strict(),
   z.object({ kind: z.literal('situation'), on: z.object({ kind: z.literal('check'), ability: abilityKey.optional(), skill: shortText.max(40).optional() }).strict(), does: z.enum(SITUATION_DOES), text: shortText.trim().min(1).max(100), when: stateWhen }).strict(),
   z.object({
-    kind: z.literal('grantMore'), of: shortText.trim().min(1).max(100), plus: formulaSchema.optional(), tempHp: z.union([formulaSchema, diceFormula.strict()]).optional(),
+    kind: z.literal('grantMore'), of: shortText.trim().min(1).max(100), ac: z.literal(true).optional(), plus: formulaSchema.optional(), tempHp: z.union([formulaSchema, diceFormula.strict()]).optional(),
     gives: z.object({ modifiers: z.array(z.lazy(() => modifierSchema)).min(1).max(8), duration: z.lazy(() => duration) }).strict().optional(), when: stateWhen,
-  }).strict().refine((m) => m.plus !== undefined || m.tempHp !== undefined || m.gives !== undefined, { message: 'Say what comes with the die' }),
+  }).strict().refine((m) => m.plus !== undefined || m.tempHp !== undefined || m.gives !== undefined || m.ac === true, { message: 'Say what comes with the die' }),
   z.object({ kind: z.literal('actSurprised'), state: stateKey }).strict(),
   // A save that keeps its holder at 1 hit point instead of 0 (Relentless Rage): effects/relentless.ts.
   z.object({
@@ -523,6 +523,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
   // A melee weapon's damage dice rolled twice, once a turn (services/combatEvents.ts diceTwice).
   z.object({ kind: z.literal('halfToOthers') }).strict(),
   z.object({ kind: z.literal('nextHitTaken'), damage: diceFormula, type: damageType }).strict(),
+  z.object({ kind: z.literal('nextHitDoubled') }).strict(),
   z.object({ kind: z.literal('weaponDiceTwice'), oneOf: damageType.optional(), when: stateWhen }).strict(),
   // Medium armor worn better (fifthEditionArmorClassBreakdown, evaluate.ts armorRollModifiers).
   z.object({ kind: z.literal('mediumArmor'), dexCap: whole(3, 10).optional(), quiet: z.literal(true).optional() }).strict()
@@ -568,7 +569,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
     action: z.enum(['action', 'bonus']).optional(),
   }).strict().refine((m) => !!m.slot || !!m.points, { message: 'It trades for a slot, or a slot for points' }),
   z.object({
-    kind: z.literal('chosenCost'), from: payer.optional(), least: whole(1, 99).optional(), most: formulaSchema, per: whole(1, 99).optional(),
+    kind: z.literal('chosenCost'), from: payer.optional(), slot: z.literal(true).optional(), inForm: z.literal(true).optional(), least: whole(1, 99).optional(), most: formulaSchema, per: whole(1, 99).optional(),
     to: z.literal('one').optional(), feet: whole(5, 1000).optional(), action: z.enum(['action', 'bonus']).optional(),
     does: z.union([
       z.object({ heal: z.union([formulaSchema, diceFormula.strict()]) }).strict(), z.object({ tempHp: z.union([formulaSchema, diceFormula.strict()]) }).strict(),
@@ -577,6 +578,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
     save: z.object({ ability: abilityKey, dc: z.union([formulaSchema, z.literal('sourceSpellDC')]), half: z.literal(true).optional() }).strict().optional(), duration: z.lazy(() => duration).optional(),
     each: z.object({ dice: whole(1, 10).optional(), amount: whole(1, 20).optional(), rounds: whole(1, 14400).optional() }).strict().refine((e) => Object.values(e).some((v) => v !== undefined), { message: 'Say what grows' }),
   }).strict()
+    .refine((m) => !m.slot || (!m.from && (m.least ?? 1) <= 9), { path: ['slot'], message: 'A spell slot of 1st to 9th level is its price, and no feature\'s points' })
     .refine((m) => !m.feet || !!m.to, { path: ['feet'], message: 'Only another creature is so far off' })
     .refine((m) => !m.save || (!!m.to && ('damage' in m.does || 'modifiers' in m.does)), { path: ['save'], message: 'Only another creature that is harmed saves' })
     .refine((m) => !('damage' in m.does) || !!m.to, { path: ['to'], message: 'Damage is for another creature' })
@@ -585,7 +587,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
     .refine((m) => grows(m.does as Pick<ChosenCost, 'does'>['does'], m.each), { path: ['each'], message: 'There are no such dice, or no such number, to grow' }),
   z.object({
     kind: z.literal('placesArea'), feet: whole(5, 300), range: whole(5, 1000), lasts: z.union([z.object({ rounds: whole(1, 14400) }).strict(), z.object({ until: z.enum(['short', 'long']) }).strict()]),
-    grants: auraGrants.optional(), reach: z.enum(AURA_REACHES).optional(),
+    grants: auraGrants.optional(), reach: z.enum(AURA_REACHES).optional(), tempHp: z.union([formulaSchema, diceFormula.strict()]).optional(),
     zone: z.object({
       effect: z.enum(PLACED_ZONES).optional(), damage: z.object({ count: formulaSchema, sides: z.union([z.literal(4), z.literal(6), z.literal(8), z.literal(10), z.literal(12), z.literal(20)]) }).strict().optional(), type: damageType.optional(),
       save: z.object({ ability: abilityKey, dc: z.union([formulaSchema, z.literal('spellDC')]), class: shortText.min(1).max(40).optional() }).strict().optional(), turnEnd: z.literal(true).optional(),
@@ -594,6 +596,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
   }).strict()
     .refine((m) => !m.grants !== !m.zone, { message: 'It is an aura with grants or a zone, not both' })
     .refine((m) => !m.reach || !!m.grants, { path: ['reach'], message: 'Only an aura names its reach' })
+    .refine((m) => m.tempHp === undefined || !!m.grants, { path: ['tempHp'], message: 'Only an aura gives temporary hit points as it is placed' })
     .refine((m) => !m.grants || (PLACED_NEVER.every((key) => m.grants![key] === undefined) && !(typeof m.grants.saveDisadvantage === 'object' && 'ofHolder' in m.grants.saveDisadvantage)), { path: ['grants'], message: `An aura placed at a point has none of: ${PLACED_NEVER.join(', ')}, nor what hangs on its holder` }),
   z.object({ kind: z.literal('showsDefenses'), feet: whole(5, 1000), cost: fromReader(readFeatureCost, 'cost').optional(), action: z.enum(['action', 'bonus']).optional() }).strict(),
   z.object({
@@ -646,6 +649,23 @@ const duration = z.union([z.object({ rounds: whole(1, EFFECT_ROUNDS_MAX) }).stri
 const isMoment = (on: string): boolean => (MOMENTS as readonly string[]).includes(on);
 /** What asks something of an attack, which a moment has none of. */
 const HIT_ONLY = ['critical', 'dealing', 'firstRound', 'melee', 'weapon', 'weaponAttack', 'opportunity', 'bonus', 'option', 'mark', 'maxSize', 'needsForm', 'reaction', 'also'] as const;
+/** What a row of a table does, as a trigger would (model.ts FeatureTable). */
+const tableRow = z.object({
+  upTo: whole(1, 20), text: shortText.trim().min(1).max(300),
+  does: z.union([
+    z.object({ heal: z.union([formulaSchema, diceFormula]) }).strict(), z.object({ tempHp: z.union([formulaSchema, diceFormula]) }).strict(),
+    z.object({ damage: z.union([formulaSchema, diceFormula]), type: damageType }).strict(), z.object({ modifiers: z.array(modifierSchema).min(1).max(8) }).strict(),
+  ]).optional(),
+  duration: duration.optional(), foesWithin: whole(5, 120).optional(),
+  save: z.object({ ability: abilityKey, dc: z.union([formulaSchema, z.literal('sourceSpellDC')]), half: z.literal(true).optional() }).strict().optional(),
+}).strict()
+  .refine((r) => !!r.does || (!r.duration && !r.foesWithin && !r.save), { path: ['does'], error: 'A row with nothing but its text has no save, no time and no reach' })
+  .refine((r) => !r.duration || (!!r.does && 'modifiers' in r.does), { path: ['duration'], error: 'Only an effect lasts' })
+  .refine((r) => !r.foesWithin || (!!r.does && !('heal' in r.does) && !('tempHp' in r.does)), { path: ['foesWithin'], error: 'Only what harms falls on the foes near' })
+  .refine((r) => !r.foesWithin || !r.does || !('modifiers' in r.does) || !!r.duration, { path: ['duration'], error: 'What goes on the foes near says how long it lasts: it does not hang on its holder\'s state' })
+  .refine((r) => !r.save || !!r.foesWithin, { path: ['save'], error: 'The foes near save, not its holder' });
+const featureTable = z.object({ sides: diceFormula.shape.sides, rows: z.array(tableRow).min(2).max(20) }).strict()
+  .refine((t) => t.rows.every((r, i) => r.upTo > (t.rows[i - 1]?.upTo ?? 0)) && t.rows[t.rows.length - 1].upTo === t.sides, { path: ['rows'], error: 'The rows go up, and the last one to what the die shows at most' });
 const trigger = z.object({
   on: z.enum(['hit', 'natural1', 'damaged', 'enterArea', 'startTurnInArea', ...MOMENTS]),
   reaction: z.boolean().optional(),
@@ -657,7 +677,7 @@ const trigger = z.object({
   runUp: whole(5, 120).optional(),
   second: whole(5, 60).optional(),
   action: z.union([hookAction, z.object({ damage: z.union([formulaSchema, diceFormula]) }).strict(), z.object({ modifiers: z.array(modifierSchema).max(MODIFIERS_PER_EFFECT_MAX) }).strict(), z.object({ push: whole(5, 100) }).strict(), z.object({ healDealt: z.enum(['all', 'half']), type: damageType.optional() }).strict(),
-    z.object({ refill: shortText.trim().min(1).max(100), amount: formulaSchema.optional(), perSpellLevel: whole(1, 10).optional() }).strict()]),
+    z.object({ refill: shortText.trim().min(1).max(100), amount: formulaSchema.optional(), perSpellLevel: whole(1, 10).optional() }).strict(), z.object({ table: z.lazy(() => featureTable) }).strict()]),
   when: stateWhen,
   save: z.object({ ability: abilityKey, dc: z.union([formulaSchema, z.literal('sourceSpellDC')]), half: z.literal(true).optional() }).strict().optional(),
   duration: duration.optional(),
@@ -686,6 +706,7 @@ const trigger = z.object({
   uses: whole(1, 20).optional(),
 }).refine((t) => !(t.critical || t.dealing || t.oncePerTurn || t.ownTurn || t.firstRound) || isMoment(t.on) || !('damage' in t.action) || !!t.save || !!t.cost, { error: 'critical, dealing, oncePerTurn, ownTurn and firstRound do not go with damage of the attack\'s own' })
   .refine((t) => !('refill' in t.action) || (isMoment(t.on) && !t.foesWithin && !t.save && (t.action.amount === undefined) !== (t.action.perSpellLevel === undefined) && (!t.action.perSpellLevel || t.on === 'castSpell')), { path: ['action'], error: 'A ward is refilled at a moment, by a number, or after a cast by the level of its spell' })
+  .refine((t) => !('table' in t.action) || (isMoment(t.on) && t.on !== 'passes' && !t.save && !t.duration && !t.foesWithin && !t.hooks), { path: ['action'], error: 'A table is rolled on at a moment of its holder\'s, and its rows say the rest' })
   .refine((t) => !('healDealt' in t.action) || t.on === 'hit', { path: ['action'], error: 'Only a hit deals damage to heal by' })
   .refine((t) => !t.die || ('damage' in t.action && typeof t.action.damage === 'object' && 'sides' in t.action.damage), { path: ['die'], error: 'die goes with damage dice' })
   .refine((t) => !t.also || ('damage' in t.action && !!t.save), { path: ['also'], error: 'also goes with damage behind a save' })
@@ -738,7 +759,13 @@ const featureState = z.object({
   foeWithin: whole(5, 1000).optional(),
   noAdvantage: z.literal(true).optional(),
   once: onceRolls,
-}).strict().refine((s) => !s.noAdvantage || s.foeWithin !== undefined, { path: ['noAdvantage'], message: 'Only a state that names a creature gives advantage to leave out' });
+  group: stateKey.optional(),
+  change: z.object({ action: z.enum(['action', 'bonus']).optional(), level: whole(1, 20).optional(), class: shortText.min(1).max(60).optional() }).strict()
+    .refine((c) => !c.class || !!c.level, { path: ['class'], message: 'A class is named for its level' }).optional(),
+  with: stateKey.optional(),
+  light: whole(5, 300).optional(),
+}).strict().refine((s) => !s.change || !!s.group, { path: ['change'], message: 'Only one of a group is changed for another' })
+  .refine((s) => s.with !== s.key, { path: ['with'], message: 'It goes with another state' }).refine((s) => !s.noAdvantage || s.foeWithin !== undefined, { path: ['noAdvantage'], message: 'Only a state that names a creature gives advantage to leave out' });
 
 const effectFields = {
   name: shortText.min(1),
@@ -761,7 +788,7 @@ const effectFields = {
   upcast: spellUpcast.optional(),
   // A definition's state, and the state an instance puts its creature in (rules/effects/states.ts).
   state: featureState.optional(),
-  inState: z.object({ key: stateKey, ends: stateEnds, foe: z.literal(true).optional() }).strict().optional(),
+  inState: z.object({ key: stateKey, ends: stateEnds, foe: z.literal(true).optional(), with: stateKey.optional() }).strict().optional(),
   // The check that frees the creature (a grapple's escape DC).
   escape: z.object({ dc: whole(1, 40), ability: abilityKey.optional() }).strict().optional(),
 };

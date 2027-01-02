@@ -32,7 +32,7 @@ import type { FeatureUseAck, FeatureUseRequest } from '@/types/featureUse';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { areaPivot, type AreaSpec } from '@/utils/areaGeometry';
 import type { FeatureEntry } from '@/utils/featureEntries';
-import { aheadCount, aheadOf, BLOCK_KINDS, blocksOf, canPay, priceOf, slotPrice, spendPrice, spendSteps, tradeLevels, type BlockKind, type Of, type TradeLevel } from '@/utils/featureUseBlocks';
+import { aheadCount, aheadOf, BLOCK_KINDS, blocksOf, canPay, placedDice, priceOf, slotPrice, spendPrice, spendSteps, tradeLevels, type BlockKind, type Of, type TradeLevel } from '@/utils/featureUseBlocks';
 import { modifierTitle } from '@/utils/itemEffects';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { diceSpan, typedDice } from '@/utils/typedTotal';
@@ -95,13 +95,18 @@ function useBlock({ table, feature, index, icon, block, which }: BlockProps & { 
     else if (marked) void press(...send(marked)).then((taken) => { if (taken) done?.(); });
     else setProblem('Select the creature on the map first.');
   };
-  const point = (feet: number, range: number, send: (at: { mapId: string; at: { x: number; y: number } }) => Parameters<typeof ask>) => {
+  const point = (feet: number, range: number, send: (at: { mapId: string; at: { x: number; y: number } }) => Parameters<typeof ask>, done?: () => void) => {
     setProblem('');
     if (!onMap || !viewed) return setProblem("Open the map the character's token stands on first.");
     chooseTargets({
       ...choice(range, false), need: { kind: 'area', area: { shape: 'sphere', sizeFt: feet } },
       // The middle of the square its preview was drawn on: the server takes the point as it is.
-      send: async (_, area?: AreaSpec) => (area ? ask(...send({ mapId: onMap.mapId, at: areaPivot({ x: area.anchorX, y: area.anchorY }, area.exact, gridFrame(viewed)) })) : { ok: false, error: 'Choose the point on the map first.', unsent: true }),
+      send: async (_, area?: AreaSpec) => {
+        if (!area) return { ok: false, error: 'Choose the point on the map first.', unsent: true };
+        const answer = await ask(...send({ mapId: onMap.mapId, at: areaPivot({ x: area.anchorX, y: area.anchorY }, area.exact, gridFrame(viewed)) }));
+        if (answer.ok) done?.();
+        return answer;
+      },
     });
   };
   /** The question is left, or asked anew: what was asked for with the map's choice goes with it. */
@@ -179,6 +184,16 @@ function TradeBlock(props: Kind<'slotTrade'>) {
   );
 }
 
+/** What `dice` showed on the table. */
+const ThrownTotal = ({ dice, value, onChange, onEnter, byHand, disabled, autoFocus }: { dice: string; value: string; onChange: (to: string) => void; onEnter: () => void; byHand: boolean; disabled: boolean; autoFocus?: boolean }) => {
+  const wrong = !!value && typedDice(value, dice) === null;
+  return (
+    <EditorField label={`Total of ${dice}`} hint={wrong ? `${dice} shows ${diceSpan(dice).join(' to ')}.` : byHand ? `Roll ${dice} and type the total.` : `Real dice? Type what ${dice} showed.`}>
+      <div className="mx-auto w-20"><TotalField label={`Total of ${dice}`} value={value} onChange={onChange} onEnter={onEnter} invalid={wrong} disabled={disabled} autoFocus={autoFocus} /></div>
+    </EditorField>
+  );
+};
+
 function SpendBlock(props: Kind<'chosenCost'>) {
   const { table, sheet, feature, block, which, byHand, more, focus } = props;
   const { busy, problem, leave, press, creature, waiting } = useBlock(props);
@@ -193,14 +208,14 @@ function SpendBlock(props: Kind<'chosenCost'>) {
   if (!open) {
     return <Shown problem={problem} more={more} lines={[price.text, titled(block, feature)]} buttons={<Button variant="soft" autoFocus={back} disabled={!canPay(price, table.isGm)} onClick={() => go(true)}>{verb}</Button>} />;
   }
-  const at = steps.find((s) => s.points === picked) ?? steps[0];
+  const at = steps.find((s) => s.points === picked) ?? steps.find((s) => !s.price.short) ?? steps[0];
   const typed = at.dice && total ? typedDice(total, at.dice) : undefined;
   const wrong = typed === null;
   const still = busy || waiting;
   const off = waiting || !canPay(at.price, table.isGm) || wrong || (byHand && !!at.dice && typed === undefined);
   const send = (tokenId?: string): Parameters<typeof press> => [
     { do: 'spend', points: at.points, ...(tokenId && { target: { tokenId } }), ...(which && { which }) },
-    (answer) => (answer.asked ? 'A card asks first, nothing is spent yet.' : `${feature.name} used for ${at.points}.`),
+    (answer) => (answer.asked ? 'A card asks first, nothing is spent yet.' : `${feature.name} used ${block.slot ? `with a level ${at.points} slot` : `for ${at.points}`}.`),
     at.price.payer, typed != null ? { typed: { total: typed } } : undefined,
   ];
   const submit = async () => {
@@ -208,20 +223,16 @@ function SpendBlock(props: Kind<'chosenCost'>) {
     if (block.to === 'one') { creature(block.feet ?? 5, true, send, () => reset(null)); return; }
     if (await press(...send())) go(null);
   };
-  const names = price.unit === 'use' ? 'Uses' : 'Points';
+  const names = block.slot ? 'Spell slot' : price.unit === 'use' ? 'Uses' : 'Points';
   return (
     <Question label={`${verb}: ${feature.name}`} verb={block.to === 'one' ? 'Choose target' : verb} busy={busy} off={off} problem={problem} onBack={() => go(null)} onSend={() => void submit()}>
       <EditorField label={names} hint={at.price.text}>
         <Select aria-label={names} className={SELECT_BOX} value={String(at.points)} disabled={still} autoFocus onChange={(e) => { setPicked(Number(e.target.value)); setTotal(''); }}
           optionValue={(v) => { const s = steps.find((x) => String(x.points) === v); return s && (s.dice ?? s.amount) !== undefined && <span className={CAP}>{s.dice ?? s.amount}</span>; }}>
-          {steps.map((s) => <option key={s.points} value={s.points} disabled={!canPay(s.price, table.isGm)}>{s.points}</option>)}
+          {steps.map((s) => <option key={s.points} value={s.points} disabled={!canPay(s.price, table.isGm)}>{block.slot ? `Level ${s.points} slot` : s.points}</option>)}
         </Select>
       </EditorField>
-      {at.dice && (
-        <EditorField label={`Total of ${at.dice}`} hint={wrong ? `${at.dice} shows ${diceSpan(at.dice).join(' to ')}.` : byHand ? `Roll ${at.dice} and type the total.` : `Real dice? Type what ${at.dice} showed.`}>
-          <div className="mx-auto w-20"><TotalField label={`Total of ${at.dice}`} value={total} onChange={setTotal} onEnter={() => void submit()} invalid={wrong} disabled={still} /></div>
-        </EditorField>
-      )}
+      {at.dice && <ThrownTotal dice={at.dice} value={total} onChange={setTotal} onEnter={() => void submit()} byHand={byHand} disabled={still} />}
     </Question>
   );
 }
@@ -236,12 +247,29 @@ function OrderBlock(props: Kind<'allyActs'>) {
 }
 
 function PlaceBlock(props: Kind<'placesArea'>) {
-  const { table, sheet, feature, block, which, more, focus } = props;
-  const { busy, problem, point } = useBlock(props);
+  const { table, sheet, feature, block, which, byHand, more, focus } = props;
+  const { busy, problem, leave, point, waiting } = useBlock(props);
+  const { open, back, show } = useOpen<true>(focus);
+  const [total, setTotal] = useState('');
   const price = priceOf(sheet, feature, block);
+  // Its temporary hit points are thrown by who throws real dice, before the point is chosen; else the app rolls them.
+  const dice = byHand ? placedDice(sheet, block) : undefined;
+  const reset = (to: true | null) => { setTotal(''); show(to); };
+  const go = (to: true | null) => { leave(); reset(to); };
+  const place = (typed?: number) => point(block.feet, block.range,
+    (at) => [{ do: 'place', ...at, ...(which && { which }) }, () => `${feature.name} placed.`, price.payer, typed === undefined ? undefined : { typed: { total: typed } }], () => reset(null));
+  if (open && dice) {
+    const typed = typedDice(total, dice);
+    const off = waiting || typed === null;
+    const submit = () => { if (!off && !busy) place(typed); };
+    return (
+      <Question label={`Place: ${feature.name}`} verb="Choose the point" busy={busy} off={off} problem={problem} onBack={() => go(null)} onSend={submit}>
+        <ThrownTotal dice={dice} value={total} onChange={setTotal} onEnter={submit} byHand disabled={busy || waiting} autoFocus />
+      </Question>
+    );
+  }
   return <Shown problem={problem} more={more} lines={[price.text, titled(block, feature)]} buttons={
-    <Button variant="soft" autoFocus={focus} loading={busy} disabled={!canPay(price, table.isGm)}
-      onClick={() => point(block.feet, block.range, (at) => [{ do: 'place', ...at, ...(which && { which }) }, () => `${feature.name} placed.`, price.payer])}>Place</Button>} />;
+    <Button variant="soft" autoFocus={back} loading={busy} disabled={!canPay(price, table.isGm)} onClick={() => (dice ? go(true) : place())}>Place</Button>} />;
 }
 
 const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);

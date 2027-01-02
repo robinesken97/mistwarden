@@ -70,6 +70,8 @@ import { RAGE_STATE } from '../utils/rules/effects/states';
 import { isSummonClock, summonsOfEndedRows } from './summons';
 import { countsItem, takeMadeItems } from './madeItems';
 import { endPlacedAreas, placedAreaOf } from './placedAuras';
+import { endLights, shedsLight } from './stateLights';
+import { endHanging } from './statePicks';
 
 /** What an ended row must still say for its conditions to come off, and the control it gave to go back (services/effectControl.ts). */
 /** `remainingRounds` (Mistwarden, 2026-12-18): at 0, its rounds ran out, which a form reads (services/transform.ts). */
@@ -80,7 +82,9 @@ export const ENDED_ROW_SELECT = { id: true, campaignId: true, targetCharacterId:
 const givenBy = (row: Pick<EndedRow, 'effect' | 'setConditions'>): string[] => [...lower([...row.setConditions, ...effectConditions(readEffects([row.effect])?.[0])])];
 
 /** Whether an ended row still has something to do once its transaction commits: conditions to clear or to bring back, control to give back, an end hook to run, a form to end, an aura to take off, a concentration to end, a summoned creature a made item or a placed area whose time it counted. */
-export const endsWithWork = (row: EndedRow): boolean => givenBy(row).length > 0 || maySuspend(row) || changesSize(row) || crosses(row) || row.control !== null || endHookEffect(row) !== null || isFormRow(row) || touchesAura(row) || row.concentrationOf !== null || isSummonClock(row) || countsItem(row) || placedAreaOf(row) !== null;
+export const endsWithWork = (row: EndedRow): boolean => givenBy(row).length > 0 || maySuspend(row) || changesSize(row) || crosses(row) || row.control !== null || endHookEffect(row) !== null || isFormRow(row) || touchesAura(row) || row.concentrationOf !== null || isSummonClock(row) || countsItem(row) || placedAreaOf(row) !== null || inAState(row) || shedsLight(row);
+/** A state may have others that go with it (services/statePicks.ts). */
+const inAState = (row: Pick<EndedRow, 'effect'>): boolean => !!readEffects([row.effect])?.[0]?.inState;
 
 /** Whether an aura may have ended with a row: it gave its creature one (a generic aura from a spell), or a state an aura may wait for. The map's zones are worked out again once it is gone. */
 const touchesAura = (row: Pick<EndedRow, 'effect'>): boolean => { const e = readEffects([row.effect])?.[0]; return !!e && (effectTouchesAura(e) || effectChangesReach(e)); };
@@ -424,6 +428,9 @@ export async function clearEffectConditions(rows: readonly EndedRow[], opts: { e
   await takeMadeItems(rows);
   // And an aura or area a feature placed for that long (services/placedAuras.ts).
   await endPlacedAreas(rows);
+  // And the light a state shed, and the states that went with it.
+  await endLights(rows);
+  await endHanging(rows);
   // An aura that ended with its effect (its concentration, its duration), or with the state it waited for, takes its zone rows with it, and an immunity or a source of fear that ended may change whom one acts on (services/areaZones.ts).
   if (rows.some(touchesAura)) await bestEffort('areas.auras', () => aurasAfterEffects(getSocketInstance(), rows[0].campaignId, rows));
   // A rage that is over takes its frenzy and what it gave others along (services/frenzy.ts).
