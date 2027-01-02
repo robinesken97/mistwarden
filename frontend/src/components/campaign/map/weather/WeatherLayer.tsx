@@ -91,6 +91,9 @@ export default function WeatherLayer(props: WeatherLayerProps) {
       resized.disconnect();
       canvas.removeEventListener('webglcontextlost', lost);
       canvas.removeEventListener('webglcontextrestored', restored);
+      // Its pictures are on the graphics card, which the browser frees only once it collects the canvas: gone from
+      // the page, it gives them back now. Still in the page, this only starts again, on the same context.
+      setTimeout(() => { if (!canvas.isConnected) engine.gl.getExtension('WEBGL_lose_context')?.loseContext(); });
     };
   }, [reduced, context]);
 

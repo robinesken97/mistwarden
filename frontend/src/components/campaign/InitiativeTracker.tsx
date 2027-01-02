@@ -16,9 +16,10 @@
 import Unfold, { UNFOLD_SURFACE } from '@/components/ui/Unfold';
 import { HiddenMark } from '@/components/ui/HiddenMark';
 import { hitDieSpendAtTable } from '@/utils/hitDice';
-import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useId, type ReactNode } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useId, useMemo, type ReactNode } from 'react';
 import {
   Bomb,
+  Check,
   Swords,
   Play,
   SkipForward,
@@ -125,14 +126,27 @@ interface AddCombatantModalProps {
   tokens: Token[];
   combatantIds: Set<string>;
   onAdd: (token: Token) => void;
+  /** Calls back when the server refuses something; answers with the end of it. */
+  onRefusal: (told: () => void) => () => void;
   onClose: () => void;
 }
 
-function AddCombatantModal({ open, tokens, combatantIds, onAdd, onClose }: AddCombatantModalProps) {
-  const available = tokens.filter((t) => !combatantIds.has(t.id) && t.visible);
+function AddCombatantModal({ open, tokens, combatantIds, onAdd, onRefusal, onClose }: AddCombatantModalProps) {
+  // Who was in the order as it opened stays out of the list. Who joins while it is open keeps its row, marked: the next press is for the next creature.
+  const [before, setBefore] = useState<ReadonlySet<string>>(new Set());
+  const [pressed, setPressed] = useState<ReadonlySet<string>>(new Set());
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    setBefore(new Set(combatantIds));
+    setPressed(new Set());
+  }
+  // A refusal names no request: whoever is not in the order by then can be pressed again.
+  useEffect(() => (open ? onRefusal(() => setPressed(new Set())) : undefined), [open, onRefusal]);
+  const available = tokens.filter((t) => !before.has(t.id) && t.visible);
 
   return (
-    <Modal icon={UserPlus} open={open} onClose={onClose} title="Add combatant" size="sm" footer={<Button variant="soft" onClick={onClose}>Cancel</Button>}>
+    <Modal icon={UserPlus} open={open} onClose={onClose} title="Add combatant" size="sm" footer={<Button onClick={onClose}>Done</Button>}>
       {/* No scroll area of its own: the dialog scrolls, as Start Combat's does. */}
       <div>
         {available.length === 0 ? (
@@ -145,7 +159,12 @@ function AddCombatantModal({ open, tokens, combatantIds, onAdd, onClose }: AddCo
                 <div key={token.id} data-row-item="">
                   <button
                     type="button"
-                    onClick={() => { onAdd(token); onClose(); }}
+                    aria-disabled={combatantIds.has(token.id) || pressed.has(token.id) || undefined}
+                    onClick={() => {
+                      if (combatantIds.has(token.id) || pressed.has(token.id)) return;
+                      setPressed((now) => new Set(now).add(token.id));
+                      onAdd(token);
+                    }}
                     className="row row-lead row-fill w-full text-left hover:before:bg-moss-green/10"
                   >
                     <span className="row-ring">
@@ -156,6 +175,7 @@ function AddCombatantModal({ open, tokens, combatantIds, onAdd, onClose }: AddCo
                       // The group head says what it is; the kind word stays only where one group alone has no head.
                       tag={groups.length > 1 ? undefined : TOKEN_TYPE_NAMES[token.type ?? TokenType.NPC]}
                     />
+                    {combatantIds.has(token.id) && <Check role="img" aria-label="In the order" className="size-4 shrink-0 text-brand-ink" />}
                   </button>
                   {/* No initiative is shown here on purpose: a combatant joins as "—" and takes its place when something rolls. */}
                 </div>
@@ -552,6 +572,24 @@ function TrapRow({ area }: { area: MapArea }) {
 // Main InitiativeTracker component
 // ---------------------------------------------------------------------------
 
+// Made out here, and not as callbacks of the panel: those would hold each other's older renders in a chain without an end, a
+// link and a list of tokens more each time a token changes and the turn passes (map/mapCallbacks.ts; InitiativeTrackerKeeps.test.tsx counts).
+
+/** Who may roll for a combatant (InitiativeTracker `canRollFor`). */
+const mayRollFor = ({ isGM, userId, userRole, active, tokens }: { isGM: boolean; userId: string | undefined; userRole: Parameters<typeof controlsToken>[2]; active: boolean; tokens: readonly Token[] }) => (tokenId: string): boolean => {
+  if (isGM) return true;
+  // Only before the fight starts: re-rolling re-sorts the order, and the turn
+  // pointer walks it by position, so a mid-combat change can skip someone's
+  // turn. The server enforces the same rule, and that a spectator controls
+  // no token.
+  if (active) return false;
+  return tokens.some((t) => t.id === tokenId && controlsToken(t, userId, userRole));
+};
+
+/** The map a combatant's token is on, or `mapId` (InitiativeTracker `mapOf`). */
+const mapAmong = (combatants: readonly CombatantEntry[], mapId: string | null) => (tokenId: string): string | null =>
+  combatants.find((c) => c.tokenId === tokenId)?.mapId ?? mapId;
+
 export default function InitiativeTracker() {
   const { userRole, currentMap, viewedMap, campaign } = useCampaign();
   const { user } = useAuth();
@@ -741,15 +779,10 @@ export default function InitiativeTracker() {
    * authority. The server enforces the same rule — this only decides whether to
    * draw the button.
    */
-  const canRollFor = useCallback((tokenId: string) => {
-    if (isGM) return true;
-    // Only before the fight starts: re-rolling re-sorts the order, and the turn
-    // pointer walks it by position, so a mid-combat change can skip someone's
-    // turn. The server enforces the same rule, and that a spectator controls
-    // no token.
-    if (combatState.active) return false;
-    return tokens.some((t) => t.id === tokenId && controlsToken(t, user?.id, userRole));
-  }, [isGM, user, userRole, combatState.active, tokens]);
+  const canRollFor = useMemo(
+    () => mayRollFor({ isGM, userId: user?.id, userRole, active: combatState.active, tokens }),
+    [isGM, user?.id, userRole, combatState.active, tokens],
+  );
 
   /** A player has a combatant of their own that still has no initiative value. */
   const playerNeedsToRoll = !isGM && combatState.combatants.some(
@@ -763,6 +796,11 @@ export default function InitiativeTracker() {
     socket.emitInitiativeAdd({ tokenId: token.id, mapId: viewedMapId });
   }, [socket, viewedMapId]);
 
+  const onRefusal = useCallback((told: () => void) => {
+    socket?.onServerRefusal?.(told);
+    return () => { socket?.off('error', told); };
+  }, [socket]);
+
   const handleRemove = useCallback((tokenId: string) => {
     if (!socket) return;
     socket.emitInitiativeRemove({ tokenId });
@@ -772,9 +810,7 @@ export default function InitiativeTracker() {
    * The map a combatant's token is on. An entry follows its token to another
    * map, so the one the table is showing is only the fallback.
    */
-  const mapOf = useCallback((tokenId: string): string | null =>
-    combatState.combatants.find((c) => c.tokenId === tokenId)?.mapId ?? mapId,
-  [combatState.combatants, mapId]);
+  const mapOf = useMemo(() => mapAmong(combatState.combatants, mapId), [combatState.combatants, mapId]);
   /**
    * The rolls of a combatant on a map the table is not on go to the GM
    * alone: its name, or what it rolls, would tell the players of a map
@@ -1190,6 +1226,7 @@ export default function InitiativeTracker() {
         tokens={tokens}
         combatantIds={combatantIds}
         onAdd={handleAddToken}
+        onRefusal={onRefusal}
         onClose={() => setShowAddModal(false)}
       />
 

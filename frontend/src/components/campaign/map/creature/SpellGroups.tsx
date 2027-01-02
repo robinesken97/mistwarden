@@ -196,7 +196,7 @@ function SpellRow({ spell, level, uses, slotted, list, casting, linked, statBloc
     if (decision.way === 'plain') { await plain(decision.hint); return; }
     const { mapId, attacker, secret, ask: request } = place;
     chooseTargets({
-      mapId, actorTokenId: attacker.id, secret, source: { key, name: title, symbol: <SpellSymbol row={row} />, sheet: attacker.id }, mode: 'normal',
+      mapId, actorTokenId: attacker.id, secret, source: { key, name: title, symbol: <SpellSymbol row={row} />, sheet: attacker.id }, ...(decision.pressed.attack && { mode: 'normal' as const }),
       need: decision.pressed.need!, reachFt: reachFtOf(reach === 'self' ? null : reach), self: decision.pressed.self,
       without: () => void (spend && !stillLeft(slot) ? said(refusal) : plain()),
       send: sendPress({

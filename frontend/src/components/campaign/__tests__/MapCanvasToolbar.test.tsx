@@ -449,7 +449,7 @@ describe('the menus on a touch screen', () => {
       expect(menu.style.top).toBe('8px');
       fireEvent.click(screen.getByText('Move to scene'));
       // In place under its row: a box beside it would be cut off by the scrolling menu.
-      expect(screen.getByRole('group', { name: 'Move to scene' }).className).not.toContain('absolute');
+      expect(screen.getByRole('menu', { name: 'Move to scene' }).className).not.toContain('absolute');
     } finally {
       tall.mockRestore();
     }

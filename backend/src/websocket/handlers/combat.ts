@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-18.
 // ============================================
 // Combat events (services/combatEvents.ts): combat.request, combat.save,
-// combat.damage, combat.resolve, combat.apply.
+// combat.damage, combat.resolve, combat.apply, combat.spare.
 //
 // Each answers through its acknowledgement: `{ ok: true, ... }` or
 // `{ ok: false, error }`. The event itself goes out as `combat.event`, each
@@ -14,9 +14,9 @@ import type { ZodType } from 'zod';
 import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
 import { canRollDice } from '../../services/permissions';
-import { acceptEvent, answerDamage, answerSave, requestCombat, resolveNow, type CombatMember, type CombatOutcomeOf } from '../../services/combatEvents';
+import { acceptEvent, answerDamage, answerSave, requestCombat, resolveNow, spareTarget, type CombatMember, type CombatOutcomeOf } from '../../services/combatEvents';
 import { castRange } from '../../services/castRange';
-import { CombatDamageAnswerSchema, CombatEventIdSchema, CombatRequestSchema, CombatSaveAnswerSchema, CombatUndoSchema } from '../../validators/combatEvent';
+import { CombatDamageAnswerSchema, CombatEventIdSchema, CombatRequestSchema, CombatSaveAnswerSchema, CombatSpareSchema, CombatUndoSchema } from '../../validators/combatEvent';
 import { undoEvent } from '../../services/takeBack';
 import { ackFrom, refuseRequest } from '../ack';
 import { withinCeiling, type CeilingEvent } from '../shared';
@@ -47,7 +47,7 @@ export function registerCombatHandlers(io: Server, socket: AuthenticatedSocket):
     }
   }
 
-  /** COMBAT.REQUEST — an attack on one target, saves of several, or a cast with neither: healing, an effect, a cast only told (CombatRequestSchema); in a fight it takes its part of the turn; answered `{ ok, eventId, groupId }`, with a `warning` where the rules speak against it, or refused with `anyway: true` where the same request may be sent again with it, with `range: true` too where it is to be sent again with `beyondRange: true` instead. */
+  /** COMBAT.REQUEST — an attack on one target, saves of several, darts that hit by themselves, or a cast with neither: healing, an effect, a cast only told (CombatRequestSchema); in a fight it takes its part of the turn; answered `{ ok, eventId, groupId }`, with a `warning` where the rules speak against it, or refused with `anyway: true` where the same request may be sent again with it, with `range: true` too where it is to be sent again with `beyondRange: true` instead. */
   socket.on('combat.request', (data: unknown, ack?: unknown) => handle('combat.request', CombatRequestSchema, data, ack, async (d) => {
     const by = member();
     const key = d.requestId && JSON.stringify([by.campaignId, by.userId, d.requestId]);
@@ -79,6 +79,12 @@ export function registerCombatHandlers(io: Server, socket: AuthenticatedSocket):
   socket.on('combat.apply', (data: unknown, ack?: unknown) => {
     if (socket.role !== 'GM') { refuseRequest(socket, ackFrom(ack), 'Only the DM can apply an event'); return; }
     void handle('combat.apply', CombatEventIdSchema, data, ack, (d) => acceptEvent(io, member(), d.eventId));
+  });
+
+  /** COMBAT.SPARE — the GM corrects whom Sculpt Spells spares from a cast that is not applied yet (CombatSpareSchema). */
+  socket.on('combat.spare', (data: unknown, ack?: unknown) => {
+    if (socket.role !== 'GM') { refuseRequest(socket, ackFrom(ack), 'Only the DM can change whom a spell spares'); return; }
+    void handle('combat.spare', CombatSpareSchema, data, ack, (d) => spareTarget(io, member(), d));
   });
 
   /** COMBAT.UNDO — the GM takes back what an applied event did to one target or to all, or puts it on `again` (services/takeBack.ts; CombatUndoSchema). */

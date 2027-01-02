@@ -83,6 +83,12 @@ describe('the figures, groups and rows', () => {
 });
 
 describe('the second line and the figures', () => {
+  it('says what a spell takes off with one sign', async () => {
+    const own = spellsOf('sp-paladin');
+    await open(caster('sp-paladin', { spellcasting: { ...own, spells: [...own.spells, { name: 'Slow', level: 1, prepared: true }] } }), { live: live() });
+    expect(row('Slow').getByText('−2 AC')).toBeInTheDocument();
+  });
+
   it('says the flat number an effect\u2019s data has, and drops what the opened row\u2019s facts repeat', async () => {
     await open(caster('sp-paladin'), { live: live() });
     expect(row('Aid').getByText('+5 hit points')).toBeInTheDocument();

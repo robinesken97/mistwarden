@@ -13,6 +13,7 @@ import { FIELD_BOX, NUMBER_BOX } from '@/components/campaign/npcEditor/shared';
 import { SHEET_NAME_MAX, SHEET_SHORT_TEXT_MAX } from '@/constants/sheetLimits';
 import { cn } from '@/utils/cn';
 import PortraitNotes from '../../PortraitNotes';
+import CardPicture from './CardPicture';
 import { COLOR_PRESETS } from '../colorPresets';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { elementSymbol } from '@/components/ui/nameSymbol';
@@ -117,6 +118,7 @@ export default function CharacterSection({ form, standsIn, pictures, colour, onL
           </Picture>
         </div>
       )}
+      {pictures.allowed && <CardPicture src={pictures.portrait || pictures.token} name={data.characterName || 'Character'} />}
 
       <TextEntry label="Name" id={`${id}-name`} aria-label="Character name" placeholder="Character Name" maxLength={SHEET_NAME_MAX} disabled={standsIn}
         value={data.characterName || ''} onChange={(value) => update('characterName', value)} error={errors.characterName}
@@ -135,7 +137,7 @@ export default function CharacterSection({ form, standsIn, pictures, colour, onL
               {errors.level && <p className="text-sm leading-5 text-danger-ink">{errors.level}</p>}
               {!standsIn && data.level !== opened.level && opened.level > 0 && <BackTo to={opened.level} label="Level" onClick={() => onLevel(opened.level)} />}
             </EditorField>
-            {!standsIn && <p id="fifth-edition-level-hint" className="col-span-2 mt-2 text-center text-sm leading-5 text-ink-muted">A new level here changes only the proficiency bonus. Level up does the rest.</p>}
+            {!standsIn && <p id="fifth-edition-level-hint" className="col-span-2 mt-2 text-center text-sm leading-5 text-ink-muted">{data.classes?.length ? 'A new level here changes only the proficiency bonus.' : 'A new level here changes the proficiency bonus, and hit points and Hit Dice nobody typed.'} Level up does the rest.</p>}
           </div>
           <div className="field-row grid grid-cols-2 gap-x-2">
             <TextEntry label={words.One} id="fifth-edition-race" icon={<SymbolGlyph src={origin('species', data.race ?? '').src} className="block size-3.5" />} placeholder="e.g. Human" maxLength={SHEET_SHORT_TEXT_MAX}

@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import type { CreatureTemplate } from '@/types';
 import CreatureLibrary from '../CreatureLibrary';
 
@@ -57,5 +57,22 @@ describe('a list sorted by challenge rating', () => {
     render(<CreatureLibrary isOpen onClose={() => {}} />);
     expect(await screen.findByText('1 creature in all')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Load more/ })).toBeNull();
+  });
+});
+
+describe('the library opened again', () => {
+  it('shows what was changed meanwhile, and a creature left as it was in the same row', async () => {
+    api.listCreatures.mockResolvedValueOnce({ creatures: two, total: 2 });
+    const { rerender } = render(<CreatureLibrary isOpen onClose={() => {}} />);
+    await screen.findByText('Goblin');
+    rerender(<CreatureLibrary isOpen={false} onClose={() => {}} />);
+    let answer: (value: unknown) => void = () => undefined;
+    api.listCreatures.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    rerender(<CreatureLibrary isOpen onClose={() => {}} />);
+    const again = screen.getByText('Goblin');
+    await act(async () => answer({ creatures: structuredClone([{ ...two[0], name: 'Boss Bat the Elder' }, two[1]]), total: 2 }));
+    expect(screen.getByText('Boss Bat the Elder')).toBeInTheDocument();
+    expect(screen.queryByText('Boss Bat')).toBeNull();
+    expect(screen.getByText('Goblin')).toBe(again);
   });
 });

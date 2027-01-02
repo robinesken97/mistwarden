@@ -550,7 +550,7 @@ export default function DesktopTable({
     const tabs = room - (dockPanel.current ? dockPanel.current.offsetTop + dockPanel.current.offsetHeight : room);
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     const tall = room - underTopCards - tabs;
-    if (layout === 'phone') return { mid: tall - PHONE_REST_REM * rem, tall };
+    if (layout === 'phone') return { mid: tall - (PHONE_REST_REM - (parseFloat(dockPanel.current ? getComputedStyle(dockPanel.current).getPropertyValue('--pictured') : '') || 0)) * rem, tall };
     const mid = Math.min(room - tabs, Math.round(window.innerHeight * 0.4) - tabs);
     return { mid, tall: Math.min(tall, TABLET_TALL_REM * rem) };
   };
@@ -672,7 +672,7 @@ export default function DesktopTable({
   const dockStyle = (dragged = dockDrag, size = dock.size): React.CSSProperties => {
     if (dragged !== null) return { bottom: dockFoot, height: dragged };
     if (layout === 'phone') {
-      const rest = `calc(${sheetTop}px + ${PHONE_REST_REM}rem)`;
+      const rest = `calc(${sheetTop}px + ${PHONE_REST_REM}rem - var(--pictured, 0rem))`;
       return {
         bottom: dockFoot,
         top: size === 'tall' ? sheetTop : `max(${sheetTop}px, min(${rest}, 100% - ${dockFoot} - ${PHONE_SHEET_MIN}))`,
@@ -784,6 +784,13 @@ export default function DesktopTable({
   // The sheet's own head stands in for the panel's, with the fold button in it (SheetHost).
   const foldSlot = useTableChrome((s) => s.sheetFoldSlot);
   const inSheet = drawn.part === 'sheet' && !drawnPeek ? foldSlot : null;
+  // Friend or foe, all round the panel, while the sheet in it has the character's picture, the shrunk head too (TokenPortrait).
+  const sheetEdge = inSheet && drawn.library === null && sheetOf?.edge && (
+    <span aria-hidden="true" data-panel-edge="" className="pointer-events-none absolute inset-0 z-20 hidden rounded-[inherit] border-2 group-has-data-pictured/panel:block" style={{ borderColor: sheetOf.edge }} />
+  );
+  // It takes the place of the panel's own grey edge, whose pixel stays as padding: a line inside an edge parts from it in the
+  // round corners. A phone's panel rises by what the picture adds.
+  const pictured = sheetEdge ? 'has-data-pictured:border-0 has-data-pictured:p-px has-data-pictured:[--pictured:2.1875rem]' : '';
   const foldButton = (
     <button
       type="button"
@@ -825,12 +832,14 @@ export default function DesktopTable({
       inert={!sideShown || atmosphere || undefined}
       data-table-card={sideShown || undefined}
       className={cn(
-        'absolute top-17 z-[35] overflow-hidden [&_.overflow-y-auto]:overscroll-contain',
+        'group/panel absolute top-17 z-[35] overflow-hidden [&_.overflow-y-auto]:overscroll-contain',
         'bottom-[max(0.5rem,env(safe-area-inset-bottom))]',
         layout === 'wide' ? 'left-[calc(max(0.5rem,env(safe-area-inset-left))+5.375rem)]' : EDGE_LEFT,
         sideHeld ? cn(TABLE_CARD, 'w-96') : 'w-0',
+        pictured,
       )}
     >
+      {sheetEdge}
       {/* A Library panel over the tab's, which stays laid out under it. */}
       {sideLibrary && <div ref={librarySlot.ref} className={cn('absolute inset-y-0 left-0 z-10 flex flex-col overflow-y-auto bg-inherit', panelWidth, layout !== 'wide' && 'finger-controls')} />}
       <div className={cn('flex h-full flex-col', panelWidth, sideLibrary && PANEL_AWAY)} aria-hidden={sideLibrary !== null || undefined} inert={sideLibrary !== null || undefined}>
@@ -863,9 +872,9 @@ export default function DesktopTable({
         layout === 'phone' && !(inSheet && library === null)
           ? cn('-mb-8 h-11 w-32 pt-1.5', HANDLE_BAR_RING)
           : cn('h-5 pt-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
-            inSheet && library === null ? '-mb-4 w-48' : 'w-32 pointer-coarse:-mb-6 pointer-coarse:h-11'))}
+            inSheet && library === null ? '-mb-4 w-48 group-has-data-side-edge/panel:-mb-5' : 'w-32 pointer-coarse:-mb-6 pointer-coarse:h-11'))}
     >
-      <span className="h-1 w-9 rounded-full bg-ink/30" aria-hidden="true" />
+      <span data-handle-bar="" className="h-1 w-9 rounded-full bg-ink/30 group-has-data-side-edge/panel:bg-ink group-has-data-side-edge/panel:ring-2 group-has-data-side-edge/panel:ring-surface/60" aria-hidden="true" />
     </div>
   );
 
@@ -884,8 +893,9 @@ export default function DesktopTable({
       data-holds={cardsLie ? 'sheet' : undefined}
       onClick={peek ? (e) => { if (!(e.target as HTMLElement).closest('button')) holdNotices('sheet'); } : undefined}
       style={drawnStyle}
-      className={cn(TABLET_SHEET, layout === 'tablet' && TABLET_SHEET_WIDTH, 'z-40', drawnPeek && 'cursor-pointer', !dockHeld && dockDrag === null && 'invisible')}
+      className={cn(TABLET_SHEET, layout === 'tablet' && TABLET_SHEET_WIDTH, 'group/panel z-40', pictured, drawnPeek && 'cursor-pointer', !dockHeld && dockDrag === null && 'invisible')}
     >
+      {sheetEdge}
       {grip}
       {inOwnBox(panelHeader)}
       {/* Kept mounted, so what was typed stays. */}

@@ -50,14 +50,21 @@ export function turnAttacker(combat: Pick<CombatState, 'active' | 'currentTokenI
 }
 
 /** `token.damage` for a token without a sheet: one part of the typed type, the weapon, the switches, and the attacker where there is one. */
-export function tokenDamageRequest(mapId: string, tokenId: string, amount: number, type: DamageType, weapon: HandWeapon | null, byHand: Record<Trait, boolean>, attacker?: HandAttacker | null): TokenDamageRequest {
-  return { mapId, tokenId, parts: [{ amount, type }], ...(weapon && { itemId: weapon.id }), ...hitTraits(weapon, byHand), ...(attacker && { attackerCharacterId: attacker.characterId }) };
+export function tokenDamageRequest(mapId: string, tokenId: string, amount: number, type: DamageType | null, weapon: HandWeapon | null, byHand: Record<Trait, boolean>, attacker?: HandAttacker | null): TokenDamageRequest {
+  return { mapId, tokenId, parts: [{ amount, ...(type && { type }) }], ...(weapon && { itemId: weapon.id }), ...hitTraits(weapon, byHand), ...(attacker && { attackerCharacterId: attacker.characterId }) };
 }
 
 /** `character.hp.update` for a character's token: the damage as a negative delta, with its type, weapon and switches. */
 export function characterDamageRequest(characterId: string, amount: number, type: DamageType, weapon: HandWeapon | null, byHand: Record<Trait, boolean>, attacker?: HandAttacker | null): CharacterHpUpdateEvent {
   return { characterId, delta: -amount, damageType: type, ...(weapon && { itemId: weapon.id }), ...hitTraits(weapon, byHand), ...(attacker && { attackerCharacterId: attacker.characterId }) };
 }
+
+const TYPES = DAMAGE_TYPES.join('|');
+/** "If the troll takes acid or fire damage", "Whenever the golem is subjected to fire damage", "unless the damage is radiant". */
+const GOES_BY_TYPE = new RegExp(`\\b(?:if|when|whenever) the [^.]*\\b(?:takes|is subjected to) [^.]*\\b(?:${TYPES})\\b[^.]*\\bdamage\\b|\\bunless the damage is [^.]*\\b(?:${TYPES})\\b`, 'i');
+/** Whether a trait of the stat block goes by the type of the damage the creature takes (Regeneration, Undead Fortitude, an absorption). */
+export const traitsGoByType = (statBlock: Token['statBlock']): boolean =>
+  (Array.isArray(statBlock?.traits) ? statBlock.traits : []).some((trait) => GOES_BY_TYPE.test(trait.description ?? ''));
 
 const LAST_TYPE_KEY = 'mistwarden-hand-damage-type';
 

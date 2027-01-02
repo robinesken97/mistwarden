@@ -6,7 +6,7 @@
  */
 
 import type { DiceRolledEvent, Token } from '@/types';
-import { combatEventRows, eventWord, notSetOn, rowCreature, type CombatEventHead, type CombatTargetRow, type RowCreature } from '@/utils/combatEventRows';
+import { combatEventRows, dartsText, eventWord, notSetOn, rowCreature, type CombatEventHead, type CombatTargetRow, type RowCreature } from '@/utils/combatEventRows';
 import { NOT_CONFIRMED, type CombatConsequence, type CombatEventSent, type CombatTargetSent } from '@/utils/rules/effects/combatEvent';
 import type { HitPart } from '@/utils/rules/effects/res';
 import { rollKindLabel } from '@/utils/rollKinds';
@@ -72,7 +72,7 @@ export function takenTypes(event: CombatEventSent, target: CombatTargetSent, row
   const { amount, marks } = row.damage!;
   const told: readonly HitPart[] | undefined = target.damage?.parts;
   if (told?.length && told.reduce((sum, p) => sum + p.amount, 0) === amount) return figureTypes(told, true);
-  return figureTypes(event.damage?.parts ?? [], marks.length === 0 && amount === row.damage!.rolled);
+  return figureTypes((event.damage?.parts ?? []).map((p) => ({ ...p, amount: p.amount * (row.darts ?? 1) })), marks.length === 0 && amount === row.damage!.rolled);
 }
 
 /** A hit point change sent for this target, or null. */
@@ -97,6 +97,8 @@ function wordOf(row: CombatTargetRow, automatic: boolean): LogResult | null {
   if (row.state === 'gmCall') return word("DM's call", 'plain');
   if (row.heal?.withheld || row.heal?.failed) return word('Not healed', 'muted', row.heal.withheld ?? null);
   if (!row.outcome) return null;
+  // A Shield against darts that hit by themselves: nobody rolled, so nothing missed.
+  if (row.darts && row.outcome === 'miss') return word('Stopped', 'muted');
   const [text, tone] = OUTCOME[row.outcome];
   return word(text, tone, automatic ? 'automatic' : row.noEffect && row.outcome !== 'miss' ? 'No effect' : null);
 }
@@ -197,6 +199,7 @@ export function eventEntry(key: string, event: CombatEventSent, rolls: readonly 
       second: [
         ...(row.takenBack ? [{ kind: 'text' as const, text: 'Taken back' }] : []),
         ...(headed ? [] : [...(from.part ? [from.part] : []), ...saveParts]),
+        ...(row.darts ? [{ kind: 'text' as const, text: dartsText(row.darts) }] : []),
         // Which of the offered abilities it saved with.
         ...(headed && dc && dc.abilities.length > 1 && row.ability ? [{ kind: 'save' as const, dc: null, abilities: [row.ability] }] : []),
         ...(figure ? row.damage?.marks ?? [] : []).map((mark) => ({ kind: 'mark', mark }) as const),

@@ -81,6 +81,7 @@ let afflictionRowId = '';
 /** Combat events (services/combatEvents.ts), made fresh before each test: one waiting for a save (combat.resolve), one resolved (combat.apply), each on token D. */
 const waitingEventId = randomUUID();
 const resolvedEventId = randomUUID();
+const sparedEventId = randomUUID();
 const appliedEventId = randomUUID();
 /** The player's character with one lasting change (services/lastingChanges.ts), as before each test. */
 let characterId = '';
@@ -158,6 +159,7 @@ const PAYLOADS: Record<string, () => unknown> = {
   'check.request': () => ({ targets: [{ tokenId: tokenD }], check: { kind: 'ability', ability: 'str' } }),
   'combat.apply': () => ({ eventId: resolvedEventId }),
   'combat.resolve': () => ({ eventId: waitingEventId }),
+  'combat.spare': () => ({ eventId: sparedEventId, tokenId: tokenD, on: true }),
   'combat.undo': () => ({ eventId: appliedEventId }),
   'condition.source': () => ({ tokenId: tokenB, condition: 'frightened', sourceTokenId: null }),
   'effect.accept': () => ({ id: pendingEffectId }),
@@ -244,6 +246,7 @@ const REACHES_TABLE_AS: Record<string, string> = {
   'stealth.ask.party': 'check.prompt',
   'combat.apply': 'combat.event',
   'combat.resolve': 'combat.event',
+  'combat.spare': 'combat.event',
   'combat.undo': 'combat.event',
   'condition.source': 'effects.state',
   'effect.accept': 'effects.state',
@@ -405,6 +408,7 @@ beforeEach(async () => {
   await prisma.combatEvent.createMany({ data: [
     { id: waitingEventId, campaignId, data: combatEvent(waitingEventId, 'rolled', { pending: true }) },
     { id: resolvedEventId, campaignId, data: combatEvent(resolvedEventId, 'resolved', { outcome: 'fail', damage: { amount: 0, applied: false, defenses: [] } }) },
+    { id: sparedEventId, campaignId, data: { ...combatEvent(sparedEventId, 'resolved', { outcome: 'fail' }), spares: 2 } },
     { id: appliedEventId, campaignId, data: combatEvent(appliedEventId, 'applied', { outcome: 'fail', damage: { amount: 1, applied: true, defenses: [] } }) },
   ] });
   // What it changed (services/appliedChanges.ts), for the undo.

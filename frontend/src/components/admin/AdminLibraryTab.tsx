@@ -31,7 +31,7 @@ import { RowMore, useRowMenu } from '@/components/campaign/panelList';
 import Tooltip from '@/components/ui/Tooltip';
 import ScenesMenu from '@/components/campaign/ScenesMenu';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
-import type { LibraryEdition, LibrarySource, ShownVersionBody } from '@/types/librarySources';
+import type { AdminLibrary, LibraryEdition, LibrarySource, ShownVersionBody } from '@/types/librarySources';
 import type { ClassListRow } from '@/types/classes';
 import ImportBookDialog from './ImportBookDialog';
 import ClassIconDialog from './ClassIconDialog';
@@ -139,6 +139,9 @@ export default function AdminLibraryTab() {
   const { menu, setMenu, toggleMenu, handlers } = useRowMenu(true);
 
   const refresh = () => Promise.all(LIBRARY_QUERIES.map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
+  /** What is DM only changed: of what this tab shows, only its own list says so. The others are read anew by whoever shows them next. */
+  const refreshMarks = () => Promise.all(LIBRARY_QUERIES.map((key) => queryClient.invalidateQueries({ queryKey: [key], refetchType: key === ADMIN_LIBRARY[0] ? 'active' : 'none' })));
+  const markBook = (tag: string, dmOnly: boolean) => queryClient.setQueryData<AdminLibrary>(ADMIN_LIBRARY, (had) => had && { ...had, sources: had.sources.map((s) => (s.tag === tag ? { ...s, dmOnly } : s)) });
 
   const sources = sortSources(library.data?.sources ?? []);
   const duplicates = library.data?.duplicates ?? [];
@@ -276,7 +279,7 @@ export default function AdminLibraryTab() {
         ))}
       </RowGroup>
 
-      {library.data && sources.length > 0 && <DmOnlyGroup everyoneCreates={settings.data?.usersCreateCampaigns === true} sources={sources} onChanged={() => void refresh()} />}
+      {library.data && sources.length > 0 && <DmOnlyGroup everyoneCreates={settings.data?.usersCreateCampaigns === true} sources={sources} onBook={markBook} onChanged={() => void refreshMarks()} />}
 
       <RowGroup title="Who reads book texts" icon={Eye} headAs="h2" note="Outside a campaign. In a campaign, its DM decides.">
         <Row title="Administrators" trailing={<span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">Always</span>} />

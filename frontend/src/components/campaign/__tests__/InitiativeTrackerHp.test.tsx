@@ -21,7 +21,8 @@ vi.mock('@/contexts/WebSocketContext', () => ({
   useWebSocket: () => ({ socket: { emit: vi.fn(), on: vi.fn(), off: vi.fn() }, isConnected: true }),
 }));
 vi.mock('@/utils/scrollToRow', () => ({ scrollToRow: vi.fn() }));
-vi.mock('@/services/socket', () => ({ default: { onTokenDamaged: vi.fn(), on: vi.fn(), off: vi.fn(), emitTokenDamage: vi.fn() } }));
+const emitTokenDamage = vi.hoisted(() => vi.fn(async (_hit: object) => ({ ok: true })));
+vi.mock('@/services/socket', () => ({ default: { onTokenDamaged: vi.fn(), on: vi.fn(), off: vi.fn(), emitTokenDamage } }));
 
 const goblin = {
   id: 'g', name: 'Goblin', characterId: null, imageUrl: '', position: { x: 0, y: 0 }, size: { width: 1, height: 1 },
@@ -45,9 +46,9 @@ describe('hit points in the initiative list', () => {
     expect(name).toHaveAttribute('aria-expanded', 'true');
     fireEvent.change(screen.getByRole('textbox', { name: 'Hit points of Goblin' }), { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: 'Damage' }));
-    // Damage asks for the type, so the creature's defenses act.
-    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    // One press: nothing this goblin has would change the damage.
+    expect(emitTokenDamage).toHaveBeenCalledWith(expect.objectContaining({ parts: [expect.objectContaining({ amount: 3 })] }));
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'More for the hit points' }));
     expect(screen.getByRole('menuitem', { name: 'Remove from initiative' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Goblin' }));

@@ -90,7 +90,8 @@ beforeAll(async () => {
   for (const p of [player, otherPlayer]) {
     await prisma.campaignMembership.create({ data: { userId: p.id, campaignId, role: 'PLAYER', characterIds: [] } });
   }
-});
+  // Four sign-ins, the first of them on a machine that has yet to load everything.
+}, 30000);
 
 afterAll(async () => {
   await prisma.itemTemplate.deleteMany({ where: { OR: [{ source: `custom:${tag}` }, { name: { endsWith: run } }] } });
@@ -179,6 +180,23 @@ describe('the item editor\'s structured fields', () => {
     expect(made.body).toMatchObject({ subtype: 'Heavy Armor', armorClass: '18', strengthReq: null, stealthDisadvantage: false });
     expect((await gm.agent.delete(`/api/campaigns/${campaignId}/items/${made.body.id}`)).status).toBe(200);
   });
+});
+
+/** The DM's Library puts the answer into its list instead of reading the whole list again (frontend ItemLibrary.tsx putInList). */
+it('answers a switch with the row as the list then has it, and the description', async () => {
+  // `family` comes from the name alone: no switch changes it, and the page keeps the one it has.
+  const row = async (id: string) => {
+    const { family: _name, ...rest } = ((await gm.agent.get(`/api/campaigns/${campaignId}/items`)).body.items as Array<{ id: string; family?: boolean }>).find((i) => i.id === id)!;
+    return rest;
+  };
+  const made = await gm.agent.post(`/api/campaigns/${campaignId}/items/${ropeId}/override`).send({ hidden: true });
+  expect(made.status).toBe(201);
+  const { description: _text, ...listed } = made.body;
+  expect(listed).toMatchObject({ hidden: true, baseItemId: ropeId });
+  expect(listed).toEqual(expect.objectContaining(await row(made.body.id)));
+  const shown = await gm.agent.put(`/api/campaigns/${campaignId}/items/${made.body.id}`).send({ hidden: false });
+  expect(shown.body).toEqual(expect.objectContaining(await row(made.body.id)));
+  await gm.agent.delete(`/api/campaigns/${campaignId}/items/${made.body.id}`);
 });
 
 describe('a campaign\'s override', () => {
@@ -352,4 +370,53 @@ describe('a hidden item, and giving items', () => {
     expect(stored.inventory[0]).toEqual({ name: 'Key' });
     expect(stored.inventory[1]).toMatchObject({ name: 'Lantern', libraryItemId: lanternId, libraryAppliedId: lanternId });
   });
+});
+
+describe("gear a book prints as the SRD does", () => {
+  it('is listed once, by the entry that says more, and both are still found by id and by source', async () => {
+    const [dm, user] = [await signIn(), await signIn()];
+    const campaignId = await campaignOf(dm.id);
+    await prisma.campaignMembership.create({ data: { userId: user.id, campaignId, role: 'PLAYER', characterIds: [] } });
+    const gear = (name: string, source: string, more: object = {}) =>
+      prisma.itemTemplate.create({ data: { name: `${name} ${run}`, source, kind: 'gear', gameSystem: 'FIFTH_EDITION', costCp: 1, ...more } });
+    const text = { weightLb: 1, description: 'It burns.' };
+    const [srdTorch, bookTorch] = [await gear('Pine torch', 'srd', text), await gear('Pine Torch', `custom:${tag}`)];
+    const [srdLamp, bookLamp] = [await gear('Clay lamp', 'srd', text), await gear('Clay lamp', `custom:${tag}`, { ...text, subtype: 'Lights' })];
+    const [srdKept, keptBook] = [await gear('Tin bell', 'srd', text), await gear('Tin bell', `custom:${tag}`, { ...text, subtype: 'Bells', dmOnly: true })];
+    // Two books and no SRD row; and the SRD's shorter text against a book's longer one.
+    const [thin, full] = [await gear('Glass float', `custom:${tag}`), await gear('Glass float', `custom:${tag}-b`, { weightLb: 1 })];
+    const [srdHook, bookHook] = [await gear('Bent hook', 'srd', text), await gear('Bent hook', `custom:${tag}`, { ...text, description: 'It burns, and it holds.' })];
+    const [srdNail, bookNail] = [await gear('Long nail', 'srd', { ...text, description: 'It burns, and it holds.' }), await gear('Long nail', `custom:${tag}`, text)];
+    const own = await prisma.itemTemplate.create({ data: { name: `Pine torch ${run}`, campaignId, kind: 'gear' } });
+
+    for (const who of [dm, user]) {
+      const { items } = (await who.agent.get(`/api/campaigns/${campaignId}/items`)).body as { items: Array<{ id: string; sameAs?: string }> };
+      const sameAs = (id: string) => items.find((i) => i.id === id)?.sameAs ?? null;
+      expect([srdTorch, bookTorch, srdLamp, bookLamp, srdKept, own].map((i) => sameAs(i.id))).toEqual([null, srdTorch.id, bookLamp.id, null, null, null]);
+      expect([thin, full, srdHook, bookHook, srdNail, bookNail].map((i) => sameAs(i.id))).toEqual([full.id, null, bookHook.id, null, null, srdNail.id]);
+      expect(items.some((i) => i.id === keptBook.id)).toBe(who === dm);
+      expect((await who.agent.get(`/api/campaigns/${campaignId}/items/${bookTorch.id}`)).status).toBe(200);
+    }
+    const server = (await user.agent.get('/api/items')).body.items as Array<{ id: string; sameAs?: string }>;
+    expect(server.find((i) => i.id === srdLamp.id)?.sameAs).toBe(bookLamp.id);
+    await prisma.itemTemplate.deleteMany({ where: { id: { in: [srdTorch, bookTorch, srdLamp, bookLamp, srdKept, keptBook, thin, full, srdHook, bookHook, srdNail, bookNail].map((i) => i.id) } } });
+  });
+});
+
+it('gives ammunition by the piece, more of it on the same row, and a magic arrow as one', async () => {
+  const dm = await signIn();
+  const campaignId = await campaignOf(dm.id);
+  const hero = await heroOf(dm.id, campaignId);
+  const arrows = await prisma.itemTemplate.create({ data: { name: 'Arrows (20)', campaignId, kind: 'gear', subtype: 'Ammunition', costCp: 100, weightLb: 1 } });
+  const slaying = await prisma.itemTemplate.create({ data: { name: 'Arrow of Slaying', campaignId, kind: 'weapon', subtype: 'Weapon (arrow)', rarity: 'very rare' } });
+  const give = (itemId: string, more: object = {}) => dm.agent.post(`/api/campaigns/${campaignId}/characters/${hero.id}/inventory`).send({ itemId, ...more });
+  expect((await give(arrows.id)).body).toMatchObject({ added: true, quantity: 20 });
+  expect((await give(arrows.id, { quantity: 2 })).body).toMatchObject({ added: false, quantity: 60 });
+  expect((await give(arrows.id, { quantity: 1, bonus: 1 })).body).toMatchObject({ added: true, quantity: 20 });
+  expect((await give(slaying.id, { baseItemId: arrows.id })).body).toMatchObject({ added: true, quantity: 1 });
+  expect((await give(arrows.id, { quantity: 600 })).status).toBe(400);
+  const { data } = await prisma.character.findUniqueOrThrow({ where: { id: hero.id } });
+  expect((data as { inventory: object[] }).inventory).toMatchObject([
+    { name: 'Arrows', quantity: 60, weight: 0.05, value: 0.05 }, { name: '+1 Arrows', quantity: 20, weight: 0.05 }, { name: 'Arrow of Slaying (Arrows)', quantity: 1 },
+  ]);
 });

@@ -36,9 +36,13 @@ function branches(selector: string): string[] {
   let depth = 0;
   let out = '';
   // `:nth-child(2 of .b)` names what it styles.
-  for (const c of selector.replace(/:nth-child\([^()]* of (\.[\w-]+)\)/g, '$1')) {
+  const text = selector.replace(/:nth-child\([^()]* of (\.[\w-]+)\)/g, '$1');
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]!;
     if (c === ')') depth -= 1;
     if (depth === 0) out += c;
+    // One inside an :is() or :not() asks as much.
+    else if (text.startsWith(':has(', i)) out += ':has(';
     if (c === '(') depth += 1;
   }
   return out.split(',').map((s) => s.trim());
@@ -55,6 +59,8 @@ describe('no :has() rule styles just anything', () => {
   it('is read right', () => {
     expect(stylesAnything('.a:has(.b) > *')).toBe(true);
     expect(stylesAnything('.a:has(> :is(.b, .c)) > :first-child')).toBe(true);
+    expect(stylesAnything('.a > :is(:hover, :has(.b)) + *')).toBe(true);
+    expect(stylesAnything('.a > :is(:hover, :has(.b)) + label')).toBe(false);
     expect(stylesAnything('.a:has(.b > *) > .c')).toBe(false);
     expect(stylesAnything('.a:has(.b) .c:first-child')).toBe(false);
     expect(selectorsOf('.a { color: red; & > * { top: 0; } } @media print { .b { top: 0; } }')).toEqual(['.a', '.a > *', '.b']);

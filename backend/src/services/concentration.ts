@@ -20,6 +20,7 @@ import { withoutConcentration } from '../utils/concentrationSaves';
 import { ChangedOnly } from '../websocket/changedOnly';
 import type { Token } from '../websocket/shared';
 import { getSocketInstance } from '../websocket/utils';
+import { isRecording } from './appliedChanges';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { rowsInPlay, mappingsOnSheet } from './featureMappings';
 import { collectSheetFeatures, readFeatureUses } from '../utils/featureEntries';
@@ -27,9 +28,11 @@ import { mappingName } from '../utils/rules/effects/resync';
 import { formOf } from './storedForm';
 import { endConcentration, endRows, resendEffects, sendEffectsState } from './effects';
 // Cycles (both reach this file), used at call time only.
+import { endAreasLetGo } from './areaConcentration';
 import { endAreas } from './areaZones';
 import { mapOfToken, sendCreatureState } from './creatureCombat';
 import { dropHeldSpell } from './heldSpells';
+import { summonsAfterCharacter } from './summons';
 
 /** A cast that takes the place of what a creature concentrated on: the new spell, and what the old one held. */
 export interface NewConcentration { next: CreatureConcentration; held: { effects: string[]; areas: string[] } }
@@ -63,6 +66,7 @@ export async function endConcentrationOf<T extends { characterId: string } | { t
     });
     if (effectsEnded > 0) await resendEffects(campaignId, getSocketInstance());
     await clearEffectConditions(rows, { concentration: false });
+    if (ended) await keptWithIt(campaignId, characterId);
     return { character, ended } as Answer;
   }
 
@@ -104,6 +108,16 @@ export async function endConcentrationOf<T extends { characterId: string } | { t
   // A spell it only held is lost with it, unless it was let go or cast.
   if (heldNoMore) await dropHeldSpell(campaignId, tokenId, { concentration: instead?.next ?? null });
   return { character: null, ended } as Answer;
+}
+
+/**
+ * The areas and summoned creatures a character's concentration held end as its sheet is sent, each in its own time. Where the end is kept for the DM's
+ * Undo (services/appliedChanges.ts) they end here, so that they are kept with it.
+ */
+export async function keptWithIt(campaignId: string, characterId: string): Promise<void> {
+  if (!isRecording()) return;
+  await endAreasLetGo(campaignId, characterId);
+  await summonsAfterCharacter(campaignId, characterId);
 }
 
 // ── A feature that keeps it ──

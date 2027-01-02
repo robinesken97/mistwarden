@@ -898,12 +898,20 @@ select:not([multiple], [size]) {
 /* A token's picture in the head of its card (campaign/TokenPortrait.tsx). The banner's foot fades into the card, whatever its theme: the
    mask lets the surface through, so that the name keeps 4.5:1 over white art and black. */
 .portrait-banner {
-  mask-image: linear-gradient(to top, transparent, rgb(0 0 0 / 0.08) 1.75rem, rgb(0 0 0 / 0.26) 3.3rem, rgb(0 0 0 / 0.74) 4.625rem, #000 5.9375rem);
+  --foot-fade: linear-gradient(to top, transparent, rgb(0 0 0 / 0.08) 1.75rem, rgb(0 0 0 / 0.26) 3.3rem, rgb(0 0 0 / 0.74) 4.625rem, #000 5.9375rem);
+  /* --head-fade: only where something stands over it (SheetChooser). */
+  mask-image: var(--head-fade, linear-gradient(#000, #000)), var(--foot-fade), var(--face, linear-gradient(transparent, transparent));
+  mask-composite: intersect, add, add;
 }
+/* The low one over a sheet: as clear behind the name, whole sooner over it. */
+.portrait-low { --foot-fade: linear-gradient(to top, transparent, rgb(0 0 0 / 0.08) 1.75rem, rgb(0 0 0 / 0.26) 3.3rem, rgb(0 0 0 / 0.8) 4.25rem, #000 5rem); }
+/* A short name leaves the middle free: the face there stays down to the second line. */
+.portrait-low[data-free] { --face: radial-gradient(ellipse 4.5rem 76% at 50% 0%, #000 55%, rgb(0 0 0 / 0.6) 80%, transparent); }
 /* On a light card a dark picture's last trace is a grey band: there it goes out higher and over a longer way. */
 :root[data-scheme='light'] .portrait-banner {
-  mask-image: linear-gradient(to top, transparent 0.75rem, rgb(0 0 0 / 0.03) 1.75rem, rgb(0 0 0 / 0.09) 2.75rem, rgb(0 0 0 / 0.2) 3.75rem, rgb(0 0 0 / 0.37) 4.75rem, rgb(0 0 0 / 0.57) 5.75rem, rgb(0 0 0 / 0.76) 6.75rem, rgb(0 0 0 / 0.9) 7.75rem, #000 9rem);
+  --foot-fade: linear-gradient(to top, transparent 0.75rem, rgb(0 0 0 / 0.03) 1.75rem, rgb(0 0 0 / 0.09) 2.75rem, rgb(0 0 0 / 0.2) 3.75rem, rgb(0 0 0 / 0.37) 4.75rem, rgb(0 0 0 / 0.57) 5.75rem, rgb(0 0 0 / 0.76) 6.75rem, rgb(0 0 0 / 0.9) 7.75rem, #000 9rem);
 }
+:root[data-scheme='light'] .portrait-low { --foot-fade: linear-gradient(to top, transparent 0.75rem, rgb(0 0 0 / 0.03) 1.75rem, rgb(0 0 0 / 0.1) 2.75rem, rgb(0 0 0 / 0.24) 3.25rem, rgb(0 0 0 / 0.8) 3.75rem, #000 4.25rem); }
 /* A figure on nothing stands on the card's own fill, with a breath of its colours. */
 .portrait-ground { container-type: size; background: var(--color-fill); }
 .portrait-ground[data-tone='dark'] { background: color-mix(in srgb, white 58%, var(--color-fill)); }
@@ -924,13 +932,14 @@ select:not([multiple], [size]) {
   clip-path: inset(var(--t) max(1px, var(--r)) var(--b) max(1px, var(--l)));
 }
 /* Pin and Close over a picture stand on the card's own ground, so they read on a light one and a dark one. */
-.portrait-buttons > button {
+.portrait-buttons > button, .portrait-buttons > span > button {
   /* 32 px wide like any head button's fill, whatever the hit area around it. */
-  background: radial-gradient(circle, rgb(var(--rgb-bg-surface) / 0.78) 0.96875rem, transparent 1rem);
+  background: rgb(var(--rgb-bg-surface) / 0.78);
+  border-radius: 50%;
   color: rgb(var(--rgb-ink));
 }
-.portrait-buttons > button:hover {
-  background: radial-gradient(circle, var(--color-fill) 0.96875rem, transparent 1rem);
+.portrait-buttons > button:hover, .portrait-buttons > span > button:hover {
+  background: var(--color-fill);
 }
 
 /* The rail cards' slider (map/cardParts.tsx): a 4 px track filled in the
@@ -1779,19 +1788,9 @@ body[data-panel-hidden] #wide-panel { visibility: hidden; }
 .sheet-rows:last-child > [data-row-item]:last-child:not(:first-child):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent):not(.-my-2)) { border-top: 1px solid var(--row-rule); }
 .sheet-rows:last-child > [data-row-item]:last-child:not(:first-child):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent):not(.-my-2)) > .library-row { border-top: 0; }
 
-/* The map's flickering fire light (map/layers/fireGlow.ts): brightness and a hair of radius, on the compositor alone.
-   Laid in map pixels, moved with the view. Under reduced motion none are made (drawLights.ts). */
-.map-flames { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
+/* The map's flickering fire light: one canvas over the part of the page the map shows in (map/layers/fireGlow.ts). Under
+   reduced motion there is none (drawLights.ts). */
+.map-flames { position: absolute; inset: 0; pointer-events: none; }
 /* On the ground (the GM's preview) a glow adds its light to the map, as the still one drawn with 'lighter' does. */
 .map-flames-ground { mix-blend-mode: plus-lighter; }
-.map-flames > canvas { position: absolute; max-width: none; animation: map-flame 2.2s ease-in-out infinite; will-change: transform, opacity; }
-@keyframes map-flame {
-  0%, 100% { opacity: 0.72; transform: scale(1); }
-  11% { opacity: 0.9; transform: scale(1.02); }
-  19% { opacity: 0.6; transform: scale(0.985); }
-  34% { opacity: 0.85; transform: scale(1.01); }
-  47% { opacity: 0.55; transform: scale(0.975); }
-  58% { opacity: 1; transform: scale(1.025); }
-  71% { opacity: 0.65; transform: scale(0.99); }
-  86% { opacity: 0.8; transform: scale(1.012); }
-}
+.map-flames > canvas { position: absolute; left: 0; top: 0; max-width: none; }

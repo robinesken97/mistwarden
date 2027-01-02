@@ -273,7 +273,7 @@ describe('the log rows', () => {
     vi.useRealTimers();
   });
 
-  it('measures a symbol again only when the symbol or its size changes', () => {
+  it('measures a symbol once, whatever its size', () => {
     const measure = vi.fn(() => ({ x: 4, y: 2, width: 16, height: 20 }) as DOMRect);
     const svgs = SVGElement.prototype as SVGElement & { getBBox?: () => DOMRect };
     svgs.getBBox = measure;
@@ -283,7 +283,7 @@ describe('the log rows', () => {
     expect(measure).toHaveBeenCalledTimes(1);
     rerender(cut(12, 'M4 2h16'));
     rerender(cut(12, 'M4 2v20'));
-    expect(measure).toHaveBeenCalledTimes(3);
+    expect(measure).toHaveBeenCalledTimes(2);
     delete svgs.getBBox;
   });
 

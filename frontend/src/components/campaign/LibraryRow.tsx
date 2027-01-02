@@ -280,11 +280,11 @@ export function FilterSelect({ short, widest, plain, className, ...props }: Sele
 
 const NO_CLIENT = new QueryClient();
 
-/** The campaign's books by source ("custom:tome"): the titles an administrator gave and their editions; empty while they load or if they cannot. */
-export function useLibrarySources(campaignId: string | null): { titles: ReadonlyMap<string, string | null>; editions: ReadonlyMap<string, string> } {
+/** The campaign's books by source ("custom:tome"): the titles an administrator gave and their editions; empty while they load or if they cannot. `watch` false: read, but nothing is drawn again as they come, where none shows yet. */
+export function useLibrarySources(campaignId: string | null, watch = true): { titles: ReadonlyMap<string, string | null>; editions: ReadonlyMap<string, string> } {
   // A library rendered without a query client (some tests) shows the tags; the titles are a nicety.
   const client = useContext(QueryClientContext);
-  const query = useQuery({ queryKey: ['campaign-sources', campaignId], queryFn: () => api.getCampaignSources(campaignId!), enabled: !!campaignId && !!client, retry: false }, client ?? NO_CLIENT);
+  const query = useQuery({ queryKey: ['campaign-sources', campaignId], queryFn: () => api.getCampaignSources(campaignId!), enabled: !!campaignId && !!client, retry: false, ...(!watch && { notifyOnChangeProps: [] }) }, client ?? NO_CLIENT);
   return useMemo(() => {
     const sources = query.data?.sources ?? [];
     return { titles: new Map(sources.map((s) => [s.tag, s.name] as const)), editions: new Map(sources.map((s) => [s.tag, s.edition] as const)) };

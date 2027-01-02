@@ -522,6 +522,25 @@ afterwards on an instance that is not throwaway. WebKit here is Playwright's bui
 it catches layout and engine differences, but final checks on iOS belong on a
 real device.
 
+### A whole evening in the browser (Playwright)
+
+`frontend/e2e/evening.play.ts` plays an evening through the screens: one DM and
+four players, one on a phone size and one with a sheet typed in by hand and
+real dice. It goes from the setup wizard over the travel map, fights on
+Digital, Hybrid and Table, rests and a level-up to a player who leaves and
+comes back. After its steps it reads the API and holds the pages against what
+is stored, and at the end no page may have had an error. CI does not run it: it
+takes some four minutes and needs an instance that was never set up, with
+internet access for the SRD library. From `frontend/`:
+
+```bash
+E2E_EVENING=1 E2E_BASE_URL=http://localhost:3000 E2E_SETUP_TOKEN=<the setup token> \
+  npx playwright test --project=evening --trace off
+```
+
+The server must know its own address (`APP_URL`), as the invitation link
+carries it.
+
 ### Panel geometry sweep (Playwright)
 
 `frontend/scripts/geometry-sweep.mjs` opens the table's side panels in
@@ -572,6 +591,28 @@ node scripts/measure-tabs.mjs --base http://localhost:4173 --creds /tmp/creds.js
 
 `--only Log,Measure` measures some, `--touch` an
 iPad on its side, `--browser webkit` WebKit, which cannot be slowed.
+
+`frontend/scripts/measure-table.mjs` takes the same database and the same three
+options, and measures the rest: opening the dashboard, the table, a sheet, the
+asset library and the print page (time, requests, kB), an attack from its press to
+the damage taken, opening and folding rows, typing in a library and hiding an
+item, marking books and entries **DM only**, scrolling the log, the large map
+standing, dragged and zoomed without weather and in the rain, a player's page while
+the DM moves ten tokens, and a page that has heard two hours of events (memory,
+listeners, timers). `--only load,fight` measures some; all of it takes about five
+minutes a run. Compare the work in each frame, not the frames, where the machine has
+no graphics card.
+
+`--only leak --runs 1` answers another question: does a page of ours grow while it
+stays open? Run it before each release. It opens the table as the DM and as a player,
+a sheet and the asset library, each in a browser of its own beside a blank page,
+leaves them alone for `--minutes` (10) and then uses them for as long, while a second
+client rolls, writes, moves tokens, takes turns and changes the scene. After each
+minute it counts, garbage collected, the heap, the nodes, listeners, canvases,
+textures and timers, and the memory of the process. It fails where one of them still
+rises past its limit in the second half, and where a page draws in the background.
+Limits are at the top of `frontend/scripts/measure-leak.mjs`. To find what holds on to
+a scene, `MapCanvasKeeps.test.tsx` goes through twelve of them and counts.
 
 ### What a large map costs
 

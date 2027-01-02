@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2027-01-01.
 /**
- * Fills a throwaway database for frontend/scripts/measure-tabs.mjs: the campaign measure-library-seed.ts makes, of the size
+ * Fills a throwaway database for frontend/scripts/measure-tabs.mjs and measure-table.mjs: the campaign measure-library-seed.ts makes, of the size
  * of a real, well-used server (`owner`), of twice that (`double`) or a fresh install (`fresh`), and with it what the tabs
  * at the table show: the largest scene on the table (1486 wall pieces, 137 lights, 48 tokens) with a picture, a level 10
  * wizard's sheet with a book of 130 spells, and a log of 500 entries. Every name and text is invented.
@@ -9,8 +9,8 @@
  *   DATABASE_URL=postgresql://cozyvtt:cozyvtt@localhost:55500/cozyvtt_test_tabs \
  *     npx ts-node -T src/__tests__/helpers/measure-tabs-seed.ts --size owner --creds /tmp/creds.json
  *
- * It empties the database of what an earlier run filled in, writes the DM's sign-in to --creds, as the measuring script
- * reads it, and prints the campaign's id. Start the backend with the same DATABASE_URL (and UPLOAD_DIR) afterwards.
+ * It empties the database of what an earlier run filled in, writes the DM's, the player's and an administrator's sign-in to --creds, as the measuring scripts
+ * read them, and prints the campaign's id. Start the backend with the same DATABASE_URL (and UPLOAD_DIR) afterwards.
  */
 
 import 'dotenv/config';
@@ -58,6 +58,8 @@ async function main(): Promise<void> {
   await empty();
   const password = `Measured-${randomBytes(9).toString('base64url')}1!`;
   const { dm, player, campaignId, largestMapId } = await fill(password, size);
+  const { passwordHash } = await prisma.user.findUniqueOrThrow({ where: { id: dm.id } });
+  const admin = await prisma.user.create({ data: { email: 'admin@measure.invalid', displayName: 'admin', passwordHash, isApproved: true, platformRole: 'ADMIN' } });
   // Set up already; the backend makes this row as it starts, if there is none.
   if (!(await prisma.systemSettings.updateMany({ data: { setupCompleted: true } })).count) await prisma.systemSettings.create({ data: { setupCompleted: true } });
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: largestMapId, status: 'ACTIVE' } });
@@ -103,7 +105,7 @@ async function main(): Promise<void> {
       }),
     };
   }) });
-  fs.writeFileSync(creds, JSON.stringify({ gmEmail: dm.email, gmPassword: password }), { mode: 0o600 });
+  fs.writeFileSync(creds, JSON.stringify({ gmEmail: dm.email, gmPassword: password, playerEmail: player.email, playerPassword: password, adminEmail: admin.email, adminPassword: password }), { mode: 0o600 });
   console.log(`campaign ${campaignId}\nsheet ${casterId}`);
 }
 

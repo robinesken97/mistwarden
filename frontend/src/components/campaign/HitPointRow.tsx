@@ -17,8 +17,8 @@ import { cn } from '@/utils/cn';
 import { MORE_DOTS, NUMBER_BOX } from './npcEditor/shared';
 
 interface HitPointRowProps {
-  /** Damage: with nothing typed the amount is 0. */
-  onDamage: (amount: number) => void;
+  /** Damage: with nothing typed the amount is 0. `clear` empties the box. */
+  onDamage: (amount: number, clear: () => void) => void;
   /** Heal: only with an amount typed. */
   onHeal: (amount: number) => void;
   /** The "..." menu's rows, given the typed amount (null while the box is empty) and a way to empty the box. */
@@ -39,7 +39,7 @@ export default function HitPointRow({ onDamage, onHeal, items, needsAmount = fal
   const clear = () => setTyped('');
   const damage = () => {
     if (needsAmount && amount === 0) return;
-    onDamage(amount);
+    onDamage(amount, clear);
     if (needsAmount) clear();
   };
 
