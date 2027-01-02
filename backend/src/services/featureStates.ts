@@ -16,8 +16,11 @@
  * - On its own first turn a surprised holder whose feature says so (`actSurprised`: Feral Instinct) can switch it on, and is surprised no more. With
  *   `automation.effects` on `manual`, and for a state started hidden, the mark is the DM's to take off.
  *
+ * - One of a `group` ends another of it that is on. Where it may be a `change` (model.ts), it costs that one's action alone and has the time that is
+ *   left. One that goes `with` another state is refused while that is off, and while another of its group is picked already (services/statePicks.ts).
+ *
  * `undoSwitch` (`effect.end` with `undo`) takes it back: the effect ends, and the use, the points and the action come back; the temporary hit points a rage's start gave go. Only until
- * its clock has run a round or, for one without rounds, for UNDO_MS. A concentration it ended does not come back.
+ * its clock has run a round or, for one without rounds, for UNDO_MS. After a change the one of before is on again. A concentration it ended does not come back.
  *
  * Every other effect goes on as services/effects.ts applyEffect puts it.
  */
@@ -45,7 +48,7 @@ import { emitCharacterUpdated } from '../websocket/utils';
 import { FRENZY, slotClaim, takeClaim } from './combatCosts';
 import { concentrationMode } from './creatureConcentration';
 import { rollOneDie } from './effectClock';
-import { clearEffectConditions, type EndedRow } from './effectConditions';
+import { clearEffectConditions, setEffectConditions, type EndedRow } from './effectConditions';
 import { applyEffect, campaignEffectsMode, endRows, inForce, markEffect, mayEnd, resendEffects, resolveTargets, type EffectMember, type EffectOutcome, type WithinApply } from './effects';
 import { featureUser } from './featureHeal';
 import { placedTokens } from './fogCover';
@@ -53,6 +56,8 @@ import { byHand } from './idleTurn';
 import { resendInitiativeState } from './initiative';
 import { afterUse, cameWith } from './moments';
 import { emitHitPoints } from './sheetHp';
+import { lightUp } from './stateLights';
+import { askPicks } from './statePicks';
 import { formOf } from './transform';
 import { changeEconomy, mapTokens, markSurprised, surpriseRefusal } from './turnEconomy';
 import { giveBack } from './turnCosts';
@@ -84,6 +89,9 @@ function priceOf(sheet: unknown, { name, cost }: { name: string; cost?: FeatureC
   const own = features.find((f) => readFeatureUses(f.uses) && baseFeatureName(f.name).replace(/^channel divinity:\s*/, '') === baseFeatureName(name));
   return own ? { from: own.name } : null;
 }
+
+/** A state's key as words: "sacred-weapon", "sacred weapon". */
+const nameOfState = (key: string): string => key.replace(/-/g, ' ');
 
 /** Why the creature a state names is not within its feet; null where it is, where the holder stands nowhere, and for one this member may not name (applyEffect refuses it). */
 async function tooFar(member: EffectMember, holderId: string, name: string, feet: number, foe: NonNullable<EffectApply['markTarget']>, held?: { token: Token; mapId: string }): Promise<string | null> {
@@ -118,7 +126,8 @@ export async function switchOn(io: Server, member: EffectMember, data: EffectApp
   if (!gm && data.dice === 'hand') byHand(campaignId, { characterId: holder.id });
   const sheetNow = sheetAsRead(holder.gameSystem, holder.data);
   const wakes = collectModifiers({ sheet: sheetNow }).some(({ modifier: m }) => m.kind === 'actSurprised' && m.state === state.key);
-  const user = state.action || wakes ? await featureUser(member, holder.id, wakes) : null;
+  const siblings = state.group ? switchableStates(sheetNow).filter((s) => s.group === state.group && s.key !== state.key) : [];
+  const user = state.action || state.change?.action || wakes ? await featureUser(member, holder.id, wakes) : null;
   if (user && !user.ok) return user;
   const warnings = [...(user?.warnings ?? [])];
   const fight = getState(campaignId);
@@ -131,6 +140,7 @@ export async function switchOn(io: Server, member: EffectMember, data: EffectApp
     if (far) warnings.push(far);
   }
   const ended: EndedRow[] = [];
+  const replaced: EndedRow[] = [];
   const changed: { sheet?: Character; tempHp?: true } = {};
   let turn: { undo: (() => boolean) | null } | null = null;
   try {
@@ -143,18 +153,28 @@ export async function switchOn(io: Server, member: EffectMember, data: EffectApp
         .flatMap((row) => (readEffects([row.effect]) ?? []).map((effect) => ({ id: row.id, effect })));
       let sheet = await read();
       if (sheetStates(sheet, others.map((o) => o.effect)).has(state.key)) throw new OnAlready(others.filter((o) => o.effect.inState?.key === state.key).map((o) => o.id));
+      if (state.with && !sheetStates(sheet, others.map((o) => o.effect)).has(state.with)) throw new NotPaid(`${state.name} goes with ${nameOfState(state.with)}, which is not on`);
+      const instead = others.filter((o) => siblings.some((s) => s.key === o.effect.inState?.key));
+      if (instead.length > 0 && state.with && !state.change && !gm) throw new NotPaid(`${instead[0].effect.name} is picked already, for as long as ${nameOfState(state.with)} lasts`);
+      const before = state.change && instead.length > 0 ? await tx.activeEffect.findUniqueOrThrow({ where: { id: instead[0].id } }) : null;
+      await endRows(tx, { campaignId, id: { in: instead.map((o) => o.id) } }, replaced);
+      const action = before ? state.change!.action : state.action;
 
       // One the DM starts hidden shows nowhere: neither on the sheet nor on the turn.
-      const price = data.hidden ? null : priceOf(sheet, state);
+      const price = data.hidden || before ? null : priceOf(sheet, state);
       const spent = price && await takeNamedCost(tx, holder.id, price);
       if (spent && !spent.ok && !gm) throw new NotPaid(spent.error);
       if (spent && !spent.ok) warnings.push(spent.error);
-      if (!price && state.cost && !data.hidden) warnings.push(`${costPayerNames(state.cost)[0]} is not counted on the sheet: nothing was taken for ${state.name}`);
+      if (!price && state.cost && !data.hidden && !before) warnings.push(`${costPayerNames(state.cost)[0]} is not counted on the sheet: nothing was taken for ${state.name}`);
       let switched: Switched = {};
       if (spent?.ok) {
         changed.sheet = spent.character;
         switched = { name: spent.spent.from, amount: spent.spent.amount };
         sheet = await read();
+      }
+      if (before) {
+        switched = { ...switched, changed: { effect: readEffects([before.effect])![0], rounds: before.remainingRounds } };
+        await tx.activeEffect.update({ where: { id }, data: { remainingRounds: before.remainingRounds, clockTokenId: before.clockTokenId } });
       }
 
       // Nor does it touch what else the sheet shows: a concentration, temporary hit points.
@@ -181,7 +201,7 @@ export async function switchOn(io: Server, member: EffectMember, data: EffectApp
       if (next !== sheet) changed.sheet = await tx.character.update({ where: { id: holder.id }, data: { data: toJson(next) } });
 
       // Last, as nothing after it can refuse: the turn is counted in memory, in one step with its check.
-      const claim = user?.ok && user.own && state.action ? slotClaim(member.role, holder.gameSystem, user.settings, state.action, undefined) : null;
+      const claim = user?.ok && user.own && action ? slotClaim(member.role, holder.gameSystem, user.settings, action, undefined) : null;
       if (!claim || !user?.ok || !user.own) return;
       const taken = takeClaim(campaignId, user.own.token.id, id, claim);
       if (!taken.ok) throw new NotPaid(taken.error);
@@ -189,10 +209,11 @@ export async function switchOn(io: Server, member: EffectMember, data: EffectApp
       turn = taken;
     });
     if (!done.ok) return done;
-    if (ended.length > 0) {
+    if (ended.length > 0 || replaced.length > 0) {
       await resendEffects(campaignId, io);
-      await clearEffectConditions(ended, { concentration: false });
+      await clearEffectConditions([...ended, ...replaced], { concentration: false });
     }
+    if (state.light && done.created.length > 0 && !data.hidden) await lightUp(campaignId, member.userId, holder.id, done.created[0], { name: state.name, feet: state.light });
     if (ends && done.created.length > 0) {
       markSurprised(campaignId, user!.own!.token.id, false);
       await resendInitiativeState(io, campaignId);
@@ -203,6 +224,7 @@ export async function switchOn(io: Server, member: EffectMember, data: EffectApp
     // Points spent as part of the action may open a bonus attack (services/turnEvents.ts).
     if (changed.sheet && state.cost && state.action === 'action' && user?.ok && user.own) await noteSpent(io, campaignId, user.own.token, costPayerNames(state.cost));
     if (done.created[0]) afterUse(io, campaignId, { characterId: holder.id }, [state.name], { with: done.created[0], ...(data.hidden && { secret: true }) });
+    if (done.created[0] && !data.hidden) await askPicks(io, member, holder, state.key);
     return { ...done, ...(warnings.length > 0 && { warning: warnings.map((w) => w.replace(/\.$/, '')).join('. ') }) };
   } catch (error) {
     // Counted before the write failed.
@@ -229,7 +251,7 @@ export async function moveMark(io: Server, member: EffectMember, id: string, tar
 export function canUndoSwitch(row: Pick<ActiveEffect, 'effect' | 'remainingRounds' | 'createdAt' | 'pending'>): boolean {
   const effect = row.pending ? undefined : readEffects([row.effect])?.[0];
   if (!effect?.switched || !effect.duration) return false;
-  return 'rounds' in effect.duration ? row.remainingRounds === effect.duration.rounds : Date.now() - row.createdAt.getTime() < UNDO_MS;
+  return 'rounds' in effect.duration ? row.remainingRounds === (effect.switched.changed ? effect.switched.changed.rounds : effect.duration.rounds) : Date.now() - row.createdAt.getTime() < UNDO_MS;
 }
 
 const temporaryOf = (sheet: unknown): number => {
@@ -257,7 +279,7 @@ export async function undoSwitch(io: Server, member: EffectMember, id: string): 
   const holderId = row.targetCharacterId;
   if (!(await mayEnd(member, row)) || (await spendRefusal(member, holderId, 'the features'))) return GONE;
   if (!canUndoSwitch(row)) return { ok: false, error: 'It is too late to take that back. End it instead.' };
-  const { name, amount, temp, surprised } = switchedOf(row)!;
+  const { name, amount, temp, surprised, changed } = switchedOf(row)!;
   // No rage, no frenzy: it goes too, with no exhaustion after it (services/frenzy.ts).
   const rage = readEffects([row.effect])?.[0]?.inState?.key === RAGE_STATE;
   const came: EndedRow[] = [];
@@ -269,7 +291,11 @@ export async function undoSwitch(io: Server, member: EffectMember, id: string): 
     if (rage) await endRows(tx, { campaignId, targetCharacterId: holderId, effect: { path: ['name'], equals: FRENZY } });
     const given = name && amount ? await giveNamedCostBack(tx, holderId, name, amount) : null;
     const lost = temp ? await withoutTempHp(tx, holderId, temp) : null;
-    return { sheet: lost ?? given, tempHp: !!lost };
+    // The one it took the place of, as it was; its light is put up anew.
+    const { lights, ...was } = changed?.effect ?? { lights: undefined };
+    const { id: _id, createdAt: _at, effect: _effect, ...on } = row;
+    const again = changed ? await tx.activeEffect.create({ data: { ...on, setConditions: [], control: undefined, effect: toJson(was), remainingRounds: changed.rounds } as Prisma.ActiveEffectUncheckedCreateInput }) : null;
+    return { sheet: lost ?? given, tempHp: !!lost, again: again && { row: again, lit: !!lights?.length } };
   });
   if (!outcome) return GONE;
   const fight = getState(campaignId);
@@ -285,5 +311,11 @@ export async function undoSwitch(io: Server, member: EffectMember, id: string): 
   if (outcome.tempHp) await emitHitPoints(io, campaignId, holderId);
   await resendEffects(campaignId, io);
   await clearEffectConditions([row, ...came]);
+  if (outcome.again) {
+    const { row: again, lit } = outcome.again;
+    const state = lit ? switchableStates(sheetAsRead('FIFTH_EDITION', (await prisma.character.findUniqueOrThrow({ where: { id: holderId } })).data)).find((s) => s.key === changed!.effect.inState?.key) : undefined;
+    if (state?.light) await lightUp(campaignId, member.userId, holderId, again.id, { name: state.name, feet: state.light });
+    await setEffectConditions(io, campaignId, [again.id]);
+  }
   return { ok: true };
 }

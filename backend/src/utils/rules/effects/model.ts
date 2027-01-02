@@ -1117,8 +1117,13 @@ export type StateEnd = (typeof STATE_ENDS)[number];
  * `foeWithin`: switching it on names one creature within that many feet; its holder's attacks against that one have advantage, and
  * it is over as that one falls to 0 hit points or unconscious. What the feature gives against that one alone asks for `vsMarked`
  * beside the state. `noAdvantage`: naming it gives no advantage by itself. `once`: it is over sooner, once its holder has made such a roll.
+ * `group`: one of several states of that name, of which its holder is in one at a time: this one ends another. `change`: switched on while another of its
+ * group is on, it costs no use and no points but the `action` named here, and has the time that one has left; `level`: from that level on, of `class` or of
+ * the character. `with`: it goes with the state of that key: switched on only while that one is on, and over with it. As that one begins its holder is asked
+ * which of them (services/statePicks.ts), and without `change` one picked stays. `light`: its holder's token sheds bright light that many feet far, and dim light as far again.
  */
-export interface FeatureState { key: string; duration: { rounds: number } | { until: 'short' | 'long' }; ends?: StateEnd[]; turnEnd?: true; condition?: EffectCondition; size?: 1 | -1; cost?: FeatureCost; action?: 'action' | 'bonus'; concentration?: true; noSpells?: true; note?: string; foeWithin?: number; noAdvantage?: true; once?: OnceRoll[] }
+export interface FeatureState { key: string; duration: { rounds: number } | { until: 'short' | 'long' }; ends?: StateEnd[]; turnEnd?: true; condition?: EffectCondition; size?: 1 | -1; cost?: FeatureCost; action?: 'action' | 'bonus'; concentration?: true; noSpells?: true; note?: string; foeWithin?: number; noAdvantage?: true; once?: OnceRoll[]; group?: string; change?: StateChange; with?: string; light?: number }
+export interface StateChange { action?: 'action' | 'bonus'; level?: number; class?: string }
 /** A state's key: lower case letters, digits and dashes, a letter first. */
 export const STATE_KEY = /^[a-z][a-z0-9-]{0,39}$/;
 
@@ -1167,7 +1172,9 @@ export interface Effect {
    * Instances only, set by the server alone and never sent: a feature's state its holder switched on, and what it took of the
    * sheet: `amount` from the pool or the uses of the feature `name`, neither where it took none; `temp`: the temporary hit points its start gave, and those held before. What taking it back gives back (services/featureStates.ts).
    */
-  switched?: { name?: string; amount?: number; temp?: { got: number; had: number }; /** It ended its holder's surprise (`actSurprised`). */ surprised?: true };
+  switched?: { name?: string; amount?: number; temp?: { got: number; had: number }; /** It ended its holder's surprise (`actSurprised`). */ surprised?: true; /** The state of its group it took the place of by a `change`, which taking it back brings back with the rounds it had, as it has them itself. */ changed?: { effect: Effect; rounds: number | null } };
+  /** Instances only, set by the server alone and never sent: the lights its holder's tokens shed meanwhile, areas of the map that go with it (FeatureState `light`; services/stateLights.ts). */
+  lights?: string[];
   /** Instances only, set by the server alone and never sent: the temporary hit points who gave it gains for this creature, once it is in force (services/effectTempHp.ts). */
   userTempHp?: number;
   /** Instances only, set by the server alone and sent to the DM only: the conditions it gives that a `conditionImmunity` with `suspends` holds back for now, out of `modifiers` meanwhile. */
@@ -1181,7 +1188,7 @@ export interface Effect {
   /** Definitions: the state this feature can switch on (states.ts stateEffect). */
   state?: FeatureState;
   /** Instances: the creature is in this state while the effect is on it. `foe`: it names a creature (`markTargetId`) and gives no advantage against it. */
-  inState?: Pick<FeatureState, 'key' | 'ends'> & { foe?: true };
+  inState?: Pick<FeatureState, 'key' | 'ends' | 'with'> & { foe?: true };
   /**
    * Instances: the check that frees the creature from it (SRD 5.1: "escape DC 14"). Without an `ability`, a grapple's: Strength
    * (Athletics) or Dexterity (Acrobatics) against the DC. A player is sent it for their own creature, else as a DC is.

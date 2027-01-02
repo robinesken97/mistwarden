@@ -737,7 +737,13 @@ const featureState = z.object({
   foeWithin: whole(5, 1000).optional(),
   noAdvantage: z.literal(true).optional(),
   once: onceRolls,
-}).strict().refine((s) => !s.noAdvantage || s.foeWithin !== undefined, { path: ['noAdvantage'], message: 'Only a state that names a creature gives advantage to leave out' });
+  group: stateKey.optional(),
+  change: z.object({ action: z.enum(['action', 'bonus']).optional(), level: whole(1, 20).optional(), class: shortText.min(1).max(60).optional() }).strict()
+    .refine((c) => !c.class || !!c.level, { path: ['class'], message: 'A class is named for its level' }).optional(),
+  with: stateKey.optional(),
+  light: whole(5, 300).optional(),
+}).strict().refine((s) => !s.change || !!s.group, { path: ['change'], message: 'Only one of a group is changed for another' })
+  .refine((s) => s.with !== s.key, { path: ['with'], message: 'It goes with another state' }).refine((s) => !s.noAdvantage || s.foeWithin !== undefined, { path: ['noAdvantage'], message: 'Only a state that names a creature gives advantage to leave out' });
 
 const effectFields = {
   name: shortText.min(1),
@@ -760,7 +766,7 @@ const effectFields = {
   upcast: spellUpcast.optional(),
   // A definition's state, and the state an instance puts its creature in (rules/effects/states.ts).
   state: featureState.optional(),
-  inState: z.object({ key: stateKey, ends: stateEnds, foe: z.literal(true).optional() }).strict().optional(),
+  inState: z.object({ key: stateKey, ends: stateEnds, foe: z.literal(true).optional(), with: stateKey.optional() }).strict().optional(),
   // The check that frees the creature (a grapple's escape DC).
   escape: z.object({ dc: whole(1, 40), ability: abilityKey.optional() }).strict().optional(),
 };

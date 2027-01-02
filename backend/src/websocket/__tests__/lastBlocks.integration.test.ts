@@ -1,0 +1,248 @@
+// Added for Mistwarden on 2027-01-02.
+/**
+ * The effect blocks for class and subclass features over the socket: a form picked from several, what goes with a state, a table of a
+ * feature's own, a spell slot spent in another shape, a spirit with a start, a given die on Armor Class, a companion.
+ *
+ * Requires PostgreSQL at DATABASE_URL.
+ */
+
+import { randomUUID } from 'crypto';
+import type { Socket as ClientSocket } from 'socket.io-client';
+import { prisma } from '../../config/database';
+import { cleanupUsers, createTestUser } from '../../__tests__/helpers/db';
+import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { getBlankCharacterTemplate } from '../../validators/game-systems';
+import { readTokens, toJson } from '../../utils/prisma-json';
+import { effectSchema } from '../../validators/effects';
+import type { Effect, Modifier } from '../../utils/rules/effects/model';
+import { clearOffers, type ReactionOffer } from '../../services/reactions';
+import { collectModifiers, collectTriggers, sheetStates } from '../../utils/rules/effects/evaluate';
+import { clearState, getState, setState } from '../initiativeState';
+
+jest.setTimeout(40000);
+
+type Extra = Record<string, unknown>;
+type Answer = { ok: boolean; error?: string; warning?: string; repeated?: true } & Extra;
+const runId = randomUUID().slice(0, 8);
+let server: WsTestServer;
+let gmId: string, playerId: string, otherId: string, campaignId: string, mapId: string, heroId: string, allyId: string;
+let gm: ClientSocket, player: ClientSocket, other: ClientSocket;
+const said: Record<'gm' | 'player' | 'other', string[]> = { gm: [], player: [], other: [] };
+const offers: Record<'player' | 'other', ReactionOffer[]> = { player: [], other: [] };
+const sent: Record<'player' | 'other', string[]> = { player: [], other: [] };
+
+const blank = getBlankCharacterTemplate('FIFTH_EDITION' as never) as Extra;
+const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2) });
+/** A feature of a DM's own book: what its effect holds, checked as a save of the sheet would. */
+const feature = (name: string, modifiers: Modifier[], entry: Extra = {}, more: Partial<Effect> = {}) => ({
+  name, description: '', effects: [effectSchema.parse({ name, source: { kind: 'feature', name }, modifiers, ...more })], ...entry,
+});
+const pool = (max: number, used = 0) => ({ pool: { max, used, recharge: 'long' } });
+const uses = (max: number, used = 0, recharge = 'long') => ({ uses: { max, used, recharge } });
+const slots = (...levels: Array<[total: number, expended: number]>) => Object.fromEntries(Array.from({ length: 9 }, (_, i) => [String(i + 1), { total: levels[i]?.[0] ?? 0, expended: levels[i]?.[1] ?? 0 }]));
+const sheet = (name: string, features: unknown[], extra: Extra = {}) => ({
+  ...blank, characterName: name, class: 'Wizard', level: 5, classes: [{ name: 'Wizard', level: 5 }], proficiencyBonus: 3, hp: { current: 20, maximum: 40, temporary: 0 }, conditions: [], activeEffects: [],
+  stats: { strength: stat(10), dexterity: stat(10), constitution: stat(10), intelligence: stat(16), wisdom: stat(10), charisma: stat(10) }, featuresAndTraits: features, ...extra,
+});
+const store = (features: unknown[], extra?: Extra) => prisma.character.update({ where: { id: heroId }, data: { data: toJson(sheet('Vela', features, extra)) } });
+type Sheet = { hp: { current: number; temporary: number }; featuresAndTraits: Array<{ uses?: { used: number }; pool?: { used: number } }>; spellcasting: { slots: Record<string, { total: number; expended: number }>; pactSlots?: { expended: number }; createdSlots?: Extra }; inventory?: Array<Extra & { name: string }> };
+const read = async (id = heroId) => (await prisma.character.findUniqueOrThrow({ where: { id } })).data as unknown as Sheet;
+const spentOf = async (at = 0) => { const f = (await read()).featuresAndTraits[at]; return f.pool?.used ?? f.uses?.used; };
+const call = async (socket: ClientSocket, event: string, payload: unknown): Promise<Answer> => {
+  const answer = await socket.timeout(10000).emitWithAck(event, payload) as Answer;
+  if (!answer.error?.startsWith('Too many')) return answer;
+  await new Promise((r) => setTimeout(r, 1000));
+  return call(socket, event, payload);
+};
+const use = (what: Extra, featureName: string, featureIndex = 0, socket = player) => call(socket, 'feature.use', { requestId: randomUUID(), characterId: heroId, featureIndex, featureName, ...what });
+async function eventually<T>(readIt: () => Promise<T> | T, ok: (value: T) => boolean): Promise<T> {
+  for (let i = 0; i < 60; i += 1) {
+    const value = await readIt();
+    if (ok(value)) return value;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error(`never held: ${JSON.stringify(await readIt())}`);
+}
+const settled = () => new Promise((r) => setTimeout(r, 300));
+const rows = () => prisma.activeEffect.findMany({ where: { campaignId }, orderBy: { createdAt: 'asc' } });
+const tok = (id: string, x: number, extra: Extra = {}) => ({
+  id, name: id, imageUrl: '', position: { x, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0, conditions: [], metadata: {}, visible: true, controlledBy: null, characterId: null, type: 'npc', ...extra,
+});
+const foe = (id: string, x: number, extra: Extra = {}) => tok(id, x, { disposition: 'hostile', hp: { current: 30, max: 30, temp: 0 }, statBlock: { ac: 1, creatureType: 'Medium humanoid', abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 } }, ...extra });
+const place = (...tokens: Extra[]) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([tok('hero', 1, { characterId: heroId, controlledBy: playerId, type: 'player' }), tok('ally', 3, { characterId: allyId, controlledBy: otherId, type: 'player' }), ...tokens]) } });
+const fight = (...order: string[]) => setState(campaignId, { active: true, round: 1, currentTokenId: order[0], turnId: randomUUID(), combatants: order.map((tokenId) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type: 'npc' as const, ...(tokenId === 'hero' && { characterId: heroId }), ...(tokenId === 'ally' && { characterId: allyId }) })) } as never);
+const economy = (tokenId: string) => getState(campaignId).combatants.find((c) => c.tokenId === tokenId)?.economy;
+const automation = (value: Extra) => prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'auto', playerResults: 'auto', standardActions: 'auto', ...value } as never } });
+
+beforeAll(async () => {
+  const users = await Promise.all(['gm', 'p', 'o'].map((who) => createTestUser({ email: `last-blocks-${who}-${runId}@test.mistwarden.local` })));
+  [gmId, playerId, otherId] = users.map((u) => u.id);
+  campaignId = (await prisma.campaign.create({ data: { name: `Last blocks ${runId}`, ownerId: gmId, vibeSettings: {}, gameSystem: 'FIFTH_EDITION', status: 'ACTIVE' } })).id;
+  const character = async (userId: string, name: string) => (await prisma.character.create({ data: { userId, campaignId, name, gameSystem: 'FIFTH_EDITION', data: toJson(sheet(name, [])) } })).id;
+  [heroId, allyId] = [await character(playerId, 'Vela'), await character(otherId, 'Oda')];
+  await prisma.campaignMembership.createMany({ data: [{ userId: gmId, campaignId, role: 'GM', characterIds: [] }, { userId: playerId, campaignId, role: 'PLAYER', characterIds: [heroId] }, { userId: otherId, campaignId, role: 'PLAYER', characterIds: [allyId] }] });
+  mapId = (await prisma.map.create({ data: { campaignId, name: 'Yard', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 30, height: 10, gridSize: 50, fogEnabled: false, annotations: [], tokens: [] } })).id;
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+  const spell = (title: string, level: number) => ({ campaignId, name: title, level, school: 'Evocation', classes: ['Wizard'], castingTime: '1 action', range: '60 feet', source: 'custom' });
+  await prisma.spellTemplate.createMany({ data: [spell('Test Spark', 0), spell('Test Gleam', 1)] });
+  server = await createWsTestServer();
+  gm = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
+  player = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
+  other = await server.connectAndAuth(await server.loginAs(otherId), campaignId);
+  for (const [who, socket] of [['gm', gm], ['player', player], ['other', other]] as const) socket.on('effect.hook', (e: { text: string }) => { said[who].push(e.text); });
+  for (const [who, socket] of [['player', player], ['other', other]] as const) {
+    socket.on('reaction.offer', (o: ReactionOffer) => { offers[who].push(o); });
+    socket.onAny((event: string, payload: unknown) => { sent[who].push(JSON.stringify([event, payload])); });
+  }
+});
+
+beforeEach(async () => {
+  clearOffers();
+  clearState(campaignId);
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.mapArea.deleteMany({ where: { mapId } });
+  await automation({});
+  await prisma.character.update({ where: { id: allyId }, data: { data: toJson(sheet('Oda', [])) } });
+  await place(foe('orc', 2));
+  for (const list of [...Object.values(said), ...Object.values(offers), ...Object.values(sent)]) list.length = 0;
+});
+
+afterAll(async () => {
+  for (const socket of [gm, player, other]) socket?.disconnect();
+  await server?.close();
+  clearState(campaignId);
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.diceRoll.deleteMany({ where: { campaignId } });
+  await prisma.combatEvent.deleteMany({ where: { campaignId } });
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
+  await prisma.map.deleteMany({ where: { campaignId } });
+  await prisma.character.deleteMany({ where: { campaignId } });
+  await prisma.spellTemplate.deleteMany({ where: { campaignId } });
+  await prisma.itemTemplate.deleteMany({ where: { campaignId } });
+  await prisma.campaign.delete({ where: { id: campaignId } });
+  await cleanupUsers([gmId, playerId, otherId]);
+});
+
+/** A state of a feature: its effect's. */
+const inState = (name: string, state: Extra, modifiers: Modifier[] = [], more: Extra = {}) => effectSchema.parse({ name, source: { kind: 'feature', name }, modifiers, state, ...more });
+const entry = (name: string, effects: Effect[], more: Extra = {}) => ({ name, description: '', effects, ...more });
+const switchTo = (effect: Effect, key: string, socket = player) => call(socket, 'effect.apply', { targets: [{ characterId: heroId }], sourceCharacterId: heroId, effect: { ...effect, state: undefined, trigger: undefined, modifiers: [], duration: effect.state!.duration, inState: { key } } });
+/** What the features under test give the sheet, without what its class does. */
+const given = (data: unknown, applied: Effect[]) => collectModifiers({ sheet: data, applied }).flatMap(({ source, modifier }) => (source.name.startsWith('Test') ? [modifier] : []));
+const undo = (id: string) => call(player, 'effect.end', { id, undo: true });
+const end = (id: string) => call(player, 'effect.end', { id });
+const keys = async () => (await rows()).flatMap((r) => (r.effect as unknown as Effect).inState?.key ?? []);
+const card = () => eventually(() => offers.player.at(-1), (o) => !!o).then((o) => o!);
+const answer = (id: string, option?: string, choice: 'use' | 'skip' = 'use') => call(player, 'reaction.resolve', { id, choice, ...(option && { option }) });
+
+describe('a form picked from several', () => {
+  const FORMS = (change?: Extra) => [
+    inState('Test Form (Bow)', { key: 'bow', duration: { rounds: 100 }, group: 'form', action: 'bonus', light: 10, ...(change && { change }) },
+      [{ kind: 'attack', attack: { name: 'Bright Arrow', abilities: ['wis'], die: { count: 1, sides: 8 }, damageType: 'radiant', range: 60 }, when: ['state:bow'] }]),
+    inState('Test Form (Cup)', { key: 'cup', duration: { rounds: 100 }, group: 'form', action: 'bonus', ...(change && { change }) }, [{ kind: 'spellMod', mod: { do: 'heal', flat: 0, amount: { ability: 'wis' }, to: 'target' }, when: ['state:cup'] }]),
+    inState('Test Form (Wyrm)', { key: 'wyrm', duration: { rounds: 100 }, group: 'form', action: 'bonus', ...(change && { change }) }, [{ kind: 'minRoll', on: { kind: 'check', ability: 'int' }, value: 10, when: ['state:wyrm'] }]),
+  ];
+  const areas = () => prisma.mapArea.findMany({ where: { mapId } });
+  const begin = (change?: Extra, more: Extra = uses(2)) => { const forms = FORMS(change); return store([entry('Test Form', forms, more)]).then(() => { fight('hero', 'orc'); return forms; }); };
+  const nextTurn = () => { const s = getState(campaignId); setState(campaignId, { ...s, turnId: randomUUID(), combatants: s.combatants.map((c) => ({ ...c, economy: undefined })) } as never); };
+
+  it('gives what its form gives alone, and a light that goes with it', async () => {
+    const [bow] = await begin();
+    expect(await switchTo(bow, 'bow')).toMatchObject({ ok: true });
+    expect([await keys(), await spentOf(), economy('hero')?.bonus]).toEqual([['bow'], 1, true]);
+    expect(await areas()).toMatchObject([{ effect: 'light', sizeFt: 10, followTokenId: 'hero', audience: 'ALL' }]);
+    const data = await read();
+    const on = (await rows()).map((r) => r.effect as unknown as Effect);
+    expect(given(data, on).map((m) => m.kind)).toEqual(['attack']);
+    // The browser is never sent the light's bookkeeping.
+    expect(sent.player.join()).not.toMatch(/"lights"|"switched"/);
+    await end((await rows())[0].id);
+    expect([await areas(), given(data, [])]).toEqual([[], []]);
+  });
+
+  it('ends the one before, which costs a use again, where no change is allowed', async () => {
+    const [bow, cup] = await begin();
+    await switchTo(bow, 'bow');
+    nextTurn();
+    expect(await switchTo(cup, 'cup')).toMatchObject({ ok: true });
+    expect([await keys(), await spentOf(), await areas()]).toEqual([['cup'], 2, []]);
+  });
+
+  it('changes for no use and with the time that is left, and taking it back brings the one before', async () => {
+    const [bow, , wyrm] = await begin({});
+    await switchTo(bow, 'bow');
+    await prisma.activeEffect.updateMany({ where: { campaignId }, data: { remainingRounds: 42 } });
+    expect(await switchTo(wyrm, 'wyrm')).toMatchObject({ ok: true });
+    const [changed] = await rows();
+    expect([await keys(), await spentOf(), changed.remainingRounds, await areas()]).toEqual([['wyrm'], 1, 42, []]);
+    expect(await undo(changed.id)).toMatchObject({ ok: true });
+    const [back] = await rows();
+    expect([await keys(), await spentOf(), back.remainingRounds]).toEqual([['bow'], 1, 42]);
+    expect(await eventually(areas, (a) => a.length === 1)).toMatchObject([{ effect: 'light', followTokenId: 'hero' }]);
+  });
+
+  it('takes the action a change names, and none below its level', async () => {
+    const [bow, cup] = await begin({ action: 'bonus', level: 10 });
+    await switchTo(bow, 'bow');
+    nextTurn();
+    expect(await switchTo(cup, 'cup')).toMatchObject({ ok: true });
+    expect(await spentOf()).toBe(2);
+    const [, , wyrm] = await begin({ action: 'bonus', level: 5 }, uses(2, 1));
+    expect(await switchTo(wyrm, 'wyrm')).toMatchObject({ ok: true });
+    expect([await spentOf(), economy('hero')?.bonus]).toEqual([1, true]);
+    expect(await switchTo(bow, 'bow')).toMatchObject({ ok: false });
+    expect(await keys()).toEqual(['wyrm']);
+  });
+});
+
+describe('natural weapons picked as a state begins', () => {
+  const WILD = inState('Test Fury', { key: 'fury', duration: { rounds: 10 }, action: 'bonus' });
+  const weapon = (name: string, sides: 6 | 8, damageType: 'piercing' | 'slashing', change?: true): Effect[] => {
+    const key = name.toLowerCase();
+    return [inState(`Test Maw (${name})`, { key, duration: { rounds: 10 }, group: 'maw', with: 'fury', ...(change && { change: {} }) }, [{ kind: 'attack', attack: { name, abilities: ['str'], die: { count: 1, sides }, damageType }, when: [`state:${key}`] }])];
+  };
+  const maw = (change?: true) => [
+    ...weapon('Fangs', 8, 'piercing', change), ...weapon('Claws', 6, 'slashing', change),
+    effectSchema.parse({ name: 'Test Maw (Fangs)', source: { kind: 'feature', name: 'Test Maw' }, modifiers: [], trigger: { on: 'hit', weapon: 'Fangs', when: ['state:fangs'], action: { healDealt: 'half' } } }),
+  ];
+  const begin = async (change?: true) => { await store([entry('Test Fury', [WILD], uses(2)), entry('Test Maw', maw(change))]); fight('hero', 'orc'); };
+
+  it.each(['auto', 'suggest'])('asks which by a card (%s), gives that one alone, and is over with the state', async (effects) => {
+    await automation({ effects });
+    await begin();
+    expect(await switchTo(WILD, 'fury')).toMatchObject({ ok: true });
+    const asked = await card();
+    expect([asked.text, asked.options!.map((o) => o.name)]).toEqual(['Test Maw: which one?', ['Fangs', 'Claws']]);
+    expect(await answer(asked.id, 'fangs')).toMatchObject({ ok: true });
+    expect(await keys()).toEqual(['fury', 'fangs']);
+    const applied = (await rows()).map((r) => r.effect as unknown as Effect);
+    const data = await read();
+    expect(given(data, applied).map((m) => m.kind === 'attack' && m.attack.name)).toEqual(['Fangs']);
+    expect(collectTriggers({ sheet: data, applied }, 'hit')).toHaveLength(1);
+    // Picked: it stays for as long as the state does.
+    expect(await switchTo(maw()[1], 'claws')).toMatchObject({ ok: false, error: expect.stringContaining('picked already') });
+    await end((await rows())[0].id);
+    expect(await eventually(keys, (k) => k.length === 0)).toEqual([]);
+  });
+
+  it('is refused without the state, goes with the state taken back, and counts for nothing once that is off', async () => {
+    await begin();
+    expect(await switchTo(maw()[0], 'fangs')).toMatchObject({ ok: false, error: expect.stringContaining('fury') });
+    await switchTo(WILD, 'fury');
+    await answer((await card()).id, 'claws');
+    const applied = (await rows()).map((r) => r.effect as unknown as Effect);
+    expect(sheetStates(await read(), applied.slice(1)).size).toBe(0);
+    expect(await undo((await rows())[0].id)).toMatchObject({ ok: true });
+    expect([await eventually(keys, (k) => k.length === 0), await spentOf()]).toEqual([[], 0]);
+  });
+
+  it('is said, not asked, with effects by hand and outside a fight, and the sheet switches it on', async () => {
+    await begin();
+    clearState(campaignId);
+    await switchTo(WILD, 'fury');
+    await eventually(() => said.player, (s) => s.some((t) => t.includes('Fangs, Claws')));
+    expect(offers.player).toEqual([]);
+    expect(await switchTo(maw()[1], 'claws')).toMatchObject({ ok: true });
+    expect(await keys()).toEqual(['fury', 'claws']);
+  });
+});
