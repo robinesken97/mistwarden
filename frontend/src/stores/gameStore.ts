@@ -381,7 +381,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       // the appear event is authoritative only for position, and for the
       // mount, which is named only while this screen is sent it too.
       get().applyTokenMove(token.id, token.position);
-      if ((existing.mountedOn ?? null) !== (token.mountedOn ?? null)) get().patchToken(token.id, { mountedOn: token.mountedOn ?? null });
+      if ((existing.mountedOn ?? null) !== (token.mountedOn ?? null) || (existing.mountActs ?? null) !== (token.mountActs ?? null)) get().patchToken(token.id, { mountedOn: token.mountedOn ?? null, mountActs: token.mountActs ?? null });
     } else {
       get().addToken(token);
     }

@@ -21,7 +21,7 @@ const RAIN: Weather = { kind: 'rain', wind: 0.5, direction: 180, density: 0.5 };
 const onEdit = vi.fn();
 const show = (weather: Weather | null) => {
   useWeatherStore.setState({ scene: weather && { mapId: 'm1', weather, sheltered: [{ id: 'a', x: 0, y: 0, width: 50, height: 50 }] } });
-  render(<AtmosphereWeather campaignId="c1" onEditShelters={onEdit} />);
+  render(<AtmosphereWeather campaignId="c1" open onEditShelters={onEdit} />);
 };
 const box = (name: string) => screen.getByRole('combobox', { name });
 const kind = (name: string) => screen.getByRole('radio', { name });

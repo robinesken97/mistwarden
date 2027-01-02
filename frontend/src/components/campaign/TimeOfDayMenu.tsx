@@ -2,8 +2,9 @@
  * The atmosphere in the top bar: the symbol says the weather of the scene on
  * screen (without any, the time of day's own), the word the time of day.
  * Players read both as plain text. The DM presses them, which opens one card
- * with the moods, the time of day and the weather over the undimmed map; on a
- * phone held upright it is a sheet on the dock.
+ * with the moods, the time of day and the weather over the undimmed map: on
+ * the wide layout in the place of an open tab's panel, with the tabs in use
+ * beside it (DesktopTable); on a phone held upright a sheet on the dock.
  */
 
 import { hidesPanel } from '@/utils/pageMarks';
@@ -11,10 +12,12 @@ import { createElement, useEffect, useState, type ReactNode } from 'react';
 import { ChevronDown, Cloud, Sun } from 'lucide-react';
 import { BottomSheet, type SheetHeight } from '@/components/campaign/compact/BottomSheet';
 import { ScrollBody } from '@/components/ui/Modal';
+import { useKept, useSlideAway } from '@/components/ui/slideAway';
 import Tooltip from '@/components/ui/Tooltip';
 import { PHONE_SHEET_EDGES, SIDEWAYS_QUERY } from '@/constants/layout';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { useTableChrome } from '@/stores/tableChromeStore';
 import { useWeatherStore } from '@/stores/weatherStore';
 import { cn } from '@/utils/cn';
 import { periodIcon } from '@/utils/periodPicture';
@@ -29,6 +32,7 @@ import VibeTracker from './VibeTracker';
 const TITLE = 'Atmosphere';
 const SUBTITLE = 'Players see time, tint and weather';
 const SYMBOL = 'size-4 shrink-0';
+const setOpen = (atmosphere: boolean) => useTableChrome.setState({ atmosphere });
 
 /**
  * The symbol and the word. On a card too narrow for the word the time of day's
@@ -67,7 +71,7 @@ export default function TimeOfDayMenu({ campaign, phone, wide, dockTab = null, o
   campaign: Campaign;
   /** A phone: upright a sheet rather than a card under the bar. */
   phone?: boolean;
-  /** The wide layout: the card is as wide as the title card above it. */
+  /** The wide layout: the card stands beside the tabs, as a tab's panel does. */
   wide?: boolean;
   /** An upright phone's tab whose panel is open: it and the sheet take each other's place on the dock. */
   dockTab?: string | null;
@@ -75,7 +79,7 @@ export default function TimeOfDayMenu({ campaign, phone, wide, dockTab = null, o
   className?: string;
 }) {
   const { says, face } = useFace(campaign.currentVibe, '@max-[20rem]:hidden', '@max-[20rem]:block');
-  const [open, setOpen] = useState(false);
+  const open = useTableChrome((s) => s.atmosphere);
   /** A phone's sheet stays mounted once used, so it can slide away. */
   const [used, setUsed] = useState(false);
   const [height, setHeight] = useState<SheetHeight>('full');
@@ -86,12 +90,13 @@ export default function TimeOfDayMenu({ campaign, phone, wide, dockTab = null, o
   const moods = useMoods(open ? campaign.id : undefined);
   const close = () => setOpen(false);
   useEffect(() => { if (dockTab) setOpen(false); }, [dockTab]);
+  useEffect(() => () => setOpen(false), []);
 
   const groups = (
     <>
       <MoodGrid campaignId={campaign.id} {...moods} />
       <VibeTracker onPassTime={() => setPassing(true)} />
-      <AtmosphereWeather campaignId={campaign.id} onEditShelters={close} />
+      <AtmosphereWeather campaignId={campaign.id} open={open} onEditShelters={close} />
     </>
   );
 
@@ -113,33 +118,40 @@ export default function TimeOfDayMenu({ campaign, phone, wide, dockTab = null, o
       {asSheet ? used && (
         <BottomSheet open={open} title={TITLE} subtitle={SUBTITLE} icon={Cloud} height={height} onHeightChange={setHeight} onClose={close} edges={PHONE_SHEET_EDGES}>
           {/* The head's own 2 px under its tile count towards the first group head's 28. */}
-          <ScrollBody clearFoot className="h-full overflow-y-auto overscroll-contain px-u16 pb-u16 [&>:first-child>:first-child]:[--sub-above:.125rem]">{groups}</ScrollBody>
+          <ScrollBody slack={1} className="h-full [--foot-fade:2rem] overflow-y-auto overscroll-contain px-u16 pb-u16 [&>:first-child>:first-child]:[--sub-above:.125rem]">{groups}</ScrollBody>
         </BottomSheet>
-      ) : open && <Card wide={wide} toFoot={wide || phone} onClose={close}>{groups}</Card>}
+      ) : <Card open={open} wide={wide} phone={phone} onClose={close}>{groups}</Card>}
       {passing !== null && <PassTime open={passing} rules={campaign.rules} onClose={() => setPassing(false)} />}
     </>
   );
 }
 
-function Card({ wide, toFoot, onClose, children }: { wide?: boolean; /** Nothing stands at the screen's foot, so the card reaches it. */ toFoot?: boolean; onClose: () => void; children: ReactNode }) {
-  const trap = useFocusTrap(true, onClose);
+function Card({ open, wide, phone, onClose, children }: { open: boolean; wide?: boolean; phone?: boolean; onClose: () => void; children: ReactNode }) {
+  const trap = useFocusTrap(open, onClose);
+  // As a tab's panel comes and goes.
+  const held = useSlideAway(trap, open, 'translateX(-0.75rem)', `${wide} ${phone}`);
+  const content = useKept(!open, children);
+  if (!held) return null;
   return (
     <>
-      {/* A press beside the card only closes it, as beside a spell's window: nothing on the map moves by it. */}
-      <div ref={toFoot ? hidesPanel : undefined} aria-hidden="true" data-hides-panel={toFoot || undefined} className="pointer-events-auto fixed inset-0" onClick={onClose} />
+      {/* A press beside the card only closes it, as beside a spell's window: nothing on the map moves by it. The wide layout's tabs lie over it. */}
+      {open && <div ref={phone ? hidesPanel : undefined} aria-hidden="true" data-hides-panel={phone || undefined} className="pointer-events-auto fixed inset-0" onClick={onClose} />}
       <BarCard
         ref={trap}
         role="dialog"
         open
+        inert={!open}
         title={TITLE}
         subtitle={SUBTITLE}
         icon={Cloud}
         onClose={onClose}
-        // Under the title card, as wide as it and the panel below it; on a tablet it ends above the tab bar.
-        className={cn('pointer-events-auto left-0 flex flex-col', wide ? 'w-[29.375rem]' : 'w-[25rem]', toFoot ? 'max-h-[calc(100dvh-var(--notice-h,0px)-4.75rem)]' : 'max-h-[calc(100dvh-var(--notice-h,0px)-8.875rem)]')}
+        // Wide: the place and size of a tab's panel (DesktopTable, #wide-panel), over an open one. A phone's reaches the foot; a tablet's ends above the tab bar. Less --foot-cut, so the foot cuts a row (ScrollCue).
+        className={cn('pointer-events-auto flex flex-col', wide
+          ? 'left-[5.375rem] h-[calc(100dvh-var(--notice-h,0px)-4.25rem-max(0.5rem,env(safe-area-inset-bottom))-var(--foot-cut,0px))] w-96'
+          : cn('left-0 w-[25rem]', phone ? 'max-h-[calc(100dvh-var(--notice-h,0px)-4.75rem-var(--foot-cut,0px))]' : 'max-h-[calc(100dvh-var(--notice-h,0px)-8.875rem-var(--foot-cut,0px))]'))}
       >
         {/* The body's own 16 px count towards the first head's 28. */}
-        <div className="[&>:first-child>:first-child]:[--sub-above:1rem]">{children}</div>
+        <div className="[&>:first-child>:first-child]:[--sub-above:1rem]">{content}</div>
       </BarCard>
     </>
   );

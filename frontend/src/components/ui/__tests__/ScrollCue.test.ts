@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { footFade, scrollFade, scrollMore, useScrollMore } from '../ScrollCue';
+import { footCut, scrollFade, scrollMore, useScrollMore } from '../ScrollCue';
 
 /** A box with the given scroll measures, as jsdom lays nothing out. */
 const box = (m: Partial<Record<'scrollLeft' | 'clientWidth' | 'scrollWidth' | 'scrollTop' | 'clientHeight' | 'scrollHeight', number>>): HTMLElement =>
@@ -31,19 +31,26 @@ describe('scrollFade', () => {
   });
 });
 
-describe('footFade', () => {
-  const at = <T extends HTMLElement>(el: T, bottom: number) => Object.assign(el, { getBoundingClientRect: () => ({ bottom }) as DOMRect });
-  const list = (...ends: number[]) => {
-    const el = at(document.createElement('div'), 300);
-    ends.forEach((end) => el.appendChild(at(document.createElement('button'), end)));
+describe('footCut', () => {
+  const at = <T extends HTMLElement>(el: T, top: number, bottom: number) => Object.assign(el, { getBoundingClientRect: () => ({ top, bottom }) as DOMRect });
+  /** A list 600 px long from y = 50, its controls 44 px tall and ending at `ends` in it. */
+  const list = (scrollTop: number, ...ends: number[]) => {
+    const el = Object.assign(at(document.createElement('div'), 50, 0), { scrollTop });
+    Object.defineProperty(el, 'scrollHeight', { value: 600 });
+    ends.forEach((end) => el.appendChild(at(document.createElement('button'), 6 + end - scrollTop, 50 + end - scrollTop)));
     return el;
   };
 
-  it('starts under the lowest control that shows whole, 48 px at most', () => {
-    expect(footFade(list(100, 280, 320))).toBe(20);
-    expect(footFade(list(100, 340))).toBe(48);
-    expect(footFade(list(300))).toBe(0);
-    expect(footFade(list())).toBe(48);
+  it('runs the foot through the last control that shows whole, wherever the list is scrolled', () => {
+    expect(footCut(list(0, 100, 290, 340), 300)).toBe(22);
+    expect(footCut(list(80, 100, 290, 340), 300)).toBe(22);
+  });
+
+  it('takes nothing where enough of what follows shows, or where the list shows whole', () => {
+    expect(footCut(list(0, 275, 324), 300)).toBe(0);
+    expect(footCut(list(0, 275, 325), 300)).toBe(37);
+    expect(footCut(list(0, 252, 400), 300)).toBe(0);
+    expect(footCut(list(0, 590), 600)).toBe(0);
   });
 });
 

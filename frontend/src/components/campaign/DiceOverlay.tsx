@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-11-27.
 /**
- * Every roll the table sees tumbles across the screen as dice that land on
- * the server's result (src/dice). Each device picks 3D, simple or off in
+ * Every roll the table sees is thrown over the map, turns to the viewer and
+ * goes into the log (src/dice); the log's figures wait for it. Each device picks 3D, simple or off in
  * its display settings (DisplaySettings.tsx); the choice stays on that
  * device. A roll this viewer may not see is never drawn, exactly as the Dice
  * tab decides.
@@ -13,8 +13,10 @@ import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { createDiceLayer } from '@/dice/layer';
 import { parseDiceMode, type DiceMode } from '@/dice/mode';
-import { planRoll } from '@/dice/plan';
-import { playDiceSound, unlockDiceSound } from '@/dice/sound';
+import { useRollingDice } from '@/dice/rolling';
+import { playDiceSound, playThrowSound, unlockDiceSound } from '@/dice/sound';
+import { rollKey } from '@/utils/diceLog';
+import { diceLogOnScreen } from '@/utils/diceLogOnScreen';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { mayDisplayRoll } from '@/utils/secretRolls';
 import type { DiceRolledEvent } from '@/types';
@@ -29,6 +31,28 @@ export const diceMode = (): DiceMode => parseDiceMode(optionalStorage.getItem(DI
 const OWN = '#e0a458';
 const OTHERS = '#baafe6';
 
+/** The free map beside the log, where the dice fall; all of it where the log leaves less than a throw needs. */
+function freeMap() {
+  const right = (diceLogOnScreen() && logList()?.closest('section')?.getBoundingClientRect().right) || 0;
+  return { x: window.innerWidth - right > 420 ? (right + window.innerWidth) / 2 : window.innerWidth / 2, y: window.innerHeight / 2 };
+}
+const logList = () => document.querySelector<HTMLElement>('[data-log-scroll]');
+
+/** Where a roll goes at the end: `row`, its own in the log, else the newest one there; the tab's button while the log is shut. */
+function goalOf(row: HTMLElement | null): HTMLElement | null {
+  if (!diceLogOnScreen()) return document.getElementById('session-tab-log');
+  return row?.isConnected ? row : [...(logList()?.querySelectorAll<HTMLElement>('[data-log-row]') ?? [])].pop() ?? null;
+}
+function middleOf(goal: HTMLElement | null) {
+  const box = goal?.getBoundingClientRect();
+  if (!box) return { x: 0, y: window.innerHeight / 2 };
+  // A row scrolled out of the list is met at the list's edge.
+  const list = goal?.closest('[data-log-scroll]')?.getBoundingClientRect() ?? box;
+  return { x: box.left + box.width / 2, y: Math.min(list.bottom, Math.max(list.top, box.top + box.height / 2)) };
+}
+/** The dice are in: what they went into lights up once. */
+const lightUp = (el: HTMLElement | null) => void el?.animate?.([0, 0.3, 0].map((a, i) => ({ boxShadow: `inset 0 0 0 200px rgb(var(--rgb-accent) / ${a})`, offset: [0, 0.22, 1][i] })), { duration: 620, easing: 'ease-out' });
+
 export default function DiceOverlay() {
   const host = useRef<HTMLDivElement>(null);
   const { socket } = useWebSocket();
@@ -37,14 +61,25 @@ export default function DiceOverlay() {
 
   useEffect(() => {
     if (!socket || !host.current) return;
-    const layer = createDiceLayer(diceMode);
+    let row: HTMLElement | null = null, goal: HTMLElement | null = null;
+    const layer = createDiceLayer({
+      mode: diceMode,
+      center: freeMap,
+      target: () => middleOf((goal = goalOf(row))),
+      arrived: () => lightUp(goal),
+      rolling: (key) => {
+        // The row that waited for them is the one they go into.
+        row = key ? null : logList()?.querySelector<HTMLElement>('[data-late]') ?? null;
+        useRollingDice.setState({ key });
+      },
+      sound: playThrowSound,
+    });
     host.current.appendChild(layer.el);
     const onRolled = (roll: DiceRolledEvent) => {
       if (!mayDisplayRoll(roll, user?.id, userRole === 'GM')) return;
-      playDiceSound();
-      const plan = planRoll(roll.breakdown?.rolls ?? [], roll.id ?? `${roll.timestamp}${roll.expression}`);
-      // A page in the background draws nothing, and a roll made meanwhile stands in the log.
-      if (plan && document.visibilityState !== 'hidden') void layer.play(plan, roll.userId && roll.userId === user?.id ? OWN : OTHERS);
+      const color = roll.userId && roll.userId === user?.id ? OWN : OTHERS;
+      // Rolls without an id (made while the session is paused) throw the same on every screen by what they are.
+      if (!layer.play(roll.breakdown, roll.id ?? `${roll.timestamp}${roll.expression}`, rollKey(roll), color)) playDiceSound();
     };
     socket.onDiceRolled(onRolled);
     // Mistwarden, 2026-12-05: the dice sound's AudioContext may only start from a gesture (iOS).

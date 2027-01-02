@@ -321,6 +321,7 @@ const KNACK_WORDS: Partial<Record<Knack, string>> = {
   noCriticals: 'Critical hits against you are normal hits',
   critSurprised: 'Hits on a surprised creature are critical', sneakAlone: 'Sneak Attack while only the target is within 5 ft',
   hidesInDim: 'Can hide where only lightly obscured', hidesBehind: 'Can hide behind a creature at least one size larger',
+  mountEvades: 'Your mount takes no damage on a passed Dexterity save for half damage, and half on a failed one',
   nimble: 'Moves through the space of any larger creature', guardAfterHit: '+4 Armor Class against a creature that hit, for the rest of the turn', markMoves: 'Moves to another creature once its target falls',
 };
 const EXTRA_AFTER = {
@@ -430,7 +431,9 @@ function reactionTitle(r: Reaction): string | null {
     case 'instead': return r.half ? 'take half of the damage in its place' : 'take the damage in its place';
     case 'normal': return 'a critical hit is a normal one';
     case 'elsewhere': return 'the attack hits another creature in its place';
-    case 'divert': return r.to === 'cover' ? 'the attack is made on a creature that gives you cover' : `${SHORT(r.ability)} save or the attack is made on the creature nearest to the attacker`;
+    case 'soften': return fixed === null ? 'less damage from the fall' : `${fixed} less damage from the fall`;
+    case 'float': return `up to ${r.creatures} falling creatures land unhurt`;
+    case 'divert': return r.to === 'holder' ? 'an attack on your mount is made on you' : r.to === 'cover' ? 'the attack is made on a creature that gives you cover' : `${SHORT(r.ability)} save or the attack is made on the creature nearest to the attacker`;
     case 'plus': return `${much ? `+${much}` : 'more'} on a failed save`;
     case 'reroll': return r.on === 'hit' ? null : 'the d20 of a failed save is rolled again';
     case 'move': return 'move up to half your speed';
@@ -447,7 +450,7 @@ const savePassedLine = (r: Reaction): string => {
 
 /** What a reaction answers, and what it asks for: the parts of its second line. */
 const reactionLine = (r: Reaction): Array<string | false | undefined> => [
-  { hit: 'when hit', allyHit: `when ${r.self ? 'you or another creature' : 'another creature'} is hit`, damaged: 'when damaged', allyDamaged: 'when another creature is damaged', attackOver: 'afterMiss' in r && r.afterMiss ? `when ${r.afterMiss} makes an attack miss` : 'when a foe attacked you', foeHit: 'when another creature hits a foe', saveAsked: 'before a save a foe asks for, and a hit makes that save', attacked: 'do' in r && r.do === 'divert' && 'when attacked', savePassed: savePassedLine(r), turnStart: 'when a foe starts its turn near you', turnEnd: 'when a foe ends its turn near you', comesNear: 'when a foe comes near you', saveFailed: 'when you fail a save', allySaveFailed: 'when another creature fails a save' }[r.on as string],
+  { falls: 'when a creature falls', hit: 'when hit', allyHit: `when ${r.self ? 'you or another creature' : 'another creature'} is hit`, damaged: 'when damaged', allyDamaged: 'when another creature is damaged', attackOver: 'afterMiss' in r && r.afterMiss ? `when ${r.afterMiss} makes an attack miss` : 'when a foe attacked you', foeHit: 'when another creature hits a foe', saveAsked: 'before a save a foe asks for, and a hit makes that save', attacked: 'do' in r && r.do === 'divert' && 'when attacked', savePassed: savePassedLine(r), turnStart: 'when a foe starts its turn near you', turnEnd: 'when a foe ends its turn near you', comesNear: 'when a foe comes near you', saveFailed: 'when you fail a save', allySaveFailed: 'when another creature fails a save' }[r.on as string],
   r.saves && 'or a save lets damage through',
   'types' in r && !!r.types && `${r.types.join(', ')} damage only`,
   r.attack && `${r.attack} attacks only`,

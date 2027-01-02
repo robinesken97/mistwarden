@@ -677,6 +677,7 @@ export const CONTEXT_WORDS: Record<ContextTag, string> = {
   onFirstTurn: 'on your first turn of a fight',
   vsProne: 'against being knocked prone',
   aloneWithTarget: 'when only the target is within 5 feet',
+  vsSmallerThanMount: 'from a mount, against an unmounted creature smaller than it',
   notVsMarker: 'against another creature than the one this came from',
   markerWithin5ft: 'when that creature is within 5 feet',
   thrown: 'with a thrown weapon',
