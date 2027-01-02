@@ -7,7 +7,7 @@
  */
 
 import {
-  baseEntryName, dailyEntries, legendaryOf, legendaryResistanceOf, lairOf, multiattackOf, rechargeEntries, rechargeOf, turnStartHeals, turnStartHealOutcome,
+  baseEntryName, dailyEntries, legendaryOf, legendaryResistanceOf, lairOf, regionalEffectsOf, multiattackOf, rechargeEntries, rechargeOf, turnStartHeals, turnStartHealOutcome,
 } from '../creatureActions';
 import {
   applyCreatureUpdate, creatureView, legendaryRefusal, readCreatureState, rechargeDue, restState, startTurnState, storedCreatureState, withDamageTaken,
@@ -292,5 +292,24 @@ describe('what two windows, two names and a failed roll do', () => {
   it('gives every legendary action back at a long rest, not at a short one', () => {
     expect(restState(ADULT_RED_DRAGON, { legendaryUsed: 2 }, 'short')).toEqual({ state: { legendaryUsed: 2 }, restored: [] });
     expect(restState(ADULT_RED_DRAGON, { legendaryUsed: 2 }, 'long')).toEqual({ state: {}, restored: ['Legendary actions'] });
+  });
+});
+
+describe('regionalEffectsOf', () => {
+  const effect = (description: string) => regionalEffectsOf({ regionalEffects: [{ name: 'Foul air', description }] })[0];
+  it('reads the dice and the chances of each effect, with the words they stand in', () => {
+    expect(effect('If it dies, the effects fade over 1d10 days. Water scalds for 7 (2d6) fire damage. There is a 25% chance of fog, and a 50 percent chance of rain.').rolls).toEqual([
+      { expression: '1d10', words: '1d10 days' }, { expression: '2d6', words: '7 (2d6) fire damage' }, { expression: '1d100', chance: 25, words: '25% chance' }, { expression: '1d100', chance: 50, words: '50 percent chance' },
+    ]);
+    expect(effect('Rodents serve as its eyes within 1 mile of the lair.')).toMatchObject({ rolls: [], checks: [] });
+  });
+  it('reads the saves and checks it names', () => {
+    expect(effect('A creature must succeed on a DC 15 Constitution saving throw. A DC 12 Wisdom (Perception) check notices it.').checks).toEqual([
+      { ability: 'con', dc: 15, save: true }, { ability: 'wis', skill: 'Perception', dc: 12, save: false },
+    ]);
+  });
+  it('is empty for a stat block without any', () => {
+    expect(regionalEffectsOf({ lairActions: [{ name: 'x', description: '1d6' }] })).toEqual([]);
+    expect(regionalEffectsOf(null)).toEqual([]);
   });
 });

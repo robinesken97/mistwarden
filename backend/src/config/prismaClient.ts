@@ -147,9 +147,10 @@ export function createPrismaClient(url: string | undefined = process.env.DATABAS
     // Mistwarden, 2026-12-26: and the DM's event prompts. Mistwarden,
     // 2027-01-01: and a library row's DM only mark, which says to a player
     // whom it is shown that it is one (services/librarySources.ts). Mistwarden,
-    // 2027-01-02: and who sleeps and how the group travelled (services/beforeFight.ts).
+    // 2027-01-02: and who sleeps and how the group travelled (services/beforeFight.ts),
+    // and a chase with its hidden creatures (services/chaseState.ts).
     omit: {
-      campaign: { sceneFolderOrder: true, galleryFolderOrder: true, combatState: true, combatChangedAt: true, eventPrompts: true, beforeFight: true },
+      campaign: { sceneFolderOrder: true, galleryFolderOrder: true, combatState: true, combatChangedAt: true, eventPrompts: true, beforeFight: true, chase: true },
       campaignMembership: { noteFolderOrder: true, scores: true },
       campaignDocument: { shownAt: true },
       galleryPicture: { shownAt: true },

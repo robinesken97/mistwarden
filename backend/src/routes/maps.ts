@@ -1,4 +1,5 @@
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden.
+import { isDeepStrictEqual } from 'util';
 import { dmOnlyRule, type LibraryReader } from '../services/librarySources';
 import { libraryReader } from '../services/libraryText';
 import { Router, Response, NextFunction } from 'express';
@@ -106,6 +107,7 @@ import { echoedOpId } from '../websocket/opId';
 import { inFolderOrder, mapSiblings, orderedFolders, placement, type FolderPlace } from '../utils/folders';
 import { MapSideSchema, pictureSizeProblem, GridSizeSchema, GridTypeSchema, GridOffsetSchema, GRID_FRAME_SELECT, FeetPerSquareSchema, DrawnBackgroundSchema, DuplicateMapSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAP_NAME_TOO_LONG_MESSAGE, MAP_IMAGE_NOT_A_MAP_PICTURE_MESSAGE, SPIRIT_LAYER_NOT_A_MAP_PICTURE_MESSAGE, NIGHT_PICTURE_NOT_A_MAP_PICTURE_MESSAGE, dimensionProblem, wallOutsideMap, lightOutsideMap, geometryRegion, WALL_OUTSIDE_MAP_MESSAGE, LIGHT_OUTSIDE_MAP_MESSAGE, GEOMETRY_MARGIN_SQUARES, tooManyTokensMessage, MAX_PINNED_SCENES, SceneConditionsSchema, type SceneCondition } from '../validators/maps';
 import { MAX_SHELTERED_AREAS, ShelteredAreasSchema, WeatherChangeSchema, changedShelteredAreas, readShelteredAreas, readWeather, scaledShelteredAreas, type ShelteredArea, type Weather } from '../utils/weather';
+import { RollWeatherSchema, rollWeather } from '../utils/randomWeather';
 import { weatherChanged } from '../services/sceneWeather';
 import { fromZero, keptMinutes, readSceneConditions, sceneChangeReachesPlayers } from '../utils/sceneConditions';
 import { playsSheet } from '../utils/standIns';
@@ -2932,6 +2934,8 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       // In a form the senses that hold are the form's: an edit of them changes those (utils/tokenSenses.ts).
       const edited = current.formSight ? intoFormSight(current.formSight, changes) : changes;
       tokens[index] = { ...current, ...edited, ...(conditions && { conditions }), ...(metadata && { metadata }) };
+      // What the players were told of its stat block was of the old one (services/sharedFacts.ts).
+      if (changes.statBlock !== undefined && !isDeepStrictEqual(toJson(changes.statBlock), toJson(current.statBlock ?? null))) delete tokens[index].sharedFacts;
       // A substance is an object's alone: a token made a creature loses it (utils/rules/worldRules.ts).
       if (tokens[index].object && tokens[index].type !== 'object') {
         if (changes.object) return { status: 400, error: 'Validation Error', message: OBJECT_ON_A_CREATURE_MESSAGE };
@@ -3582,6 +3586,26 @@ router.delete('/:id/areas', campaignGM, gmActionLimiter, async (req: Authenticat
   } catch (error) {
     logger.error('Error clearing areas', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to clear the areas.' });
+  }
+});
+
+/**
+ * POST /api/campaigns/:campaignId/maps/:id/weather/roll
+ * Random weather for the scene by climate and season (GM only). Body: { climate, season }.
+ * 200 { climate, season, dice, words, weather, sceneConditions, leftOut }: nothing is stored. The GM keeps it by sending
+ * `weather` and `sceneConditions` back with PUT …/maps/:id, changed or not.
+ */
+router.post('/:id/weather/roll', campaignGM, gmActionLimiter, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { campaignId, id } = req.params;
+    const parsed = RollWeatherSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Validation Error', message: parsed.error.issues[0]?.message ?? 'Invalid request' });
+    const map = await findMapInCampaign(campaignId, id, res, req.campaignMembership!.role);
+    if (!map) return;
+    return res.json(rollWeather(parsed.data.climate, parsed.data.season, map.sceneConditions, Math.random));
+  } catch (error) {
+    logger.error('Error rolling the weather', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to roll the weather.' });
   }
 });
 

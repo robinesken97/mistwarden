@@ -36,13 +36,13 @@ describe('the table of traits', () => {
   it.each(SAVES)('%s (%s): %s', (name, _creature, description, tags, abilities = ['str', 'dex', 'con', 'int', 'wis', 'cha']) => {
     const statBlock = { traits: [{ name, description }] };
     for (const ability of ['str', 'dex', 'con', 'int', 'wis', 'cha']) {
-      const counts = ALL_TAGS.filter((tag) => traitReasons(statBlock, save(ability), { [tag]: true }).length > 0);
+      const counts = ALL_TAGS.filter((tag) => traitReasons(statBlock, '', save(ability), { [tag]: true }).length > 0);
       expect(counts).toEqual(abilities.includes(ability) ? ALL_TAGS.filter((t) => tags.includes(t)) : []);
     }
     // A mundane save, whatever it is against unsaid, has none.
-    expect(traitReasons(statBlock, save('wis'), {})).toEqual([]);
+    expect(traitReasons(statBlock, '', save('wis'), {})).toEqual([]);
     // Every tag at once is one reason, named after the trait.
-    expect(traitReasons(statBlock, save('wis'), Object.fromEntries(ALL_TAGS.map((t) => [t, true])))).toEqual([{ label: name, effect: 'adv' }]);
+    expect(traitReasons(statBlock, '', save('wis'), Object.fromEntries(ALL_TAGS.map((t) => [t, true])))).toEqual([{ label: name, effect: 'adv' }]);
   });
 
   it('holds no trait the tests of this file do not name', () => {
@@ -56,8 +56,8 @@ describe('the table of traits', () => {
 
   it('reads no other name, and never the text', () => {
     expect(creatureTraits({ traits: [{ name: 'Magic Resistance Aura', description: 'Magic Resistance' }, { name: 'Resistance', description: SAVES[7][2] }] })).toEqual([]);
-    expect(traitModifiers(ADULT_RED_DRAGON)).toEqual([]);
-    expect(traitModifiers(TROLL)).toEqual([]);
+    expect(traitModifiers(ADULT_RED_DRAGON, '')).toEqual([]);
+    expect(traitModifiers(TROLL, '')).toEqual([]);
   });
 
   it.each([[null], [undefined], ['x'], [{}], [{ traits: 'Brave' }], [{ traits: [null, 'Brave', { name: 5 }, {}] }]])('takes %j for no traits', (statBlock) => {
@@ -66,8 +66,8 @@ describe('the table of traits', () => {
 
   it('does not name a trait an effect of the same name gave already', () => {
     const have = [{ label: 'magic resistance', effect: 'adv' as const }];
-    expect(traitReasons(block('Magic Resistance'), save('wis'), { vsMagic: true }, have)).toEqual([]);
-    expect(traitReasons(block('Magic Resistance'), save('wis'), { vsMagic: true }, [{ ...have[0], conditional: 'against magic' }])).toHaveLength(1);
+    expect(traitReasons(block('Magic Resistance'), '', save('wis'), { vsMagic: true }, have)).toEqual([]);
+    expect(traitReasons(block('Magic Resistance'), '', save('wis'), { vsMagic: true }, [{ ...have[0], conditional: 'against magic' }])).toHaveLength(1);
   });
 });
 
@@ -108,8 +108,8 @@ describe('the weaknesses of SRD undead', () => {
 
   it('count for no roll while nobody says it stands in sunlight', () => {
     for (const name of ['Vampire', 'Shadow', 'Specter'] as const) {
-      expect(traitReasons(SRD_UNDEAD[name], { kind: 'attack' }, {})).toEqual([]);
-      expect(traitReasons(SRD_UNDEAD[name], { kind: 'attack' }, { inSunlight: true })).toHaveLength(1);
+      expect(traitReasons(SRD_UNDEAD[name], '', { kind: 'attack' }, {})).toEqual([]);
+      expect(traitReasons(SRD_UNDEAD[name], '', { kind: 'attack' }, { inSunlight: true })).toHaveLength(1);
     }
   });
 
