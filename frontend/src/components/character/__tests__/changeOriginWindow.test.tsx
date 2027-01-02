@@ -236,7 +236,7 @@ it('asks before what was changed since goes too: Keep it changes nothing, Go bac
   await apply('Wizard');
   save((sheet) => ({ featuresAndTraits: [...sheet.featuresAndTraits!, 'Blessing of the Well'], hp: { ...sheet.hp!, current: sheet.hp!.current - 3 } }));
   await undo();
-  expect(asked()).toEqual(['Features']);
+  expect(asked()).toEqual(['FeaturesBlessing of the Well added']);
   await answer('Keep it');
   await waitFor(() => expect(question()).toBeNull());
   expect(now()).toMatchObject({ class: 'Wizard' });
@@ -245,7 +245,7 @@ it('asks before what was changed since goes too: Keep it changes nothing, Go bac
   // Something more is changed while the question is open: it is asked again, with that.
   save(() => ({ backstory: 'Born at sea.' }));
   await answer('Go back');
-  await waitFor(() => expect(asked()).toEqual(expect.arrayContaining(['Features', 'Backstory'])));
+  await waitFor(() => expect(asked()).toEqual(expect.arrayContaining(['FeaturesBlessing of the Well added', 'Backstory'])));
   // And so for a part that was asked about already.
   save((sheet) => ({ featuresAndTraits: [...sheet.featuresAndTraits!, 'Mark of the Tide'] }));
   const told = mocks.showToast.mock.calls.length;
@@ -346,14 +346,17 @@ it('opens and closes a sheet without records unchanged', async () => {
 });
 
 const toastAction = () => mocks.showToast.mock.calls[0][3];
-const BACK = 'Only your DM can bring High Elf back.';
+const BACK = 'Only your DM can bring High Elf back. This change has no Undo.';
+const UNDOABLE = /You can undo this afterwards\./;
+const foot = () => within(dialog()).getByRole('status');
 
 it('a player who could not bring the old species back is told so before, and gets no Undo', async () => {
   mocks.kept = 'Elf';
   open('species', made('Fighter', 5));
   await pick(/^Half-Orc/);
   await toLastPage();
-  expect(within(dialog()).getByText(BACK)).toBeInTheDocument();
+  expect(foot()).toHaveTextContent(BACK);
+  expect(within(dialog()).queryByText(UNDOABLE)).toBeNull();
   await apply('Half-Orc');
   expect(mocks.showToast.mock.calls[0][0]).toBe('Mira is now a Half-Orc.');
   expect(toastAction()).toBeUndefined();
@@ -367,7 +370,7 @@ it.each<[string, OriginChange['what'], string, RegExp, string, (sheet: Sheet) =>
   open(what, sheet(made('Wizard', 5)));
   await pick(other);
   await toLastPage();
-  expect(within(dialog()).getByText(`Only your DM can bring ${was} back.`)).toBeInTheDocument();
+  expect(foot()).toHaveTextContent(`Only your DM can bring ${was} back. This change has no Undo.`);
   await apply(other.source.slice(1));
   expect(toastAction()).toBeUndefined();
 });
@@ -377,7 +380,8 @@ it.each([['the DM', true, 'Elf'], ['a player who has it in their library', false
   open('species', made('Fighter', 5), { isGm });
   await pick(/^Half-Orc/);
   await toLastPage();
-  expect(within(dialog()).queryByText(BACK)).toBeNull();
+  expect(within(dialog()).queryByText(/Only your DM can bring/)).toBeNull();
+  expect(within(dialog()).getByText(UNDOABLE)).toBeInTheDocument();
   await apply('Half-Orc');
   expect(toastAction()).toMatchObject({ label: 'Undo' });
 });

@@ -25,7 +25,6 @@ import { Input } from '@/components/ui/Input';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { SheetCharacterContext } from '@/hooks/useHeldEntries';
 import { BooksOf } from '@/hooks/useBookTitle';
-import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { EditionContext } from '@/hooks/useOriginWords';
 import api from '@/services/api';
 import type { Character } from '@/types';
@@ -116,7 +115,6 @@ export default function ChangeOriginWindow(props: ChangeOriginWindowProps) {
 
 function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignId, edition, optional, rules }: ChangeOriginWindowProps & { campaignId: string | null; edition?: string; optional: unknown; rules: unknown }) {
   const sheet = character.data as Sheet;
-  const phone = useMediaQuery('(max-width: 639px)');
   const words = originWords(edition);
   const noun = { class: 'class', species: words.one, background: 'background' }[what];
   const [picks, setPicks] = useState<Partial<BuilderState>>({});
@@ -295,15 +293,14 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
       const sub = classRow && pickedRow(library.subclasses?.filter((s) => sameName(s.className, classRow.name)) as typeof offered.subclasses, { name: shown.cls?.subclass, source: shown.cls?.subclassSource });
       return <SpellsStep state={shown} set={set} campaignId={campaignId} prog={classRow && withSubclassCasting(classRow, sub).progression} className={shown.cls?.name ?? ''} edition={edition} lessons={lessons} sheet={plan.preview} />;
     }
-    const page = { rows: plan.rows, maximum, was, now, before: sheet, after: plan.preview, forGood };
+    const page = { rows: plan.rows, maximum, was, now, before: sheet, after: plan.preview };
     return (
       <StepColumns halves top={(
         <>
-          <p className={PROSE}>Nothing is saved yet. Press <b className="font-semibold text-ink">Change to {now}</b> to write this to the sheet.</p>
+          <p className={PROSE}>Nothing is saved yet. Press <b className="font-semibold text-ink">Change to {now}</b> to write this to the sheet.{!forGood && ' You can undo this afterwards.'}</p>
           {(keepGear || plan.rows.some((r) => r.what === 'item')) && <StartingGear was={was} now={now} keep={keepGear} onKeep={setKeepGear} />}
-          {phone && <NewValues {...page} />}
         </>
-      )} aside={<>{!phone && <NewValues {...page} />}<WhatStays {...page} /></>}>
+      )} aside={<><NewValues {...page} /><WhatStays {...page} /></>}>
         <GoesAndComes {...page} />
       </StepColumns>
     );
@@ -316,7 +313,7 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
       onStep={go} backOnly={!changed} onNext={() => (last ? void apply() : go(index + 1))} nextDisabled={!changed || (last && !!blocked)}
       finish={`Change to ${now}`} finishing="Changing" busy={saving} cancel unsaved={Object.keys(picks).length > 0 && (!plan || changed)} onClose={onClose}
       problem={problem ?? planned?.refused}
-      note={[none && `${was} is what the sheet has. Choose ${what !== 'class' ? 'another one' : stored?.cls?.subclass ? 'another class or subclass' : (offered.classes.find((c) => sameName(c.name, was))?.progression?.subclassLevel ?? 21) <= (stored?.cls?.level ?? 0) ? 'a subclass or another class' : 'another class'} to go on.`, !last && 'Nothing is saved yet.', last && blocked, last && openWords(asked([...ASKED.slice(1).flatMap((a) => a.asks), 'subclass'])), leftOutNote(plan?.leftOut ?? [])].filter(Boolean).join(' ') || undefined}>
+      note={[none && `${was} is what the sheet has. Choose ${what !== 'class' ? 'another one' : stored?.cls?.subclass ? 'another class or subclass' : (offered.classes.find((c) => sameName(c.name, was))?.progression?.subclassLevel ?? 21) <= (stored?.cls?.level ?? 0) ? 'a subclass or another class' : 'another class'} to go on.`, !last && 'Nothing is saved yet.', forGood && `${campaignId === null ? `${was} cannot be brought back.` : `Only your DM can bring ${was} back.`} This change has no Undo.`, last && blocked, last && openWords(asked([...ASKED.slice(1).flatMap((a) => a.asks), 'subclass'])), leftOutNote(plan?.leftOut ?? [])].filter(Boolean).join(' ') || undefined}>
       <fieldset disabled={saving} className="contents">{body()}</fieldset>
     </StepFrame>
   );

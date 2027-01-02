@@ -4,7 +4,7 @@
  * the plan (utils/originChange.ts) before anything is saved. A row a kind, so that twelve features are one row to read.
  */
 import { useState, type ReactNode } from 'react';
-import { Award, CheckCheck, CircleCheckBig, Feather, Footprints, Heart, Lock, PenLine, Shield, ShieldCheck, Sparkles, Swords } from 'lucide-react';
+import { Award, CheckCheck, CircleCheckBig, Feather, Footprints, Heart, PenLine, Shield, ShieldCheck, Sparkles, Swords } from 'lucide-react';
 import { Change, ListGroup, type ListRow } from '@/components/common/ChangeList';
 import { grantIcon } from '@/components/character/builder/lists';
 import { firstSentence } from '@/components/character/builder/originSteps';
@@ -95,8 +95,6 @@ export interface WhatChangesProps {
   /** The sheet as it is, and as it will be. */
   before: FifthEditionCharacterData;
   after: FifthEditionCharacterData;
-  /** This person could not bring the old one back. */
-  forGood: boolean;
 }
 
 /** Whether the gear is traded: over both columns, in sight before anything is scrolled. */
@@ -111,14 +109,13 @@ export function StartingGear({ was, now, keep, onKeep }: { was: string; now: str
 }
 
 /** What goes and what comes. */
-export function GoesAndComes({ rows, was, now, before, after, forGood }: WhatChangesProps) {
+export function GoesAndComes({ rows, was, now, before, after }: WhatChangesProps) {
   const rolls = rows.filter((r) => r.what === 'hitPointRoll');
   return (
     <>
-      <NamedGroup name="What goes" note={`What ${was} gave.`} sheet={before} rows={rows.filter((r) => r.group === 'taken')} more={[
-        ...(rolls.length ? [{ id: 'rolls', symbol: <Heart aria-hidden="true" />, title: 'Hit points you rolled', parts: rolls.map((r) => `${r.name}: ${r.from}`) }] : []),
-        ...(forGood ? [{ id: 'for-good', symbol: <Lock aria-hidden="true" />, title: `Only your DM can bring ${was} back.`, parts: ['This change has no Undo'] }] : []),
-      ]} />
+      <NamedGroup name="What goes" note={`What ${was} gave.`} sheet={before} rows={rows.filter((r) => r.group === 'taken')} more={
+        rolls.length ? [{ id: 'rolls', symbol: <Heart aria-hidden="true" />, title: 'Hit points you rolled', parts: rolls.map((r) => `${r.name}: ${r.from}`) }] : []
+      } />
       <NamedGroup name="What comes" note={`What ${now} gives.`} sheet={after} rows={rows.filter((r) => r.group === 'added')} />
     </>
   );
