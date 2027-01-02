@@ -758,6 +758,11 @@ class SocketClient {
     return this.askFor<ScrollReadAck>('item.scroll.read', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
+  /** Whose dice this page's player throws by hand (**Roll real dice**), all of them: the server asks for their saves. */
+  emitDiceHand(characterIds: string[]): void {
+    if (this.socket?.connected) this.socket.emit('dice.hand', { characterIds });
+  }
+
   /** Clear the dice history for everyone (the GM's), and wait for the answer. */
   clearDiceHistory(): Promise<DoneAck> {
     return this.askFor<DoneAck>('dice.clearHistory', undefined, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');

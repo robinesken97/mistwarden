@@ -420,6 +420,23 @@ describe('something in the way', () => {
     expect(byName(await seenByGm(), 'brann').complication).toBeUndefined();
   });
 
+  it('on auto asks a player who rolls real dice, and nothing of it happens before the number is in', async () => {
+    await auto();
+    const table = await always({ hindrance: { check: { kind: 'save', ability: 'dex', dc: 15 }, feet: 10 }, damage: [{ dice: 3, type: 'slashing' }] });
+    await start({ participants: [{ ...WOLF, initiative: 30 }, BRANN], table });
+    await ok(player, 'dice.hand', { characterIds: [brannId] });
+    d20(5);
+    await endTurn();
+    await settled();
+    const prompt = of<{ requestId: string; creatureId: string }>(player, 'check.prompt').at(-1)!;
+    expect(prompt).toMatchObject({ creatureId: brannId });
+    expect((await sheet(brannId)).hp.current).toBe(20);
+    await ok(player, 'check.answer', { requestId: prompt.requestId, creatureId: brannId, typed: { total: 4 } });
+    await settled();
+    expect((await sheet(brannId)).hp.current).toBeLessThan(20);
+    await ok(player, 'dice.hand', { characterIds: [] });
+  });
+
   it('under suggest the DM rolls or types it, sees it first, and has the say on each part', async () => {
     const table = await always({ hindrance: { check: { kind: 'skill', skill: 'acrobatics', dc: 12 }, feet: 15 }, damage: [{ dice: 4 }] });
     await start({ participants: [{ ...WOLF, initiative: 30 }, BRANN], table });

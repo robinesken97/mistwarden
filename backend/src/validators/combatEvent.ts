@@ -189,12 +189,14 @@ const CombatDartsRequestSchema = z.object({
 /** `combat.request`: an attack on one target, saves of several, darts that hit by themselves, or a cast with none of these (healing, an effect, a cast only told). */
 export const CombatRequestSchema = z.discriminatedUnion('kind', [CombatAttackRequestSchema, CombatSaveRequestSchema, CombatHealRequestSchema, CombatEffectRequestSchema, CombatCastRequestSchema, CombatDartsRequestSchema]);
 
+const at = whole(0, FOLLOW_UPS_MAX - 1).optional();
 /** `combat.save`: a pending save answered (CombatSaveAnswer). */
 export const CombatSaveAnswerSchema = z.discriminatedUnion('choice', [
-  z.object({ eventId: id, tokenId: id, choice: z.literal('roll'), ability: ability.optional() }).strict(),
-  z.object({ eventId: id, tokenId: id, choice: z.literal('face'), face: whole(1, 20), ability: ability.optional() }).strict(),
-  z.object({ eventId: id, tokenId: id, choice: z.literal('typed'), ...typedRollFields, ability: ability.optional() }).strict(),
-  z.object({ eventId: id, tokenId: id, choice: z.literal('fail') }).strict(),
+  z.object({ eventId: id, tokenId: id, choice: z.literal('roll'), ability: ability.optional(), at }).strict(),
+  z.object({ eventId: id, tokenId: id, choice: z.literal('face'), face: whole(1, 20), ability: ability.optional(), at }).strict(),
+  z.object({ eventId: id, tokenId: id, choice: z.literal('typed'), ...typedRollFields, ability: ability.optional(), at }).strict(),
+  z.object({ eventId: id, tokenId: id, choice: z.literal('fail'), at }).strict(),
+  z.object({ eventId: id, tokenId: id, choice: z.literal('pass'), at }).strict(),
 ]);
 
 const versus = z.object({ types: z.array(z.string().min(1).max(40)).min(1).max(20), answer: z.boolean() }).strict();
@@ -438,6 +440,10 @@ export const CombatEventSchema = z.object({
   area: placedArea.extend({ mapId: id, damageType: damageType.optional() }).optional(),
   announced: announced.optional(),
   dmWindow: z.literal(true).optional(),
+  askedSaves: z.array(z.object({
+    tokenId: id, name, ability, dc: whole(1, 40), tags: z.array(z.string().max(60)).max(40).optional(),
+    answer: z.object({ choice: z.enum(['roll', 'face', 'typed', 'fail', 'pass']), face: whole(1, 20).optional(), total: typedRollFields.total.optional(), natural: typedRollFields.natural, by: z.object({ userId: id, role: z.enum(['GM', 'PLAYER']) }).strict() }).strict().optional(),
+  }).strict()).max(FOLLOW_UPS_MAX).optional(),
   offered: z.array(z.object({ name, spent: z.boolean(), option: name.optional() }).strict()).max(FOLLOW_UPS_MAX).optional(),
   onSuccess: z.object({ damage: z.enum(['half', 'none', 'full']), from: z.enum(['spell', 'area', 'gm', 'feature', 'default']) }).strict().optional(),
   options: z.array(name).max(METAMAGIC.length + 2).optional(),

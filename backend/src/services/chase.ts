@@ -61,6 +61,7 @@ import { addCombatants, endTurn, nextTurn, previousTurn, resendInitiativeState, 
 import { rollForGm } from './libraryTables';
 import { TableLimitError } from './randomTables';
 import { canMoveTokensNow, PAUSED_MOVE_REFUSAL } from './permissions';
+import { throwsRealDice } from './realDice';
 import { answerCheck, closeCheck, requestCheck, requestOpen, type AskedFor, type CheckResult } from './rollRequests';
 import { readMovers } from './creatureSpeeds';
 import { tire } from './sceneSaves';
@@ -289,7 +290,9 @@ async function due(w: Work, s: Omit<ChaseStep, 'id'>, by?: { actor: EconomyActor
   const made: ChaseStep = { id: randomUUID(), ...s };
   w.now.steps.push(made);
   const p = participantOf(w.now, s.for)!;
-  if (by?.typed || (w.mode === 'auto' && !w.byHand)) {
+  const { sheet, token } = castOf(w.cast, p);
+  // Rolled by who pressed for it, or asked of who throws the dice by hand (services/realDice.ts).
+  if (by?.typed || (w.mode === 'auto' && !w.byHand && !(await throwsRealDice(w.campaignId, { targetCharacterId: sheet?.id, targetTokenId: token?.id })))) {
     const result = await rolled(w, p, s.check!, s.dc ?? null, s.kind === 'escape' ? edgeOf(p) : undefined, by);
     if (result) return checkDone(w, made, result);
   }

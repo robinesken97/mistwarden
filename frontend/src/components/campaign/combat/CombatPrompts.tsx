@@ -70,11 +70,11 @@ function SavePrompt({ prompt, socket, atTable, onRefused }: { prompt: CombatSave
     setBusy(true);
     const done = await socket.answerSave(a);
     setBusy(false);
-    if (done.ok) useCombatEvents.getState().promptAnswered(a.eventId, a.tokenId);
+    if (done.ok) useCombatEvents.getState().promptAnswered(a.eventId, a.tokenId, prompt.at);
     else {
       onRefused?.(done.error);
       // Refused for good (the creature is gone, or the save was answered elsewhere): no event comes to close it, and it would stay in front of the next prompt.
-      if (/answered already|not yours to answer/.test(done.error)) useCombatEvents.getState().promptAnswered(a.eventId, a.tokenId);
+      if (/answered already|not yours to answer/.test(done.error)) useCombatEvents.getState().promptAnswered(a.eventId, a.tokenId, prompt.at);
     }
   };
   return <SavePromptCard prompt={prompt} event={event} token={token} bonusOf={save.bonus} diceOf={save.dice} atTable={atTable} realDice={!!characterId && realDice} busy={busy} onAnswer={(a) => void answer(a)} />;
@@ -86,7 +86,7 @@ export function CombatSavePrompts({ socket, automation, onRefused }: Props & { o
   const prompt = Object.values(useCombatEvents((s) => s.prompts))[0];
   if (!prompt) return null;
   return (
-    <TableNotice key={promptKey(prompt.eventId, prompt.tokenId)} data-save-prompt><SavePrompt prompt={prompt} socket={socket} atTable={automation?.dice === 'table'} onRefused={onRefused} /></TableNotice>
+    <TableNotice key={`${promptKey(prompt.eventId, prompt.tokenId)}:${prompt.at ?? ''}`} data-save-prompt><SavePrompt prompt={prompt} socket={socket} atTable={automation?.dice === 'table'} onRefused={onRefused} /></TableNotice>
   );
 }
 
@@ -130,14 +130,17 @@ export function GmCombatCards({ socket, automation }: Props) {
     return <>{undoing}<TableNotice data-combat-waiting data-tour={COMBAT_CARD}><Button variant="soft" className="w-full justify-between" onClick={() => setLater(new Set())}>{words}<ChevronUp aria-hidden="true" className="size-5 shrink-0 text-ink-secondary" /></Button></TableNotice></>;
   }
   const putAway = () => setLater(new Set(later).add(cardKey(event)));
+  // A hit may ask several saves, one after the other: a press means the one on the card, never the next.
+  const at = event.askedSaves?.findIndex((s) => !s.answer) ?? -1;
+  const ofHit = at >= 0;
+  const answer = (choice: 'roll' | 'pass') => (tokenId: string) => void act(socket.answerSave({ eventId: event.id, tokenId, choice, ...(ofHit && { at }) }));
   return (
     <>{undoing}<TableNotice key={cardKey(event)} data-combat-card data-tour={cn(COMBAT_CARD, event.stage === 'resolved' && ATTACK_RESULT)}>
       {event.stage === 'resolved' || event.stage === 'applied'
         ? <ResultCard event={event} effectsMode={automation?.effects ?? 'suggest'} busy={busy} onApply={() => void act(socket.applyCombatEvent(event.id))} onDone={() => close(event.id)} onUndo={undo(event.id)} onSpare={spare(event.id)} onLater={putAway} />
         : waiting.includes(event) ? <WaitingHitCard event={event} busy={busy} onLater={putAway} onResolve={() => void act(socket.resolveCombatEvent(event.id))} />
         : (
-          <SavesCard event={event} busy={busy} onLater={putAway} onSpare={spare(event.id)} onResolve={() => void act(socket.resolveCombatEvent(event.id))}
-            onRoll={(tokenId) => void act(socket.answerSave({ eventId: event.id, tokenId, choice: 'roll' }))} />
+          <SavesCard event={event} busy={busy} onLater={putAway} onSpare={spare(event.id)} onResolve={() => (ofHit ? answer('roll')(event.askedSaves![at].tokenId) : void act(socket.resolveCombatEvent(event.id)))} onRoll={answer('roll')} onPass={answer('pass')} />
         )}
     </TableNotice></>
   );

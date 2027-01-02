@@ -18,7 +18,7 @@
  * Checked for each player and the spectator:
  * - every event, and every field path of every payload, is on that role's allowlist (ALLOWED below): a new event or
  *   field fails here until it is listed, so it is looked at before it reaches a player;
- * - no NPC Armor Class or DC while `playersSeeTargetNumbers` is off (the DC only on their own save), both once it is on;
+ * - no NPC Armor Class or DC while `playersSeeTargetNumbers` is off, their own save's included, both once it is on;
  *   never an NPC's save bonus or hit points (its bar is off);
  * - never a hidden token's name, token id or sheet; never an NPC sheet's id or own name;
  * - no secret event, no secret roll, no `trigger.fired` / `trigger.resolved` (the GM's open trigger cards,
@@ -513,8 +513,8 @@ const isTriggerSave = ([event, payload]: [string, unknown]) =>
 
 /** `shownSave`: the save made while players were shown the target numbers. `fear`: Alice's own spell. */
 const made = { secretEvent: '', openNpcAttack: '', playerAttack: '', fireball: '', shieldAttack: '', gmSecretRoll: '', aliceSecretRoll: '', shownSave: '', fear: '' };
-/** The only events a member is told the DC of once the numbers are off again: the one told while they were on, their own save and their own spell. */
-const dcTo = (who: Member) => [made.shownSave, ...(who === 'alice' || who === 'bob' ? [made.fireball] : []), ...(who === 'alice' ? [made.fear] : [])].sort();
+/** The only events a member is told the DC of once the numbers are off again: the one told while they were on, and their own spell. */
+const dcTo = (who: Member) => [made.shownSave, ...(who === 'alice' ? [made.fear] : [])].sort();
 /** Each member's emits up to the end of the switch-off stretch, the reload included. */
 const firstStretch = {} as Record<Who, Array<[string, unknown]>>;
 
@@ -686,15 +686,14 @@ describe('a session with playersSeeTargetNumbers off', () => {
     expect(outsideAllowlist(firstStretch[who], ALLOWED(false)[who])).toEqual([]);
   });
 
-  it.each(MEMBERS)('%s receives no NPC Armor Class, save bonus, hit points or hidden creature; the DC only on their own save', (who) => {
+  it.each(MEMBERS)('%s receives no NPC Armor Class, DC, save bonus, hit points or hidden creature', (who) => {
     const all = sweepText(who);
     for (const forms of [AC_FORMS, SAVE_FORMS, HP_FORMS, HIDDEN_FORMS]) expect(found(all, forms)).toEqual([]);
     expect(all).not.toContain(hiddenSheetId);
     expect(all).not.toContain(NPC_NAME);
     expect(all).not.toContain(npcId);
     expect(all).not.toContain(PROSE);
-    if (who === 'carl' || who === 'spec') expect(found(all, DC_FORMS)).toEqual([]);
-    else expect(found(all, DC_FORMS)).not.toEqual([]);
+    expect(found(all, DC_FORMS)).toEqual([]);
   });
 
   it.each(MEMBERS)('%s receives no secret event, no secret roll but their own, and no GM-only trigger data', (who) => {
@@ -11357,6 +11356,75 @@ describe('what follows a creature\'s hit, one by a creature the players are not 
     // Its effect is named after the condition, as the table sees it, never after the action.
     const effects = acted[who].flatMap(([e, p]) => (e === 'effects.state' ? (p as { effects: Array<{ effect: { name: string } }> }).effects.map((x) => x.effect.name) : []));
     expect([...new Set(effects)].every((name) => ['Grappled', 'Poisoned'].includes(name))).toBe(true);
+  });
+});
+
+/**
+ * Bob rolls real dice, so the saves the app would roll for him are asked (services/realDice.ts): the one in the orc's hit waits with its
+ * event, the one at his turn's end comes as a check's prompt. Both prompts are his and the GM's alone, every DC the GM's; that his
+ * save is open goes where the save itself goes. What is hidden from him, a secret hit's save and a hidden effect's, asks him nothing.
+ */
+describe('the saves a player with real dice is asked for, one of a secret hit and one of a hidden effect', () => {
+  const JAB = `Barbed jab ${runId}`;
+  const DRAIN = `Slow rot ${runId}`;
+  const KEPT = `Unseen rot ${runId}`;
+  const ASK_FORMS: Forms = { askedSaves: /askedSaves/, 'its words': /saving throw, DC/, 'a DC': /"dc":(?:26|27)\b|DC (?:26|27)\b/, 'the prompt of a hit': /"at":0/, 'who waits for it': /byApp/ };
+  const hit = `Melee Weapon Attack: +5 to hit, reach 5 ft., one target. Hit: 7 (1d8 + 3) piercing damage. If the target is a creature, it must succeed on a DC 26 Constitution saving throw or be poisoned for 1 minute.`;
+  const rots = (name: string) => ({ name, source: { kind: 'feature', name }, modifiers: [{ kind: 'condition', condition: 'poisoned' }], hooks: [{ at: 'turnEnd', of: 'target', action: { save: { ability: 'con', dc: 27 }, onSuccess: 'end' } }] });
+  const asked = {} as Record<Who, Array<[string, unknown]>>;
+  const made = { jab: '', secret: '' };
+  let bobBefore: object = {};
+  const prompts = (who: Who, event: string) => asked[who].filter(([e]) => e === event);
+
+  beforeAll(async () => {
+    bobBefore = (await prisma.character.findUniqueOrThrow({ where: { id: bobPcId } })).data as object;
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, statBlock: { ...block, actions: [{ name: JAB, description: hit }] } } : t))), lightingEnabled: false, wallSegments: toJson([]) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'auto', attackDamage: 'suggest', reactions: 'manual' } } });
+    expect(await ask('bob', 'dice.hand', { characterIds: [bobPcId] })).toMatchObject({ ok: true });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    made.jab = (await ask('gm', 'combat.request', attack('orc', 'bob', 300, { weapon: { name: JAB } }))).eventId!;
+    await until(() => last('gm', made.jab)?.targets[0].pending === true, 'the save of the hit to wait');
+    made.secret = (await ask('gm', 'combat.request', attack('orc', 'bob', 300, { weapon: { name: JAB }, secret: true }))).eventId!;
+    await until(() => last('gm', made.secret)?.stage === 'applied', 'the secret hit applied');
+    for (const [name, hidden] of [[DRAIN, false], [KEPT, true]] as const) expect(await ask('gm', 'effect.apply', { targets: [{ tokenId: 'bob' }], effect: rots(name), ...(hidden && { hidden }) })).toMatchObject({ ok: true });
+    for (const row of (await prisma.activeEffect.findMany({ where: { campaignId } })).filter((r) => [DRAIN, KEPT].includes((r.effect as { name: string }).name))) {
+      const effect = row.effect as unknown as Parameters<typeof runHook>[2]['effect'];
+      await runHook(getSocketInstance(), campaignId, { row, effect, hook: effect.hooks![0] });
+    }
+    await until(() => heard.bob.some(([e]) => e === 'check.prompt'), 'the prompt of the turn\'s save');
+    await barrier();
+    for (const who of WHO) asked[who] = [...heard[who]];
+  });
+
+  afterAll(async () => {
+    const [, prompt] = prompts('bob', 'check.prompt')[0] as [string, { requestId: string }];
+    await ask('gm', 'check.close', { requestId: prompt.requestId, withdraw: true });
+    await ask('gm', 'combat.save', { eventId: made.jab, tokenId: 'bob', choice: 'pass' });
+    await ask('bob', 'dice.hand', { characterIds: [] });
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.character.update({ where: { id: bobPcId }, data: { data: bobBefore } });
+  });
+
+  it('tells the GM all of it, so the checks below are meaningful', () => {
+    expect(found(JSON.stringify(asked.gm), ASK_FORMS)).toEqual(every(ASK_FORMS));
+    expect(last('gm', made.jab)).toMatchObject({ stage: 'rolled', askedSaves: [{ name: JAB, dc: 26 }] });
+  });
+
+  it('asks Bob twice, once for the hit and once for the turn, and never of what is hidden', () => {
+    expect(prompts('bob', 'combat.save.prompt').map(([, p]) => p)).toEqual([expect.objectContaining({ eventId: made.jab, ability: 'con', dc: null })]);
+    expect(prompts('bob', 'check.prompt').map(([, p]) => (p as { label: string }).label)).toEqual([expect.stringContaining(DRAIN)]);
+    expect(prompts('bob', 'check.prompt')[0][1]).not.toHaveProperty('dc');
+    expect(JSON.stringify(asked.bob)).not.toContain(KEPT);
+    expect(JSON.stringify(asked.bob)).not.toMatch(/askedSaves|byApp|"dc":26\b|DC 26\b/);
+  });
+
+  it.each(MEMBERS.filter((who) => who !== 'bob'))('%s gets no prompt, no DC and nothing of what asks; that the save is open only with the save itself', (who) => {
+    expect(prompts(who, 'combat.save.prompt').concat(prompts(who, 'check.prompt'), prompts(who, 'check.state'))).toEqual([]);
+    expect(found(JSON.stringify(asked[who]), ASK_FORMS)).toEqual([]);
+    expect(JSON.stringify(asked[who])).not.toContain(KEPT);
+    for (const event of combatEvents(asked[who], made.jab)) expect(event).not.toHaveProperty('askedSaves');
   });
 });
 

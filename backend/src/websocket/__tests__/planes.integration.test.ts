@@ -265,3 +265,31 @@ describe('what a move costs', () => {
     expect(maps()).toBe(1);
   });
 });
+
+describe('a taken place', () => {
+  /** An invisible creature stands where Aldra comes back. */
+  const stands = async (id: string, over: object) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).map((t) => (t.id === id ? { ...t, ...over } : t))) } });
+  const sharing = () => gmLines().filter((t) => t.includes('stand on the same place'));
+
+  it('a player character nobody sees is no reason to land on it: its token says neither who plays it nor its side', async () => {
+    const done = await apply('etherealness', 'pc');
+    await until(async () => (await token('pc')).layer === 'spirit');
+    await stands('bob', { position: { x: 1, y: 1 }, controlledBy: null, disposition: null, conditions: ['Invisible'] });
+    await ask('gm', 'effect.end', { id: done.applied[0] });
+    await until(async () => (await token('pc')).layer === 'token');
+    expect((await token('pc')).position).not.toEqual({ x: 1, y: 1 });
+    expect(sharing()).toEqual([]);
+  });
+
+  it('back on the place of a hidden creature: one line to the DMs alone names both', async () => {
+    const done = await apply('etherealness', 'pc');
+    await until(async () => (await token('pc')).layer === 'spirit');
+    await stands('orc', { position: { x: 1, y: 1 }, visible: false });
+    await ask('gm', 'effect.end', { id: done.applied[0] });
+    await until(() => sharing().length > 0);
+    expect((await token('pc')).position).toEqual({ x: 1, y: 1 });
+    expect(sharing()).toEqual(['Etherealness: Aldra and Orc stand on the same place now. Move one of them, or leave it.']);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(JSON.stringify(heard.alice.concat(heard.bob))).not.toMatch(/Orc.{0,40}same place|same place/);
+  });
+});

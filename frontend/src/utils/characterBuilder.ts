@@ -566,6 +566,10 @@ export function previewBuild(state: BuilderState, ctx: BuildContext): { sheet?: 
 /** A spell lesson of the species, a feat or the class with its subclass (`key`: owner and feature, numbered from the second time on). */
 export type Lesson = LearnOffer & { key: string; owner: string; from: 'species' | 'feat' | 'class' };
 
+/** How many spells of 1st level and higher a wizard's book holds from its class levels (SRD 5.1, Wizard: Your Spellbook); undefined for another class. */
+export const spellbookSize = (className: string, level: number): number | undefined =>
+  className.trim().toLowerCase() === 'wizard' ? 6 + 2 * (level - 1) : undefined;
+
 /** What a lesson teaches: the cantrips it gives outright and, up to its count, the spells picked for it. */
 export function lessonSpells(lesson: Lesson, state: BuilderState): BuilderState['spells'] {
   const picked = (lesson.pick ? (state.lessons?.[lesson.key]?.spells ?? []).slice(0, lesson.pick.count) : [])

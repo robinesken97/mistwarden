@@ -6,7 +6,7 @@
  */
 
 import { createContext, useContext } from 'react';
-import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query';
+import { QueryClient, QueryClientContext, useQuery, type UseQueryResult } from '@tanstack/react-query';
 import api from '@/services/api';
 import type { CharacterOptions } from '@/types/characterOptions';
 import type { HeldEntries } from '@/types/dmOnly';
@@ -25,13 +25,16 @@ export const heldEntriesQuery = (characterId: string) => ({
   retry: false,
 });
 
-/** `characterId`: the sheet's, where the component asking is the one that provides it. */
-export function useHeldEntries(characterId?: string | null): HeldEntries | undefined {
+/** The read itself, for a window that has to know whether it is through. `characterId`: as useHeldEntries. */
+export function useHeldEntriesRead(characterId?: string | null): UseQueryResult<HeldEntries> {
   const provided = useContext(SheetCharacterContext);
   const client = useContext(QueryClientContext);
   const id = characterId === undefined ? provided : characterId;
-  return useQuery({ ...heldEntriesQuery(id ?? ''), enabled: !!client && !!id }, client ?? NO_CLIENT).data;
+  return useQuery({ ...heldEntriesQuery(id ?? ''), enabled: !!client && !!id }, client ?? NO_CLIENT);
 }
+
+/** `characterId`: the sheet's, where the component asking is the one that provides it. */
+export const useHeldEntries = (characterId?: string | null): HeldEntries | undefined => useHeldEntriesRead(characterId).data;
 
 type Named = { name: string; className?: string; versions?: Array<{ id: string }> };
 /** A subclass is told apart by its class too. */

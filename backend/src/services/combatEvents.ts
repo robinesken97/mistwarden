@@ -184,12 +184,13 @@ import { landsOn, markUndoable, noteReaction, recordApplied, recordSpent } from 
 import { applyEffect, campaignEffectsMode, endRows, nameKept, seenBy, sendEffectsState, sentToItsPlayers, sentTokenHp, shownToItsPlayers, takeBackCastEffect, termsReadBy, type EffectMember, type Seen, type WithinApply } from './effects';
 import { hpMaxBonuses, sheetIdsSentTo, sheetReadByAll, sheetReadRule, withinMaximum } from './sheetHp';
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
+import { playersSeeNumbers } from './mapAreas';
 import { say } from './featureTurn';
 import { memberSent, ownDiceReaders } from './forcedMove';
-import { againstSent, anyReads, bestSaveAbility, coverGiven, d20Ruling, effectsOn, holdersSavedAgainst, playerController, readersSent, rollRowSave, saveRoller, saveTags, skillCheck, tellDiceKept, tellModeKept, type SaveTags } from './effectClock';
+import { againstSent, anyReads, askerTags, bestSaveAbility, coverGiven, d20Ruling, effectsOn, holdersSavedAgainst, playerController, readersSent, rollRowSave, saveRoller, saveTags, skillCheck, tellDiceKept, tellModeKept, type SaveTags } from './effectClock';
 import { promptBluntedCritical } from './eventPrompts';
 import { markUsedOn, tellMarks, usedOnBefore } from './oncePerTarget';
-import { attackerModifiers, bluntingOf, hitBefore, isDead, isMeleeAttack, noteHit, offerFollowUps, onNaturalOne, proposeFollowUps, putFollowUpsOn, reachSeconds, saveReaders, tellBluntKept, withPlainDamage } from './hitFollowUps';
+import { attackerModifiers, bluntingOf, hitBefore, isDead, isMeleeAttack, noteHit, offerFollowUps, onNaturalOne, proposeFollowUps, putFollowUpsOn, reachSeconds, savesToAsk, saveReaders, tellBluntKept, withPlainDamage } from './hitFollowUps';
 import { canControlToken, canReadMap } from './permissions';
 import { transformable, transformLeftOut } from './castForms';
 import { hinderedBy } from './spellHinder';
@@ -2468,14 +2469,17 @@ async function saveDamage(campaignId: string, event: CombatEvent, target: Combat
 /** The prompt card of a pending save, to the creature's player and the GMs, each as they may read it. */
 async function promptSave(io: Server, campaignId: string, event: CombatEvent, target: CombatTarget, tokens: readonly Token[]): Promise<void> {
   const token = tokens.find((t) => t.id === target.creature.tokenId);
-  if (!token || event.against?.kind !== 'dc') return;
+  if (!token || !(event.against?.kind === 'dc' || event.askedSaves?.some((s) => !s.answer))) return;
   const prompt = await promptOf(campaignId, event, target, token);
   await emitToTokenPeople(io, campaignId, [token], 'combat.save.prompt', prompt);
 }
 
 /** The prompt as the creature's player and as a GM is sent it. */
 async function promptOf(campaignId: string, event: CombatEvent, target: CombatTarget, token: Token): Promise<(role: string | undefined) => CombatSavePrompt> {
-  const against = event.against?.kind === 'dc' ? event.against : null;
+  const at = event.askedSaves?.findIndex((s) => !s.answer) ?? -1;
+  const ofHit = event.askedSaves?.[at];
+  const numbers = await playersSeeNumbers(prisma, campaignId);
+  const against: { ability: AbilityKey; dc: number; abilities?: AbilityKey[] } | null = event.against?.kind === 'dc' ? event.against : ofHit ?? null;
   // Who asks, by a name the creature's player may know: a creature they are not sent is unknown, and what it casts with it.
   const known = !event.actor || (!!token.controlledBy && await sentToItsPlayers(campaignId, token, event.actor.tokenId));
   const byFor = (role: string | undefined) => event.actor && (role === 'GM' ? event.actor.realName ?? event.actor.name : known ? event.actor.name : UNKNOWN_CREATURE);
@@ -2486,7 +2490,8 @@ async function promptOf(campaignId: string, event: CombatEvent, target: CombatTa
   // A secret event's prompt is the player's all the same: nothing of the caster's feature there, as of its tags.
   const disadvantage = target.disadvantage ?? (event.secret ? undefined : await spellHinder(campaignId, event, token, told, false));
   if (token.characterId) {
-    const tags = await saveTagsFor(campaignId, event, token, told, false);
+    const tags: SaveTags = !ofHit ? await saveTagsFor(campaignId, event, token, told, false)
+      : { ...Object.fromEntries((ofHit.tags ?? []).map((t) => [t, true])), ...(known && event.actor && await askerTags(campaignId, { targetCharacterId: token.characterId, targetTokenId: token.id }, [event.actor.tokenId], () => true)) };
     const saddle = event.feature?.unseat ? await saddleAdvantage(campaignId, token) : undefined;
     const more = [...(disadvantage ? [{ label: disadvantage, effect: 'dis' as const }] : []), ...(saddle ? [{ label: saddle, effect: 'adv' as const }] : [])];
     for (const ability of against?.abilities ?? [against?.ability ?? 'dex']) {
@@ -2498,7 +2503,7 @@ async function promptOf(campaignId: string, event: CombatEvent, target: CombatTa
   }
   return (role) => ({
     eventId: event.id, tokenId: target.creature.tokenId, mapId: target.creature.mapId, name: target.creature.name,
-    ability: against?.ability ?? 'dex', ...(against?.abilities && { abilities: against.abilities }), dc: against?.dc ?? null, by: byFor(role), spell: (role === 'GM' || known) && event.spell ? event.spell.name : null, ...((role === 'GM' || known) && event.feature && { feature: event.feature.name }), ...((role === 'GM' || (known && event.actor?.name !== UNKNOWN_CREATURE)) && event.action && { action: event.action.name }),
+    ability: against?.ability ?? 'dex', ...(against?.abilities && { abilities: against.abilities }), dc: role === 'GM' || numbers ? against?.dc ?? null : null, by: byFor(role), spell: (role === 'GM' || known) && event.spell ? event.spell.name : null, ...((role === 'GM' || known) && event.feature && { feature: event.feature.name }), ...((role === 'GM' || (known && event.actor?.name !== UNKNOWN_CREATURE)) && (event.action ?? (ofHit && event.weapon)) && { action: (event.action ?? event.weapon!).name }), ...(ofHit && { at }),
     // That the save has disadvantage is the player's to know: they may roll it at the table.
     ...(disadvantage && { disadvantage: role === 'GM' || known ? disadvantage : UNKNOWN_CREATURE }),
     ...(Object.keys(dice).length > 0 && { dice }),
@@ -2532,16 +2537,55 @@ export async function goOnAfterOffer(io: Server, card: ReactionOffer, answer: (c
   });
 }
 
+/** A hit's follow-ups ask a save of a creature whose player throws the dice by hand: the event waits for it with all that follows, as an event of saves does. False where none is asked. */
+async function askFollowUpSaves(io: Server, campaignId: string, event: CombatEvent, mode: Awaited<ReturnType<typeof campaignEffectsMode>>): Promise<boolean> {
+  const asked = await savesToAsk(campaignId, event, mode).catch((err) => { logger.warn('combat event: no save asked', { err, campaignId, eventId: event.id }); return []; });
+  if (asked.length === 0) return false;
+  event.askedSaves = asked;
+  event.targets[0].pending = true;
+  event.stage = 'rolled';
+  await storeEvent(campaignId, event);
+  await promptSave(io, campaignId, event, event.targets[0], await eventTokens(campaignId, event));
+  await sendCombatEvent(io, campaignId, event);
+  return true;
+}
+
+/** One such save answered: the next one is asked, or the hit goes on with what follows it. */
+async function answerFollowUpSave(io: Server, member: CombatMember, event: CombatEvent, answer: CombatSaveAnswer): Promise<CombatOutcomeOf> {
+  const { campaignId } = member;
+  const at = event.askedSaves?.findIndex((s) => !s.answer) ?? -1;
+  const save = event.askedSaves?.[at];
+  if (!save || (answer.at !== undefined && answer.at !== at)) return refuse('That save is answered already');
+  if (answer.choice === 'pass' && member.role !== 'GM') return refuse('Only the DM can skip the save');
+  if ('ability' in answer && answer.ability && answer.ability !== save.ability) return refuse('That save is not made with that ability');
+  save.answer = {
+    choice: answer.choice, by: { userId: member.userId, role: member.role === 'GM' ? 'GM' : 'PLAYER' },
+    ...(answer.choice === 'face' && { face: answer.face }), ...(answer.choice === 'typed' && { total: answer.total, ...(answer.natural && { natural: answer.natural }) }),
+  };
+  const [target] = event.targets;
+  if (event.askedSaves!.every((s) => s.answer)) {
+    delete target.pending;
+    await settle(io, campaignId, event);
+    return { ok: true };
+  }
+  await storeEvent(campaignId, event);
+  await promptSave(io, campaignId, event, target, await eventTokens(campaignId, event));
+  await sendCombatEvent(io, campaignId, event);
+  return { ok: true };
+}
+
 /** Close an event: `resolved`, then applied at once where the campaign's `effects` automation is `auto` (#392) and the GM acts, or where its `playerResults` says so for a player's. */
-async function settle(io: Server, campaignId: string, event: CombatEvent): Promise<void> {
-  event.stage = 'resolved';
+async function settle(io: Server, campaignId: string, event: CombatEvent, /** The DM resolves it: the app rolls what would be asked. */ atOnce = false): Promise<void> {
   delete event.awaitsDamage;
   delete event.hit;
   const mode = await campaignEffectsMode(campaignId);
+  if (!atOnce && !event.askedSaves && (await askFollowUpSaves(io, campaignId, event, mode))) return;
+  event.stage = 'resolved';
   // After the reaction window (every path passes here once), so a hit a Shield turned into a miss gets no effect.
   // The new form of a transforming spell is chosen by hand in any mode, so its targets are always kept.
   if (mode !== 'manual' || transformSpell(event.spell?.name)) await proposeSpellEffect(campaignId, event).catch((err) => logger.warn('combat event effect not proposed', { err, campaignId, eventId: event.id }));
   await proposeFollowUps(io, campaignId, event, mode).catch((err) => logger.warn('combat event follow-ups not worked out', { err, campaignId, eventId: event.id }));
+  delete event.askedSaves;
   // A miss made a hit later settles again: who was attacked is not asked twice.
   const asked = event.targetAsked === true;
   if (event.against?.kind === 'ac') event.targetAsked = true;
@@ -4742,7 +4786,7 @@ async function castingAbilityOf(campaignId: string, caster: Token, spell: Combat
   return sheetSpellAbility(await castingSheet(campaignId, sheet.data, spell && { name: spell.name, ...(spell.id && { id: spell.id }) })) ?? null;
 }
 
-/** The save of who attacks against its attack made on the nearest creature: null where it failed. One immune, or safe from it already in a way its player is not told, is as one that saved. */
+/** The save of who attacks against its attack made on the nearest creature: null where it failed. Rolled by the app with real dice too: the event is locked meanwhile. One immune, or safe from it already in a way its player is not told, is as one that saved. */
 async function savesFromDivert(io: Server, campaignId: string, event: CombatEvent, { hook, name, attacker, holder, dc, userId }: { hook: Extract<ReactionHook, { to: 'nearest' }>; name: string; attacker: Token; holder: Token; dc: number; userId: string }): Promise<{ rollId?: string } | null> {
   const who = { characterId: attacker.characterId ?? null, tokenId: attacker.id };
   const user = holder.characterId;
@@ -4816,7 +4860,7 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
       add(event, { ...(roll && roll.result >= 10 + level ? { cancels: true } : { failed: true }), ...(roll && { rollId: roll.id }) });
     }
   } else if (hook.on === 'castSpell' && hook.do === 'save') {
-    // The caster saves, or the spell fails. The roll's label names neither the reaction nor who took it: all who read it are not sent both.
+    // The caster saves, or the spell fails. Rolled by the app with real dice too: the event is locked meanwhile. The roll's label names neither the reaction nor who took it: all who read it are not sent both.
     const saved = await rollRowSave(io, campaignId, casterRow, asked!, 'Save', dc, undefined, { askers: [token.id], ...(await saveReaders(campaignId, event, caster!)) });
     const failed = saved?.passed === false;
     // shortcut: of a spell of several attacks the later ones at the same creature still count; read the group here if a table misses it.
@@ -5006,6 +5050,8 @@ export async function answerSave(io: Server, member: CombatMember, answer: Comba
     if (!target.pending) return refuse('That save is answered already');
     const inApp = answer.choice === 'face' ? await typedRefusal(member.campaignId) : null;
     if (inApp) return refuse(inApp);
+    if (event.against?.kind === 'ac') return answerFollowUpSave(io, member, event, answer);
+    if (answer.choice === 'pass') return refuse('That save is rolled, or it fails');
     const against = event.against?.kind === 'dc' ? event.against : null;
     if (answer.choice !== 'fail' && answer.ability && !(against?.abilities ?? [against?.ability]).includes(answer.ability)) return refuse('That save is not made with that ability');
     if (answer.choice === 'fail') {
@@ -5299,10 +5345,16 @@ export async function resolveNow(io: Server, member: CombatMember, eventId: stri
       for (const card of eventOffers(member.campaignId, eventId)) await endOffer(io, card.id, 'skip', 'dm');
       const problem = event.hit ? await damageWaitingHit(io, member, event) : null;
       if (problem) logger.warn('combat event resolved without damage', { campaignId: member.campaignId, eventId, problem });
-      await settle(io, member.campaignId, event);
+      await settle(io, member.campaignId, event, true);
       return problem ? refuse(problem) : { ok: true };
     }
     if (event.stage !== 'rolled') return refuse('That event is resolved already');
+    if (event.askedSaves) {
+      // Those answered stand; the app rolls the rest.
+      delete event.targets[0].pending;
+      await settle(io, member.campaignId, event, true);
+      return { ok: true };
+    }
     const tokens = await eventTokens(member.campaignId, event);
     const audience = await audiences(member.campaignId, event);
     for (const target of event.targets.filter((t) => t.pending)) {

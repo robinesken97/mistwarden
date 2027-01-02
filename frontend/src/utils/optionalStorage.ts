@@ -22,6 +22,14 @@ export const optionalStorage = {
       // Refused or full: the choice lasts as long as the page.
     }
   },
+  /** The names of all that is kept; none where the storage is refused. */
+  keys(): string[] {
+    try {
+      return Array.from({ length: window.localStorage.length }, (_, i) => window.localStorage.key(i)).filter((k) => k !== null);
+    } catch {
+      return [];
+    }
+  },
   // Mistwarden, 2026-11-28: the guided tour forgets its place as it ends.
   removeItem(key: string): void {
     try {

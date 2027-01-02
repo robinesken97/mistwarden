@@ -53,10 +53,10 @@ export async function partyCharacters(campaignId: string, tokens: readonly Token
 }
 
 /** The sides that who is sent a token hangs on: those of invisible creatures whose token does not say it. Mostly none, and nothing is read. */
-export async function sidesForSight(campaignId: () => Promise<string | undefined>, tokens: readonly Token[]): Promise<Map<string, Side>> {
+export async function sidesForSight(campaignId: () => Promise<string | undefined>, tokens: readonly Token[], db: Db = prisma): Promise<Map<string, Side>> {
   const asked = tokens.filter((t) => isInvisibleToken(t) && sideKnown(t) === null);
   const id = asked.length > 0 ? await campaignId() : undefined;
-  return id ? sidesOf(id, asked) : new Map();
+  return id ? sidesOf(id, asked, db) : new Map();
 }
 
 /**

@@ -23,6 +23,7 @@
 import { useContext, useEffect } from 'react';
 import { AuthContext } from '@/contexts/AuthContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
+import { useTellHandDice } from '@/components/sheet/useSheetView';
 import { forget, keep, useHidden } from '@/components/sheet/tab-sheet/hiding';
 import { NOTHING_BEFORE, useBeforeFight } from '@/stores/beforeFightStore';
 import { useCombatEvents } from '@/stores/combatEventsStore';
@@ -41,6 +42,7 @@ export const AREA_MOMENT_MS = 1500;
 
 export function useCombatEventsSync(campaignId: string | undefined) {
   const { socket, joinedEpoch } = useWebSocket();
+  useTellHandDice(socket, joinedEpoch);
 
   useEffect(() => {
     const store = useCombatEvents.getState;

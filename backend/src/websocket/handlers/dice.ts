@@ -1,5 +1,5 @@
 // ============================================
-// Dice handlers: dice.roll, dice.clearHistory
+// Dice handlers: dice.roll, dice.hand, dice.clearHistory
 // ============================================
 
 import { Server } from 'socket.io';
@@ -11,7 +11,7 @@ import { withinCeiling } from '../shared';
 import { bestEffort } from '../utils';
 import { rollForMember } from '../../services/dice';
 import { controlsCharacter, fireShot, offerShot, type ItemActor } from '../../services/itemUse';
-import { DiceRollSchema } from '../../validators/dice';
+import { DiceHandSchema, DiceRollSchema } from '../../validators/dice';
 import { spendRefusal } from '../../utils/featureSpend';
 import { canRollDice } from '../../services/permissions';
 import { ackFrom, refuseRequest } from '../ack';
@@ -80,6 +80,20 @@ export function registerDiceHandlers(io: Server, socket: AuthenticatedSocket): v
       logger.error('dice.roll failed', { err: error });
       refuse(error instanceof DiceParserError ? `Dice roll failed: ${error.message}` : 'Failed to roll dice');
     }
+  });
+
+  /**
+   * DICE.HAND - the characters whose sheet has Roll real dice on here, all of them each time (services/realDice.ts). Sent as the
+   * page joins and with each change; told to nobody. One that is not this member's to play counts for nothing.
+   */
+  socket.on('dice.hand', (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    if (!socket.campaignId) return refuseRequest(socket, ack, 'Not authenticated to a campaign');
+    if (!withinCeiling(socket, 'dice.hand', ack)) return;
+    const parsed = DiceHandSchema.safeParse(data);
+    if (!parsed.success) return refuseRequest(socket, ack, 'characterIds must be a list of ids');
+    socket.handDice = new Set(parsed.data.characterIds);
+    ack?.({ ok: true });
   });
 
   /**

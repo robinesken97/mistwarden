@@ -4,7 +4,7 @@
 // Auto-dismisses after timeout
 // ============================================
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useMotionExit } from '@/utils/motion';
@@ -25,21 +25,29 @@ const TOAST_KIND: Record<ToastType, [typeof Info, string]> = {
 };
 
 /** A notice as a card of the table's family: only its symbol carries the kind's colour. One look for this toast and ToastContainer's. */
-export function ToastFace({ type, message, action, onClose, closeLabel }: { type: ToastType; message: string; /** One button beside the words; the press also closes the notice. */ action?: { label: string; onClick: () => void }; onClose: () => void; closeLabel: string }) {
+export function ToastFace({ type, message, action, onClose, closeLabel }: { type: ToastType; message: string; /** One button beside the words; the press also closes the notice, unless it `waits` (ToastContext). */ action?: { label: string; onClick: () => void | Promise<void>; waits?: true }; onClose: () => void; closeLabel: string }) {
   const [Icon, tone] = TOAST_KIND[type] ?? TOAST_KIND.info;
+  const [busy, setBusy] = useState(false);
+  const act = () => {
+    if (!action!.waits) { onClose(); void action!.onClick(); return; }
+    setBusy(true);
+    void Promise.resolve(action!.onClick()).finally(() => setBusy(false));
+  };
   // A notice is a sentence, whoever wrote it: many of the server's refusals come without a period.
   const words = message && asSentence(message);
   return (
-    <div role="alert" aria-live="assertive" aria-atomic="true" className={cn(TABLE_CARD, 'flex min-h-13 min-w-[min(22.5rem,100%)] max-w-full items-center gap-3 py-1 pr-1 pl-4 text-ink')}>
+    // One line, or two, is as tall as the top cards' row (52 px with its border); a phone's with a button has 12 px round the button and covers the card behind it.
+    <div role="alert" aria-live="assertive" aria-atomic="true" className={cn(TABLE_CARD, 'flex min-h-13 min-w-[min(22.5rem,100%)] max-w-full items-center gap-3 py-[0.1875rem] pr-[0.1875rem] pl-4 text-ink', action && 'max-sm:py-3')}>
       <Icon data-tone={type} className={cn('size-5 shrink-0', tone)} aria-hidden="true" />
       {action ? (
-        // Beside the words where they keep 12 rem, else under them (a phone).
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3 py-3">
-          <p className="min-w-48 flex-1 text-sm wrap-break-word [text-box:trim-both_cap_alphabetic]">{words}</p>
-          <Button variant="soft" className="shrink-0" onClick={() => { onClose(); action.onClick(); }}>{action.label}</Button>
+        // Beside the words where they keep 8 rem, else under them (a phone).
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2.5 py-0.5">
+          <p className="min-w-32 flex-1 text-sm text-balance wrap-break-word">{words}</p>
+          {/* 36 px tall from 640 on, also where a page asks for 44 on touch: 8 px to the card's edge, the press area stays 44. */}
+          <Button variant="soft" className="-my-0.5 shrink-0 sm:h-9 sm:min-h-0! sm:touch-hit" disabled={busy} onClick={act}>{action.label}</Button>
         </div>
-      ) : <p className="min-w-0 flex-1 text-sm wrap-break-word">{words}</p>}
-      <button type="button" onClick={onClose} aria-label={closeLabel} className="touch-target inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand">
+      ) : <p className="min-w-0 flex-1 text-sm text-balance wrap-break-word">{words}</p>}
+      <button type="button" onClick={onClose} aria-label={closeLabel} className={cn('touch-target inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand', action && '-ml-2')}>
         <X className="size-5" aria-hidden="true" />
       </button>
     </div>
@@ -53,7 +61,7 @@ export interface ToastProps {
   onClose: () => void;
   show: boolean;
   /** One button beside the words. */
-  action?: { label: string; onClick: () => void };
+  action?: { label: string; onClick: () => void | Promise<void>; waits?: true };
 }
 
 export default function Toast({
@@ -109,8 +117,6 @@ export default function Toast({
 // ============================================
 // Toast Hook for Easy Usage
 // ============================================
-
-import { useState, useCallback } from 'react';
 
 export interface ToastState {
   show: boolean;

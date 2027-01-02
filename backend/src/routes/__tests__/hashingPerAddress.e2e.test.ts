@@ -8,7 +8,9 @@
  * the backup codes route (eleven hashes each), over and over could keep that
  * line full, and every other sign-in on the instance was answered 503. Now a
  * third request at once from one address is answered 429 and counts for
- * nothing, while another address still takes its turn in the line.
+ * nothing, while another address still takes its turn in the line. A sign-in
+ * waits for its address's turn instead, so that a household gets in, and
+ * takes no place in the server's line while it does.
  *
  * Argon2's check is held open here until the test finishes it. The app
  * trusts one proxy hop, as app.ts sets up, so each address is sent in
@@ -17,13 +19,14 @@
  * Requires PostgreSQL at DATABASE_URL.
  */
 
+import { EventEmitter } from 'events';
 import request from 'supertest';
 import argon2 from 'argon2';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { mountedRoutes, routeKey } from '../../__tests__/helpers/routeInventory';
 import { prisma, createTestUser, cleanupUsers, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { prisma as appPrisma } from '../../config/database';
-import { HASHING_AT_ONCE_MESSAGE } from '../../middleware/hashingPerAddress';
+import { HASHING_AT_ONCE_MESSAGE, HASHING_PER_ADDRESS, SIGN_INS_WAITING, SIGN_INS_WAITING_IN_ALL, signInPerAddress, signInsWaiting } from '../../middleware/hashingPerAddress';
 
 jest.setTimeout(30000);
 
@@ -63,6 +66,15 @@ async function finish(value: boolean) {
   }
 }
 
+/** Finish the checks of these requests until each is answered: one that waited for its turn is checked only once another is done, however long that takes. */
+async function finishAll(value: boolean, runs: ReadonlyArray<{ state: { res: request.Response | null }; done: Promise<request.Response> }>) {
+  while (runs.some((r) => !r.state.res)) {
+    held.shift()?.(value);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  return Promise.all(runs.map((r) => r.done));
+}
+
 /** Start a request, so it is sent at once, and note when it is answered. */
 function start(test: request.Test) {
   const state: { res: request.Response | null } = { res: null };
@@ -73,13 +85,10 @@ function start(test: request.Test) {
   return { state, done };
 }
 
-beforeAll(async () => {
-  const u = await createTestUser({ displayName: 'Hashing per address' });
-  users.push(u.id);
-  user = u;
-});
-
-beforeEach(() => {
+// An account of its own for each: wrong passwords count for the account as well (authLimiters).
+beforeEach(async () => {
+  user = await createTestUser({ displayName: 'Hashing per address' });
+  users.push(user.id);
   jest.spyOn(argon2, 'verify').mockImplementation(() => new Promise<boolean>((resolve) => held.push(resolve)));
 });
 
@@ -98,11 +107,37 @@ function expectRefused(res: request.Response) {
   expect(Number(res.headers['retry-after'])).toBeGreaterThan(0);
 }
 
-it('answers a third sign-in at once from one address with 429, while another address still waits its turn', async () => {
+it('a household of ten signs in at once from one address, two checked at a time', async () => {
   const a = freshAddress();
-  const first = start(signIn(a));
-  const second = start(signIn(a));
+  const all = Array.from({ length: 10 }, () => start(signIn(a)));
   await until(() => held.length === 2);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(all.map((r) => r.state.res)).toEqual(Array(10).fill(null));
+  expect(held).toHaveLength(2);
+  for (let done = 0; done < 10; done += 1) {
+    await until(() => held.length > 0);
+    expect(held.length).toBeLessThanOrEqual(2);
+    held.shift()!(true);
+  }
+  expect((await Promise.all(all.map((r) => r.done))).map((r) => r.status)).toEqual(Array(10).fill(200));
+});
+
+it('twenty wrong passwords at once from one address are five tries, as one after the other', async () => {
+  const a = freshAddress();
+  const all = Array.from({ length: 20 }, () => start(signIn(a, 'wrong-password')));
+  let checked = 0;
+  jest.mocked(argon2.verify).mockImplementation(async () => { checked += 1; return false; });
+  const answers = (await finishAll(false, all)).map((r) => r.status);
+  expect(answers.filter((s) => s === 401)).toHaveLength(5);
+  expect(answers.filter((s) => s === 429)).toHaveLength(15);
+  expect(checked).toBeLessThanOrEqual(5);
+  expect((await signIn(a, 'wrong-password')).status).toBe(429);
+});
+
+it('refuses a sign-in beyond those that may wait, and another address takes its turn beside them', async () => {
+  const a = freshAddress();
+  const all = Array.from({ length: HASHING_PER_ADDRESS + SIGN_INS_WAITING }, () => start(signIn(a)));
+  await until(() => held.length === 2 && signInsWaiting() === SIGN_INS_WAITING);
 
   expectRefused(await signIn(a));
 
@@ -112,19 +147,40 @@ it('answers a third sign-in at once from one address with 429, while another add
   expect(other.state.res).toBeNull();
   expect(held).toHaveLength(2);
 
-  await finish(true);
-  expect((await first.done).status).toBe(200);
-  expect((await second.done).status).toBe(200);
-  expect((await other.done).status).toBe(200);
+  for (const res of await finishAll(true, [...all, other])) expect(res.status).toBe(200);
+  expect(signInsWaiting()).toBe(0);
+});
+
+it('refuses the sign-in that would wait beyond those of all addresses together, and lets one in that need not wait', () => {
+  // The limiter itself: this many requests at once take a slow machine longer than they may wait.
+  const ask = (address: string) => {
+    const res: EventEmitter & { statusCode: number } = Object.assign(new EventEmitter(), { statusCode: 0, setHeader: () => undefined, status: (code: number) => { res.statusCode = code; return { json: () => undefined }; } });
+    let admitted = false;
+    signInPerAddress({ ip: address, socket: {} } as never, res as never, () => { admitted = true; });
+    return { res, state: () => (admitted ? 'in' : res.statusCode || 'waits') };
+  };
+  const all = Array.from({ length: SIGN_INS_WAITING_IN_ALL / SIGN_INS_WAITING }, freshAddress)
+    .flatMap((a) => Array.from({ length: HASHING_PER_ADDRESS + SIGN_INS_WAITING }, () => ask(a)));
+  expect(signInsWaiting()).toBe(SIGN_INS_WAITING_IN_ALL);
+
+  const late = freshAddress();
+  const more = [ask(late), ask(late), ask(late)];
+  expect(more.map((r) => r.state())).toEqual(['in', 'in', 429]);
+  // A place in the line is free again once one leaves it.
+  all[0].res.emit('finish');
+  const next = ask(late);
+  expect(next.state()).toBe('waits');
+
+  for (const r of [...all, ...more, next]) r.res.emit('close');
+  expect(signInsWaiting()).toBe(0);
 });
 
 it('counts the refusal as nothing: the address keeps its five wrong passwords', async () => {
   const a = freshAddress();
-  const running = [start(signIn(a)), start(signIn(a))];
-  await until(() => held.length === 2);
+  const running = Array.from({ length: HASHING_PER_ADDRESS + SIGN_INS_WAITING }, () => start(signIn(a)));
+  await until(() => held.length === 2 && signInsWaiting() === SIGN_INS_WAITING);
   for (let i = 0; i < 6; i++) expectRefused(await signIn(a, 'wrong-password'));
-  await finish(true);
-  await Promise.all(running.map((r) => r.done));
+  await finishAll(true, running);
 
   jest.mocked(argon2.verify).mockResolvedValue(false);
   for (let i = 0; i < 5; i++) expect((await signIn(a, 'wrong-password')).status).toBe(401);
@@ -134,20 +190,32 @@ it('gives the place back when the answer is sent, and when the route fails', asy
   const a = freshAddress();
   const running = [start(signIn(a)), start(signIn(a))];
   await until(() => held.length === 2);
-  await finish(true);
-  await Promise.all(running.map((r) => r.done));
+  await finishAll(true, running);
 
   // Two sign-ins that fail inside the server.
   jest.spyOn(appPrisma.user, 'findUnique').mockRejectedValueOnce(new Error('database gone')).mockRejectedValueOnce(new Error('database gone'));
   expect((await signIn(a)).status).toBe(500);
   expect((await signIn(a)).status).toBe(500);
 
-  // Both places are free again: two more run, and only a third is refused.
-  const again = [start(signIn(a)), start(signIn(a))];
+  // Both places are free again: two more run, and only a third waits.
+  const again = [start(signIn(a)), start(signIn(a)), start(signIn(a))];
+  await until(() => held.length === 2 && signInsWaiting() === 1);
+  for (const res of await finishAll(true, again)) expect(res.status).toBe(200);
+});
+
+it('a sign-in that waits leaves the line as its client goes away', async () => {
+  const a = freshAddress();
+  const running = [start(signIn(a)), start(signIn(a))];
   await until(() => held.length === 2);
-  expectRefused(await signIn(a));
-  await finish(true);
-  for (const r of again) expect((await r.done).status).toBe(200);
+  // A server of its own: the one supertest starts for a request stays open where that is never answered.
+  const server = app.listen(0);
+  const gone = request(server).post('/api/auth/login').set('X-Forwarded-For', a).send({ email: user.email, password: TEST_PASSWORD });
+  gone.then(() => undefined, () => undefined);
+  await until(() => signInsWaiting() === 1);
+  gone.abort();
+  await until(() => signInsWaiting() === 0);
+  await new Promise((resolve) => server.close(resolve));
+  for (const res of await finishAll(true, running)) expect(res.status).toBe(200);
 });
 
 it('holds the backup codes route, eleven hashes a request, to two at once', async () => {
@@ -163,8 +231,7 @@ it('holds the backup codes route, eleven hashes a request, to two at once', asyn
   await until(() => held.length === 2);
   expectRefused(await ask());
 
-  await finish(false);
-  for (const r of running) expect((await r.done).status).toBe(401);
+  for (const res of await finishAll(false, running)) expect(res.status).toBe(401);
   await prisma.user.update({ where: { id: user.id }, data: { mfaEnabled: false, mfaSecret: null } });
 });
 

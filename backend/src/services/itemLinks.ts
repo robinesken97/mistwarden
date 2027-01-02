@@ -145,7 +145,10 @@ export async function campaignItems(campaignId: string | null, reader: ItemReade
   if (kept.size > 0 && !listedOnly) for (const id of (await ownSheets(campaignId, reader.userId)).flatMap(sheetItemLinks)) kept.delete(id);
   const overridden = new Set(rows.flatMap((r) => (r.campaignId !== null && r.baseItemId !== null ? [r.baseItemId] : [])));
   const shown = rows.filter((r) => (r.campaignId === null ? !overridden.has(r.id) && !kept.has(r.id) : shownTo(r, held))).map((r) => toldItem(r, rule, campaignId));
-  return listedOnly ? oneGearPerName(shown, library?.prefers) : shown;
+  if (!listedOnly) return shown;
+  // A hidden version of a DM only entry is the DM's alone, as the entry was.
+  const standing = rows.filter((r) => !(r.hidden && r.baseItem && rule.is(r.baseItem)));
+  return oneGearPerName(shown, standing, held, library?.prefers);
 }
 
 /** The kinds of the SRD's plain equipment, which books print again. */
@@ -154,32 +157,47 @@ const PLAIN_GEAR = new Set(['gear', 'tool']);
 /**
  * The rows with `sameAs` on a piece of gear or a tool that another entry of its name stands for, by that one's id. Of the
  * server's rows of a name, the SRD's, a book's or its own, the fullest is listed: the one with more of price, weight, group,
- * effects and text, then the one with the longer text, then a book's before the SRD's. A campaign's own row and one the
- * players do not see stand for none and give way to none, and so does a book of the edition the campaign does not prefer.
- * The others are sent all the same: a sheet's link to one still finds it.
+ * effects and text, then the one with the longer text, then a book's before the SRD's. One of the edition the campaign
+ * prefers goes before any other. The others are sent all the same: a sheet's link to one still finds it.
+ *
+ * The campaign's version of one of them, under its name, stands for all of them. A hidden one keeps the rest from the players
+ * too, but for what a character of theirs holds (`held`, null for the DM), and no row they are sent tells of it. A row of the
+ * campaign's own and one only the DM is told of stand for none and give way to none.
+ * shortcut: the lists alone keep them: a row whose id a player has still answers by it.
  */
-async function oneGearPerName(rows: ListedItem[], prefers: (row: ListedItem) => boolean = () => true): Promise<Array<ListedItem & { sameAs?: string }>> {
+async function oneGearPerName(rows: ListedItem[], all: readonly Pick<ListedItem, 'id' | 'name' | 'kind' | 'campaignId' | 'baseItemId' | 'hidden'>[], held: Set<string> | null, prefers: (row: ListedItem) => boolean = () => true): Promise<Array<ListedItem & { sameAs?: string }>> {
   const byName = new Map<string, ListedItem[]>();
   for (const r of rows) {
-    if (r.campaignId !== null || !PLAIN_GEAR.has(r.kind) || r.hidden || r.dmOnly || !prefers(r)) continue;
+    if (r.campaignId !== null || !PLAIN_GEAR.has(r.kind) || r.hidden || r.dmOnly) continue;
     byName.set(nameKey(r), [...(byName.get(nameKey(r)) ?? []), r]);
   }
+  const sameAs = new Map<string, string>();
+  const withheld = new Set<string>();
+  const names = new Map(all.map((r) => [r.id, nameKey(r)]));
+  const versions = all.filter((r) => r.campaignId !== null && r.baseItemId !== null && PLAIN_GEAR.has(r.kind) && (names.get(r.baseItemId) ?? nameKey(r)) === nameKey(r));
+  // One that is shown stands before a hidden one.
+  for (const version of [...versions.filter((v) => !v.hidden), ...versions.filter((v) => v.hidden)]) {
+    for (const r of byName.get(nameKey(version)) ?? []) {
+      if (!version.hidden || !held) sameAs.set(r.id, version.id);
+      else if (!held.has(r.id)) withheld.add(r.id);
+    }
+    byName.delete(nameKey(version));
+  }
   const groups = [...byName.values()].filter((group) => group.length > 1);
-  if (groups.length === 0) return rows;
+  if (groups.length === 0 && sameAs.size === 0 && withheld.size === 0) return rows;
   const ids = groups.flat().map((r) => r.id);
   const texts = await prisma.$queryRaw<Array<{ id: string; length: number }>>`SELECT id, length(trim(description))::int AS length FROM "ItemTemplate" WHERE id = ANY(${ids})`;
   const textOf = new Map(texts.map((t) => [t.id, t.length]));
   const rank = (r: ListedItem): number[] => {
     const text = textOf.get(r.id) ?? 0;
-    return [[r.costCp !== null, r.weightLb !== null, r.subtype, r.effects, text > 0].filter(Boolean).length, text, r.source === 'srd' ? 0 : 1];
+    return [prefers(r) ? 1 : 0, [r.costCp !== null, r.weightLb !== null, r.subtype, r.effects, text > 0].filter(Boolean).length, text, r.source === 'srd' ? 0 : 1];
   };
   const fuller = (a: number[], b: number[]) => a.map((n, i) => n - b[i]).find((d) => d !== 0) ?? 0;
-  const sameAs = new Map<string, string>();
   for (const group of groups) {
     const best = group.reduce((a, b) => (fuller(rank(b), rank(a)) > 0 ? b : a));
     for (const r of group) if (r !== best) sameAs.set(r.id, best.id);
   }
-  return rows.map((r) => (sameAs.has(r.id) ? { ...r, sameAs: sameAs.get(r.id)! } : r));
+  return rows.filter((r) => !withheld.has(r.id)).map((r) => (sameAs.has(r.id) ? { ...r, sameAs: sameAs.get(r.id)! } : r));
 }
 
 /**
