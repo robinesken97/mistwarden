@@ -153,11 +153,14 @@ async function ruleSet(name: 'Digital' | 'Hybrid' | 'Table'): Promise<void> {
 async function fight(creatures: string[]): Promise<void> {
   const { gm } = pages;
   await openTab(gm, 'Initiative');
+  await button(gm, 'Add combatant').click();
+  const list = gm.getByRole('dialog', { name: 'Add combatant' });
   for (const name of [...PLAYERS.map((p) => HERO[p]), ...creatures]) {
-    await button(gm, 'Add combatant').click();
-    await gm.getByRole('dialog').getByRole('button', { name: new RegExp(`^${name}`) }).first().click();
-    await expect(gm.getByRole('dialog')).toHaveCount(0);
+    const row = list.getByRole('button', { name: new RegExp(`^${name}`) }).first();
+    await row.click();
+    await expect(row.getByRole('img', { name: 'In the order' })).toBeVisible();
   }
+  await list.getByRole('button', { name: 'Done' }).click();
   await trackerMenu(/^Roll for all creatures/);
   for (const player of PLAYERS) {
     const page = pages[player];
