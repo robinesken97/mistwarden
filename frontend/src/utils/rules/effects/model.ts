@@ -29,7 +29,7 @@
 
 import type { FeatureAttack } from './attacks';
 import type { BonusActionMove, BonusAttackBy, BonusAttackHook, WeaponProperty } from './bonusAttacks';
-import type { AbilityKey, DamageRider, FeatureCost, FeatureRecharge, LevelFormula, RerollRule } from '../fifthEdition';
+import type { AbilityKey, DamageRider, FeatureCost, FeatureRecharge, LevelFormula, RerollRollKind, RerollRule } from '../fifthEdition';
 import type { CreatureSize } from '../targetContext';
 
 export type { AbilityKey };
@@ -411,7 +411,9 @@ export type Modifier =
   /** A use whose price its holder chooses, and what it does grows with it (services/featureUse.ts). */
   | ({ kind: 'chosenCost' } & ChosenCost)
   /** A use that lets an ally act at once (services/featureUse.ts). */
-  | ({ kind: 'allyActs' } & AllyActs);
+  | ({ kind: 'allyActs' } & AllyActs)
+  /** Dice rolled ahead of time and used later (utils/aheadDice.ts, services/featureUse.ts). */
+  | ({ kind: 'rollAhead' } & RollAhead);
 /**
  * What a `knack` does:
  * - `neverSurprised`: no suggestion names its holder as surprised while it is conscious (services/stealth.ts suggestSurprise);
@@ -517,7 +519,7 @@ export interface AuraGrants {
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
 export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType });
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'cover', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'reach', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'creatureType', 'size', 'situation', 'grantMore', 'actSurprised', 'knack', 'teleport', 'turning', 'summonBuff', 'itemGate', 'slotTrade', 'chosenCost', 'allyActs'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'cover', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'reach', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'creatureType', 'size', 'situation', 'grantMore', 'actSurprised', 'knack', 'teleport', 'turning', 'summonBuff', 'itemGate', 'slotTrade', 'chosenCost', 'allyActs', 'rollAhead'];
 
 /**
  * A spell modifier, by what it does:
@@ -676,6 +678,20 @@ export interface AllyActs {
   action?: 'action' | 'bonus';
 }
 export const ALLY_ACTS = ['attack', 'move'] as const;
+
+/**
+ * So many dice rolled ahead: a use of the feature rolls them anew, in place of those left, and its recharge is how often. Each is used once, on a roll of
+ * the kinds `on` (any where absent), at most `perTurn` in one turn of a fight: what it shows is added to the roll, taken off it, or stands for the d20 of a plain d20 test (`replace`, d20s alone).
+ */
+export interface RollAhead {
+  count: Formula;
+  sides: DiceFormula['sides'];
+  does: 'add' | 'subtract' | 'replace';
+  on?: RerollRollKind[];
+  perTurn?: number;
+}
+/** The most of them a sheet holds. */
+export const AHEAD_DICE_MAX = 20;
 
 /** The shapes a feature's save reaches over; `one`: a single creature within `feet`. */
 export const SAVE_ATTACK_SHAPES = ['cone', 'line', 'sphere', 'one'] as const;

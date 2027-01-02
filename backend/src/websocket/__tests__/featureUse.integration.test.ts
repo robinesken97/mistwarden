@@ -62,6 +62,7 @@ async function eventually<T>(readIt: () => Promise<T> | T, ok: (value: T) => boo
   }
   throw new Error(`never held: ${JSON.stringify(await readIt())}`);
 }
+const settled = () => new Promise((r) => setTimeout(r, 300));
 const rows = () => prisma.activeEffect.findMany({ where: { campaignId }, orderBy: { createdAt: 'asc' } });
 const tok = (id: string, x: number, extra: Extra = {}) => ({
   id, name: id, imageUrl: '', position: { x, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0, conditions: [], metadata: {}, visible: true, controlledBy: null, characterId: null, type: 'npc', ...extra,
@@ -422,5 +423,67 @@ describe('a ward with hit points of its own', () => {
     await eventually(() => sent.player, (all) => all.some((s) => s.includes('effects.state') && s.includes('"absorbed":2')));
     await eventually(() => sent.other, (all) => all.some((s) => s.includes('effects.state')));
     expect(sent.other.some((s) => s.includes('absorbed') || s.includes('"points"'))).toBe(false);
+  });
+});
+
+describe('dice rolled ahead of time', () => {
+  const name = 'Test Omen';
+  type Die = { id: string; sides: number; value: number; feature: string };
+  const omen = (block: Extra = {}, entry: Extra = uses(1), extra: Extra = {}) => store([feature(name, [{ kind: 'rollAhead', count: 3, sides: 6, does: 'add', on: ['check', 'save'], ...block } as Modifier], entry)], extra);
+  const held = async () => ((await read()) as unknown as { aheadDice?: Die[] }).aheadDice ?? [];
+  const die = (id: string, value: number, sides = 6): Die => ({ id, sides, value, feature: name });
+  const roll = (id: string, more: Extra = {}, socket = player) => call(socket, 'dice.roll', { expression: '1d1+2', kind: 'check', purpose: 'Test check', ahead: { characterId: heroId, id }, ...more });
+  const newest = () => prisma.diceRoll.findFirstOrThrow({ where: { campaignId }, orderBy: { rolledAt: 'desc' } });
+
+  it('rolls as many as it says, of its own size, for a use, in place of the older ones', async () => {
+    await omen({}, uses(1), { aheadDice: [die('old', 2), { ...die('kept', 3), feature: 'Test Other' }] });
+    expect(await use({ do: 'rollAhead' }, name)).toMatchObject({ ok: true });
+    const now = await held();
+    expect(now.map((d) => d.feature)).toEqual(['Test Other', name, name, name]);
+    expect(now.slice(1).every((d) => d.sides === 6 && d.value >= 1 && d.value <= 6)).toBe(true);
+    expect([await spentOf(), (await newest()).secret, (await newest()).expression]).toEqual([1, true, '3d6']);
+    // No use is left: the dice stay.
+    expect(await use({ do: 'rollAhead' }, name)).toMatchObject({ ok: false });
+    expect(await held()).toEqual(now);
+  });
+
+  it('adds one to a roll it is for, once, and no other player reads what is left', async () => {
+    await omen({}, uses(1), { aheadDice: [die('a', 5), die('b', 1)] });
+    const both = await Promise.all([roll('a'), roll('a')]);
+    expect(both.filter((a) => a.ok)).toHaveLength(1);
+    expect([(await newest()).result, (await held()).map((d) => d.id)]).toEqual([8, ['b']]);
+    expect(await roll('b', { kind: 'attack' })).toMatchObject({ ok: false });
+    expect(await roll('b', {}, other)).toMatchObject({ ok: false });
+    expect(await held()).toHaveLength(1);
+    await settled();
+    expect(sent.other.some((s) => s.includes('aheadDice'))).toBe(false);
+    expect(sent.player.some((s) => s.includes('aheadDice'))).toBe(true);
+  });
+
+  it('stands for the d20 of a plain d20 test, and is taken off another roll', async () => {
+    await omen({ sides: 20, does: 'replace', on: undefined }, uses(1), { aheadDice: [die('d', 17, 20)] });
+    expect(await roll('d', { expression: '2d20kh1+2' })).toMatchObject({ ok: false });
+    expect(await roll('d', { expression: '1d20+2' })).toMatchObject({ ok: true });
+    expect((await newest()).result).toBe(19);
+    await omen({ does: 'subtract' }, uses(1), { aheadDice: [die('a', 2)] });
+    expect(await roll('a', { expression: '1d1+5' })).toMatchObject({ ok: true });
+    expect((await newest()).result).toBe(4);
+  });
+
+  it('is used as often a turn as it says, and again in the next', async () => {
+    await omen({ perTurn: 1 }, uses(1), { aheadDice: [die('a', 1), die('b', 2), die('c', 3)] });
+    fight('hero', 'orc');
+    expect((await Promise.all([roll('a'), roll('b')])).filter((a) => a.ok)).toHaveLength(1);
+    expect(await held()).toHaveLength(2);
+    setState(campaignId, { ...getState(campaignId), turnId: randomUUID(), currentTokenId: 'orc' } as never);
+    expect(await roll('c')).toMatchObject({ ok: true });
+    expect(await held()).toHaveLength(1);
+  });
+
+  it('is spent on another\'s roll by a word to the DM', async () => {
+    await omen({}, uses(1), { aheadDice: [die('a', 4)] });
+    expect(await use({ do: 'spendAhead', die: 'a' }, name)).toMatchObject({ ok: true });
+    await eventually(() => said.gm, (s) => s.some((t) => t.includes(name) && t.includes('4')));
+    expect([await held(), await use({ do: 'spendAhead', die: 'a' }, name)]).toMatchObject([[], { ok: false }]);
   });
 });

@@ -531,6 +531,8 @@ export interface FifthEditionCharacterData extends SheetChrome {
   downtime?: { applied?: string[]; projects?: Array<{ kind: 'training' | 'crafting' | 'magicItem' | 'level'; name: string; days: number; of: number }> };
   /** The unused d20 results of a feature that foretells them (`FeatureEntry.foretold`); the owner and the GM read them (utils/foretold.ts). */
   foretoldRolls?: number[];
+  /** Dice a feature rolled ahead of time and has not used (rules/effects/model.ts RollAhead), with what each shows; the owner and the GM read them, and the server rolls and spends them. */
+  aheadDice?: Array<{ id: string; sides: number; value: number; feature: string }>;
   /** Dice other characters' features granted this one (`FeatureEntry.grant`), each spent by a roll; the server adds and spends them. */
   grantedDice?: GrantedDie[];
   /** The options picked for a feature's choice (rules/effects/choices.ts), each also written as a feature entry; the server checks a pick. */

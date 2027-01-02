@@ -1080,6 +1080,14 @@
     3,
     17
   ],
+  "aheadDice": [
+    {
+      "id": "id 9001",
+      "sides": 6,
+      "value": 4,
+      "feature": "feature 9002"
+    }
+  ],
   "grantedDice": [
     {
       "die": 8,

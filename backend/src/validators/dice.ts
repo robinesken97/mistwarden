@@ -58,6 +58,8 @@ export const DiceRollSchema = z.object(
         { error: 'foretold must be { characterId, value }' }
       )
       .nullish(),
+    // A die one of this character's features rolled ahead of time (utils/aheadDice.ts), by its id: the server reads what it shows and does.
+    ahead: z.object({ characterId: z.string().min(1).max(100), id: z.string().min(1).max(100) }, { error: 'ahead must be { characterId, id }' }).nullish(),
     // The 5E character the roll is made for: the server applies its features' reroll rules (services/dice.ts,
     // rules/fifthEdition.ts). `weapon` marks a damage roll as a weapon's (Great Weapon Fighting).
     characterId: z.string({ error: 'characterId must be text' }).min(1).max(100).nullish(),

@@ -17,6 +17,7 @@ import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { collectSheetFeatures, usesNotBegun, type FeatureEntry } from '../utils/featureEntries';
 import { lockAndRead, takeNamedCost, takeOwnUse } from '../utils/featureSpend';
+import { aheadDiceOf, aheadRule, claimAhead, takeAheadDie, withAheadDice, type AheadDie } from '../utils/aheadDice';
 import { forPoints } from '../utils/chosenCost';
 import { toJson } from '../utils/prisma-json';
 import { baseFeatureName } from '../utils/rules/effects';
@@ -24,7 +25,7 @@ import { opposed } from '../utils/rules/effects/aura';
 import { namedLeft } from '../utils/rules/effects/dice';
 import { sheetModifiers } from '../utils/rules/effects/evaluate';
 import { formulaValue } from '../utils/rules/effects/formula';
-import { readEffects, type AllyActs, type Modifier } from '../utils/rules/effects/model';
+import { AHEAD_DICE_MAX, readEffects, type AllyActs, type Modifier } from '../utils/rules/effects/model';
 import { costPayerNames, type FeatureCost } from '../utils/rules/fifthEdition';
 import { tokenDistanceFt } from '../utils/rules/targetContext';
 import { sheetAfterTrade, traded } from '../utils/slotTrade';
@@ -36,6 +37,7 @@ import { emitCharacterUpdated } from '../websocket/utils';
 import { answeredOnce, type Repeated } from './answeredOnce';
 import { slotClaim, takeClaim } from './combatCosts';
 import { oneAtATime, sheetOf } from './combatEvents';
+import { rollForMember, TURN_HAD_ITS_DICE } from './dice';
 import { campaignEffectsMode, resolveTargets } from './effects';
 import { tellGms } from './falls';
 import { featureUser, oneUseAtATime, type HealMember } from './featureHeal';
@@ -86,6 +88,8 @@ const run = (using: Using): Promise<FeatureUsed> => {
     case 'trade': return trade(using, data);
     case 'spend': return spend(using, data);
     case 'order': return order(using, data);
+    case 'rollAhead': return rollAhead(using, data);
+    case 'spendAhead': return spendAhead(using, data);
   }
 };
 
@@ -283,4 +287,53 @@ async function sayOf(io: Server, campaignId: string, { token }: MomentHolder, na
   const sheet = await sheetOf(campaignId, token);
   if (sheet) await say(io, campaignId, sheet, name, text, token.visible === false);
   else await tellGms(campaignId, name, `${name}: ${text}`, token.id);
+}
+
+// ── Dice rolled ahead (model.ts RollAhead) ──
+
+/** The dice are thrown here and logged as a secret roll, for the character's owner and the DMs. Those the feature still had give way; other features' stay. */
+async function rollAhead(using: Using, { at }: FeatureUseOf<'rollAhead'>): Promise<FeatureUsed> {
+  const { io, member, character, sheet, entry, own } = using;
+  const block = blocksOf(sheet, entry, 'rollAhead')[at ?? 0];
+  if (!block) return refuse(`${entry.name} rolls no dice ahead`);
+  const count = Math.min(AHEAD_DICE_MAX, formulaValue(block.count, sheet));
+  if (count < 1) return refuse(`${entry.name} rolls no die at this level`);
+  const name = entry.name.slice(0, 100);
+  const same = (d: AheadDie) => baseFeatureName(d.feature) === baseFeatureName(entry.name) && d.sides === block.sides;
+  // One that counts no uses rolls anew once all of the old ones are used.
+  if (!entry.uses && aheadDiceOf(character.data).some(same)) return refuse(`${entry.name} still has dice to use`);
+  const thrown = Array.from({ length: count }, () => Math.random());
+  const rolled = thrown.map((n) => Math.floor(n * block.sides) + 1);
+  const made = await carryOut(using, undefined, async (tx) => {
+    await payUse(tx, using, undefined);
+    const fresh = (await lockAndRead(tx, [character.id])).get(character.id);
+    if (!fresh) throw new NotPaid('This character is gone');
+    const dice = [...aheadDiceOf(fresh.data).filter((d) => !same(d)), ...rolled.map((value) => ({ id: randomUUID(), sides: block.sides, value, feature: name }))];
+    if (dice.length > AHEAD_DICE_MAX) throw new NotPaid(`A sheet holds at most ${AHEAD_DICE_MAX} dice rolled ahead`);
+    return tx.character.update({ where: { id: character.id }, data: { data: withAheadDice(fresh, dice) } });
+  });
+  if (!made.ok) return made;
+  await rollForMember(io, member, {
+    expression: `${count}d${block.sides}`, kind: 'custom', purpose: `${name}: rolled ahead`, label: name, characterName: character.name, secret: true, ...(own ? { tokenId: own.token.id, mapId: own.mapId } : { sheetId: character.id }),
+  }, undefined, () => thrown.shift() ?? Math.random());
+  return done(using);
+}
+
+async function spendAhead(using: Using, { die: id }: FeatureUseOf<'spendAhead'>): Promise<FeatureUsed> {
+  const { io, member: { campaignId }, character, sheet, entry, own } = using;
+  const die = aheadDiceOf(character.data).find((d) => d.id === id);
+  const rule = die && aheadRule(sheet, die);
+  if (!die || !rule || baseFeatureName(die.feature) !== baseFeatureName(entry.name)) return refuse('That die is used already');
+  const fight = getState(campaignId);
+  const back = claimAhead(campaignId, fight.active ? fight.turnId : undefined, character.id, die.feature, rule.perTurn);
+  if (!back) return refuse(TURN_HAD_ITS_DICE);
+  const made = await carryOut(using, undefined, async (tx) => {
+    const taken = await takeAheadDie(tx, character.id, id);
+    if (!taken.ok) throw new NotPaid(taken.error);
+    return taken.character;
+  }).catch((error: unknown) => { back(); throw error; });
+  if (!made.ok) { back(); return made; }
+  const what = { add: `${die.value} is added to another creature's roll`, subtract: `${die.value} is taken off another creature's roll`, replace: `${die.value} stands for the d20 of another creature's roll` }[rule.does];
+  await say(io, campaignId, character, entry.name.slice(0, 100), `${what} (change it by hand)`, own?.token.visible === false);
+  return done(using);
 }
