@@ -136,9 +136,14 @@ function ClassesStep({ form, host, onLevelUp, onChange, onUndo, onByHand }: { fo
   const split = proposeClassSplit(form.data, library?.classes ?? []);
   const classes = split.complete ? split.classes : form.data.class?.trim() ? [{ name: form.data.class.trim(), level: form.data.level, subclass: undefined }] : [];
   const [picked, setPicked] = useState<string | null>();
-  // Beside the list the first one is open; on a phone the list comes first, and an only class is open.
-  const open = picked === undefined ? (phone && classes.length > 1 ? null : classes[0]?.name) : picked;
+  // Beside the list the first one is open; on a phone the list comes first.
+  const open = picked === undefined ? (phone ? null : classes[0]?.name) : picked;
   const shown = classes.find((c) => c.name === open);
+  const changes = !!onChange || host.standsIn;
+  // On a phone an only class is changed right under its row, so it need not be opened first.
+  const changeUnder = phone && classes.length === 1 && changes;
+  const levelsEach = !!onLevelUp && split.complete && classes.length > 1;
+  const change = (name: string) => <ChangeButton word="class" of={classes.length > 1 ? name : undefined} onPress={onChange && (() => onChange(name))} />;
   const rowOf = (name: string): ClassListRow | undefined => pickedRow(library?.classes, { name });
   const row = shown && rowOf(shown.name);
   const detail = useQuery({ queryKey: ['campaign-class', form.campaignId ?? 'instance', row?.id], queryFn: () => api.getCampaignClass(form.campaignId, row!.id), enabled: !!client && !!row }, client ?? NO_CLIENT).data;
@@ -156,17 +161,18 @@ function ClassesStep({ form, host, onLevelUp, onChange, onUndo, onByHand }: { fo
         picks={(
           <>
             {prog?.subclassTitle && !c.subclass && <p className={PROSE}>{prog.subclassTitle}, chosen from level {prog.subclassLevel}.</p>}
-            {(onLevelUp || onChange || host.standsIn) && (
+            {(levelsEach || (changes && !changeUnder)) && (
               // On the opened row's lighter ground a button is ink at 10 %, as in the sheet's opened rows.
               <div className={cn('grid gap-2', inRow && '[&_button]:[--color-fill:color-mix(in_srgb,var(--color-ink)_10%,var(--color-fill-on))] [&_button]:[--color-hover:color-mix(in_srgb,var(--color-ink)_16%,var(--color-fill-on))]')}>
-                {onLevelUp && split.complete && classes.length > 1 && <Button type="button" variant="soft" disabled={off} aria-describedby={off ? 'edit-levels' : undefined} onClick={() => onLevelUp(c.name)}>{`Level up ${c.name}`}</Button>}
-                {(onChange || host.standsIn) && <ChangeButton word="class" of={classes.length > 1 ? c.name : undefined} onPress={onChange && (() => onChange(c.name))} />}
+                {levelsEach && <Button type="button" variant="soft" disabled={off} aria-describedby={off ? 'edit-levels' : undefined} onClick={() => onLevelUp?.(c.name)}>{`Level up ${c.name}`}</Button>}
+                {changes && !changeUnder && change(c.name)}
               </div>
             )}
           </>
         )} />
     );
   };
+  const underList = cn('mt-3 border-t pt-3', classes.length > 0 && open === classes[classes.length - 1].name ? 'border-transparent' : 'border-hairline');
   return (
     <StepColumns aside={phone || !shown ? undefined : <Detail label="Opened class" empty="">{details(shown, false)}</Detail>}>
       <RowGroup title="Classes" count={`Level ${form.data.level}`}>
@@ -177,17 +183,18 @@ function ClassesStep({ form, host, onLevelUp, onChange, onUndo, onByHand }: { fo
               const openHere = phone && c.name === open;
               return (
                 <ChoiceRow key={c.name} opens selected={c.name === open} lead={<StoredRing name={c.name} />} title={split.complete ? `${c.name} ${c.level}` : c.name}
-                  // Opened in the list, its details say both.
-                  line={openHere ? undefined : <Marks className="text-ink-muted">{[die && <DieWord key="die" die={die} />, c.subclass]}</Marks>}
+                  // Opened in the list, its details say the die.
+                  line={openHere && !c.subclass ? undefined : <Marks className="text-ink-muted">{[!openHere && die && <DieWord key="die" die={die} />, c.subclass]}</Marks>}
                   onClick={() => setPicked(c.name === open ? null : c.name)} open={openHere ? details(c, true) : undefined} lit={c.name === open} />
               );
             })}
           </ChoiceList>
         )}
       </RowGroup>
+      {changeUnder && <div className={underList}>{change(classes[0].name)}</div>}
       {onLevelUp ? (
         <>
-          <div className={cn('mt-3 grid grid-cols-2 gap-2 border-t pt-3', classes.length > 0 && open === classes[classes.length - 1].name ? 'border-transparent' : 'border-hairline')}>
+          <div className={cn('grid grid-cols-2 gap-2', changeUnder ? 'mt-2' : underList)}>
             <Button type="button" variant="soft" disabled={off} aria-describedby="edit-levels" onClick={() => onLevelUp()}>Level up</Button>
             <Button type="button" variant="soft" disabled={!onUndo || !last} aria-describedby="edit-levels" onClick={onUndo}>Remove level</Button>
           </div>

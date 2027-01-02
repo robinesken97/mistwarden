@@ -332,6 +332,16 @@ describe('the class and its level', () => {
     expect(await screen.findByRole('button', { name: 'Change class' })).toBeDisabled();
   });
 
+  it('changes an only class under its row on a phone, without opening it', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 639px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    try {
+      open(WIZARD, { step: 'class' });
+      expect(await screen.findAllByRole('button', { name: 'Change class' })).toHaveLength(1);
+      fireEvent.click(screen.getByRole('button', { name: /^Wizard/ }));
+      expect(screen.getAllByRole('button', { name: 'Change class' })).toHaveLength(1);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('are said to a stand-in to be someone else\'s to change', async () => {
     useStandIns.setState({ held: { [fifthEditionCharacter().id]: { ownerId: 'owner', userId: 'friend', until: 'manual' } } });
     open(WIZARD, { standIn: true });
