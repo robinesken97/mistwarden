@@ -116,4 +116,21 @@ describe('useUnsaved', () => {
     expect(closed).not.toHaveBeenCalled();
     expect(window.location.pathname).toBe('/campaigns/c1');
   });
+
+  it('reads the question out, and Keep editing goes back to the field', async () => {
+    render(<Page />);
+    await type();
+    await press('Close');
+    expect(screen.getByRole('dialog', { name: 'Discard changes?' })).toHaveAccessibleDescription('Your changes will be lost.');
+    await press('Keep editing');
+    expect(screen.getByLabelText('Text')).toHaveFocus();
+  });
+
+  it('has its question drawn by every window that uses it', () => {
+    const sources = import.meta.glob<string>(['/src/**/*.tsx', '!/src/**/__tests__/**'], { query: '?raw', import: 'default', eager: true });
+    const count = (text: string, pattern: RegExp) => text.match(pattern)?.length ?? 0;
+    const users = Object.entries(sources).filter(([path, text]) => !path.endsWith('/useUnsaved.tsx') && /= useUnsaved\(/.test(text));
+    expect(users.length).toBeGreaterThan(20);
+    expect(users.filter(([, text]) => count(text, /\{(unsaved\.)?dialog\}/g) < count(text, /= useUnsaved\(/g)).map(([path]) => path)).toEqual([]);
+  });
 });

@@ -6,11 +6,14 @@
 // A window that has saved goes on calling its own onClose, which asks nothing.
 // ============================================
 
-import { useRef, useState, type ComponentProps } from 'react';
+import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { useLeaveGuard } from '@/hooks/useLeaveGuard';
 import { UnsavedDialog } from './ConfirmDialog';
 
 type Words = Omit<ComponentProps<typeof UnsavedDialog>, 'isOpen' | 'onConfirm' | 'onCancel'>;
+
+/** What is written in, rich text too. */
+const TYPED_IN = 'input:not([type="checkbox"]):not([type="radio"]), textarea, [contenteditable="true"]';
 
 export function useUnsaved(
   /** Something would be lost. A window that stays mounted while closed adds its `isOpen`. */
@@ -23,6 +26,23 @@ export function useUnsaved(
   /** What a yes does; null while nothing is asked. */
   const [asking, setAsking] = useState<(() => void) | null>(null);
   const leaving = useRef<((leave: boolean) => void) | null>(null);
+
+  /** The field typed in last: Keep editing goes back to it, not to the Cancel that asked. */
+  const field = useRef<HTMLElement | null>(null);
+  const keeping = useRef(false);
+  useEffect(() => {
+    if (!changed) return undefined;
+    const note = () => { if (document.activeElement?.matches(TYPED_IN)) field.current = document.activeElement as HTMLElement; };
+    note();
+    document.addEventListener('focusin', note);
+    return () => document.removeEventListener('focusin', note);
+  }, [changed]);
+  // After the question's focus trap has given the focus back to what it was opened from.
+  useEffect(() => {
+    if (asking || !keeping.current) return;
+    keeping.current = false;
+    if (field.current?.isConnected) field.current.focus();
+  }, [asking]);
 
   const ask = (then: () => void) => {
     if (busy) return;
@@ -38,6 +58,7 @@ export function useUnsaved(
 
   const answer = (leave: boolean) => {
     const then = asking;
+    keeping.current = !leave;
     setAsking(null);
     const fromPage = leaving.current;
     leaving.current = null;

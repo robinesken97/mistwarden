@@ -38,6 +38,7 @@ describe('RuleText', () => {
     const container = draw('2d8 fire damage, and an extra 1d6 damage');
     expect(container.querySelectorAll('[data-dice-term]')).toHaveLength(2);
     expect(container.querySelectorAll('[data-dice-term] svg')).toHaveLength(0);
+    expect(container.querySelectorAll('[data-rule-term="damage"]')).toHaveLength(1);
   });
 
   it('draws the die before its dice and before a die alone, never on another line', () => {

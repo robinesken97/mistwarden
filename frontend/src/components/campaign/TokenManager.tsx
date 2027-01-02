@@ -129,6 +129,9 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
   // The form for a new token, behind its button so the list stands at the top.
   const [showAdd, setShowAdd] = useState(false);
   const [openTokenId, setOpenTokenId] = useState<string | null>(null);
+  /** The name a picture or character filled in last: not typed here, so nothing is lost with it. */
+  const [filledName, setFilledName] = useState('');
+  const fillName = (name: string) => { setTokenName(name); setFilledName(name); };
   const closeAdd = useCallback(() => { setShowAdd(false); if (addOnly) onClose(); }, [addOnly, onClose]);
 
   // Cleared each time the manager opens, as it was when it fetched itself.
@@ -154,7 +157,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
     // The last character's darkvision, if the field still holds it, is not this one's.
     if (pickedDarkvision !== undefined && sightRadius === squaresForFeet(pickedDarkvision, feetPerSquare)) setSightRadius(0);
     if (!next) return;
-    if (!tokenName.trim() || tokenName === previous?.name) setTokenName(next.name);
+    if (!tokenName.trim() || tokenName === previous?.name) fillName(next.name);
     setAssignTo(players.some((m) => m.userId === next.userId) ? next.userId : 'none');
   };
   // A 5E sheet's darkvision becomes the token's sight once the sheet has
@@ -182,7 +185,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
   const handleSelectAsset = (asset: Asset) => {
     setSelectedAsset(asset);
     // Pre-fill name from asset name only if the field is still empty
-    if (!tokenName) setTokenName(asset.name || asset.originalName || '');
+    if (!tokenName) fillName(asset.name || asset.originalName || '');
   };
 
 
@@ -360,8 +363,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
   // ============================================
 
   // A picked picture or character names the token itself: only a name or note typed here asks.
-  const namedFor = [selectedAsset?.name, selectedAsset?.originalName, ...characters.map((c) => c.name)];
-  const unsaved = useUnsaved(isOpen && (showAdd || !!addOnly) && (tokenNotes !== '' || (tokenName.trim() !== '' && !namedFor.includes(tokenName))), () => { setTokenName(''); setTokenNotes(''); closeAdd(); }, { busy: isAdding });
+  const unsaved = useUnsaved(isOpen && (showAdd || !!addOnly) && (tokenNotes !== '' || (tokenName.trim() !== '' && tokenName !== filledName)), () => { setTokenName(''); setTokenNotes(''); closeAdd(); }, { busy: isAdding });
 
   const addDialog = (showAdd || addOnly) && (
     <Modal mid
