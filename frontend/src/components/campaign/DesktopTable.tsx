@@ -601,7 +601,7 @@ export default function DesktopTable({
       // A tablet's sheet is narrow and centred: where it leaves the map tools' strip free, they reach down to the tabs.
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       const aside = !!lying && !!tabList.current && room.clientWidth - lying.offsetLeft - lying.offsetWidth >= TOOLS_STRIP_REM * rem;
-      useTableChrome.setState({ sheetUp: !!sheet && !aside, toolbarFoot: aside ? room.clientHeight - tabList.current!.offsetTop : null });
+      useTableChrome.setState({ mapTop: room.getBoundingClientRect().top, sheetUp: !!sheet && !aside, toolbarFoot: aside ? room.clientHeight - tabList.current!.offsetTop : null });
       const bar = titleBar.current;
       next.top = bar ? bar.offsetTop + bar.offsetHeight + banner : 0;
       // A phone on its side has its tabs in the top bar, so only its panel lies on the left.
@@ -633,7 +633,7 @@ export default function DesktopTable({
     for (const el of [room, titleBar.current, tabList.current, sideCard.current, dockPanel.current, targetCard.current, ...(titleBar.current?.children ?? [])]) if (el) observer?.observe(el);
     return () => observer?.disconnect();
   }, [layout, docked, dockHeld, dock.size, dragHeight, keyboard, sideHeld, banner, drawnPeek, notices, mapRail, targetsOnMap]);
-  useLayoutEffect(() => () => { useTableChrome.setState({ mapCover: NO_COVER, headerRoom: null, sheetHead: null, tabCorner: null }); }, []);
+  useLayoutEffect(() => () => { useTableChrome.setState({ mapCover: NO_COVER, mapTop: 0, headerRoom: null, sheetHead: null, tabCorner: null }); }, []);
   const coverLeft = useTableChrome((st) => st.mapCover.left);
   const dockStyle = (dragged = dockDrag, size = dock.size): React.CSSProperties => {
     if (dragged !== null) return { bottom: dockFoot, height: dragged };

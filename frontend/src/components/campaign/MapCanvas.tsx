@@ -6314,9 +6314,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
                 value={gmTabShown}
                 onChange={(tab) => { if (tab !== gmTabShown) { putGmToolAway(); setGmTab(tab); } }}
                 tabs={[
-                  { value: 'fog', label: 'Fog', icon: CloudFog, tour: 'fog' },
+                  { value: 'fog', label: 'Fog', icon: CloudFog, tour: gmTool ? 'fog in-hand' : 'fog' },
                   { value: 'walls', label: 'Walls', icon: BrickWall, count: wallPanel.wallCount, tour: 'walls' },
-                  { value: 'lights', label: 'Lights', icon: Lightbulb, count: lightSources.length, tour: 'lights' },
+                  { value: 'lights', label: 'Lights', icon: Lightbulb, count: lightSources.length, tour: gmTool ? 'lights in-hand' : 'lights' },
                   // Difficult terrain is counted on square grids only (terrain mock 4).
                   ...(difficultTool.offered ? [{ value: 'terrain' as const, label: 'Terrain', icon: Mountain, count: difficultTool.count }] : []),
                   ...(spiritOffered ? [{ value: 'spirit' as const, label: 'Spirit', icon: Ghost }] : []),

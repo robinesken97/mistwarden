@@ -123,6 +123,7 @@ const END: TourStep = {
   id: 'end',
   title: 'That is the tour',
   body: 'Tour runs it again whenever you like: it is in the More menu at the top right.',
+  folds: true,
   targets: ['tour-button', 'more-menu'],
 };
 
@@ -167,6 +168,8 @@ export const MAP_TOUR: readonly TourStep[] = [
     folds: true,
     body: 'Measure, the ruler on the map’s right edge, counts the way from one square to another in feet.',
     task: 'Press Measure, then a square beside the Wolf and one beside the Scout. Press it again to put it away.',
+    // There its card lies over the two.
+    phone: 'Press Measure, then two squares on the map. Press Measure again to put it away.',
     targets: ['measure'],
     tokens: ['Wolf', 'Scout'],
     openers: RAIL_CELL,
@@ -265,7 +268,8 @@ export const BUILD_TOUR: readonly TourStep[] = [
     title: 'Walls and doors',
     folds: true,
     body: 'Walls, in DM tools, block what the players’ tokens see and where light falls. A door is a wall that opens and closes by a press while no tool is on.',
-    task: 'Press the cellar door, the line between the two dark rooms, to open it, and again to close it. On a phone, fold this card with its arrow and drag the map over to the door first.',
+    task: 'Press the cellar door, the line between the two dark rooms, to open it, and again to close it.',
+    phone: 'Fold this card with its arrow and drag the map over to the cellar door, the line between the two dark rooms. Press it to open it, and again to close it.',
     targets: ['map'],
   },
   {
@@ -284,6 +288,7 @@ export const BUILD_TOUR: readonly TourStep[] = [
     task: 'Open Tokens and look through its choices.',
     targets: ['tool-tokens'],
     openers: LIBRARY,
+    folds: true,
   },
   {
     id: 'assign',
@@ -310,6 +315,7 @@ export const BUILD_TOUR: readonly TourStep[] = [
     keeps: 'scene',
     targets: ['tool-maps', 'tab-scenes'],
     openers: MORE_MENU,
+    folds: true,
   },
   {
     id: 'view',
@@ -391,7 +397,7 @@ export const PLAYER_TOUR: readonly TourStep[] = [
     id: 'place-area',
     title: 'A spell’s area',
     body: 'A spell with an area has a Place area button on the sheet. It shows the shape on the map and spends nothing.',
-    task: 'Press Burning Hands, then Place area.',
+    task: 'Press Burning Hands, then Place area, then a spot on the map.',
     spot: BURNING_HANDS,
     ...PANEL_SHEET,
   },
@@ -455,6 +461,7 @@ export const FIGHT_TOUR: readonly TourStep[] = [
       table: { task: 'Roll 2d4 + 2. Press the hit points, type it in and press Damage.', ...SHEET_HP },
     },
     targets: ['map'],
+    tokens: ['Scout'],
   },
   {
     id: 'save',
@@ -469,6 +476,8 @@ export const FIGHT_TOUR: readonly TourStep[] = [
     },
     ...PANEL_SHEET,
     targets: [CON_SAVE, 'panel-sheet'],
+    // Once the note is closed.
+    parts: ['sheet-hp'],
   },
   {
     id: 'turn',
@@ -543,6 +552,8 @@ export const SIDE_TOUR: readonly TourStep[] = [
     title: 'Their character sheet',
     body: 'Pressing the token opens the sheet, and so does Party. They press an ability, a skill or an attack’s dice to roll.',
     task: 'Press an ability on the Scout’s sheet.',
+    // Its restart closes the opportunity attack the drag before it may have asked for.
+    moment: 'start',
     spot: ABILITIES,
     keeps: 'view',
     ...PANEL_SHEET,
@@ -592,7 +603,7 @@ export const SIDE_TOUR: readonly TourStep[] = [
     id: 'place-area',
     title: 'A spell’s area',
     body: 'A spell with an area has a Place area button on the sheet. It shows the shape on the map and spends nothing. Your players find the Player’s tour in their More menu.',
-    task: 'Press Burning Hands, then Place area.',
+    task: 'Press Burning Hands, then Place area, then a spot on the map.',
     moment: 'start',
     spot: BURNING_HANDS,
     ...PANEL_SHEET,
@@ -668,6 +679,10 @@ export async function revealStep(step: Pick<TourStep, 'targets' | 'openers' | 'f
     if (over.length > 0) {
       // Until it has slid away and the map counts its room as free; a phone's map tools come back only then.
       await dom.wait(() => useTableChrome.getState().mapCover !== cover && dom.find(FIT_MAP).length > 0);
+      // A Library panel's close goes back to the tab's panel it stood over: that one folds next.
+      const under = left(FOLD_PANEL).filter((el) => !over.includes(el));
+      under.forEach((el) => dom.press(el));
+      if (under.length > 0) await dom.wait(() => left(FOLD_PANEL).length === 0);
     }
     // Then the whole map in the room that is free now: the creatures stood under the panel, or off screen after a drag.
     if (!cancelled()) dom.find(FIT_MAP).forEach((el) => dom.press(el));
@@ -716,8 +731,9 @@ export const pageDom: TourDom = {
     if (right <= left || bottom <= top) return false;
     const x = (left + right) / 2;
     const y = (top + bottom) / 2;
-    // Covered by a sheet or a dialog: the press would land on that. The tour's own card is looked through: it moves as the target goes.
-    const hit = document.elementsFromPoint?.(x, y).find((at) => !at.closest('[data-tour-card]'));
+    // Covered by a sheet or a dialog: the press would land on that. The tour's own card is looked through: it moves as the target
+    // goes. So is the small bar of a picked token, which stands on the map.
+    const hit = document.elementsFromPoint?.(x, y).find((at) => !at.closest('[data-tour-card], [data-token-bar]'));
     return !hit || el.contains(hit);
   },
   open: (el) => el.getAttribute('aria-expanded') === 'true' || el.getAttribute('aria-selected') === 'true',
@@ -725,7 +741,12 @@ export const pageDom: TourDom = {
   scrollIn: (el) => {
     const box = el.getBoundingClientRect();
     if (box.width === 0 || getComputedStyle(el).visibility === 'hidden' || el.closest('[inert]')) return false;
+    // Clear of the fade over a scrolling list's edge too.
+    const { style } = el as HTMLElement;
+    const was = style.scrollMarginBlock;
+    style.scrollMarginBlock = '3rem';
     el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    style.scrollMarginBlock = was;
     const { top } = el.getBoundingClientRect();
     const still = stood.get(el) === top;
     stood.set(el, top);

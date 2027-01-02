@@ -564,6 +564,14 @@ describe('what lies over the map', () => {
     expect(cover()).toEqual({ ...NO_COVER, top: 60, bottom: 600 });
   });
 
+  it('says how far down the window the map begins, under a line over the whole page', () => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 45, 390, 800));
+    renderTable({ layout: 'phone' });
+    expect(useTableChrome.getState().mapTop).toBe(45);
+    cleanup();
+    expect(useTableChrome.getState().mapTop).toBe(0);
+  });
+
   it('is the cards on the iPad: the top cards, and the sheet or the tab card from the foot', () => {
     layOut();
     renderTable({ layout: 'tablet' });
@@ -1013,7 +1021,7 @@ describe('the tour’s anchors', () => {
   const written = Object.values(sources).join('\n');
   // What the page's own parts carry, which the table only places (mocked here), by how their source names it.
   const PARTS: Record<string, RegExp> = {
-    map: /data-tour="map"/, grid: /tour="grid"/, measure: /tour="measure"/, aoe: /tour="aoe"/, 'gm-tools': /tour="gm-tools"/, fog: /tour: 'fog'/, walls: /tour: 'walls'/, lights: /tour: 'lights'/,
+    map: /data-tour="map"/, grid: /tour="grid"/, measure: /tour="measure"/, aoe: /tour="aoe"/, 'gm-tools': /tour="gm-tools"/, fog: /tour: .*'fog'/, walls: /tour: 'walls'/, lights: /tour: .*'lights'/,
     'as-player': /tour="as-player"/, 'token-roster': /data-tour="token-roster"/, 'start-session': /data-tour="start-session"/,
     'panel-log': /data-tour="panel-log"/, 'panel-initiative': /data-tour="panel-initiative"/, 'panel-handouts': /data-tour="panel-handouts"/, 'panel-session': /data-tour="panel-session"/,
   };

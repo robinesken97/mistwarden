@@ -18,6 +18,7 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useIsPresent } from 'framer-motion';
 import { ArrowLeft, PanelLeftClose, X, type LucideIcon } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useCompactLayout, useTableLayout } from '@/contexts/LayoutContext';
 import { useMotionExit } from '@/utils/motion';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -80,9 +81,11 @@ export const PanelCloseContext = createContext<{ back: string } | 'fold' | null>
 function HeaderClose({ className, iconClassName }: { className: string; iconClassName: string }) {
   const { close } = useSlideOver('HeaderClose');
   const kind = useContext(PanelCloseContext);
+  // Over the whole screen, or where its panel leaves the map too little room, the tour folds a Library before a step about what lies under it.
+  const tour = useMediaQuery('(max-width: 1279px)') || !kind ? 'fold-panel' : undefined;
   if (kind && kind !== 'fold') {
     return (
-      <button type="button" onClick={close} aria-label={`Back to ${kind.back}`} title={`Back to ${kind.back}`} className={cn(className.replace('size-10', 'h-10'), 'w-auto! shrink-0 gap-1.5 px-2.5 text-sm font-medium')}>
+      <button type="button" onClick={close} data-tour={tour} aria-label={`Back to ${kind.back}`} title={`Back to ${kind.back}`} className={cn(className.replace('size-10', 'h-10'), 'w-auto! shrink-0 gap-1.5 px-2.5 text-sm font-medium')}>
         <ArrowLeft className={iconClassName} aria-hidden="true" />
         <span className="max-w-28 truncate">{kind.back}</span>
       </button>
@@ -91,8 +94,7 @@ function HeaderClose({ className, iconClassName }: { className: string; iconClas
   const Icon = kind === 'fold' ? PanelLeftClose : X;
   const label = kind === 'fold' ? 'Fold panel' : 'Close';
   return (
-    // Over the whole screen, a phone's or tablet's Library is folded by the tour before a step about what lies under it.
-    <button type="button" onClick={close} data-tour={kind ? undefined : 'fold-panel'} aria-label={label} title={label} className={className}>
+    <button type="button" onClick={close} data-tour={tour} aria-label={label} title={label} className={className}>
       <Icon className={iconClassName} aria-hidden="true" />
     </button>
   );
