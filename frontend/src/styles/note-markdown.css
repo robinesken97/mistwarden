@@ -124,9 +124,10 @@
   overflow-wrap: normal;
 }
 
-/* A column that only counts (utils/figureColumn.ts): as wide as its longest entry, the figures in its middle. */
+/* A column that only counts (utils/figureColumn.ts): as wide as a die with two figures ("d12") or its longest entry, so the tables of
+   one text share their line; the figures in its middle. */
 .prose-notes [data-figures] {
-  width: 1px;
+  width: 4rem;
   text-align: center;
 }
 .prose-notes td[data-figures] {

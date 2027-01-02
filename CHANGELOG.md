@@ -160,7 +160,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed
 
-- Dice in rules text, in the library, notes, handouts, the sheet and the character builder, carry their die's symbol. In a table there a word or a die no longer breaks in the middle, a first column of dice or numbers is as narrow as its longest entry, and a table wider than the text scrolls on its own.
+- Dice in rules text, in the library, notes, handouts, the sheet and the character builder, carry their die's symbol, and **Charmed** has a handshake heart in place of the heart of hit points, on the map too. In a table there a word or a die no longer breaks in the middle, a first column of dice or numbers is narrow and as wide in each table, and a table wider than the text scrolls on its own.
 - In **Administration › Users** the roles stand under each other, and the two switches in a user's menu say what they allow: **Manage global assets** and **Edit all templates**, here, in the activity log and in the guide.
 - **Add combatant** stays open until **Done** and marks who is in the order, so that a whole group is added at once.
 - Damage by hand, in the tracker and on a token's card, takes one press: type the number, press **Damage**. Where the creature resists, is immune or is vulnerable to something, or has a trait that goes by the type of damage, such as Regeneration, it still asks for the type and the weapon first, and **Damage by type or weapon** in **⋯** always does.

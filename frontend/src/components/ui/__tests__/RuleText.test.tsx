@@ -45,6 +45,9 @@ describe('RuleText', () => {
     const container = draw('Roll 2d8 + 3 or a d100.');
     expect([...container.querySelectorAll('[data-rule-term="dice"]')].map((t) => [t.textContent, t.querySelector('svg')?.getAttribute('data-die'), t.className])).toEqual([['2d8 + 3', '8', 'whitespace-nowrap'], ['d100', '10', 'whitespace-nowrap']]);
     expect(container.textContent).toBe('Roll 2d8 + 3 or a d100.');
+    // The die reads alike with its count and alone.
+    const looks = [...container.querySelectorAll('[data-rule-term="dice"] span')].filter((s) => /^d\d+$/.test(s.textContent ?? '')).map((s) => s.className);
+    expect(looks).toEqual(['font-medium text-ink-secondary', 'font-medium text-ink-secondary']);
   });
 
   it('cuts a text once while it stands open', () => {
