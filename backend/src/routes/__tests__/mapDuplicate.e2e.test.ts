@@ -203,6 +203,14 @@ describe('a copy with everything', () => {
 });
 
 describe('what the copy leaves out when asked', () => {
+  it('takes no light of an effect, which ends with that effect alone', async () => {
+    const source = await makeSource();
+    const light = await prisma.mapArea.create({ data: { mapId: source.id, authorId: gmId, audience: 'ALL', shape: 'sphere', anchorX: 1, anchorY: 1, sizeFt: 10, effect: 'light', label: 'Test Form', followTokenId: GUARD } });
+    await prisma.activeEffect.create({ data: { campaignId, targetTokenId: GUARD, effect: toJson({ name: 'Test Form', source: { kind: 'feature', name: 'Test Form' }, modifiers: [], lights: [light.id] }) } });
+    const res = await duplicate(gm, source.id);
+    expect((await prisma.mapArea.findMany({ where: { mapId: res.body.map.id } })).map((a) => a.label)).toEqual(['Breath']);
+  });
+
   it('takes no tokens, fog or drawings, keeping the areas and the fog setting', async () => {
     const source = await makeSource();
     const res = await duplicate(gm, source.id, { tokens: false, fog: false, drawings: false, name: '  Crypt, empty  ' });
