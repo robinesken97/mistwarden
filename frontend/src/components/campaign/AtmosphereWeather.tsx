@@ -2,12 +2,11 @@
 // ============================================
 // The top bar's weather (DM only, in TimeOfDayMenu's card): the scene on the DM's screen has it, so each row saves with that scene
 // (stores/weatherStore). Wind and density are numbers from 0 to 1 in three steps here. Sheltered areas takes up the map's tool for
-// the areas no weather falls inside (map/tools/useShelterTool.ts); in its place stands, once per scene, the offer to keep the rooms
-// dry that it rains into (map/weather/useRainOffer.ts).
+// the areas no weather falls inside (map/tools/useShelterTool.ts); its row also carries, once per scene, the offer to keep the
+// rooms dry that it rains into (map/weather/useRainOffer.ts).
 // ============================================
 
 import { useEffect, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
 import { Ban, CircleArrowUp } from 'lucide-react';
 import { holdEarlyPress, useJustShownOn } from '@/components/character-sheets/fifth-edition/components/justShown';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -31,8 +30,8 @@ const DIRECTIONS = [
   ['To the south', 'S'], ['To the south-west', 'SW'], ['To the west', 'W'], ['To the north-west', 'NW'],
 ].map(([name, short], i) => [String(i * 45), name, `To ${short}`] as const);
 
-// Its chevron's ink ends on its half's right edge, and its box does not set the row's height.
-const SELECT_IN_ROW = '-my-4! -mr-[calc(.5rem+var(--chevron-ink-in))] w-max';
+// Its chevron's ink ends on its half's right edge.
+const SELECT_IN_ROW = '-mr-[calc(.5rem+var(--chevron-ink-in))] w-max';
 
 /** The kinds as tiles, None first: three to a row, each as wide as the next. In a column the symbols share one line and the words begin on one: each word's box is as wide as the column's widest (its other two words, drawn hidden). */
 const KIND_LIST = [['none', 'None', Ban] as const, ...WEATHER_KINDS.map((kind) => [kind, WEATHER_LABELS[kind], WEATHER_ICONS[kind]] as const)];
@@ -76,8 +75,8 @@ export default function AtmosphereWeather({ campaignId, open, onEditShelters }: 
   }, [asks, still]);
   const off = !weather || !hasWeather(weather);
   const leave = () => {
-    flushSync(() => offer?.leave?.());
     rows.current?.querySelector<HTMLElement>('[aria-label="Edit sheltered areas"]')?.focus();
+    offer?.leave?.();
   };
   const toward = DIRECTIONS[Math.round((weather?.direction ?? 0) / 45) % 8];
   const steps = (key: 'wind' | 'density', label: string, names: readonly [string, string, string]) => (
@@ -97,7 +96,7 @@ export default function AtmosphereWeather({ campaignId, open, onEditShelters }: 
     />
   );
   return (
-    <RowGroup title="Weather of this scene" className={cn('@container [&_.group-note]:text-center', off ? '-mb-u12' : '-mb-u16')} note={!scene && 'Open a scene first.'}>
+    <RowGroup title="Weather of this scene" className="-mb-u12 @container [&_.group-note]:text-center" note={!scene && 'Open a scene first.'}>
       <ChoiceSegments
         label="Weather"
         hideLabel
@@ -115,8 +114,8 @@ export default function AtmosphereWeather({ campaignId, open, onEditShelters }: 
             {steps('density', 'Density', ['Low', 'Mid', 'High'])}
           </div>
         )}
-        {/* Half the card's width is too narrow for the areas' note, so it goes where the pair is side by side. */}
-        <div ref={rows} data-row="" onClickCapture={holdEarlyPress} className={cn(!off && !offer && 'row-pair @min-[26rem]:[&_.row-line]:hidden')}>
+        {/* Half the card's width is too narrow for the areas' note, so it goes where the pair is side by side. One line in a row's 44 px has 4 px more under it. */}
+        <div ref={rows} data-row="" onClickCapture={holdEarlyPress} className={cn(!off && !offer && 'row-pair @min-[26rem]:-mb-1 @min-[26rem]:[&_.row-line]:hidden')}>
           {!off && (
             <Row
               title="Direction"
@@ -127,7 +126,8 @@ export default function AtmosphereWeather({ campaignId, open, onEditShelters }: 
                   value={toward[0]}
                   // The whole words where the row has the card's width to itself, the letters in half of it.
                   display={offer ? toward[1] : <><span className="@min-[26rem]:hidden">{toward[1]}</span><span className="@max-[26rem]:hidden">{toward[2]}</span></>}
-                  optionIcon={(deg) => <CircleArrowUp aria-hidden="true" className="size-4 shrink-0" style={{ rotate: `${deg}deg` }} />}
+                  // 6 px from the circle to the words, over the select's own gap.
+                  optionIcon={(deg, closed) => <CircleArrowUp aria-hidden="true" className={cn('size-4 shrink-0', closed && '-mr-[calc(.125rem+1rem*2/24)]')} style={{ rotate: `${deg}deg` }} />}
                   onChange={(e) => change({ direction: Number(e.target.value) })}
                 >
                   {DIRECTIONS.map(([deg, name]) => <option key={deg} value={deg}>{name}</option>)}
@@ -135,20 +135,18 @@ export default function AtmosphereWeather({ campaignId, open, onEditShelters }: 
               )}
             />
           )}
-          {offer ? <Row title={<span role="status">{offer.text}</span>} /> : (
-            <OpenRow
-              title={<>Sheltered areas <span className="font-normal text-ink-muted">{scene?.sheltered.length ?? 0}</span></>}
-              line="No weather falls inside them."
-              label="Edit sheltered areas"
-              disabled={!scene}
-              trailing={ROW_CHEVRON_FLUSH}
-              onOpen={() => { onEditShelters(); window.dispatchEvent(new Event(EDIT_SHELTERS_EVENT)); }}
-            />
-          )}
+          <OpenRow
+            title={<>Sheltered areas <span className="font-normal text-ink-muted">{scene?.sheltered.length ?? 0}</span></>}
+            line={offer ? <span role="status">{offer.text}</span> : 'No weather falls inside them.'}
+            label="Edit sheltered areas"
+            disabled={!scene}
+            trailing={ROW_CHEVRON_FLUSH}
+            onOpen={() => { onEditShelters(); window.dispatchEvent(new Event(EDIT_SHELTERS_EVENT)); }}
+          />
           {offer && (
-            <div className="pb-u16">
+            <div className="pb-u12">
               <ButtonRow>
-                {offer.leave && <CardButton onClick={leave}>Leave it</CardButton>}
+                {offer.leave && <CardButton onClick={leave}>{offer.leaveLabel}</CardButton>}
                 {/* One button, so that the keyboard stays on it. */}
                 <CardButton key="keep" onClick={offer.undo ?? offer.keep!}>{offer.undo ? 'Undo' : 'Keep them dry'}</CardButton>
               </ButtonRow>

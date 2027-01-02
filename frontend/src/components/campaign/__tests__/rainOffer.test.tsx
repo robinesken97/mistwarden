@@ -58,12 +58,12 @@ it('says how many rooms it rains into, keeps them dry in one press, and takes th
   set([...house(2, 2), ...house(10, 2)]);
   render(card());
   expect(await screen.findByText('It rains into 2 rooms.')).toBeInTheDocument();
-  expect(button('Edit sheltered areas')).toBeNull();
+  expect(button('Edit sheltered areas')).toHaveAccessibleDescription('It rains into 2 rooms.');
   expect(updateMap).not.toHaveBeenCalled();
   fireEvent.click(button('Keep them dry')!);
   expect(await screen.findByText('2 rooms stay dry.')).toBeInTheDocument();
   expect(sheltered()).toBe(2);
-  expect(button('Leave it')).toBeNull();
+  expect(button('Let it rain in')).toBeNull();
   fireEvent.click(button('Undo')!);
   expect(await screen.findByText('It rains into 2 rooms.')).toBeInTheDocument();
   expect(sheltered()).toBe(0);
@@ -82,11 +82,11 @@ it('takes a double tap as one press', async () => {
   expect(screen.getByText('1 room stays dry.')).toBeInTheDocument();
 });
 
-it('leaves it, with the row and the focus back, and asks no more on that scene', async () => {
+it('leaves it, with the focus on the row, and asks no more on that scene', async () => {
   set(house(2, 2));
   const { unmount } = render(card());
   await screen.findByText('It rains into 1 room.');
-  fireEvent.click(button('Leave it')!);
+  fireEvent.click(button('Let it rain in')!);
   expect(button('Edit sheltered areas')).toHaveFocus();
   expect(screen.getByText('0')).toBeInTheDocument();
   unmount();
@@ -107,6 +107,7 @@ it('closed without an answer it does not ask again either, and through that open
   expect(button('Keep them dry')).toBeNull();
   act(() => useWeatherStore.setState((s) => ({ scene: { ...s.scene!, weather: { ...RAIN, kind: 'snow' } } })));
   expect(await screen.findByText('It snows into 1 room.')).toBeInTheDocument();
+  expect(button('Let it snow in')).toBeInTheDocument();
   rerender(card(false));
   rerender(card(true));
   await found();

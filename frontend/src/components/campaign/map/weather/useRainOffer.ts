@@ -15,7 +15,9 @@ import { useAreasOnScreen } from '../areasOnScreen';
 import { useSheltersFromWalls } from '../tools/useSheltersFromWalls';
 
 /** What falls from the sky, and so into a house; mist, sand, leaves and sparkles drift. */
-const FALLS: Partial<Record<Weather['kind'], string>> = { rain: 'It rains', storm: 'It rains', snow: 'It snows', ash: 'Ash falls' };
+const FALLS: Partial<Record<Weather['kind'], [says: string, leave: string]>> = {
+  rain: ['It rains', 'Let it rain in'], storm: ['It rains', 'Let it rain in'], snow: ['It snows', 'Let it snow in'], ash: ['Ash falls', 'Let it fall in'],
+};
 /** Whether this device has offered it for a scene. */
 const offeredKey = (mapId: string) => `mistwarden.rainOffered.${mapId}`;
 
@@ -24,6 +26,8 @@ export interface RainOffer {
   /** Offered: keeps the rooms dry, or leaves them as they are. */
   keep?: () => void;
   leave?: () => void;
+  /** What leaving them is called. */
+  leaveLabel?: string;
   /** Taken: back to before. */
   undo?: () => void;
 }
@@ -76,7 +80,8 @@ export function useRainOffer(at: RefObject<Element | null>, open: boolean, campa
   }, [at, offered, mapId]);
 
   if (offered) return {
-    text: `${falls} into ${inRooms(rooms)}.`,
+    text: `${falls[0]} into ${inRooms(rooms)}.`,
+    leaveLabel: falls[1],
     keep: () => fromWalls.press(),
     leave: () => { if (mapId) optionalStorage.setItem(offeredKey(mapId), '1'); setAsks(false); },
   };
