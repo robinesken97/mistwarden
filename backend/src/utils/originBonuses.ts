@@ -3,7 +3,7 @@
  * The ability score bonuses a 5E sheet may have after its species or a class was changed for another (frontend
  * utils/originChange.ts), for a player in a campaign, whose bonuses are otherwise the DM's (scoreParts.ts). What the new
  * species or class gives by the campaign's own library is let through, no more: fixed bonuses as the row has them, the free
- * ones in number and size, an improvement for each level the old class had none at, a feature's raise as the SRD states it.
+ * ones in number and size, or all of them moved by a Custom origin, an improvement for each level the old class had none at, a feature's raise as the SRD states it.
  * Where the new species' bonuses are not what its row gives, the old ones stay. A new name alone changes no bonus.
  */
 
@@ -73,14 +73,23 @@ function gives({ fixed, choices, flexible }: Given, race: string, sent: Bonuses)
   return over.every((n) => n <= 2) && (twos ? twos === 1 && over.length <= 2 : over.length <= 3);
 }
 
+/** Whether the bonuses are the species' own, moved by a Custom origin: none beside them, one on an ability, none larger than it has. */
+function places({ fixed, choices, flexible }: Given, sent: Bonuses): boolean {
+  const own = flexible ? [2, 1] : [...Object.values(fixed), ...Array<number>(Math.min(choices, 20)).fill(1)].sort((a, b) => b - a);
+  const placed = FIFTH_EDITION_ABILITY_NAMES.map((a) => sent[a].filter(isCustomOrigin)).filter((list_) => list_.length > 0);
+  if (FIFTH_EDITION_ABILITY_NAMES.some((a) => sent[a].some(ofRace)) || placed.some((l) => l.length > 1 || l[0].amount < 1 || l[0].level !== undefined || l[0].standard !== undefined || l[0].removed)) return false;
+  return placed.map(([b]) => b.amount).sort((a, b) => b - a).every((n, i) => n <= (own[i] ?? 0));
+}
+
 function afterSpecies(had: Bonuses, sent: Bonuses, race: string, species: OriginRows['species']): Bonuses {
-  const same = FIFTH_EDITION_ABILITY_NAMES.every((a) => isDeepStrictEqual(had[a].filter(ofRace), sent[a].filter(ofRace)));
-  // Bonuses placed by "Custom origin" stand in place of a species': none comes beside them.
-  if (same || FIFTH_EDITION_ABILITY_NAMES.some((a) => had[a].some(isCustomOrigin))) return had;
+  // Bonuses placed by "Custom origin" stand in place of a species': they stay, go for its own or come for them, never beside them.
+  const ofOrigin = (b: ScoreBonus) => ofRace(b) || isCustomOrigin(b);
+  if (FIFTH_EDITION_ABILITY_NAMES.every((a) => isDeepStrictEqual(had[a].filter(ofOrigin), sent[a].filter(ofOrigin)))) return had;
+  const custom = FIFTH_EDITION_ABILITY_NAMES.some((a) => sent[a].some(isCustomOrigin));
   const given = speciesGiven(race, species);
   // A species of the player's own gives nothing, so nothing is what it may have.
-  if (!(given.length ? given : [{ fixed: {}, choices: 0, flexible: false }]).some((g) => gives(g, race, sent))) return had;
-  return each((a) => [...sent[a].filter(ofRace), ...had[a].filter((b) => !ofRace(b))]);
+  if (!(given.length ? given : [{ fixed: {}, choices: 0, flexible: false }]).some((g) => (custom ? places(g, sent) : gives(g, race, sent)))) return had;
+  return each((a) => [...sent[a].filter(ofOrigin), ...had[a].filter((b) => !ofOrigin(b))]);
 }
 
 const ASI = 'Ability Score Improvement';

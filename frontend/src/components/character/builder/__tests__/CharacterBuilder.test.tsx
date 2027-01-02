@@ -588,6 +588,34 @@ describe('Create character from a draft', () => {
     api.createCharacter.mockReset().mockResolvedValue({ character: { id: 'new' } });
   });
 
+  it('counts the open picks of Magical Secrets once: a Suggest leaves their 2 spells of the Bard\'s 14', async () => {
+    const BARD = { ...DRUID, id: 'bard', name: 'Bard', progression: { ...DRUID.progression, spellcastingAbility: 'charisma', subclassLevel: 3,
+      levels: levels({ 1: ['Spellcasting'], 10: ['Magical Secrets'] }).map((l) => ({ ...l, cantripsKnown: 4, spellsKnown: 14 })) } };
+    api.listCampaignClasses.mockResolvedValue({ classes: [BARD], subclasses: [] });
+    api.getCampaignClass.mockResolvedValue({ ...BARD, description: null, subclasses: [], featureTexts: {} });
+    const spell = (name: string, level: number) => ({ id: name, name, source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, level, school: 'evocation', classes: ['Bard'], updatedAt: '1' });
+    api.listCampaignSpells.mockResolvedValue([...Array.from({ length: 8 }, (_, i) => spell(`Note ${i}`, 0)), ...Array.from({ length: 30 }, (_, i) => spell(`Verse ${i}`, 1 + (i % 5)))]);
+    try {
+      keepDruid({ step: 6, state: { ...emptyBuilderState(), name: 'Aldra', cls: { id: 'bard', name: 'Bard', level: 10, hitDie: 8 } } });
+      const { container } = open();
+      const left = () => container.ownerDocument.querySelector('[data-left]')?.textContent;
+      await waitFor(() => expect(left()).toBe('4 cantrips and 14 spells left'));
+      await userEvent.click(screen.getByRole('button', { name: 'Suggest for a Bard' }));
+      await waitFor(() => expect(left()).toBe('2 spells left'));
+      expect(readDraft(KEY)!.state.spells.filter((s) => s.level > 0)).toHaveLength(12);
+    } finally { api.listCampaignSpells.mockResolvedValue([]); }
+  });
+
+  it('stores the speed armor too heavy for the character leaves it, from the start', async () => {
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
+    keepDruid({ state: { ...emptyBuilderState(), name: 'Aldra', species: { id: 'elf', name: 'Elf' }, cls: { id: 'druid', name: 'Druid', level: 1, hitDie: 8 }, items: [{ name: 'Plate', quantity: 1, armor: { kind: 'heavy', base: 18, strengthReq: 15 } }] } });
+    const { onCreated } = open();
+    await screen.findByLabelText(/^Name/);
+    await create();
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    expect(api.createCharacter.mock.calls[0][0].data).toMatchObject({ baseSpeed: 30, speed: 20, speedMode: 'computed', armorClass: 18 });
+  });
+
   it('reads a class that failed to load again, and writes its features and saves', async () => {
     api.getCampaignClass.mockReset().mockRejectedValueOnce(new Error('Down')).mockResolvedValue(DETAIL);
     keepDruid();

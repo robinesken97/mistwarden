@@ -163,6 +163,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed
 
+- The 5E character creator, the level-up and the sheet editor say what goes past the rules and let it stand. One more skill, style, invocation or spell than the number, or one without its prerequisite, is taken with a warning, never swapped for an earlier pick, and every pick can be taken back. The editor shows the sheet's own warnings on a fourth attunement, gear without proficiency and too many prepared spells, and says when there are more skills than race, background and class give.
+- **Custom origin** in the character creator moves the bonuses your race has, each to a different ability, so a Half-Elf places +2, +1 and +1. The window that changes a finished character's race has the same switch. Characters made before stay as they are.
 - Dice in rules text, in the library, notes, handouts, the sheet and the character builder, carry their die's symbol, and **Charmed** has a handshake heart in place of the heart of hit points, on the map too. In a table there a word or a die no longer breaks in the middle, a first column of dice or numbers is narrow and as wide in each table, and a table wider than the text scrolls on its own.
 - In **Administration › Users** the roles stand under each other, and the two switches in a user's menu say what they allow: **Manage global assets** and **Edit all templates**, here, in the activity log and in the guide.
 - The card of a saving throw and its combat result show a player the DC of their own save only where **Players see AC and DC** is on.
@@ -221,6 +223,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- Typing a number over another in a sheet editor no longer cuts what hangs on it: the uses spent, spell slots and points left are brought down once you leave the box or press Enter, not on the "1" of "12".
+- A new character too weak for its heavy armor has its lower speed from the start, a new hit die starts as your class's die, and a race that raises all six abilities and gives a free +1 lets you place it.
 - A window with something typed in it no longer loses the text to the browser's **Back**, a reload, Escape or a press beside it: every dialog with text fields asks first, in the same words.
 - Even distances between symbols, words and lines in the spell filters, the token list, the invitation window, the party overview, the theme settings and the attack's switches, which wrap on a phone without touching the line below. The **Backstory** label stands on the middle at every width.
 - With **Roll real dice** on, or in a campaign on **Hybrid**, the app no longer rolls a player's saves without asking: the one in a creature's hit, in an area or beside a creature with an aura, at a turn's start or end, against a ward, at 0 hit points, in extreme weather, on a march, between adventures and against a sentient item. The player types the number, and what the save decides waits for it. The DM can have the app roll it, skip the save of a hit, or settle another by hand.

@@ -82,7 +82,7 @@ export interface BuilderState {
   speciesChoices: Ability[];
   /** Flexible bonuses as +2 and +1 (`two`, the default) or as +1 to three scores. */
   flexibleSplit?: 'two' | 'three';
-  /** "Custom origin": the species' bonuses placed freely, in place of its own. */
+  /** "Custom origin": the species' bonuses placed freely, in place of its own, by the ability each went to (customPlaces). */
   customOrigin: Partial<Record<Ability, number>> | null;
   abilityExtras: Array<{ ability: Ability; value: number; source: string }>;
   /** By class level; one the class and level do not have is kept but does not count (chosenImprovements). */
@@ -172,6 +172,26 @@ export function speciesNumbers(row: SpeciesRow | undefined, subspecies: string |
 
 /** The bonus each pick of flexible species bonuses gives, in pick order. */
 export const flexibleValues = (state: Pick<BuilderState, 'flexibleSplit'>): number[] => (state.flexibleSplit === 'three' ? [1, 1, 1] : [2, 1]);
+
+/** The species' own bonuses, the largest first: what "Custom origin" moves, each to a different ability. */
+export function originValues(numbers: SpeciesNumbers): number[] {
+  const fixed = ABILITIES.map((a) => numbers.abilityBonuses.filter((b) => b.ability === a).reduce((sum, b) => sum + b.value, 0)).filter((n) => n !== 0);
+  return [...fixed, ...Array<number>(numbers.abilityChoices ?? 0).fill(1)].sort((a, b) => b - a);
+}
+
+/**
+ * What a "Custom origin" has to place, and where each went: the species' own bonuses (+2 and +1 for one that names none). `beyond`: one
+ * placed that the species does not have, as characters and drafts from before the bonuses were its own may hold; it stays until it is taken back.
+ */
+export function customPlaces(numbers: SpeciesNumbers, placed: BuilderState['customOrigin']): Array<{ value: number; ability?: Ability; beyond?: true }> {
+  const own = originValues(numbers);
+  const left = ABILITIES.flatMap((ability) => (placed?.[ability] ? [{ ability, value: placed[ability] }] : []));
+  const places = (own.length ? own : [2, 1]).map((value) => {
+    const at = left.findIndex((p) => p.value === value);
+    return at < 0 ? { value } : left.splice(at, 1)[0];
+  });
+  return [...places, ...left.map((p) => ({ ...p, beyond: true as const }))];
+}
 
 /** Each ability's species bonus: its own (custom origin in place of the species' when set) plus the chosen +1s. */
 export function speciesBonus(state: BuilderState, numbers: SpeciesNumbers): Record<Ability, number> {
