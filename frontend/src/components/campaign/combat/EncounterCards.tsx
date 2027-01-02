@@ -10,13 +10,14 @@
 // ============================================
 
 import { useRef, useState, type ReactNode } from 'react';
-import { CloudFog, Plus, Swords, Zap } from 'lucide-react';
+import { CloudFog, Swords, Zap } from 'lucide-react';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { CARD, CreatureSymbol, inSlot, many, WIDE_CARD, Word } from '@/components/campaign/combat/TableCards';
 import TableStrip from '@/components/campaign/combat/TableStrip';
 import WholeRowsList from '@/components/campaign/combat/WholeRowsList';
 import FoldHead from '@/components/campaign/npcEditor/FoldHead';
 import { CheckList, CheckRow } from '@/components/character/RadioRow';
+import { AddLine } from '@/components/sheet/tab-effects/AddRows';
 import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import ActionIcon from '@/components/ui/ActionIcon';
 import { Hint } from '@/components/ui/Block';
@@ -136,7 +137,9 @@ export function SpottedCard({ event, fighting = NOBODY, nobody, takesFocus, busy
           trailing={<span ref={undecided.includes(c) ? focusSwitch : undefined} className="contents"><OnOff label={`${c.name} surprised`} checked={isSurprised(c.tokenId)} disabled={busy} onChange={mark(c.tokenId)} /></span>} />
       ))}
       {named.length + (asking ? undecided.length : 0) < candidates.length && (
-        <Row as="button" className="w-full text-left" title={<span className="flex items-center gap-3"><span className="grid w-10 place-items-center"><Plus aria-hidden="true" className="size-5 text-ink-secondary" /></span><span className="[text-box:trim-both_cap_alphabetic]">Add someone surprised</span></span>} onClick={() => setEveryone(true)} />
+        <button type="button" data-row="" className="block w-full py-3 text-left outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand" onClick={() => setEveryone(true)}>
+          <AddLine>Add someone surprised</AddLine>
+        </button>
       )}
     </RowGroup>
   );
