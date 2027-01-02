@@ -11,6 +11,9 @@ describe('what real dice need to know', () => {
   it('says which of two d20 counts once', () => {
     expect(totalHint('disadvantage')).toContain('the lower');
     expect(totalHint('advantage', { said: true })).toBe('Real dice? Type the total with your bonus.');
+    expect(totalHint(undefined, { byHand: true })).toBe('Type your total with your bonus.');
+    expect(totalHint(undefined, { byHand: true, noBonus: true })).toBe('Type your whole total.');
+    expect(totalHint(undefined, { die: { die: 4, featureName: 'Guidance' } })).toBe('Real dice? Type the total with your bonus. Add the d4 of Guidance.');
     expect(totalHint(undefined, { floor: 10 })).toMatch(/A d20 under 10 counts as 10\.$/);
   });
 });

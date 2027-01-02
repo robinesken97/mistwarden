@@ -58,7 +58,7 @@ describe('a trap on its card', () => {
     expect(screen.getByRole('combobox', { name: 'Who disarms it' })).toHaveValue('ilse');
     expect(optionLabels(screen.getByRole('combobox', { name: 'Who disarms it' }))).toEqual(['Goblin', 'Ilse']);
     expect(optionLabels(screen.getByRole('combobox', { name: 'How it is disarmed' }))).toEqual(["Thieves' tools"]);
-    await userEvent.type(screen.getByRole('spinbutton', { name: 'Total of the check' }), '17');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Total of the check' }), '17');
     await userEvent.click(screen.getByRole('switch', { name: 'Failure sets it off' }));
     await press('Check');
     expect(socket.disarmTrap).toHaveBeenCalledWith({ areaId: 'a1', tokenId: 'ilse', total: 17, how: 'tools', setsOff: true });
@@ -72,7 +72,7 @@ describe('a trap on its card', () => {
     const how = screen.getByRole('combobox', { name: 'How it is disarmed' });
     expect(optionLabels(how)).toEqual(["Thieves' tools", 'Arcana', 'Dispel Magic']);
     chooseOption(how, 'dispel');
-    await userEvent.type(screen.getByRole('spinbutton', { name: 'Total of the check' }), '-1');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Total of the check' }), '-1');
     await press('Check');
     expect(socket.disarmTrap).toHaveBeenCalledWith({ areaId: 'a1', tokenId: 'gob', total: -1, how: 'dispel', setsOff: false });
     expect(await screen.findByText('The check fails and the trap goes off.')).toBeTruthy();
