@@ -14,6 +14,7 @@
  * - `slotsUsed`: spell slots spent since the last long rest, by spell level (creatureSpells.ts);
  * - `spellsUsed`: uses spent of each spell that has uses a day, by its name, since the last long rest;
  * - `damagedBy`: damage types taken since its turn last began (the stop of Regeneration);
+ * - `lair`: the DM says that this scene is its lair (services/regionalEffects.ts);
  * - `form`: the form of its Shapechanger trait it is in (creatureForms.ts), none for its true one, and its token's size in the true one;
  * - `concentration`: the spell it concentrates on, in the shape a 5E sheet keeps it, with the saves it owes for damage
  *   (concentrationSaves.ts). What it holds up is not kept twice: those effects and areas name the token (`concentrationOf`).
@@ -42,6 +43,7 @@ export interface CreatureCombatState {
   slotsUsed?: Record<string, number>;
   spellsUsed?: Record<string, number>;
   damagedBy?: string[];
+  lair?: true;
   form?: { name: string; size: TokenSquares };
   concentration?: CreatureConcentration;
 }
@@ -111,6 +113,7 @@ export function readCreatureState(value: unknown): CreatureCombatState {
     slotsUsed: counts(v.slotsUsed),
     spellsUsed: counts(v.spellsUsed),
     damagedBy: damagedBy?.length ? damagedBy : undefined,
+    lair: v.lair === true ? true : undefined,
     form: storedForm(v.form),
     concentration: storedConcentration(v.concentration),
   };

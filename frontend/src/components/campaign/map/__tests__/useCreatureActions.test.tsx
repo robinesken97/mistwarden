@@ -39,7 +39,7 @@ describe('useCreatureActions', () => {
       await actions.weakness!(ogre, 'sunlight');
     });
     expect(socket.rollInitiativeGroup).toHaveBeenCalledWith({ mapId: 'm', tokenIds: ['ogre', 'imp'] });
-    expect(socket.setInLair).toHaveBeenCalledWith({ tokenId: 'ogre', inLair: true });
+    expect(socket.setInLair).toHaveBeenCalledWith({ tokenId: 'ogre', inLair: true, mapId: 'm' });
     expect(socket.markOutOfBreath).toHaveBeenCalledWith('ogre');
     expect(socket.setOffWeakness).toHaveBeenCalledWith({ mapId: 'm', tokenId: 'ogre', weakness: 'sunlight' });
     expect(say.mock.calls).toEqual([['Ogre is out of breath. Rounds left: 3.', 'success'], ['Ogre takes 20 radiant damage.', 'success']]);

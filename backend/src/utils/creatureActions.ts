@@ -24,7 +24,8 @@
  * DM to judge (the turn hook prompts instead of healing).
  */
 
-import { DAMAGE_TYPES, type DamageType, type TurnHook } from './rules/effects/model';
+import { ABILITY_LABELS } from './rules/fifthEdition';
+import { DAMAGE_TYPES, type AbilityKey, type DamageType, type TurnHook } from './rules/effects/model';
 
 export interface NameDescription { name: string; description: string }
 
@@ -342,4 +343,29 @@ export function lairOf(statBlock: unknown): { lairActions: NameDescription[]; re
   const lairActions = entriesOf(statBlock, 'lairActions');
   const regionalEffects = entriesOf(statBlock, 'regionalEffects');
   return lairActions.length || regionalEffects.length ? { lairActions, regionalEffects } : null;
+}
+
+/** A roll a regional effect names: dice ("lasts for 1d10 days", "7 (2d6) fire damage") or a chance in a hundred. `words`: the text it stands in. */
+export interface RegionalRoll { expression: string; chance?: number; words: string }
+/** A save or a check it names, for the DM to ask for. */
+export interface RegionalCheck { ability: AbilityKey; skill?: string; dc: number; save: boolean }
+export interface RegionalEffect extends NameDescription { rolls: RegionalRoll[]; checks: RegionalCheck[] }
+
+const ABILITY = Object.entries(ABILITY_LABELS).map(([key, label]) => [label.toLowerCase(), key as AbilityKey] as const);
+const ABILITY_NAMES = ABILITY.map(([name]) => name).join('|');
+const ROLLED = /\b(?:\d+ \((\d*d\d+(?: ?[+-] ?\d+)?)\)|(\d*d\d+(?: ?[+-] ?\d+)?)|(\d{1,2}) ?(?:%|percent)(?= chance\b))( [a-z]+(?: damage)?)?/gi;
+/** What each regional effect of a stat block has to roll, in the order of its text. */
+export function regionalEffectsOf(statBlock: unknown): RegionalEffect[] {
+  return (lairOf(statBlock)?.regionalEffects ?? []).map(({ name, description }) => {
+    const text = plainDashes(description);
+    return {
+      name, description,
+      rolls: [...text.matchAll(ROLLED)].map(([words, average, plain, chance]) => (chance
+        ? { expression: '1d100', chance: Number(chance), words: words.trim() }
+        : { expression: (average ?? plain).replace(/ /g, '').replace(/^d/i, '1d'), words: words.trim() })),
+      checks: [...text.matchAll(new RegExp(`\\bDC (\\d+) (${ABILITY_NAMES})(?: \\(([A-Za-z ]+)\\))? (saving throw|check|save)\\b`, 'gi'))].map(([, dc, ability, skill, what]) => ({
+        ability: ABILITY.find(([n]) => n === ability.toLowerCase())![1], ...(skill && { skill }), dc: Number(dc), save: !/check/i.test(what),
+      })),
+    };
+  });
 }

@@ -598,7 +598,8 @@ export async function dropMootOpportunities(campaignId: string): Promise<void> {
 
 /**
  * Offer the opportunity attacks a move sets off, one a foe at most: at the first square on its way that gives that foe cause.
- * A move without a known way (event `path`), or one that changes its height too, goes in one step from its start to its end.
+ * A move without a known way (event `path`) goes in one step from its start to its end. One that changes its height too rises or sinks
+ * evenly along its way, as nothing says where on it the creature climbed.
  */
 export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedEvent): Promise<number> {
   const state = getState(event.campaignId);
@@ -630,8 +631,9 @@ export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedE
   const reactors = map.tokens.filter((t) => ids.has(t.id) && t.type !== 'object');
   const bodies = new Map(await Promise.all(reactors.map(async (t) => [t.id, await reactorBody(event.campaignId, t)] as const)));
   const sides = await sidesOf(event.campaignId, [mover, ...reactors]);
-  const level = (event.fromElevation ?? mover.elevation ?? 0) === (mover.elevation ?? 0);
-  const stops: Spot[] = [{ ...event.from, elevation: event.fromElevation }, ...(event.path?.length && level ? event.path : [event.to]).map(({ x, y }) => ({ x, y }))];
+  const [low, high] = [event.fromElevation ?? mover.elevation ?? 0, mover.elevation ?? 0];
+  const way = event.path?.length ? event.path : [event.to];
+  const stops: Spot[] = [{ ...event.from, elevation: event.fromElevation }, ...way.map(({ x, y }, i) => ({ x, y, ...(low !== high && i < way.length - 1 && { elevation: Math.round(low + ((high - low) * (i + 1)) / way.length) }) }))];
   const last = stops.length - 1;
   // The map as it was with the mover on a stop, and what moved with it as far along: a rider's torch, a foe it drags.
   const tokensAt = (stop: number): Token[] => (stop === last ? map.tokens : map.tokens.map((t) => {

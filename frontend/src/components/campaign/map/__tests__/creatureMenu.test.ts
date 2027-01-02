@@ -33,11 +33,13 @@ describe('creatureMenuView', () => {
     }
   });
 
-  it('knows a lair only of a creature of the order with lair actions, and whether it is marked', () => {
+  it('knows a lair of a creature with lair actions or regional effects, in the order or not, and whether it is marked', () => {
     expect(creatureMenuView(dragon, table()).inLair).toBe(false);
     expect(creatureMenuView(dragon, table({}, true, { dragon: {} })).inLair).toBe(true);
     expect(creatureMenuView(ogre, table()).inLair).toBeUndefined();
-    expect(creatureMenuView({ ...dragon, id: 'other' }, table()).inLair).toBeUndefined();
+    expect(creatureMenuView({ ...dragon, id: 'other' }, table()).inLair).toBe(false);
+    expect(creatureMenuView({ ...dragon, id: 'other', creatureState: { lair: true } }, table()).inLair).toBe(true);
+    expect(creatureMenuView({ ...ogre, statBlock: block({ regionalEffects: [{ name: 'Fouled water', description: '' }] }) }, table()).inLair).toBe(false);
     expect(creatureMenuView({ ...dragon, characterId: 'c' }, table()).inLair).toBeUndefined();
   });
 

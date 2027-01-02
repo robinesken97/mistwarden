@@ -57,7 +57,7 @@ export function useCreatureActions({ campaign, mapId, isGM, socket, selected, sa
 
   const actions: Partial<TokenMenuActions> = {
     rollGroup: async (tokenIds) => { if (socket && mapId) refused(await socket.rollInitiativeGroup({ mapId, tokenIds })); },
-    setInLair: async (token, inLair) => { if (socket) refused(await socket.setInLair({ tokenId: token.id, inLair })); },
+    setInLair: async (token, inLair) => { if (socket) refused(await socket.setInLair({ tokenId: token.id, inLair, ...(mapId && { mapId }) })); },
     setReckless: async (token, { trait, effectId }) => {
       if (!socket) return;
       // A creature the players are not shown is not told of by its effect.

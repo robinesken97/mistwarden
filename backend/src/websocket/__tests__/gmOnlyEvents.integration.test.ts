@@ -93,7 +93,10 @@ const token = (id: string) => ({ id, name: id, x: 1, y: 1, size: 1, imageUrl: ''
 /** Token B is a stat block creature with legendary actions, for the GM's own creature events. */
 const creatureB = () => ({
   ...token(tokenB),
+  // The scene is its lair, with one effect to roll (services/regionalEffects.ts).
+  creatureState: { lair: true },
   statBlock: {
+    regionalEffects: [{ name: 'Sour wells', description: 'For 1d4 days.' }],
     ac: 10, speed: '30 ft.', abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
     legendaryDescription: 'The creature can take 3 legendary actions, choosing from the options below.',
     legendaryActions: [{ name: 'Detect', description: 'The creature makes a Wisdom (Perception) check.' }],
@@ -148,6 +151,8 @@ const PAYLOADS: Record<string, () => unknown> = {
   'initiative.ask.all': () => ({}),
   'initiative.end': () => undefined,
   'initiative.lair.set': () => ({ tokenId: tokenB, inLair: true }),
+  'lair.regional.get': () => ({ mapId }),
+  'lair.regional.roll': () => ({ mapId, tokenId: tokenB, effect: 0, roll: 0 }),
   'initiative.lair.use': () => ({ tokenId: tokenB, action: 'Soot falls' }),
   'initiative.next': () => undefined,
   'initiative.nextRound': () => undefined,
@@ -172,6 +177,8 @@ const PAYLOADS: Record<string, () => unknown> = {
   'surprise.suggest': () => ({}),
   'time.pass': () => ({ minutes: 1 }),
   'token.creature.get': () => ({ mapId, tokenId: tokenB }),
+  'token.fact.share': () => ({ mapId, tokenId: tokenD, fact: { kind: 'ac' }, shared: true }),
+  'token.facts.get': () => ({ mapId, tokenId: tokenB }),
   'token.creature.update': () => ({ mapId, tokenId: tokenB, legendary: { spend: 'Detect' } }),
   'travel.pace.clear': () => ({}),
   'token.damage': () => ({ mapId, tokenId: tokenC, parts: [{ amount: 1, type: 'fire' }] }),
@@ -228,6 +235,8 @@ const REACHES_TABLE_AS: Record<string, string> = {
   'light:update': 'light:updated',
   'lights:replace': 'lights:replaced',
   'map.change': 'map.changed',
+  // Before spirit_layer.toggle, which leaves the player on a plane without tokens.
+  'token.fact.share': 'map.changed',
   // Token A is the player's and has readied an action (beforeEach): its player gets the reaction card.
   'ready.fire': 'reaction.offer',
   'spirit_layer.style_change': 'spirit_layer.style_changed',
@@ -249,10 +258,10 @@ const REACHES_TABLE_AS: Record<string, string> = {
  * before and still see closed after (services/doorLocks.ts), who notices a
  * hidden creature or would be surprised (services/stealth.ts), and a Turn
  * Undead card let pass (services/turnUndead.ts), a stat block creature out of breath (services/suffocating.ts), what the DM asks and changes of a trap the players do not have
- * or of a secret door (services/trapDetection.ts), and which creature is in its lair and what the lair did (services/lairTurn.ts), and the pace the group travelled at (services/travelPace.ts). Answered to the
+ * or of a secret door (services/trapDetection.ts), and which creature is in its lair and what the lair did (services/lairTurn.ts, regionalEffects.ts), what of a stat block may be shared (services/sharedFacts.ts), and the pace the group travelled at (services/travelPace.ts). Answered to the
  * GM and sent to the GM's pages alone.
  */
-const GM_ALONE = ['breath.out', 'door.knock', 'door.notice', 'encounter.dismiss', 'encounter.reset', 'event.prompt.close', 'initiative.ask.all', 'initiative.lair.set', 'initiative.lair.use', 'stealth.compare', 'stealth.roll.group', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve', 'trap.disarm', 'trap.notice', 'trap.sense', 'trap.state', 'travel.pace.clear'];
+const GM_ALONE = ['breath.out', 'door.knock', 'door.notice', 'encounter.dismiss', 'encounter.reset', 'event.prompt.close', 'initiative.ask.all', 'initiative.lair.set', 'initiative.lair.use', 'lair.regional.get', 'lair.regional.roll', 'token.facts.get', 'stealth.compare', 'stealth.roll.group', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve', 'trap.disarm', 'trap.notice', 'trap.sense', 'trap.state', 'travel.pace.clear'];
 
 /** What the guide's event table marks "GM only". */
 function gmOnlyInGuide(): string[] {
@@ -488,6 +497,8 @@ describe('the DM, sending the same payloads', () => {
     if (event === 'initiative.previous') setState(campaignId, { ...getState(campaignId), currentTokenId: tokenB });
     // Asks characters with a sheet alone.
     if (event === 'stealth.ask.party') await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([{ ...token(tokenD), controlledBy: userIds[1], characterId, layer: 'token' }]) } });
+    // Of a creature the player is sent, as only their own copy of the map tells them (changedOnly.ts).
+    if (event === 'token.fact.share') await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([{ ...token(tokenD), controlledBy: userIds[1], layer: 'token', position: { x: 5, y: 5 }, size: { width: 1, height: 1 }, statBlock: { ac: 12 } }]) } });
     beforeTheFight(event);
     // Whichever comes first: the table hearing it, or the GM being told no.
     const outcome = new Promise<string>((resolve) => {

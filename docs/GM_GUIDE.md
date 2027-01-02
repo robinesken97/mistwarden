@@ -893,7 +893,8 @@ For a token of the type Object, **Edit Token** has **Substance**. Choose what it
 The rarer things you do to a creature in a 5E campaign stand in its right-click menu (press and hold it on a touch screen), each only on a token it applies to. Players never see these entries.
 
 - **Roll initiative as group**, with several creatures selected: one roll for identical creatures, one each for the others. They join the order if they are not in it yet.
-- **More → Mark as in Lair**, on a creature in the initiative order whose stat block has lair actions. A check mark shows it; choosing it again takes the mark off.
+- **More → Mark as in Lair**, on a creature whose stat block has lair actions or regional effects, in a fight or not. The scene is then its lair: each fight there that begins with the creature in the order has its lair actions. A check mark shows it; choosing it again takes the mark off. A copy of the scene starts without it.
+- **More → Attack recklessly**, on a creature whose traits let it, such as a berserker. Until its next turn attacks on it have advantage, and so do its melee attacks on its own turn. Choosing it again ends it. A card reminds you as its turn starts.
 - **More → Out of breath**, in a fight: the creature's last rounds are counted as an effect, and then it drops to 0 hit points. End the effect when it can breathe again.
 - **Weakness**, on a creature whose traits name one, such as a vampire spawn: **Sunlight**, **Running water** or **Stake to the heart**. A drow has **Sunlight** alone.
 - **More → Affliction** opens a window with the SRD's sample diseases, poisons and madness. For a disease or a poison, choose only creatures that have failed the save the window names, as it does not ask for it. Choose whether the effect is **Hidden** from the players, then press **Apply to**. The window then says for each creature what happened and what is left for you to do by hand, such as damage or exhaustion. With several creatures selected it starts with all of them.
@@ -901,6 +902,17 @@ The rarer things you do to a creature in a 5E campaign stand in its right-click 
 On the **Effects** tab of a creature's stat block or a character's sheet, and on the token card of a creature with neither, a disease or a poison has its next step on its row: **Next save**, which the server rolls (**Passed** and **Failed** appear where it cannot), **Show symptoms** for a disease that incubates, and for Sight Rot **Next rest** and **Eyebright**, a rest with a dose of the ointment. Under a **Charmed** or **Frightened** you set by hand, **From** says which creature on the map it comes from.
 
 In a fight, the movement in the turn line of the stat block or the sheet also has **Fly** and **Burrow** for a creature with that speed. A player has them for their own character.
+
+### What a Creature's Traits Do by Themselves
+
+In a 5E campaign Mistwarden reads these traits from the text of the stat block, so an imported creature has them too. Where **Conditions on rolls** is on **Auto** they count in the attack or the save, and the dice log tells you alone which trait it was.
+
+- Blood Frenzy, Ambusher, Assassinate and Grappler give advantage on an attack against a creature that is hurt, surprised, has not acted yet, or is held by the attacker. Assassinate makes a hit on a surprised creature critical.
+- Sure-Footed gives advantage on a save against being knocked prone.
+- Relentless leaves a boar at 1 hit point once, and comes back after a rest.
+- A swarm deals its lower damage at half its hit points, and no healing reaches it. You can still set its hit points by hand.
+
+If the players could learn something hidden from such a roll, such as the wounds of a creature whose hit points they are not shown, it stays out of the roll and a line tells you so.
 
 ### Placing Summoned and Raised Creatures
 

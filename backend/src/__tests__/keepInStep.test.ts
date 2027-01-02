@@ -726,6 +726,7 @@ describe('the attack rules', () => {
   it('judge a trap with the same file in the browser and on the server', () => {
     expect(read('frontend/src/utils/rules/traps.ts')).toBe(read('backend/src/utils/rules/traps.ts'));
     expect(read('frontend/src/utils/rules/srdTraps.ts')).toBe(read('backend/src/utils/rules/srdTraps.ts'));
+    expect(read('frontend/src/utils/rules/hazards.ts')).toBe(read('backend/src/utils/rules/hazards.ts'));
   });
 
   it('read what an ability score is made of with the same file in the browser and on the server', () => {

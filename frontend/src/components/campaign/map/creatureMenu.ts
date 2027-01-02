@@ -23,7 +23,7 @@ export interface CreatureMenuView {
   groupIds?: string[];
   /** In the initiative order already. */
   inOrder?: boolean;
-  /** A creature of the order with lair actions: whether it is marked as in its lair. */
+  /** A creature with lair actions or regional effects: whether it is marked as in its lair, in the fight or on the scene. */
   inLair?: boolean;
   /** In a running fight, with a Constitution to go by, and not out of breath already. */
   mayRunOutOfBreath?: boolean;
@@ -61,7 +61,7 @@ export function creatureMenuView(token: Token, { combat, effects, selected, fift
     groupIds,
     inOrder,
     ...(reckless && { reckless: { trait: reckless, ...(recklessNow && { effectId: recklessNow.id }) } }),
-    inLair: inOrder && block?.lairActions?.length ? !!combat.lairs?.[token.id] : undefined,
+    inLair: block?.lairActions?.length || block?.regionalEffects?.length ? !!(combat.lairs?.[token.id] || token.creatureState?.lair) : undefined,
     mayRunOutOfBreath: combat.active && inOrder && !breathless && (!!token.characterId || typeof block?.abilities?.con === 'number'),
     weaknesses: block ? WEAKNESSES.filter((w) => weaknessOf(block, w) !== null) : [],
     mayAfflict: true,

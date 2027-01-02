@@ -339,7 +339,8 @@ async function run(io: Server, campaignId: string, event: CombatEvent, actor: To
     if (rolled) {
       dealt = damageForOutcome(rolled.parts, passed ? 'success' : 'fail', plan.save?.half ? 'half' : 'none')?.parts ?? [];
       said.damage = { rollId: rolled.rollId, parts: dealt };
-    } else unrolled = `Roll its damage by hand${passed ? ', half on this success' : ''}`;
+    // A fixed number has nothing to roll.
+    } else unrolled = `${plan.damage.some((d) => /d/i.test(d.expression)) ? 'Roll its damage' : `Deal its ${plan.damage.map((d) => `${d.expression}${d.type ? ` ${d.type}` : ''}`).join(' and ')} damage`} by hand${passed ? ', half on this success' : ''}`;
   }
   if (unrolled) said.notes = [unrolled, ...plan.notes].slice(0, 12);
   if (passed) return { said: { ...said, result: 'saved' }, proposed: [], dealt };
