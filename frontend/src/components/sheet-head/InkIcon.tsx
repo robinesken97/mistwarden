@@ -52,5 +52,6 @@ export default function InkIcon({ size, cut = 'sides', line = true, className, c
     watch.observe(svg);
     return () => watch.disconnect();
   };
-  return <span ref={ref} className={cn('flex shrink-0 items-center', line && SKETCH_LINE, className)}>{children}</span>;
+  // The cut writes over the svg's own box, so another cut starts from a fresh one: a tab bar whose page is turned.
+  return <span key={cut} ref={ref} className={cn('flex shrink-0 items-center', line && SKETCH_LINE, className)}>{children}</span>;
 }
