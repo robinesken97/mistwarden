@@ -34,14 +34,14 @@ import { readTokens, toJson } from '../utils/prisma-json';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { deathSavesMode, effectiveMaxHitPoints } from '../utils/rules/hitPoints';
 import type { CombatEvent, CombatLeftAsIs, CombatTarget } from '../utils/rules/effects/combatEvent';
-import { replay, savesOwed, turnBack, withEarlier, type Difference, type HpLink, type Link, type Pools, type WardLeft } from '../utils/takeBack';
+import { differences, replay, savesOwed, turnBack, withEarlier, type Difference, type HpLink, type Link, type Pools, type WardLeft } from '../utils/takeBack';
 import type { WallSegment } from '../types/walls';
 import { CombatEventSchema, type CombatUndo } from '../validators/combatEvent';
 import type { ChangedOnly } from '../websocket/changedOnly';
 import { getState } from '../websocket/initiativeState';
 import type { Token } from '../websocket/shared';
 import { bestEffort, emitCharacterUpdated } from '../websocket/utils';
-import { poolWards, savesOf, sheetPools, tokenPools, type Change } from './appliedChanges';
+import { markUndoable, poolWards, savesOf, sheetPools, tokenPools, type Change } from './appliedChanges';
 import { syncZones } from './areaZones';
 import { settleHitPoints } from './bindingConditions';
 import { oneAtATime, readEvent, sendCombatEvent, type CombatMember, type CombatOutcomeOf } from './combatEvents';
@@ -115,6 +115,39 @@ export async function undoEvent(io: Server, member: CombatMember, { eventId, tar
       return { ok: true as const };
     });
   });
+}
+
+/** A sheet's spell slots, as `differences` reads them. */
+const slotsOf = (sheet: unknown) => { const { slots, pactSlots } = (sheet as { spellcasting?: Plain } | null)?.spellcasting ?? {}; return { spellcasting: { slots, pactSlots } }; };
+const slotChanges = (was: unknown, is: unknown, by: 1 | -1): Difference[] =>
+  differences(slotsOf(was), slotsOf(is)).filter((d) => d.path.at(-1) === 'expended' && 'is' in d && Math.sign(Number(d.is) - Number(d.was ?? 0)) === by);
+
+/**
+ * The caster's own slot, which the sheet spends once the server took the cast (frontend utils/combatCast.ts): kept with the event as a whole, so it
+ * goes back with the last target and is spent again with the first. Of a cast at targets alone, as no other has an Undo.
+ */
+export async function noteCastSlot(io: Server, campaignId: string, eventId: string, characterId: string, was: unknown, is: unknown): Promise<void> {
+  const spent = slotChanges(was, is, 1);
+  if (spent.length === 0) return;
+  await oneAtATime(eventId, async () => {
+    const event = await readEvent(campaignId, eventId);
+    if (event?.actor?.characterId !== characterId || event.targets.length === 0) return;
+    const before = JSON.parse(JSON.stringify(event)) as CombatEvent;
+    await prisma.appliedChange.create({ data: { campaignId, eventId, kind: 'sheet', rowId: characterId, change: toJson({ differences: spent }) } });
+    // Of a cast that changed nobody, its slot is all there is to take back: the DM's card says so only now.
+    if (event.stage !== 'applied' || event.undoable) return;
+    await markUndoable(event);
+    await sendCombatEvent(io, campaignId, event, false, false, before);
+  });
+}
+
+/** Slots a rest gave back are nobody's to give back again. */
+export async function forgetRestedSlots(campaignId: string, characterId: string, was: unknown, is: unknown): Promise<void> {
+  const back = new Set(slotChanges(was, is, -1).map((d) => JSON.stringify(d.path)));
+  if (back.size === 0) return;
+  const rows = await prisma.appliedChange.findMany({ where: { campaignId, kind: 'sheet', rowId: characterId, undone: false }, select: { id: true, change: true } });
+  const ids = rows.filter((r) => (r.change as unknown as Partial<Differing>).differences?.every((d) => back.has(JSON.stringify(d.path)))).map((r) => r.id);
+  await prisma.appliedChange.deleteMany({ where: { id: { in: ids } } });
 }
 
 /** What every member is sent now of all that taking this event back may send again. */
@@ -308,14 +341,15 @@ class Turn {
    */
   private async unseat(tx: Tx): Promise<void> {
     const lifted = (t: Token) => (this.heights.get(t.id) ?? 0) !== (t.elevation ?? 0);
+    // Who sat on a creature that is gone again sits on nothing, whoever else was seated or lifted.
+    for (const [mapId, list] of this.tokens) this.tokens.set(mapId, untangleMounts(list));
     if (this.seated.size === 0 && ![...this.tokens.values()].flat().some(lifted)) return;
     const fifth = ((await tx.campaign.findUniqueOrThrow({ where: { id: this.campaignId }, select: { gameSystem: true } })).gameSystem ?? 'FIFTH_EDITION') === 'FIFTH_EDITION';
     for (const [mapId, list] of this.tokens) {
-      const whole = untangleMounts(list);
       const next: Token[] = [];
-      for (const t of whole) {
+      for (const t of list) {
         const seat = this.seated.get(t.id);
-        const mounted = t.mountedOn ? whole.find((m) => m.id === t.mountedOn) : undefined;
+        const mounted = t.mountedOn ? list.find((m) => m.id === t.mountedOn) : undefined;
         if (seat && !(mounted && mounted.position.x === t.position.x && mounted.position.y === t.position.y)) {
           // The height it would be back at was its mount's: it stays at the one it has, and the other is not offered.
           this.say(seat, `${this.nameOfRow(seat)} is not on its mount again: the two are apart now. It stays at a height of ${this.heights.get(t.id) ?? 0} ft.`);

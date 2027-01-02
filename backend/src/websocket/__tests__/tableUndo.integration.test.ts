@@ -286,3 +286,51 @@ describe('hit points, conditions and the order', () => {
     expect(getState(campaignId)).toMatchObject({ currentTokenId: 'bob', round: 1 });
   });
 });
+
+describe('the slot of a cast that its sheet spends (castEventId)', () => {
+  const caster = (expended: number) => ({ ...rogue, spellcasting: { slots: { 1: { total: 4, expended } }, spells: [] } });
+  const slots = async () => ((await sheet()) as unknown as ReturnType<typeof caster>).spellcasting.slots[1].expended;
+  const save = (body: object) => http.bob.put(`/api/characters/${rogueId}`).set(from('bob')).send(body).then((r) => expect(r.status).toBe(200));
+  const undo = (eventId: string, again = false) => sockets.gm.timeout(15000).emitWithAck('combat.undo', { eventId, ...(again && { again }) }) as Promise<Answer>;
+  /** A spell that hurts the orc, or not: the DM's Undo is there for its slot alone then. */
+  const cast = async (hurts = true): Promise<string> => {
+    await prisma.character.update({ where: { id: rogueId }, data: { data: toJson(caster(0)) } });
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'bob', combatants: [combatant('bob', 'player'), combatant('orc', 'npc')] });
+    const done = await sockets.bob.timeout(15000).emitWithAck('combat.request', { kind: 'attack', mapId, actorTokenId: 'bob', targetTokenId: 'orc', roll: { expression: hurts ? '1d1+29' : '1d1-20' }, damage: { expression: '1d1+4', parts: [{ expression: '1d1+4', type: 'fire' }] }, spell: { name: 'Fire Bolt', slotLevel: 1 } }) as Answer & { eventId: string };
+    expect(done).toMatchObject({ ok: true });
+    await save({ data: caster(1), castEventId: done.eventId });
+    return done.eventId;
+  };
+
+  it.each([['that hit', true], ['that missed', false]])('of one %s: back once with the DM\'s Undo, spent again with it, and no step of the player\'s', async (_name, hurts) => {
+    const id = await cast(hurts);
+    expect([await slots(), stepsOf('bob')]).toEqual([1, []]);
+    expect(await undo(id)).toEqual({ ok: true });
+    expect(await slots()).toBe(0);
+    expect(await undo(id)).toMatchObject({ ok: false });
+    expect(await undo(id, true)).toEqual({ ok: true });
+    expect(await undo(id, true)).toMatchObject({ ok: false });
+    expect(await slots()).toBe(1);
+  });
+  it('one spent since stays spent', async () => {
+    const id = await cast();
+    await save({ data: caster(2) });
+    expect(await undo(id)).toEqual({ ok: true });
+    expect(await slots()).toBe(1);
+  });
+  it('one a rest gave back is not given back again', async () => {
+    const id = await cast();
+    await save({ data: caster(0), rest: 'long' });
+    await save({ data: caster(1) });
+    expect(await undo(id)).toEqual({ ok: true });
+    expect(await slots()).toBe(1);
+  });
+  it('a cast that is not this character\'s gives nothing back', async () => {
+    await prisma.character.update({ where: { id: rogueId }, data: { data: toJson(caster(0)) } });
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'orc', combatants: [combatant('bob', 'player'), combatant('orc', 'npc')] });
+    const done = await sockets.gm.timeout(15000).emitWithAck('combat.request', { kind: 'attack', mapId, actorTokenId: 'orc', targetTokenId: 'hound', roll: { expression: '1d1+29' }, damage: { expression: '1d1+4', parts: [{ expression: '1d1+4', type: 'fire' }] } }) as Answer & { eventId: string };
+    await save({ data: caster(1), castEventId: done.eventId });
+    expect(await undo(done.eventId)).toEqual({ ok: true });
+    expect(await slots()).toBe(1);
+  });
+});

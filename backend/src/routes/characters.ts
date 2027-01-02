@@ -8,6 +8,7 @@ import { removeForetold } from '../utils/foretold';
 import { dieActionOf, takeDieCost, takeExtraD20Use, takeGrantedDie, passInspiration } from '../utils/featureSpend';
 import { choiceRowsFor, mappingRowsFor, syncAccess, syncFeatures } from '../services/featureMappings';
 import { withEffectsOnSave } from '../services/itemEffects';
+import { forgetRestedSlots, noteCastSlot } from '../services/takeBack';
 import { undoableSheet } from '../services/tableUndo';
 import { sheetForReader, withTypedNames, withoutForeignSources } from '../services/heldEntries';
 import { libraryReader, readsInstanceText } from '../services/libraryText';
@@ -773,7 +774,7 @@ router.put('/:id', authenticated, undoableSheet(async (req: AuthenticatedRequest
         message: parsed.error.issues[0]?.message ?? 'Invalid character data',
       });
     }
-    const { name, data, tokenImageUrl, gameSystem, npc, rest, restOffer, healHitPoints, updatedAt: loadedAt, choiceChanges } = parsed.data;
+    const { name, data, tokenImageUrl, gameSystem, npc, rest, restOffer, healHitPoints, castEventId, updatedAt: loadedAt, choiceChanges } = parsed.data;
 
     // Find character first to check authorization
     const character = await prisma.character.findUnique({
@@ -1275,6 +1276,11 @@ router.put('/:id', authenticated, undoableSheet(async (req: AuthenticatedRequest
         data: updateData,
         include: withCampaign,
       });
+    }
+
+    if (settlesHitPoints && character.campaignId !== null && (castEventId || rest)) {
+      const { campaignId } = character;
+      await bestEffort('combat.castSlot', () => (rest ? forgetRestedSlots(campaignId, id, character.data, sheetData) : noteCastSlot(getSocketInstance(), campaignId, castEventId!, id, character.data, sheetData)));
     }
 
     if (mayAnswer) await bestEffort('concentration.hit', () => savedPutAside(character.campaignId!, id, character.data, sheetData));

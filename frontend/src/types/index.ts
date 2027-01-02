@@ -1727,6 +1727,8 @@ export interface UpdateCharacterRequest {
   rest?: 'short' | 'long';
   /** The card of the DM's rest this save answers: refused with 410 once it is closed, so that one card is one rest. */
   restOffer?: string;
+  /** The combat event the cast of this save is: the DM's Undo of it gives the slot back. */
+  castEventId?: string;
   /** With a long rest: the server fills the hit points, a form's too, to its own maximum in this save. */
   healHitPoints?: true;
   /** Picks a level-up or the builder brings, made and checked by the server on `data` (utils/featureChoices). */

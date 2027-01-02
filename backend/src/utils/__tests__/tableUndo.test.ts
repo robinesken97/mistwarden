@@ -44,6 +44,7 @@ describe('the words of a step', () => {
     [[{ table: 'token' as const, rowId: 'g', mapId: 'm', was: { id: 'g' }, is: null }], 'Goblin deleted', 'Goblin is back on the map.'],
     [[{ table: 'token' as const, rowId: 'g', mapId: 'm', differences: [{ path: ['conditions'], gone: [], came: ['Poisoned'] }] }], 'Goblin: Poisoned set', 'Goblin has the conditions it had before.'],
     [[{ table: 'effect' as const, rowId: 'e', was: null, is: { effect: { name: 'Bless' } } }], 'Bless put on Goblin', 'Bless on Goblin is ended again.'],
+    [[{ table: 'sheet' as const, rowId: 'g', differences: [{ path: ['experiencePoints'], was: 0, is: 300 }] }], 'Goblin: 0 to 300 XP', 'Goblin is back at 0 XP.'],
   ])('%#', (changes, label, back) => {
     expect(wordsOf(goblin, changes)).toMatchObject({ label, back });
   });

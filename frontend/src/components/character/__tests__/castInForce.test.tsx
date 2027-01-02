@@ -72,6 +72,8 @@ describe('a caster-only spell cast from the sheet', () => {
     const { cast, emitEffectApply } = setup();
     await cast({ castEventId: 'e1' });
     expect(emitEffectApply.mock.calls[0][0].castEventId).toBe('e1');
+    // Its Undo gives the slot back.
+    expect(mocks.updateCharacter.mock.calls[0][1].castEventId).toBe('e1');
   });
 
   it('carries the level of the slot', async () => {

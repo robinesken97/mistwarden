@@ -238,7 +238,9 @@ const BY_HAND: ReadonlySet<string> = new Set(['hp', 'conditions', 'exhaustionLev
 /** The save of a sheet (`PUT /api/characters/:id`), see `undoable`. */
 export const undoableSheet = (act: Act): Act => async (req, res, next) => {
   const page = pageOfRequest(req);
-  if (!page || ((req.body ?? {}) as { rest?: unknown }).rest !== undefined) return act(req, res, next);
+  const { rest, castEventId } = (req.body ?? {}) as { rest?: unknown; castEventId?: unknown };
+  // A cast has the Undo of its event.
+  if (!page || rest !== undefined || castEventId !== undefined) return act(req, res, next);
   return recordAct(page, { characterId: req.params.id }, () => act(req, res, next), {
     done: () => res.statusCode < 400,
     keep: (changes) => changes.some((c) => c.table === 'sheet') && changes.every((c) => c.table !== 'sheet' || ('differences' in c && c.differences.every((d) => BY_HAND.has(String(d.path[0]))))),

@@ -334,9 +334,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // as far as this sheet knows comes back: a tap never looks saved when it is not.
   const unsaved = useRef({ taps: 0, stored: character });
   const putBack = () => reload(() => setCharacter((previous) => ({ ...previous, data: unsaved.current.stored.data, updatedAt: unsaved.current.stored.updatedAt })));
-  const tapped = (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData) => {
+  const tapped = (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData, castEventId?: string) => {
     if (unsaved.current.taps++ === 0) unsaved.current.stored = character;
-    return saveSheet(change).finally(() => { unsaved.current.taps--; });
+    return saveSheet(change, castEventId ? { castEventId } : undefined).finally(() => { unsaved.current.taps--; });
   };
 
   // The sheet from before the change comes back whole. Was something changed since, that is asked first, by name (`asked`, with the
@@ -385,7 +385,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // The change, then Armor Class and speed worked out again where they follow the sheet.
   const settled = (sheet: FifthEditionCharacterData, change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData) =>
     settleDerivedStats(change(sheet));
-  const saveSheet = (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData, resting?: { rest: RestKind; restOffer?: string; healHitPoints?: true }, /** The abilities whose score bonuses the server left as they were. */ onKept?: (abilities: string[]) => void) => {
+  const saveSheet = (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData, also?: { rest: RestKind; restOffer?: string; healHitPoints?: true } | { castEventId: string }, /** The abilities whose score bonuses the server left as they were. */ onKept?: (abilities: string[]) => void) => {
     const run = saves.current.then(async () => {
       // Another client saved between the read and the write (the server answers 409): the change is applied
       // again to what is stored now, so two people tapping at once both count.
@@ -393,7 +393,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         const { character: fresh } = await api.getCharacter(character.id);
         unsaved.current.stored = fresh;
         try {
-          const { character: saved, scoreBonusesKept } = await api.updateCharacter(character.id, { data: settled(fresh.data as FifthEditionCharacterData, change), updatedAt: fresh.updatedAt, ...resting });
+          const { character: saved, scoreBonusesKept } = await api.updateCharacter(character.id, { data: settled(fresh.data as FifthEditionCharacterData, change), updatedAt: fresh.updatedAt, ...also });
           if (scoreBonusesKept?.length) onKept?.(scoreBonusesKept);
           unsaved.current.stored = saved;
           keepOwner(saved);
@@ -457,7 +457,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
 
   // One tap: shown at once; the stored sheet follows (the move applied to it as stored now), or is loaded
   // again if the save is refused. A move the sheet cannot make (a row changed meanwhile) is said without saving.
-  const move = (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData, failed: string): Promise<boolean> => {
+  const move = (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData, failed: string, castEventId?: string): Promise<boolean> => {
     setSheetProblem(null);
     try { change(character.data as FifthEditionCharacterData); } catch (error) {
       setSheetProblem(error instanceof Error ? error.message : failed);
@@ -466,7 +466,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     setCharacter((previous) => {
       try { return { ...previous, data: settled(previous.data as FifthEditionCharacterData, change) as unknown as Character['data'] }; } catch { return previous; }
     });
-    return tapped(change).then(() => true, (error: unknown) => {
+    return tapped(change, castEventId).then(() => true, (error: unknown) => {
       setSheetProblem(saveProblem(error, failed));
       putBack();
       return false;
@@ -665,7 +665,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     } : request.damage;
     // The slot is spent first: a cast the sheet refuses (no slot left meanwhile) is not rolled or logged.
     // Returned, so the Cast button waits for it (a double click casts once).
-    return (spends || concentrates || (innate && request.spend) || (counts && options.length > 0) || usesUp ? move(change, usesUp ? 'The cast could not be saved.' : innate ? 'The use could not be spent.' : 'The spell slot could not be spent.') : Promise.resolve(true))
+    return (spends || concentrates || (innate && request.spend) || (counts && options.length > 0) || usesUp ? move(change, usesUp ? 'The cast could not be saved.' : innate ? 'The use could not be spent.' : 'The spell slot could not be spent.', request.castEventId) : Promise.resolve(true))
       .then(async (done) => {
         if (!done) return false;
         // Counted on the turn once the sheet took the cast (a cast refused for too few points or no slot is no cast).

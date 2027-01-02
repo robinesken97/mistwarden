@@ -205,6 +205,20 @@ describe('a concentration lost to the save of a hit', () => {
     else expect(await token('wolf')).toBeUndefined();
   });
 
+  it('who got on the creature that is back sits on nothing once it is gone again', async () => {
+    await sheet(wizardId, caster({ concentration: { spell: 'Conjure Animals', startedAt: CAST } }));
+    const summon = { casterCharacterId: wizardId, casterTokenId: 'pc', spell: 'Conjure Animals', slotLevel: 3, concentration: true, effectId: null, castAt: CAST };
+    await put([...tokens(), npc('wolf', 'Wolf', 7, { controlledBy: ids.alice, disposition: 'friendly', summon })]);
+    const id = await hit('pc');
+    await roll();
+    await undo(id);
+    const { position } = (await token('wolf'))!;
+    await put(readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).map((t) => (t.id === 'bob' ? { ...t, position, mountedOn: 'wolf' } : t)));
+    await undo(id, { again: true });
+    expect(await token('wolf')).toBeUndefined();
+    expect((await token('bob'))!.mountedOn ?? null).toBeNull();
+  });
+
   it('whose time has run out meanwhile does not come back, and the DM is told', async () => {
     await blessed(wizardId);
     const id = await hit('pc');
