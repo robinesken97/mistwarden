@@ -175,7 +175,7 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
       ? sole ? <span ref={setSlot} className={`relative z-1 flex h-11 ${ROW_SLOT}`} /> : <span aria-hidden="true" className={`block h-11 ${ROW_SLOT}`} />
       : <SheetRowButton disabled={hasBlocks && !forms && !canUseBlocks(data, feature, table!.isGm)} aria-label={`${opens} ${feature.name}`} onClick={() => { if (!open) { setByUse(true); leaveAim(); openRow.toggle(key); } }}>{opens}</SheetRowButton> };
   }
-  const trailing = control?.node ?? (spend && <SheetRowButton disabled={count.left <= 0} aria-label={`Use ${feature.name}`} onClick={spend}>Use</SheetRowButton>);
+  const trailing = control?.node ?? (spend && <SheetRowButton disabled={count.left <= 0} aria-label={points ? `Spend 1 point of ${feature.name}` : `Use ${feature.name}`} onClick={spend}>{points ? 'Spend 1' : 'Use'}</SheetRowButton>);
 
   const recharge = points?.recharge ?? feature.uses?.recharge;
   const level = feature.origin?.level;
