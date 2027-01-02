@@ -412,15 +412,15 @@ export async function setEffectConditions(io: Server, campaignId: string, ids: r
  * gave goes back too (services/effectControl.ts), every end path being here,
  * and the caster's concentration ends where the spell does (services/areaConcentration.ts
  * endConcentrationOfEffects; `spellOver`: whatever spell it is, as Dispel Magic and a long rest end it).
- * `concentration: false`: the caller has settled it.
+ * `concentration: false`: the caller has settled it. `undone`: the DM took the rows back (services/takeBack.ts).
  */
-export async function clearEffectConditions(rows: readonly EndedRow[], opts: { endHooks?: boolean; concentration?: false; spellOver?: boolean } = {}): Promise<void> {
+export async function clearEffectConditions(rows: readonly EndedRow[], opts: { endHooks?: boolean; concentration?: false; spellOver?: boolean; undone?: true } = {}): Promise<void> {
   await releaseControl(rows);
   // Before any form ends, here or with the concentration: what these rows keep of a token is of the form it is in (services/effectSize.ts).
   await settleSizes(rows[0]?.campaignId, rows.filter((r) => !r.pending));
   if (opts.concentration !== false) await endConcentrationOfEffects(rows, opts.spellOver);
   // A form the row timed ends with it (Wild Shape's hours, Polymorph's concentration).
-  if (rows.some(crosses)) await endPlanes(rows);
+  if (rows.some(crosses)) await endPlanes(rows, opts.undone);
   if (rows.some(isFormRow)) await bestEffort('effects.forms.end', () => endFormsOfRows(getSocketInstance(), rows));
   // A summoned creature goes with the row that counted its time (services/summons.ts).
   await summonsOfEndedRows(rows);

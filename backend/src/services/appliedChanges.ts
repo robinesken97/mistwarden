@@ -157,7 +157,9 @@ async function keep(db: Queryable, write: Sql, { table, rows: was }: Seen, now: 
         if (link && !link.before.wards) delete now.whole.wards;
         if (link) await store('hitPoints', id, { of: 'token', ...link, ...owedOf(a, b) }, of, mapId);
         const rest = differences(a, b, !!a.turned === !!b.turned && tokenPools(a) ? NOT_OF_A_TOKEN : CONDITIONS);
-        const kept = rest.filter((d) => !(link && isSaveOwed(d)));
+        // To another plane and back it goes with the effect that takes it there, as conditions do (services/planes.ts): to a free place, not into who stands there now.
+        const crossed = rest.some((d) => d.path[0] === 'away') && rest.some((d) => d.path[0] === 'layer');
+        const kept = rest.filter((d) => !(link && isSaveOwed(d)) && !(crossed && (d.path[0] === 'away' || d.path[0] === 'layer')));
         if (kept.length > 0) await store('token', id, { differences: kept }, of, mapId);
       }
     }

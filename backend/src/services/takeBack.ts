@@ -602,7 +602,7 @@ class Turn {
     if (this.effects) {
       await resendEffects(campaignId, io);
       await bestEffort('undo.conditions', async () => {
-        if (this.ended.length > 0) await clearEffectConditions(this.ended, { endHooks: false, concentration: false });
+        if (this.ended.length > 0) await clearEffectConditions(this.ended, { endHooks: false, concentration: false, undone: true });
         await setEffectConditions(io, campaignId, this.back);
         await startAuras(io, campaignId, this.back);
       });

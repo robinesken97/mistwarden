@@ -135,13 +135,13 @@ export const startPlanes = (io: Server, campaignId: string, ids: readonly string
   }
 });
 
-/** Effects that ended: whom they took comes back. */
-export const endPlanes = (rows: ReadonlyArray<Row & { pending: boolean }>): Promise<void> => bestEffort('effects.planes.end', async () => {
+/** Effects that ended: whom they took comes back. `undone`: the DM took them back (services/takeBack.ts), so nobody is hurt by it. */
+export const endPlanes = (rows: ReadonlyArray<Row & { pending: boolean }>, undone = false): Promise<void> => bestEffort('effects.planes.end', async () => {
   for (const row of rows.filter((r) => !r.pending && crosses(r))) {
     const effect = effectOf(row)!;
     const io = getSocketInstance();
     for (const { token, movedFt } of await comeBack(io, row, !ethereal(effect))) {
-      if (movedFt === 0 || !ethereal(effect)) continue;
+      if (movedFt === 0 || undone || !ethereal(effect)) continue;
       const damage = 2 * movedFt;
       const applied = (await campaignEffectsMode(row.campaignId)) === 'auto' && (await dealTo(io, row.campaignId, row, damage, 'force'));
       await tellGms(row.campaignId, effect.name, `${effect.name}: ${tokenDisplayName(token)} came back in a taken space and is moved ${movedFt} feet aside. It takes ${damage} force damage${applied ? '' : ': apply it by hand'}.`, token.id);
