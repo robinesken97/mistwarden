@@ -77,7 +77,7 @@ export default function InvitePlayerModal({
   const [creating, setCreating] = useState(false);
   const [linkMakesAccounts, setLinkMakesAccounts] = useState(true);
 
-  const { ref: bodyRef, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
+  const { ref: bodyRef, more } = useScrollMore<HTMLDivElement>(undefined, 'y', 12);
   const { showToast } = useToast();
   const { data: serverConfig } = useServerConfigQuery();
   const emailAvailable = serverConfig?.smtp?.configured ?? false;

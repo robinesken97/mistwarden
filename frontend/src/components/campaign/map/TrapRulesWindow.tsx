@@ -57,7 +57,7 @@ function AbilitySelect({ label, value, onChange, none, className }: { label: str
 
 function ConditionSelect({ label, value, not, onChange }: { label: string; value: EffectCondition | null; /** The other one: a trap gives each once. */ not: EffectCondition | null; onChange: (condition: EffectCondition | null) => void }) {
   return (
-    <Select aria-label={label} value={value ?? ''} onChange={(e) => onChange((e.target.value || null) as EffectCondition | null)} optionIcon={nameOption()} className={WIDE}>
+    <Select aria-label={label} value={value ?? ''} onChange={(e) => onChange((e.target.value || null) as EffectCondition | null)} optionIcon={nameOption()} /* "None" keeps the symbol's place, so the words of both rows share one line. */ className={cn(WIDE, !value && 'pl-8.5!')}>
       <option value="">None</option>
       {EFFECT_CONDITIONS.filter((c) => c !== not).map((c) => <option key={c} value={c}>{capitalised(c)}</option>)}
     </Select>
