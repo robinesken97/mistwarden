@@ -15,6 +15,8 @@ import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websoc
 import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { siegeTokenBody, SIEGE_WEAPONS, type SiegeShot, type TokenSiege } from '../../utils/rules/siegeWeapons';
+import { ImportTokenSchema } from '../../validators/campaignImport';
+import { WallSegmentSchema } from '../../validators/walls';
 import type { WallSegment } from '../../types/walls';
 import type { CombatEvent } from '../../utils/rules/effects/combatEvent';
 import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
@@ -463,6 +465,19 @@ describe('a siege tower', () => {
   });
 });
 
+it('a siege tower adds its cover to a Dexterity save, and to no other', async () => {
+  await put('tower');
+  const tokens = readTokens((await mapRow()).tokens).map((t) => (t.id === 'guard' ? { ...t, position: { x: 3, y: 6 } } : t));
+  await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
+  const bonus = async (ability: string) => {
+    const asked = await call('combat.request', { kind: 'save', actorTokenId: 'brigand', targetTokenIds: ['guard'], ability, dc: 10 });
+    const event = await applied(asked);
+    const { total, face } = event.targets[0].roll!;
+    return total - face!;
+  };
+  expect([await bonus('dex'), await bonus('con')]).toEqual([5, 0]);
+});
+
 describe('a hidden weapon', () => {
   it('tells players nothing, whatever the DM does with it', async () => {
     await put('ballista', { done: 1 }, { damage: '12' }, { visible: false });
@@ -477,6 +492,18 @@ describe('a hidden weapon', () => {
 });
 
 describe('the state is kept', () => {
+  it('through an import, the steps to take back aside', async () => {
+    await step(0);
+    await call('wall.damage', { wallId: WALL, parts: [{ amount: 10, type: 'fire' }] });
+    await call('wall.damage', { wallId: DOOR, parts: [{ amount: 30, type: 'fire' }] });
+    const row = await mapRow();
+    const archived = JSON.parse(JSON.stringify({ tokens: row.tokens, wallSegments: row.wallSegments }));
+    const engine = ImportTokenSchema.parse(archived.tokens.find((t: Token) => t.id === 'engine'));
+    expect(engine).toMatchObject({ siege: { kind: 'ballista', done: 1 }, object: { substance: 'wood' } });
+    expect(engine).not.toHaveProperty('siegeLog');
+    for (const w of archived.wallSegments) expect(WallSegmentSchema.parse(w)).toEqual(w);
+  });
+
   it('in a copied map, in an unrelated edit, and in a saved token', async () => {
     await step(0);
     await call('wall.damage', { wallId: WALL, parts: [{ amount: 10, type: 'fire' }] });
