@@ -237,7 +237,7 @@ import { damageToken, healToken } from '../websocket/handlers/damage';
 import { changeCharacterHitPoints } from '../websocket/handlers/characters';
 import { unlockedDamage } from '../utils/rules/effects/bonusAttacks';
 import { noteOutcome } from './turnEvents';
-import { afterTheBlow, afterUse, atMoment } from './moments';
+import { afterTheBlow, afterUse, atMoment, fromTakenBack, momentsTakenBack } from './moments';
 import type { SpellFacts } from '../utils/rules/effects/moments';
 import { economyOf, getState as getCombatState, toldTurnId } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, emitCharacterUpdated, getSocketInstance, onCharacterUpdated, stillInCampaign } from '../websocket/utils';
@@ -2961,6 +2961,8 @@ async function putSpellEffectOn(io: Server, campaignId: string, event: CombatEve
   const on = waiting.filter((t) => !safe.includes(t));
   const effect = on.length > 0 ? await spellEffectOf(campaignId, event) : null;
   if (!effect) return;
+  // A moment's save answered after the hit that set it off was taken back (services/moments.ts): nothing is put on.
+  if (await fromTakenBack(prisma, campaignId, effect)) return;
   if (effect.concentration && !(await creatureStillHolds(campaignId, event))) return;
   // A row held by a concentration that is already over would never end: a player's caster that lost it while the event waited puts nothing on.
   if (event.byPlayer && effect.concentration && (await campaignSettings(campaignId)).automation.concentration !== 'manual') {
@@ -2973,6 +2975,9 @@ async function putSpellEffectOn(io: Server, campaignId: string, event: CombatEve
   const sheets = lastingResultOf(event.spell?.name) && effect.modifiers.some((m) => m.kind === 'set' && m.target.startsWith('score.')) ? await putResultOn(io, campaignId, event, on) : [];
   const rest = on.filter((t) => !sheets.includes(t));
   if (rest.length > 0) await putOn(io, campaignId, event, effect, rest, event.secret);
+  // Taken back while it was put on.
+  const over = await fromTakenBack(prisma, campaignId, effect);
+  if (over) await momentsTakenBack(io, campaignId, over);
 }
 
 /** What the spell leaves on a character's own sheet (Feeblemind), each once; the targets it was for. One in another form, whose scores are the form's, is not among them. */
