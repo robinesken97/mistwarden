@@ -12,8 +12,8 @@
  *
  * Cases: blank, table (rain, fire light), calm (no rain), still (asked for less motion), hidden (another tab in front, needs --headed),
  * player, sheet, library. Each also as a test driver holds it: `table+shots` takes a screenshot every 10 seconds, `table+listen` listens to
- * the console and the answers. And as an evening goes: `table+scenes` has the DM's other client change the scene every 10 seconds,
- * `table+fight` has a fight on, whose turn ring breathes, `table+offline` loses the server.
+ * the console and the answers, `table+reload` loads the page again every 20 seconds. And as an evening goes: `table+scenes` has the DM's other client change the scene every 10 seconds,
+ * `table+fight` has a fight on, whose turn ring breathes, `table+areas` six burning spell areas (both are then there for every table open beside it), `table+offline` loses the server.
  */
 import { webkit, request as apiRequest } from '@playwright/test';
 import { execFile, execFileSync } from 'node:child_process';
@@ -98,7 +98,8 @@ async function measure(name) {
     const page = await context.newPage();
     const heard = [];
     if (driven.includes('listen')) { page.on('console', (m) => heard.push(m.text())); page.on('response', (r) => heard.push(r.url())); }
-    if (driven.includes('fight')) await fight();
+    if (driven.includes('fight')) await (fighting ??= fight());
+    if (driven.includes('areas')) await (burning ??= burn());
     if (what.path) { await page.goto(what.path); await page.waitForSelector(what.ready, { timeout: 60_000 }); }
     if (args.css) await page.addStyleTag({ content: args.css });
     if (what.behind) { const front = await context.newPage(); await front.goto('about:blank'); await front.bringToFront(); await sleep(1000); }
@@ -110,8 +111,10 @@ async function measure(name) {
     if (driven.includes('offline')) line.cut();
     let changing = driven.includes('scenes');
     const scenes = (async () => { for (let n = 0; changing; n++) { await dm.api.put(`/api/campaigns/${args.campaign}/maps/${n % 2 ? home : away}/set-current`); await sleep(10_000); } })();
+    let loading = driven.includes('reload');
+    const loads = (async () => { while (loading) { await sleep(20_000); if (loading) await page.reload(); } })();
     while (Date.now() < end) { readings.push({ at: Date.now() - from, ...(await read(pid)) }); await sleep(Number(args.every) * 1000); }
-    shooting = changing = false; await camera; await scenes;
+    shooting = changing = loading = false; await camera; await scenes; await loads;
     await browser.close();
     const settled = readings.slice(Math.floor(readings.length / 3));
     const first = settled[0], last = settled.at(-1);
@@ -128,13 +131,21 @@ const away = [...maps].reverse().find((m) => m.id !== home && !m.isTemplate && m
 const mapPath = `/api/campaigns/${args.campaign}/maps/${home}`;
 const before = (await (await dm.api.get(mapPath)).json()).map.weather ?? { kind: 'none', wind: 0.5, density: 0.5 };
 const order = `/api/campaigns/${args.campaign}/initiative`;
-/** A fight between two tokens of the scene, for the whole table. */
+let fighting, burning;
+/** A fight between two tokens of the scene. */
 async function fight() {
   const { tokens } = (await (await dm.api.get(mapPath)).json()).map;
   await dm.api.post(`${order}/end`);
   for (const token of tokens.slice(0, 2)) await dm.api.post(`${order}/combatants`, { data: { tokenId: token.id, mapId: home } });
   const started = await dm.api.post(`${order}/start`);
   if (!started.ok()) throw new Error(`fight: ${started.status()}`);
+}
+/** Six fires of spells on the scene. */
+async function burn() {
+  for (let n = 0; n < 6; n++) {
+    const placed = await dm.api.post(`${mapPath}/areas`, { data: { area: { shape: 'sphere', anchorX: 300 + (n % 3) * 600, anchorY: 400 + (n > 2 ? 600 : 0), sizeFt: 20, element: 'fire' } } });
+    if (!placed.ok()) throw new Error(`area: ${placed.status()} ${await placed.text()}`);
+  }
 }
 const results = [];
 try {
@@ -145,7 +156,7 @@ try {
     await dm.api.put(mapPath, { data: { weather: rain ? { kind: 'rain', wind: 0.6, density: 0.8 } : { kind: 'none', wind: 0.5, density: 0.5 } } });
     for (let i = 0; i < now.length; i += Number(args.at)) results.push(...(await Promise.all(now.slice(i, i + Number(args.at)).map(measure))));
   }
-} finally { await dm.api.post(`${order}/end`); await dm.api.put(`/api/campaigns/${args.campaign}/maps/${home}/set-current`); await dm.api.put(mapPath, { data: { weather: before } }); }
+} finally { await dm.api.post(`${order}/end`); if (burning) await dm.api.delete(`${mapPath}/areas`); await dm.api.put(`/api/campaigns/${args.campaign}/maps/${home}/set-current`); await dm.api.put(mapPath, { data: { weather: before } }); }
 
 const blank = results.find((r) => r.name === 'blank')?.rise.all ?? 0;
 let risen = 0;
