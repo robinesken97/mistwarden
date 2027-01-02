@@ -29,7 +29,7 @@ export function useOriginSymbol(campaignId: string | null) {
   const data = useMemo(() => withHeldOptions(listed, held), [listed, held]);
   return useCallback((kind: 'species' | 'feat', name: string) => {
     const all: ReadonlyArray<FeatRow | SpeciesRow> = (kind === 'feat' ? data?.feats : data?.species) ?? [];
-    const own = all.some((r) => same(r.name, name)) ? name : kind === 'species' && data?.species.find((s) => s.data.subspecies?.some((sub) => same(sub.name, name)))?.name;
+    const own = all.some((r) => same(r.name, name)) ? name : kind === 'species' && data?.species?.find((s) => s.data?.subspecies?.some((sub) => same(sub.name, name)))?.name;
     const rows = own ? all.filter((r) => same(r.name, own)) : [];
     const row = rows.find((r) => r.icon) ?? rows[0];
     // The sheet's own name still counts: a subrace takes its species' drawing by it.

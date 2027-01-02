@@ -53,12 +53,12 @@ function ManyClasses({ classes }: { classes: Array<{ name: string; level?: numbe
 
 /** A character's parts. From `compactFrom` classes on they are symbol and level only (4 in the head, 3 in a list's one line). */
 export function identityParts({ species, classes, alignment, campaignId = null }: Identity, compactFrom = 4): ReactNode[] {
-  const named = classes.filter((c): c is { name: string; level?: number; subclass?: string } => !!c.name?.trim());
+  const named = (classes ?? []).filter((c): c is { name: string; level?: number; subclass?: string } => !!c.name?.trim());
   return [
     species?.trim() && <Species name={species} campaignId={campaignId} />,
     ...(named.length >= compactFrom
       ? [<ManyClasses classes={named} />]
-      : classes.map((c) => (c.name
+      : (classes ?? []).map((c) => (c.name
         ? <><ClassMark name={c.name}>{[c.name, c.level].filter(Boolean).join('\u00a0')}</ClassMark>{c.subclass && ` (${c.subclass})`}</>
         : c.level))),
     alignment?.trim(),

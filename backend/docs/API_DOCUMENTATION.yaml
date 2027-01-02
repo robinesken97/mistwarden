@@ -17854,6 +17854,230 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /api/campaigns/{campaignId}/characters/{characterId}/item-lore:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - name: characterId
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      tags: [Items]
+      summary: Keep what a sentient item or an artifact is
+      description: >-
+        GM only. Names the item by `inventoryIndex` and `expectedName`, or an entry
+        of the GM's list by `secretId`. What is left out stays; null takes it away.
+        The sheet's row shows none of it until it is shown.
+        Shares the GM's table-action limit (120 requests a minute per user).
+      operationId: setItemLore
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                inventoryIndex: { type: integer, minimum: 0 }
+                expectedName: { type: string }
+                secretId: { type: string, format: uuid }
+                mind:
+                  type: object
+                  nullable: true
+                  description: "`scores` (`int`, `wis`, `cha`, or the word `roll`), `voice`, `senses`, `languages`, `alignment`, `nature`, `purpose`, `controlUsed`"
+                artifact:
+                  type: array
+                  nullable: true
+                  maxItems: 20
+                  items:
+                    type: object
+                    required: [kind, text]
+                    properties:
+                      id: { type: string }
+                      kind: { type: string, enum: [minorGood, majorGood, minorBad, majorBad] }
+                      text: { type: string }
+                      modifiers: { type: array, items: { type: object } }
+      responses:
+        '200':
+          description: "Kept: `lore`, or a message where nothing is left"
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/campaigns/{campaignId}/characters/{characterId}/item-lore/show:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - name: characterId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Items]
+      summary: Choose what the sheet shows of an item
+      description: >-
+        GM only. All the row shows of the mind and of the properties from now on, and
+        no more. Sent as `character.updated`.
+        Shares the GM's table-action limit (120 requests a minute per user).
+      operationId: showItemLore
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [secretId, inventoryIndex, expectedName]
+              properties:
+                inventoryIndex: { type: integer, minimum: 0 }
+                expectedName: { type: string }
+                secretId: { type: string, format: uuid }
+                mind: { type: array, items: { type: string } }
+                artifact: { type: array, maxItems: 20, items: { type: string } }
+      responses:
+        '200':
+          description: "Shown: `inventoryIndex`, `lore` and the `character`"
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/campaigns/{campaignId}/characters/{characterId}/item-lore/contest:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - name: characterId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Items]
+      summary: A thwarted item against its owner
+      description: >-
+        GM only. Rolls the contest of the two Charisma checks, or takes the totals
+        rolled at the table.
+        Shares the GM's table-action limit (120 requests a minute per user).
+      operationId: contestSentientItem
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [secretId]
+              properties:
+                secretId: { type: string, format: uuid }
+                demand: { type: string, maxLength: 500 }
+                typed:
+                  type: object
+                  required: [item, owner]
+                  properties:
+                    item: { type: integer }
+                    owner: { type: integer }
+      responses:
+        '200':
+          description: "`rolled`, `bonus`, `totals`, `winner` and the `demand` of an item that won"
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/campaigns/{campaignId}/characters/{characterId}/item-lore/control:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - name: characterId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      tags: [Items]
+      summary: A sentient item takes control
+      description: >-
+        GM only. Asks its owner's Charisma save by the campaign's effects automation,
+        or takes its `result`; `repeat` is the save again after damage.
+        Shares the GM's table-action limit (120 requests a minute per user).
+      operationId: controlByItem
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [secretId]
+              properties:
+                secretId: { type: string, format: uuid }
+                repeat: { type: boolean, enum: [true] }
+                result:
+                  type: object
+                  required: [passed]
+                  properties:
+                    passed: { type: boolean }
+                    hours: { type: integer, minimum: 1, maximum: 12 }
+      responses:
+        '200':
+          description: "`dc`, and what came of it: `total`, `passed`, `hours`, `applied`, `ended`, `immune`"
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
   /api/campaigns/{campaignId}/characters/{characterId}/item-curses:
     parameters:
       - $ref: '#/components/parameters/CampaignId'
@@ -24451,6 +24675,14 @@ components:
         sightRadius:
           type: number
           nullable: true
+        object:
+          type: object
+          nullable: true
+          description: What an object is made of (substance, sturdiness, ac, damageThreshold, breakDc, takesAreas).
+        siege:
+          type: object
+          nullable: true
+          description: The siege weapon an object is (kind, steps, done, shot, cover, solo); see the WebSocket guide.
         campaignId:
           type: string
         createdById:

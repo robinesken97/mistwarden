@@ -395,7 +395,7 @@ describe('readStatBlockMarkdown', () => {
   it('refuses a block it cannot read whole, with each reason', () => {
     const broken = GOBLIN.replace(/\| 8 \(-1\) \| 14.*\n/, '').replace('**Speed** 30 ft.\n', '');
     const [row] = only(readStatBlockMarkdown(broken).rows, 'error');
-    expect(row.errors).toEqual(expect.arrayContaining([expect.stringMatching(/^Ability scores/), 'Speed: missing']));
+    expect(row.errors).toEqual(expect.arrayContaining([expect.stringMatching(/ability scores/), 'The Speed is missing']));
   });
 
   it('reads a dash as no challenge rating, the same as no Challenge line', () => {

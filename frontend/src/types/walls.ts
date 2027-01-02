@@ -6,6 +6,8 @@
  * systems. Any changes here must be mirrored in the backend type file.
  */
 
+import type { WallStructure } from '@/utils/rules/worldRules';
+
 // ── Wall Segments ─────────────────────────────────────────────────────────────
 
 export type WallType = 'wall' | 'door-closed' | 'door-open' | 'door-locked' | 'window';
@@ -58,6 +60,10 @@ export interface WallSegment {
   breakDc?: number;
   /** A door stuck or barred, stored on a `door-locked` one: no Arcane Lock's creature opens it, Knock frees it. */
   stuck?: true;
+  /** What a door or a wall piece is made of and its hit points (utils/rules/worldRules.ts structureOf). The GM's alone. */
+  structure?: WallStructure;
+  /** At 0 hit points: a `door-open` nobody shuts, whatever it was. Sent to everyone; taken off when the GM mends it. */
+  broken?: true;
 }
 
 /** A wall a batch add did not add: its place in the request, and why (the single add's message). */

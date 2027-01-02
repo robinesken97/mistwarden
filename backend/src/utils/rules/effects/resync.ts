@@ -125,8 +125,9 @@ export function inferOrigin(data: unknown, name: string, library: OriginLibrary)
       if (origin.level !== undefined && (same.origin.level === undefined || origin.level < same.origin.level)) same.origin.level = origin.level;
     }
   };
-  const leveled = (kind: 'class' | 'subclass', owner: string, upTo: number, features: LibraryFeature[]) => {
-    for (const f of features) if (f.level <= upTo && matchRank(name, f.name)) hit({ kind, owner, level: f.level }, matchRank(name, f.name));
+  const leveled = (kind: 'class' | 'subclass', owner: string, upTo: number, features: LibraryFeature[] | undefined) => {
+    // A row that came without its features gives none.
+    for (const f of features ?? []) if (f.level <= upTo && matchRank(name, f.name)) hit({ kind, owner, level: f.level }, matchRank(name, f.name));
   };
   for (const c of sheetClassLevels(sheet)) {
     for (const row of library.classes ?? []) if (lower(row.name) === lower(c.name)) leveled('class', c.name, c.level, row.features);
@@ -139,7 +140,7 @@ export function inferOrigin(data: unknown, name: string, library: OriginLibrary)
     for (const row of library.species ?? []) {
       const sub = (row.subspecies ?? []).find((x) => race === lower(x.name) || race === `${lower(x.name)} ${lower(row.name)}`);
       if (!sub && race !== lower(row.name) && !race.endsWith(` ${lower(row.name)}`)) continue;
-      const traitRank = (traits: string[]) => Math.max(0, ...traits.map((t) => matchRank(name, t)));
+      const traitRank = (traits: string[] | undefined) => Math.max(0, ...(traits ?? []).map((t) => matchRank(name, t)));
       if (traitRank(row.traits)) hit({ kind: 'species', owner: row.name }, traitRank(row.traits));
       if (sub && traitRank(sub.traits)) hit({ kind: 'species', owner: sub.name }, traitRank(sub.traits));
     }

@@ -39,7 +39,7 @@ export const isUnfoundDoor = (wall: WallSegment): boolean => wall.secret === tru
 
 /** A wall as the players are sent it, for the DM's player preview (backend utils/spirit-layer.ts playersWall): a locked door as a closed one, a shut secret door as a wall, nothing of either. */
 export function wallForPlayers(wall: WallSegment): WallSegment {
-  const { lockDc: _dc, arcaneLock: _arcane, lockPasses: _passes, lockSuppressedRounds: _knock, secret: _secret, findDc: _find, breakDc: _break, stuck: _stuck, ...seen } = wall;
+  const { lockDc: _dc, arcaneLock: _arcane, lockPasses: _passes, lockSuppressedRounds: _knock, secret: _secret, findDc: _find, breakDc: _break, stuck: _stuck, structure: _structure, ...seen } = wall;
   if (isUnfoundDoor(wall)) return { ...seen, type: 'wall' };
   return seen.type === 'door-locked' ? { ...seen, type: 'door-closed' } : seen;
 }
@@ -48,6 +48,14 @@ export function wallForPlayers(wall: WallSegment): WallSegment {
 export function withWallType(wall: WallSegment, type: WallSegment['type']): WallSegment {
   const next: WallSegment = { ...wall, type };
   if (type !== 'door-locked') delete next.stuck;
+  if (!wall.broken || type === 'door-open') return next;
+  // Shut or locked, a broken one is mended, whole again; what was a wall is one again (backend doorLocks.ts structureSettled).
+  delete next.broken;
+  if (wall.structure) {
+    const { was, ...structure } = wall.structure;
+    next.structure = { ...structure, hp: { ...structure.hp, current: structure.hp.current || structure.hp.max } };
+    if (was && !was.startsWith('door-')) next.type = was;
+  }
   return next;
 }
 

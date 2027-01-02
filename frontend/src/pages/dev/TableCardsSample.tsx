@@ -13,7 +13,7 @@ import { SearchCard } from '@/components/campaign/combat/CheckOutcomes';
 import { useAreasOnScreen } from '@/components/campaign/map/areasOnScreen';
 import { BurnCard, FallCard, SavesDueCard, CheckPromptCard, CheckRequestCard, EventCard, LairCard, LegendaryLine, TurnedCard, TurningCard, type TableCardSocket } from '@/components/campaign/combat/TableCards';
 import { useGameStore } from '@/stores/gameStore';
-import type { DueSave, ToldEvent } from '@/stores/tableCardsStore';
+import { useTableCards, type DueSave, type ToldEvent } from '@/stores/tableCardsStore';
 import type { MapArea } from '@/types/areas';
 import type { ReactionOffer } from '@/types/economy';
 import type { CheckOutcome, CheckPrompt, CheckState, EventPromptCard, LairNotice, UndeadTurnCard } from '@/types/tableCards';
@@ -47,6 +47,13 @@ const ROLLED = [
   due('Brann', 'brann', { ...FEVER, count: 0, total: 15, passed: true, text: 'The DC drops by 4 to 9.' }), due('Odo', 'odo', { ...TINCTURE, count: 0, total: 8, passed: false, text: 'Failed save. It takes 1d6 poison damage.' }),
   due('Ilse', 'ilse', PLAGUE),
 ];
+/** Saves that do roll: each fails, and the card goes on to its result. */
+const FAILS = { advanceAffliction: async ({ id }: { id: string }) => ({ ok: true as const, id, recovered: false, save: { total: 8, passed: false }, text: ['Failed save. It takes 1d6 poison damage.'] }) } as unknown as TableCardSocket;
+function LiveSaves() {
+  const told = useTableCards((s) => s.told);
+  useEffect(() => { useTableCards.setState({ told: Object.fromEntries(DUE) }); return () => useTableCards.setState({ told: {} }); }, []);
+  return <SavesDueCard told={Object.entries(told)} socket={FAILS} atTable={false} onClose={none} />;
+}
 const burning = (minutesLeft: number): ToldEvent => ({ effect: 'Burn time', text: minutesLeft ? `Brann: the torch goes out in ${minutesLeft} minutes.` : 'Brann: the torch has burned out.', characterId: 'char-brann', burning: { characterId: 'char-brann', gear: 'torch', minutesLeft } });
 
 const falls = (more: object = {}): ToldEvent => ({ effect: 'Falling', text: 'Skeleton falls 30 ft: it is prone.', tokenId: 'skeleton', fall: { id: 'f1', expression: '3d6', ...more } });
@@ -99,6 +106,7 @@ const STATES: Array<[string, ReactNode]> = [
   ['fall-short', <FallCard event={falls({ expression: null })} socket={SOCKET} onClose={none} />],
   ['saves-due', <SavesDueCard told={DUE} socket={SOCKET} atTable={false} onClose={none} />],
   ['saves-rolled', <SavesDueCard told={ROLLED} socket={SOCKET} atTable={false} onClose={none} />],
+  ['saves-live', <LiveSaves />],
   ['saves-one', <SavesDueCard told={DUE.slice(0, 1)} socket={SOCKET} atTable={false} onClose={none} />],
   ['saves-by-hand', <SavesDueCard told={DUE.slice(0, 1).map(([key, event]) => [key, { ...event, saves: event.saves!.slice(0, 1).map((s) => ({ ...s, byHand: true })) }] as (typeof DUE)[number])} socket={SOCKET} atTable={false} onClose={none} />],
   ['saves-table', <SavesDueCard told={DUE.slice(0, 2)} socket={SOCKET} atTable onClose={none} />],

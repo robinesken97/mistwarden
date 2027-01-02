@@ -102,11 +102,11 @@ export default function TrapControls({ area, tokens, who }: TrapControlsProps) {
         )}
         <div className="flex flex-wrap items-center gap-2">
           {shown ? <StatusPill size="md" tone="ok">Found</StatusPill> : <HiddenMark />}
-          <StatusPill size="md" tone={disabled ? 'muted' : 'danger'}>{disabled ? 'Disabled' : 'Armed'}</StatusPill>
+          <StatusPill size="md" tone={disabled ? 'muted' : 'danger'}>{disabled ? 'Turned off' : 'Armed'}</StatusPill>
         </div>
         <div className="grid grid-cols-2 gap-2">
           <Button type="button" variant="soft" disabled={busy} onClick={() => void change({ hidden: shown })}>{shown ? 'Hide' : 'Show'}</Button>
-          <Button type="button" variant="soft" disabled={busy} onClick={() => void change({ disabled: !disabled })}>{disabled ? 'Arm' : 'Disable'}</Button>
+          <Button type="button" variant="soft" disabled={busy} onClick={() => void change({ disabled: !disabled })}>{disabled ? 'Turn on' : 'Turn off'}</Button>
           <Button type="button" variant={look('notice')} disabled={busy} className={disarms ? undefined : 'col-span-2'} onClick={() => void run(() => socket?.noticeTrap(area.id), setAsked)}>Who notices</Button>
           {disarms && <Button type="button" variant={look('disarm')} aria-expanded={open} aria-controls={formId} onClick={() => { setOpen((v) => !v); setDone(null); }}>Disarm</Button>}
         </div>

@@ -77,7 +77,7 @@ import {
   type Trigger,
   reservedSource,
 } from '../utils/rules/effects/model';
-import { LASTING_DICE, LASTING_ENDS, LASTING_SPELLS } from '../utils/rules/effects/lasting';
+import { LASTING_DICE, LASTING_ENDS, LASTING_RESULT_KEYS, LASTING_SPELLS } from '../utils/rules/effects/lasting';
 import { BONUS_ACTION_MOVES, BONUS_ATTACKS, BONUS_EVENTS, WEAPON_PROPERTIES } from '../utils/rules/effects/bonusAttacks';
 import { FORMULA_DEPTH_MAX } from '../utils/rules/effects/formula';
 import { CREATURE_TYPES, PASSIVE_SKILLS } from '../utils/rules/fifthEdition';
@@ -247,8 +247,8 @@ const ofTypes = { types: z.array(damageType).min(1).max(DAMAGE_TYPES.length).opt
 const ofAlly = (r: { on: string; self?: true }) => !r.self || r.on === 'allyHit';
 const SELF_OF_ALLY = { path: ['self'], error: 'self counts the holder in where another creature is hit' };
 
-/** The longest an effect lasts in rounds: thirty days (Quivering Palm: a day for each monk level). */
-export const EFFECT_ROUNDS_MAX = 30 * 14400;
+/** The longest an effect lasts in rounds: a year (Geas with a 7th-level slot). */
+export const EFFECT_ROUNDS_MAX = 365 * 14400;
 /** The feature that pays, or the names it goes by. */
 const payer = z.union([shortText.min(1).max(60), z.array(shortText.min(1).max(60)).min(1).max(4)]);
 
@@ -642,10 +642,11 @@ const hookAction = z.union([
   z.object({ heal: z.union([formulaSchema, diceFormula]) }).strict(),
   z.object({ damage: z.union([formulaSchema, diceFormula]), type: damageType }).strict(),
   z.object({ tempHp: z.union([formulaSchema, diceFormula]) }).strict(),
-  z.object({ save: z.object({ ability: abilityKey, dc: z.union([formulaSchema, z.literal('sourceSpellDC')]) }), onSuccess: z.enum(['end', 'none']) }).strict(),
+  z.object({ save: z.object({ ability: abilityKey, dc: z.union([formulaSchema, z.literal('sourceSpellDC')]) }), onSuccess: z.enum(['end', 'none']), tally: whole(2, 5).optional() }).strict(),
   z.object({ prompt: shortText.min(1) }).strict(),
   z.object({ end: z.literal(true) }).strict(),
   z.object({ endApart: apart }).strict(),
+  z.object({ blink: z.enum(['away', 'back']) }).strict(),
 ]);
 const turnHook = z.object({ at: z.enum(['turnStart', 'turnEnd']), of: z.enum(['target', 'source']), action: hookAction, atZeroHp: z.literal(true).optional(), last: z.literal(true).optional(), notOn: z.array(shortText.min(1).max(40)).min(1).max(20).optional() });
 const duration = z.union([z.object({ rounds: whole(1, EFFECT_ROUNDS_MAX) }).strict(), z.object({ until: z.enum(EFFECT_UNTIL) }).strict()]);
@@ -736,7 +737,8 @@ const spellUpcast = z.object({
   every: whole(1, 4).optional(),
   dice: whole(1, 4).optional(),
   amount: whole(1, 20).optional(),
-  rounds: z.array(z.object({ from: whole(2, 9), rounds: whole(1, 14400) }).strict()).min(1).max(4).optional(),
+  rounds: z.array(z.object({ from: whole(2, 9), rounds: whole(1, EFFECT_ROUNDS_MAX) }).strict()).min(1).max(4).optional(),
+  endless: whole(2, 9).optional(),
 }).strict();
 
 /** The rolls that use an effect up (model.ts OnceRoll). */
@@ -972,6 +974,7 @@ const lastingChange = z.union([
   z.object({ kind: z.literal('damage'), level: z.enum(['resistance', 'immunity']), damage: damageType }).strict(),
   z.object({ kind: z.literal('condition'), immuneTo: z.enum(EFFECT_CONDITIONS) }).strict(),
   z.object({ kind: z.literal('curse'), name: shortText.trim().min(1), daily: z.string().regex(LASTING_DICE).optional() }).strict(),
+  z.object({ kind: z.literal('spell'), spell: z.enum(LASTING_RESULT_KEYS), dc: whole(1, 40).nullable() }).strict(),
 ]);
 
 /** `character.lasting.give`: the DM gives a character a lasting change. `source` is free text ("Vampire bite"). */

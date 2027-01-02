@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-14 (C-p08).
 // ============================================
-// Movement on a square grid: what a move costs, and the turn's budget
+// Movement on a grid: what a move costs, and the turn's budget
 // (SRD 5.1, Movement and Position: Difficult Terrain, Climbing and Swimming,
 // Being Prone; Actions in Combat: Dash; Falling).
 //
@@ -13,9 +13,11 @@
 //
 // Cells are grid squares as token positions count them: x from the left, y
 // from the bottom. A token's footprint is its size in squares from there.
+// On a hex map (`MoveRules.hex`) they are hexes: a step goes to one of six
+// neighbours, none is a diagonal, and a token of any size stands on one.
 // ============================================
 
-import { cellCentre, type GridFrame } from './tokenCentre';
+import { cellCentre, cellOnMap, hexDistance, hexLine, hexNeighbours, isHexGrid, type GridFrame } from './tokenCentre';
 
 export interface Cell {
   x: number;
@@ -44,12 +46,14 @@ export interface MoveRules {
   blocked?: ReadonlySet<string>;
   /** The map's walls (wallSteps): a diagonal step past a wall corner counts two squares. */
   walls?: WallSteps;
+  /** The map's frame where its grid is of hexes. */
+  hex?: GridFrame;
 }
 
 /** A wall as it stands in the way: its two ends in map pixels. */
 export interface Barrier { x1: number; y1: number; x2: number; y2: number }
 
-/** What the walls do to one step of a token of this size on a square grid. */
+/** What the walls do to one step of a token of this size (on a hex map: on its one hex). */
 export interface WallSteps {
   /** The line from the middle of one square to that of the next meets a wall. */
   crosses(from: Cell, to: Cell, size: MoveRules['size']): boolean;
@@ -122,7 +126,9 @@ export function wallSteps(walls: readonly Barrier[], frame: GridFrame): WallStep
     }) === true);
   };
   /** Whether `test` holds for any square of the token's footprint, taken from its first one. */
+  const hex = isHexGrid(frame);
   const any = (size: MoveRules['size'], test: (dx: number, dy: number) => boolean): boolean => {
+    if (hex) return test(0, 0);
     for (let dx = 0; dx < Math.max(1, Math.ceil(size?.width ?? 1)); dx++) {
       for (let dy = 0; dy < Math.max(1, Math.ceil(size?.height ?? 1)); dy++) if (test(dx, dy)) return true;
     }
@@ -131,7 +137,7 @@ export function wallSteps(walls: readonly Barrier[], frame: GridFrame): WallStep
   const moved = (c: Cell, dx: number, dy: number): Cell => ({ x: c.x + dx, y: c.y + dy });
   return {
     crosses: (from, to, size) => tiles.size > 0 && any(size, (dx, dy) => meets(moved(from, dx, dy), moved(to, dx, dy))),
-    cuts: (from, to, size) => tiles.size > 0 && from.x !== to.x && from.y !== to.y && any(size, (dx, dy) => {
+    cuts: (from, to, size) => !hex && tiles.size > 0 && from.x !== to.x && from.y !== to.y && any(size, (dx, dy) => {
       const [a, b] = [moved(from, dx, dy), moved(to, dx, dy)];
       const [p, q] = [cellCentre(a, frame), cellCentre(b, frame)];
       // The grid point passed lies half way between the two squares' middles.
@@ -200,11 +206,13 @@ export function difficultCellSet(stored: unknown): Set<string> {
 /**
  * The squares a token's origin passes on a straight line from `from` to `to`:
  * one per step, a diagonal step counting one, `to` included and `from` not.
- * Positions between squares are taken to the nearest square first.
+ * Positions between squares are taken to the nearest square first. `hex`: the
+ * frame of a hex map, whose hexes they then are; any other frame changes nothing.
  */
-export function straightPath(from: Cell, to: Cell): Cell[] {
+export function straightPath(from: Cell, to: Cell, hex?: GridFrame): Cell[] {
   const a = { x: Math.round(from.x), y: Math.round(from.y) };
   const b = { x: Math.round(to.x), y: Math.round(to.y) };
+  if (hex && isHexGrid(hex)) return hexLine(a, b, hex);
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const steps = Math.max(Math.abs(dx), Math.abs(dy));
@@ -230,7 +238,7 @@ function groundUnder(cell: Cell, rules: MoveRules): { difficult: boolean; blocke
   let difficult = false;
   let blocked = false;
   let ground = 1;
-  for (const key of cellsUnder(cell, rules.size)) {
+  for (const key of cellsUnder(cell, rules.hex ? null : rules.size)) {
     if (rules.difficult.has(key)) difficult = true;
     if (rules.blocked?.has(key)) blocked = true;
     ground = Math.max(ground, rules.costly?.get(key) ?? 1);
@@ -251,7 +259,7 @@ export function stepCosts(from: Cell, path: readonly Cell[], rules: MoveRules): 
   let diagonals = 0;
   return path.map((cell) => {
     let squares = 1;
-    if (cell.x !== prev.x && cell.y !== prev.y) {
+    if (!rules.hex && cell.x !== prev.x && cell.y !== prev.y) {
       diagonals += 1;
       if (rules.diagonalRule === 'alternating' && diagonals % 2 === 0) squares = 2;
       if (rules.walls?.cuts(prev, cell, rules.size)) squares = 2;
@@ -273,6 +281,45 @@ const WAY_CELLS_MAX = 5000;
 /** The way of a move: its squares as straightPath gives them, and what they cost (stepCosts). */
 export interface Way { path: Cell[]; costFt: number }
 
+/** cheapestWay's search on a hex map: the same rules, a list of hexes for each cost in hexes, `most` at the most. Null where no such way is found among WAY_CELLS_MAX hexes. */
+function hexWay(a: Cell, b: Cell, rules: MoveRules, frame: GridFrame, line: readonly Cell[], most: number): Way | null {
+  interface Node { cell: Cell; cost: number; off: number; by: Node | null }
+  const onLine = new Set(line.map(cellKey));
+  const start: Node = { cell: a, cost: 0, off: 0, by: null };
+  const best = new Map<string, Node>([[cellKey(a), start]]);
+  const reached: Node[][] = [[start]];
+  const end = cellKey(b);
+  for (let spent = 0; spent < reached.length; spent++) {
+    const there = best.get(end);
+    if (there?.cost === spent) {
+      const path: Cell[] = [];
+      for (let node: Node = there; node.by; node = node.by) path.push(node.cell);
+      path.reverse();
+      return { path, costFt: pathCostFt(a, path, rules) };
+    }
+    for (const node of reached[spent] ?? []) {
+      // Reached cheaper, or as cheap by more of the straight line, since it was put here.
+      if (best.get(cellKey(node.cell)) !== node) continue;
+      for (const cell of hexNeighbours(node.cell, frame)) {
+        const key = cellKey(cell);
+        if (!cellOnMap(cell, frame) && !onLine.has(key)) continue;
+        if (rules.walls?.crosses(node.cell, cell, null)) continue;
+        const under = groundUnder(cell, rules);
+        if (under.blocked) continue;
+        const cost = Math.ceil(spent + moveMultiplier(under.difficult, rules.slowed === true, under.ground));
+        const off = node.off + (onLine.has(key) ? 0 : 1);
+        const had = best.get(key);
+        if (cost + hexDistance(cell, b, frame) > most || (had && (had.cost < cost || (had.cost === cost && had.off <= off)))) continue;
+        if (!had && best.size >= WAY_CELLS_MAX) return null;
+        const next = { cell, cost, off, by: node };
+        best.set(key, next);
+        (reached[cost] ??= []).push(next);
+      }
+    }
+  }
+  return null;
+}
+
 /**
  * The cheapest way from `from` to `to`, square by square with the costs of stepCosts, round what is dear and what is
  * `blocked`; of equal ones that with the fewest squares off the straight line, so an open field gives straightPath. Null
@@ -283,10 +330,12 @@ export interface Way { path: Cell[]; costFt: number }
  * round never steps through a wall (`walls`); the straight line is not judged by them, only its corners cost.
  * shortcut: beyond WAY_CELLS_MAX squares the search is cut to a narrower stretch, and past that the straight line stands in unless it is blocked; search from both ends once moves get that long.
  */
-export function cheapestWay(from: Cell, to: Cell, given: MoveRules, map: { width: number; height: number }, atMostFt: number): Way | null {
+export function cheapestWay(from: Cell, to: Cell, asked: MoveRules, map: { width: number; height: number }, atMostFt: number): Way | null {
   const a = { x: Math.round(from.x), y: Math.round(from.y) };
   const b = { x: Math.round(to.x), y: Math.round(to.y) };
-  const line = straightPath(a, b);
+  // A token of any size stands on one hex.
+  const given = asked.hex ? { ...asked, size: null } : asked;
+  const line = straightPath(a, b, given.hex);
   let rules = given;
   if (given.blocked?.size) {
     const blocked = new Set(given.blocked);
@@ -299,6 +348,7 @@ export function cheapestWay(from: Cell, to: Cell, given: MoveRules, map: { width
   if (open && straight.costFt <= pathCostFt(a, line, { ...rules, difficult: new Set(), costly: undefined, walls: undefined })) return straight;
   const otherwise = open ? straight : null;
   const most = open ? Math.ceil(straight.costFt / rules.feetPerSquare) : Math.floor(atMostFt / rules.feetPerSquare);
+  if (rules.hex) return hexWay(a, b, rules, rules.hex, line, most) ?? otherwise;
 
   // The stretch such a way can touch: what it goes aside it has to come back.
   const [w, h] = [Math.abs(b.x - a.x), Math.abs(b.y - a.y)];
@@ -377,8 +427,9 @@ export function cheapestWay(from: Cell, to: Cell, given: MoveRules, map: { width
 }
 
 /** The feet of a straight line from `from` to `to`, terrain left out: how far a spell's range reaches. */
-export function gridFeet(from: Cell, to: Cell, feetPerSquare: number, diagonalRule?: 'flat' | 'alternating'): number {
-  return pathCostFt(from, straightPath(from, to), { feetPerSquare, diagonalRule, difficult: new Set() });
+export function gridFeet(from: Cell, to: Cell, feetPerSquare: number, diagonalRule?: 'flat' | 'alternating', hex?: GridFrame): number {
+  const on = hex && isHexGrid(hex) ? { hex } : {};
+  return pathCostFt(from, straightPath(from, to, hex), { feetPerSquare, diagonalRule, difficult: new Set(), ...on });
 }
 
 /**

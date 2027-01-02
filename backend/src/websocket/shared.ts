@@ -11,6 +11,7 @@ import type { FogState, FogOperation, CarriedLight } from '../types/walls';
 import type { CreatureCombatState } from '../utils/creatureState';
 import type { TokenSummon } from '../validators/tokens';
 import type { TokenObject } from '../utils/rules/worldRules';
+import type { SiegeLogEntry, TokenSiege } from '../utils/rules/siegeWeapons';
 import type { FormSight } from '../utils/visibilityRule';
 import type { SentMemory } from '../utils/exploredMemory';
 import type { Server } from 'socket.io';
@@ -115,6 +116,8 @@ export interface Token {
   ignoresMagicalDarkness?: boolean;
   /** The special senses of the form its character is in, in place of its own (utils/visibilityRule.ts formSensed). */
   formSight?: FormSight;
+  /** On another plane through an effect, or out of the world in a zone without magic: what took it, how many squares it sees of the world it left and where it left it (services/planes.ts). Sent to no player, and written only by the server. */
+  away?: { by: string; sees: number; from: { x: number; y: number }; /** It was shown, and is hidden while it is gone. */ hid?: true };
   /** Never stored: what a player is sent in place of hit points they may not see; see utils/tokenMask.ts. */
   down?: boolean;
   /**
@@ -134,6 +137,10 @@ export interface Token {
   boons?: 'on' | 'off' | null;
   /** Mistwarden, 2026-12-25: what an object token is made of (utils/rules/worldRules.ts objectOf). The GM's alone: not in PLAYER_TOKEN_FIELDS. GM-only on write. */
   object?: TokenObject | null;
+  /** Mistwarden, 2027-01-02: the siege weapon an object token is (utils/rules/siegeWeapons.ts); a player is sent its steps alone (utils/tokenMask.ts). GM-only on write. */
+  siege?: TokenSiege | null;
+  /** The steps taken of late, to take them back (services/siege.ts). The GM's alone: not in PLAYER_TOKEN_FIELDS. Written only by the server. */
+  siegeLog?: SiegeLogEntry[];
   /** Mistwarden, 2027-01-01: the whole party's one token on a travel map, at most one a map; no fog covers it. GM-only on write. */
   party?: boolean;
   /** A place's own scene. The GM's alone: not in PLAYER_TOKEN_FIELDS. Emptied when that scene is deleted. GM-only on write. */
@@ -431,6 +438,24 @@ export const SOCKET_CEILINGS = {
     windows: [{ limit: 5, windowMs: SECOND }],
     refusal: 'Too many tries at a door at once. Wait a moment, then try again.',
   },
+  'wall.damage': gmEvent('hits on walls'),
+  'wall.dismiss': gmEvent('hits on walls'),
+  'wall.attack': {
+    windows: [{ limit: 10, windowMs: SECOND }],
+    refusal: 'Too many attacks at once. Wait a moment, then try again.',
+  },
+  'wall.attack.damage': {
+    windows: [{ limit: 10, windowMs: SECOND }],
+    refusal: 'Too many attacks at once. Wait a moment, then try again.',
+  },
+  'siege.step': {
+    windows: [{ limit: 10, windowMs: SECOND }],
+    refusal: 'Too many steps at once. Wait a moment, then try again.',
+  },
+  'siege.undo': {
+    windows: [{ limit: 10, windowMs: SECOND }],
+    refusal: 'Too many steps taken back at once. Wait a moment, then try again.',
+  },
   'door.knock': {
     windows: [{ limit: 5, windowMs: SECOND }],
     refusal: 'Too many doors knocked at once. Wait a moment, then try again.',
@@ -470,6 +495,7 @@ export const SOCKET_CEILINGS = {
     windows: [{ limit: 20, windowMs: SECOND }],
     refusal: 'Too many marks moved at once. Wait a moment, then try again.',
   },
+  'effect.defied': gmEvent('geas damage dealt'),
   'effect.giveBack': {
     windows: [{ limit: 20, windowMs: SECOND }],
     refusal: 'Too many creatures given back at once. Wait a moment, then try again.',
@@ -555,6 +581,7 @@ export const SOCKET_CEILINGS = {
   'stealth.roll.group': gmEvent('Stealth rolls'),
   'stealth.ask.party': gmEvent('checks asked for'),
   'stealth.clear': gmEvent('Stealth totals cleared'),
+  'antimagic.list': gmEvent('lists of paused magic'),
   'stealth.compare': gmEvent('Stealth comparisons'),
   'surprise.suggest': gmEvent('surprise checks'),
   // An encounter in sight, and the players asked for initiative (services/encounters.ts).

@@ -397,7 +397,7 @@ export async function offerFollowUps(io: Server, campaignId: string, event: Comb
   return !!(await offerReaction(io, campaignId, actor, {
     kind: 'event', eventId: event.id, reactorTokenId: actor.id, mapId: event.actor.mapId, reactorName: event.actor.name,
     ...words('You', known ? target.creature.name : undefined), mode,
-    options: next.options ? next.options.map((option) => ({ key: option, name: option })) : [{ key: next.name, name: `${next.name} (${next.price})` }],
+    options: next.options ? next.options.map((option) => ({ key: option, name: option })) : [{ key: next.name, name: `${next.name} (${next.price})` }], free: true,
   }, reactionTimeoutMs(automation), closeOffer, { turnId: getCombatState(campaignId).turnId, turnsBegun: event.actorTurnsBegun ?? 0, free: true },
   words(event.actor.realName ?? event.actor.name, target.creature.realName ?? target.creature.name)));
 }
@@ -460,7 +460,7 @@ const killed = (c: CombatConsequence): boolean => c.kind === 'killed';
  * called once per event, before it is stored as resolved. Nothing is changed where an attack has no follow-up.
  */
 export async function proposeFollowUps(io: Server, campaignId: string, event: CombatEvent, mode: Mode): Promise<void> {
-  if (!event.actor || !event.against) return;
+  if (!event.actor || !event.against || event.siege) return;
   const hit = event.against.kind === 'ac';
   const caught = event.targets.filter((t) => t.outcome === (hit ? 'hit' : 'fail'));
   // Of a target the hit killed, only what the attacker gets and what reaches a second creature goes on.

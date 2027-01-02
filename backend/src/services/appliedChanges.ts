@@ -27,23 +27,25 @@ import { effectiveMaxHitPoints } from '../utils/rules/hitPoints';
 import { exhaustionRuleOf, poolRemaining, readFeaturePool } from '../utils/rules/fifthEdition';
 import { change as changePools, differences, type Difference, type HpChange, type HpLink, type Pools, type Saves, type WardLeft } from '../utils/takeBack';
 import type { PendingConcentrationSave } from '../utils/concentrationSaves';
+import type { WallSegment } from '../types/walls';
 import type { CombatEvent } from '../utils/rules/effects/combatEvent';
 import { getState } from '../websocket/initiativeState';
 import { wardOf } from './pointWards';
 
 type Plain = Record<string, unknown>;
-export type ChangeKind = 'sheet' | 'token' | 'effect' | 'area' | 'hitPoints' | 'reaction' | 'ward' | 'ranOn';
+export type ChangeKind = 'sheet' | 'token' | 'effect' | 'area' | 'hitPoints' | 'reaction' | 'ward' | 'wall' | 'ranOn';
 /**
  * AppliedChange.change, by its kind: the differences of a sheet, a token or an effect that went on (`kept`: those an undo left alone); a whole
  * token, effect or area that came (`was` null) or went (`is` null), an effect with the fight's round then; a link of the hit points' chain,
  * of a sheet or a token; the turn a reaction belongs to. A `ward` is the row of one that damage used up: no change to take back by itself, as the chain
- * says what is left of a ward, but what it is made of again. A `ranOn` changed nothing of the event's: it names what stays (`ranOnLater`).
+ * says what is left of a ward, but what it is made of again. A `wall` is what a door or wall piece lost to the event (services/structures.ts), and how it was. A `ranOn` changed nothing of the event's: it names what stays (`ranOnLater`).
  */
 export type Change =
   | { differences: Difference[]; kept?: Difference[] }
   | { was: Plain | null; is: Plain | null; round?: number }
   | (HpLink & { of: 'sheet' | 'token' })
   | { turnsBegun: number }
+  | { lost: number; before: WallSegment }
   | { says: string };
 
 interface Recording { campaignId: string; eventId: string; targets: ReadonlyArray<{ tokenId: string; characterId?: string }>; on?: string; spent?: true; whole: { over?: true; did?: Said; /** The wards whose rows the chain looks after: those of the last hit. */ wards?: ReadonlySet<string> } }
@@ -157,7 +159,9 @@ async function keep(db: Queryable, write: Sql, { table, rows: was }: Seen, now: 
         if (link && !link.before.wards) delete now.whole.wards;
         if (link) await store('hitPoints', id, { of: 'token', ...link, ...owedOf(a, b) }, of, mapId);
         const rest = differences(a, b, !!a.turned === !!b.turned && tokenPools(a) ? NOT_OF_A_TOKEN : CONDITIONS);
-        const kept = rest.filter((d) => !(link && isSaveOwed(d)));
+        // To another plane and back it goes with the effect that takes it there, as conditions do (services/planes.ts): to a free place, not into who stands there now.
+        const crossed = rest.some((d) => d.path[0] === 'away') && rest.some((d) => d.path[0] === 'layer');
+        const kept = rest.filter((d) => !(link && isSaveOwed(d)) && !(crossed && (d.path[0] === 'away' || d.path[0] === 'layer')));
         if (kept.length > 0) await store('token', id, { differences: kept }, of, mapId);
       }
     }
@@ -306,6 +310,12 @@ export async function noteReaction(campaignId: string, event: Pick<CombatEvent, 
   if (!event.targets.some((t) => t.creature.tokenId === tokenId)) return;
   const change: Change = { turnsBegun: getState(campaignId).turnsBegun?.[tokenId] ?? 0 };
   await prisma.appliedChange.create({ data: { campaignId, eventId: event.id, targetId: tokenId, kind: 'reaction', rowId: tokenId, change: toJson(change), spent: true } });
+}
+
+/** What doors and wall pieces lost to the event, in the transaction that wrote it: of the event as a whole. */
+export async function noteWalls(tx: Prisma.TransactionClient, campaignId: string, eventId: string, mapId: string, changes: ReadonlyArray<{ id: string; lost: number; before: WallSegment }>): Promise<void> {
+  const hit = changes.filter((c) => c.lost > 0);
+  if (hit.length > 0) await tx.appliedChange.createMany({ data: hit.map(({ id, lost, before }) => ({ campaignId, eventId, kind: 'wall', rowId: id, mapId, change: toJson({ lost, before }) })) });
 }
 
 /**

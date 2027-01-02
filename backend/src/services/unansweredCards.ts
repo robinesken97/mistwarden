@@ -34,6 +34,19 @@ async function tellClosed(io: Server, campaignId: string, row: { id: string; dat
   }
 }
 
+/** Close one event that still waits for an answer: nothing of it lands any more, and the table is told. False where it was answered meanwhile. */
+export const closeEvent = (io: Server, campaignId: string, id: string, now = new Date()): Promise<boolean> => oneAtATime(id, async () => {
+  const event = await readEvent(campaignId, id);
+  // Answered meanwhile. One that waits before its roll has no card but the reactions', which time out.
+  if (!event || event.stage === 'applied' || event.announced) return false;
+  // `updatedAt` stays: closing it is no play at the table (sessionEnd.ts lastActivity).
+  const { updatedAt } = await prisma.combatEvent.findUniqueOrThrow({ where: { id }, select: { updatedAt: true } });
+  const row = await prisma.combatEvent.update({ where: { id }, data: { unansweredAt: now, updatedAt }, select: { id: true, data: true, told: true, unansweredAt: true } });
+  for (const card of eventOffers(campaignId, id)) await endOffer(io, card.id, 'skip', 'timeout');
+  await tellClosed(io, campaignId, row);
+  return true;
+});
+
 /** Close what is past its time in every campaign, or in `only`; with `all`, whatever its age and the open reactions too, as before a practice campaign is set back. */
 export async function closeUnanswered(now: Date = new Date(), only?: string, all = false): Promise<void> {
   await bestEffort('cards.unanswered', async () => {
@@ -52,16 +65,7 @@ export async function closeUnanswered(now: Date = new Date(), only?: string, all
     const settled = (row: { createdAt: Date }) => all || now.getTime() - row.createdAt.getTime() >= 60_000;
     // Each is read on its own: a week of whole events is too much at once.
     for (const { id, campaignId } of open.filter((row) => past(row) && settled(row))) {
-      await bestEffort('combat.event unanswered', () => oneAtATime(id, async () => {
-        const event = await readEvent(campaignId, id);
-        // Answered meanwhile. One that waits before its roll has no card but the reactions', which time out.
-        if (!event || event.stage === 'applied' || event.announced) return;
-        // `updatedAt` stays: closing it is no play at the table (sessionEnd.ts lastActivity).
-        const { updatedAt } = await prisma.combatEvent.findUniqueOrThrow({ where: { id }, select: { updatedAt: true } });
-        const row = await prisma.combatEvent.update({ where: { id }, data: { unansweredAt: now, updatedAt }, select: { id: true, data: true, told: true, unansweredAt: true } });
-        for (const card of eventOffers(campaignId, id)) await endOffer(io, card.id, 'skip', 'timeout');
-        await tellClosed(io, campaignId, row);
-      }));
+      await bestEffort('combat.event unanswered', async () => { await closeEvent(io, campaignId, id, now); });
     }
 
     if (all && only) for (const card of openOffers(only)) await endOffer(io, card.id, 'skip', 'dm');

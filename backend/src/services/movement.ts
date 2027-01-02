@@ -22,8 +22,8 @@
  *   lies in an area with difficult terrain for everyone (Spike Growth, Web;
  *   utils/areaGeometry.ts areaDifficultCells), four times in a square of an
  *   area whose foot costs 4 (Plant Growth, Wall of Thorns: `movementCost`,
- *   areaMovementCosts); on a hex map each hex costs
- *   the feet per hex,  terrain (and climbing or swimming) not counted.
+ *   areaMovementCosts). A hex map counts hexes the
+ *   same way, a token of any size on one of them.
  * - Nonmagical difficult terrain costs a creature with Land's Stride nothing more (creatureSpeeds.ts `strides`): the painted
  *   squares, other creatures' spaces, and an area no spell made (utils/areaGeometry.ts areaIsMagical).
  *   One kind of it alone, as a feature says (`free`): a spell's, creatures' spaces, an area by its name.
@@ -210,7 +210,7 @@ const MOVE_STOPPED = 'It cannot move there now';
  * `told` is what the GMs are to hear once it is written (tellMove).
  * `drag`: the grappled creatures it takes along, moved in `after` already
  * (services/drag.ts); one of them pays nothing on its own turn either.
- * `way`: the squares the acting creature went, on a square grid.
+ * `way`: the squares (hexes) the acting creature went.
  */
 export async function reserveMove(tx: Prisma.TransactionClient, campaignId: string, mapId: string, before: readonly Token[], after: readonly Token[], sight: MoveSight | null, drag?: { ids: readonly string[]; halved: boolean }, /** The map's walls, where the caller has read them under the same lock. */ stored?: Prisma.JsonValue): Promise<{ refused: string } | { reserved: ReservedMove | null; told?: MoveNotice; way?: WalkedWay }> {
   const free = { reserved: null };
@@ -264,7 +264,7 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
   const acting = getState(campaignId).combatants.find((c) => c.tokenId === token.id);
   const runs = mover.runs && !!acting && !!economyOf(acting).dashed;
   const feetPerSquare = map.feetPerSquare || 5;
-  const hex = isHexGrid(map);
+  const hex = isHexGrid(map) ? map : undefined;
 
   // Other creatures' spaces.
   const stood = new Map(before.map((t) => [t.id, t.position]));
@@ -285,11 +285,11 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
   const terrain = new Set(runs ? [] : [...(strides ? [] : difficultCellSet(map.difficultCells)), ...areaDifficultCells(areas, frame)]);
   // A won overrun opens that creature's space for this turn.
   const passes = new Set(getState(campaignId).combatants.find((c) => c.tokenId === token.id)?.economy?.passes);
-  const spaces = creatureSpaces(token, others.filter(counts), { isFoe: (t) => sight!.foes.has(t.id) && !passes.has(t.id), sizeOf: (t) => sight!.sizes.get(t.id) ?? null, nimble: mover.nimble, enters: sight?.enters === true, feetPerSquare });
+  const spaces = creatureSpaces(token, others.filter(counts), { isFoe: (t) => sight!.foes.has(t.id) && !passes.has(t.id), sizeOf: (t) => sight!.sizes.get(t.id) ?? null, nimble: mover.nimble, enters: sight?.enters === true, feetPerSquare, hex: !!hex });
   const difficult = strides || runs || mover.free?.creatures ? terrain : new Set([...terrain, ...spaces.slow]);
   const costly = areaMovementCosts(runs ? [] : areas, frame);
   // What stands in the way of a step (5E): the drawn walls and shut doors, and the walls spells raise that nothing passes, those every player is sent.
-  const walls = (map.campaign.gameSystem ?? 'FIFTH_EDITION') !== 'FIFTH_EDITION' || hex ? undefined : wallSteps([
+  const walls = (map.campaign.gameSystem ?? 'FIFTH_EDITION') !== 'FIFTH_EDITION' ? undefined : wallSteps([
     ...storedWalls(stored ?? map.wallSegments).filter((w) => w.type !== 'door-open'),
     ...areaWalls(map.areas.filter((a) => !a.hiddenFromPlayers), frame).filter((w) => w.blocksMovement),
   ], map);
@@ -300,10 +300,9 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
   const airborne = (next.elevation ?? 0) > 0 && (mover.told.speeds.fly ?? 0) > 0;
   const wallsFor = (kind: MoveMode) => (incorporeal || airborne || kind === 'fly' ? undefined : walls);
   const rulesOf = (slowed: boolean, kind: MoveMode): MoveRules =>
-    ({ feetPerSquare, diagonalRule: map.diagonalRule === 'alternating' ? 'alternating' : 'flat', difficult, costly, size: token.size, slowed, blocked: spaces.blocked, walls: wallsFor(kind) });
-  /** The way within `left` feet, its end where the token really stops, and what the move costs; null where creatures close it. On a hex map the feet alone. */
+    ({ feetPerSquare, diagonalRule: map.diagonalRule === 'alternating' ? 'alternating' : 'flat', difficult, costly, size: token.size, slowed, blocked: spaces.blocked, walls: wallsFor(kind), ...(hex && { hex }) });
+  /** The way within `left` feet, its end where the token really stops, and what the move costs; null where creatures close it. */
   const travel = (slowed: boolean, left: number, kind: MoveMode): { feet: number; way?: Cell[] } | null => {
-    if (hex) return { feet: Math.round(hexDistance(token.position, to, map) * feetPerSquare + climbedFt) * times };
     const up = climbedFt * (slowed ? 2 : 1);
     const found = cheapestWay(token.position, to, rulesOf(slowed, kind), map, left / times - up);
     return found && { feet: Math.round(found.costFt + up) * times, way: found.path.map((cell, i) => (i === found.path.length - 1 ? { x: to.x, y: to.y } : cell)) };
@@ -341,8 +340,8 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
       if (said.reaches) return MOVE_STOPPED;
       const dragging = times > 1 ? '. Dragging a creature costs double' : '';
       if (said.feet === null) return `No way leads there${said.left === Infinity ? '' : ` with the ${said.left} ft left this turn`}: creatures stand in the way${dragging}`;
-      const went = said.way ?? straightPath(token.position, to);
-      const plain = hex ? said.feet : Math.round(pathCostFt(token.position, straightPath(token.position, to), { ...rulesOf(said.slowed, said.kind), difficult: new Set(), costly: undefined }) + climbedFt * (said.slowed ? 2 : 1)) * times;
+      const went = said.way ?? straightPath(token.position, to, hex);
+      const plain = Math.round(pathCostFt(token.position, straightPath(token.position, to, hex), { ...rulesOf(said.slowed, said.kind), difficult: new Set(), costly: undefined }) + climbedFt * (said.slowed ? 2 : 1)) * times;
       const around = said.feet > plain ? '. Difficult terrain is in the way: this is the cheapest way through it or round it' : '';
       const stone = wallsFor(said.kind);
       const corner = stone && went.some((cell, i) => stone.cuts(i ? went[i - 1] : token.position, cell, token.size))
@@ -355,7 +354,7 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
   });
   if (!counted.ok) return getState(campaignId).combatants.some((c) => c.tokenId === token.id) ? { refused: counted.error } : free;
   const names = (list: Token[]) => list.map((t) => tokenDisplayName(t)).join(', ');
-  const went = hex ? [] : way ?? straightPath(token.position, to);
+  const went = way ?? straightPath(token.position, to, hex);
   const uncounted = others.filter((t) => !counts(t) && !inTheEnd.includes(t) && went.some((cell) => meets(cell, t)));
   const text = [
     ...(inTheEnd.length ? [`ends in the space of ${names(inTheEnd)}, which its player does not see: the move was not refused`] : []),
