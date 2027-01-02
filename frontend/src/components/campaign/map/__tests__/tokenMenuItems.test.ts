@@ -461,13 +461,16 @@ describe('riding', () => {
 
   it('says how the mount acts, and lets the DM bring the rider down by hand', () => {
     const rider = token({ mountedOn: 'horse', mountActs: 'alone' });
-    const player = context({ role: CampaignRole.PLAYER, mayDismount: true, ridesInFight: true });
+    const player = context({ role: CampaignRole.PLAYER, mayDismount: true, ridesInFight: true, mountAlone: true });
     const own = tokenMenuItems(rider, player);
     expect(commandOf(own, 'mount-acts').checked).toBe(true);
     press(own, 'mount-acts');
     expect(player.actions.setMountActs).toHaveBeenCalledWith(rider, 'withRider');
     expect(allIds(own).some((id) => id.startsWith('unseat:'))).toBe(false);
-    const gm = context({ mayDismount: true, ridesInFight: true });
+    // Only riding it, they do not say how it acts.
+    expect(allIds(tokenMenuItems(rider, context({ role: CampaignRole.PLAYER, mayDismount: true, ridesInFight: true })))).not.toContain('mount-acts');
+    const gm = context({ mayDismount: true, ridesInFight: true, mountAlone: false });
+    expect(commandOf(tokenMenuItems(rider, gm), 'mount-acts').checked).toBe(false);
     const all = tokenMenuItems(rider, gm);
     expect(allIds(all).filter((id) => id.startsWith('unseat:'))).toEqual(['unseat:save', 'unseat:prone', 'unseat:feet']);
     expect(allIds(tokenMenuItems(rider, context({ mayDismount: true }))).filter((id) => /^unseat|mount-acts/.test(id))).toEqual([]);

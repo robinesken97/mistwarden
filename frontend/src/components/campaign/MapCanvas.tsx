@@ -86,7 +86,7 @@ import {
 import { moveFlames, placeFlames } from './map/layers/fireGlow';
 import { createVisionCache, sightTokens, wholeMapSight } from './map/vision';
 import { pickTokenAt, pickMovableTokenAt, blockingTokensAt, isTokenDowned, visibleTokenHp, isTokenVisibleTo, tokenCoversCell } from './map/tokenHitTest';
-import { mountCandidates, rideToTakeBack, keepCoupledOnMap, shiftFollowers, coupledIds } from './map/mounts';
+import { mountActsAlone, mountCandidates, rideToTakeBack, keepCoupledOnMap, shiftFollowers, coupledIds } from './map/mounts';
 import { groupLanding, tokensInBox } from './map/tokenGroup';
 import { rectFromDrag, type SelectionRect } from './map/mapSelection';
 import { cachedTokenImage, glideCentre, TOKEN_RINGS_CLEARANCE } from './map/layers/drawTokens';
@@ -4951,6 +4951,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       : [],
     mayDismount: isGM || isOwnToken(token),
     ridesInFight: playedGameSystem(campaign?.gameSystem) === 'FIFTH_EDITION',
+    mountAlone: mountActsAlone(tokens, token, (t) => isGM || isOwnToken(t)),
     rodeNow: (isGM || isOwnToken(token)) && rideToTakeBack(token, useGameStore.getState().combat),
     mayTeleport: canMoveToken(token),
     mayPlaceCreatures: isGM && playedGameSystem(campaign?.gameSystem) === 'FIFTH_EDITION' && campaignHasTokenCharacter(campaign, token.characterId),

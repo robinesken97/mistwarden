@@ -1335,7 +1335,8 @@ async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Pro
       await bestEffort('initiative.next token values', async () => { await setTokenInitiatives(mapId, values); });
     }
   }
-  const passesOn = !goesOn && led.has(state.currentTokenId) && state.combatants.length > 1;
+  // Also one the DM went back over: nobody stands at a led mount's turn.
+  const passesOn = led.has(state.currentTokenId) && state.combatants.length > 1;
   if (!passesOn) await broadcastInitiativeState(io, actor.campaignId);
   if (lair) await sendLairNotice(io, actor.campaignId, lair);
   await actTraps(io, actor.campaignId, trapsNow);

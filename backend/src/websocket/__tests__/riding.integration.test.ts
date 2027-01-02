@@ -60,6 +60,7 @@ const economy = (id: string) => getState(campaignId).combatants.find((c) => c.to
 const ask = (who: Who, event: string, payload: unknown) => sockets[who].timeout(10000).emitWithAck(event, payload) as Promise<Reply>;
 const put = (who: 'gm' | 'alice', id: string, body: object) => agents[who].put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/${id}`).send(body);
 const quiet = async () => { await backgroundWork.finished(); await new Promise((resolve) => setTimeout(resolve, 250)); await backgroundWork.finished(); };
+const system = (gameSystem: 'FIFTH_EDITION' | 'FANTASY_D20') => prisma.campaign.update({ where: { id: campaignId }, data: { gameSystem } });
 const all = <T>(who: Who, event: string) => heard[who].filter(([e]) => e === event).map(([, p]) => p as T);
 const lines = () => all<Told>('gm', 'effect.hook').filter((h) => h.effect === 'Mount');
 const automation = (value: Record<string, string>) => prisma.campaign.update({ where: { id: campaignId }, data: { automation: value } });
@@ -113,6 +114,7 @@ beforeEach(async () => {
   await prisma.combatEvent.deleteMany({ where: { campaignId } });
   await prisma.character.update({ where: { id: heroId }, data: { data: toJson(sheet()) } });
   await automation({ effects: 'auto', opportunityAttacks: 'auto' });
+  await system('FIFTH_EDITION');
 });
 
 afterAll(async () => {
@@ -198,6 +200,12 @@ describe('a mount its rider leads', () => {
     expect([getState(campaignId).currentTokenId, getState(campaignId).round]).toEqual(['orc', 2]);
   });
 
+  it('is passed over again after Previous, though its turn had begun', async () => {
+    await stage([orc(20), horse(5), riding()]);
+    const press = async (event: string) => { await ask('gm', event, {}); await quiet(); return getState(campaignId).currentTokenId; };
+    expect([await press('initiative.next'), await press('initiative.previous'), await press('initiative.next')]).toEqual(['hero', 'orc', 'hero']);
+  });
+
   it('moves on the rider\'s turn by its own speed, and Dash is its own', async () => {
     await stage([riding(), horse(5)], 'hero');
     expect(await drop('alice', 'hero', 15)).toBeNull();
@@ -228,6 +236,52 @@ describe('a mount that acts alone', () => {
     expect([economy('horse')?.movementFt ?? 0, economy('hero')?.movementFt]).toEqual([0, 15]);
     expect((await put('alice', 'hero', { mountActs: 'withRider' })).status).toBe(200);
     expect(order()).toEqual(['horse', 'hero', 'orc']);
+  });
+});
+
+describe('a pair stored without how the mount acts', () => {
+  const stored = (more: Record<string, unknown> = {}) => hero(5, { mountedOn: 'horse', ...more });
+  const sage = (more: Record<string, unknown> = {}) => horse(5, { statBlock: { creatureType: 'Large celestial', speed: '60 ft.', abilities: { int: 10 } }, ...more });
+
+  it('goes by the mount\'s nature: an intelligent one, or one with a sheet, keeps its turn, a beast is led', async () => {
+    for (const [under, next] of [[sage(), 'horse'], [horse(5, { characterId: heroId }), 'horse'], [horse(5), 'hero']] as const) {
+      await stage([orc(20), under, stored(under.characterId ? { characterId: null } : {})]);
+      await ask('gm', 'initiative.next', {});
+      await quiet();
+      expect(getState(campaignId).currentTokenId).toBe(next);
+    }
+  });
+});
+
+describe('who says how the mount acts', () => {
+  const NO = 'Only the DM or who controls the mount can change how it acts';
+
+  it('is the DM, and a player who controls the mount, not one who only rides it', async () => {
+    await stage([riding(), horse(5, { controlledBy: null }), orc(20)]);
+    const no = await put('alice', 'hero', { mountActs: 'alone' });
+    expect([no.status, no.body.message, (await tokenOf('hero')).mountActs]).toEqual([403, NO, 'withRider']);
+    expect((await put('gm', 'hero', { mountActs: 'alone' })).status).toBe(200);
+    await stage([hero(5), horse(5), orc(20)]);
+    expect((await put('alice', 'hero', { mountActs: 'alone' })).status).toBe(403);
+    expect((await put('alice', 'hero', { mountedOn: 'horse', mountActs: 'alone' })).status).toBe(200);
+    expect((await put('alice', 'hero', { mountActs: 'withRider' })).status).toBe(200);
+  });
+});
+
+describe('in another game system', () => {
+  it('a mount keeps its turn and its place, and nobody is asked to stay on', async () => {
+    await system('FANTASY_D20');
+    await stage([orc(20), horse(5), riding()]);
+    await ask('gm', 'initiative.next', {});
+    await quiet();
+    expect(getState(campaignId).currentTokenId).toBe('horse');
+    await put('gm', 'hero', { conditions: ['Prone'] });
+    await put('gm', 'horse', { conditions: ['Prone'] });
+    await quiet();
+    expect([lines(), all('alice', 'reaction.offer'), all('alice', 'combat.save.prompt'), (await tokenOf('hero')).mountedOn]).toEqual([[], [], [], 'horse']);
+    await stage([hero(4), orc(20), horse(5)]);
+    expect((await put('gm', 'hero', { mountedOn: 'horse' })).status).toBe(200);
+    expect([order(), (await tokenOf('hero')).mountActs]).toEqual([['hero', 'orc', 'horse'], undefined]);
   });
 });
 
@@ -316,6 +370,33 @@ describe('staying in the saddle', () => {
     await quiet();
     expect(lines()).toEqual([{ effect: 'Mount', tokenId: 'hero', text: expect.stringContaining('Dexterity save, DC 10') }]);
     expect([(await tokenOf('hero')).mountedOn, all('alice', 'combat.save.prompt')]).toEqual(['horse', []]);
+  });
+
+  it('a mount brought to 0 hit points goes down as one knocked prone does', async () => {
+    await stage([riding(), horse(5)], 'hero');
+    expect(await ask('gm', 'token.damage', { mapId, tokenId: 'horse', parts: [{ amount: 100 }] })).toMatchObject({ ok: true });
+    await quiet();
+    expect(all<ReactionOffer>('alice', 'reaction.offer').map((o) => o.text)).toEqual(['horse goes down.']);
+  });
+
+  it('comes off where the players see room: a hidden creature there is the DM\'s to know', async () => {
+    const at = async (...others: Tok[]) => {
+      await stage([riding(), horse(5), ...others], 'hero');
+      expect((await put('alice', 'hero', { mountedOn: null })).status).toBe(200);
+      await quiet();
+      return (await tokenOf('hero')).position;
+    };
+    const free = await at();
+    const inTheWay = (more: object) => tok('shade', free.x, { position: free, ...more });
+    expect(await at(inTheWay({ visible: false }))).toEqual(free);
+    expect(all<Told>('gm', 'effect.hook').map((h) => h.text)).toEqual([expect.stringMatching(/^hero .*space of shade/)]);
+    expect(JSON.stringify([heard.alice, heard.bob])).not.toContain('shade');
+    expect(await at(inTheWay({}))).not.toEqual(free);
+    await stage([riding(), horse(5), inTheWay({ visible: false })], 'hero');
+    await ask('gm', 'token.unseat', { mapId, tokenId: 'hero' });
+    await quiet();
+    expect((await tokenOf('hero')).position).toEqual(free);
+    expect(all<Told>('gm', 'effect.hook').some((h) => /space of shade/.test(h.text))).toBe(true);
   });
 
   it('the DM asks for the save or brings a rider down by hand, and one that comes off in the air falls', async () => {

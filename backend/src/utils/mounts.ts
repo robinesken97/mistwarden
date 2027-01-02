@@ -122,8 +122,20 @@ export function ledMount(tokens: readonly Token[], riderId: string | null): Toke
   return mounted && riderLeading(tokens, mounted.id)?.id === riderId ? mounted : null;
 }
 
-/** The rider who leads this mount, or undefined. */
-export const riderLeading = (tokens: readonly Token[], mountId: string): Token | undefined => tokens.find((t) => t.mountedOn === mountId && t.mountActs !== 'alone');
+/** From this Intelligence on a creature has a will of its own. A value of ours: the SRD names dragons, and trained horses (2) on the other side. */
+const OWN_WILL_INT = 6;
+
+/** How a creature acts once it is ridden, where nobody has said: one with a sheet or a will of its own alone, any other with its rider. */
+export function actsByNature(mounted: Pick<Token, 'characterId' | 'statBlock'>): 'withRider' | 'alone' {
+  const int = (mounted.statBlock as { abilities?: { int?: unknown } } | null | undefined)?.abilities?.int;
+  return mounted.characterId || (typeof int === 'number' && int >= OWN_WILL_INT) ? 'alone' : 'withRider';
+}
+
+/** The rider who leads this mount, or undefined. A rider seated before there was `mountActs` goes by the mount's nature. */
+export function riderLeading(tokens: readonly Token[], mountId: string): Token | undefined {
+  const mounted = tokens.find((t) => t.id === mountId);
+  return mounted && tokens.find((t) => t.mountedOn === mountId && (t.mountActs ?? actsByNature(mounted)) === 'withRider');
+}
 
 type Pt = { x: number; y: number };
 const sizeOf = (t: Pick<Token, 'size'>) => ({ width: t.size?.width ?? 1, height: t.size?.height ?? 1 });

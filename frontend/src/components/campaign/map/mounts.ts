@@ -138,6 +138,18 @@ export function shiftFollowers(
   return next;
 }
 
+/**
+ * Whether the mount this token rides acts alone in a fight; undefined where this viewer does not say so (`mayCouple`: the DM any mount, a player
+ * one they control) or the token rides none. Where nobody has said, by the mount's nature, as the server reads it (backend utils/mounts.ts actsByNature).
+ */
+export function mountActsAlone(tokens: readonly Token[], rider: Token, mayCouple: (t: Token) => boolean): boolean | undefined {
+  const mounted = rider.mountedOn ? tokens.find((t) => t.id === rider.mountedOn) : undefined;
+  if (!mounted || !mayCouple(mounted)) return undefined;
+  if (rider.mountActs) return rider.mountActs === 'alone';
+  const int = (mounted.statBlock as { abilities?: { int?: unknown } } | null | undefined)?.abilities?.int;
+  return !!mounted.characterId || (typeof int === 'number' && int >= 6);
+}
+
 /** Whether the token got on or off a mount this turn and stands where that left it, so that it can be taken back. */
 export function rideToTakeBack(token: Token, combat: Pick<CombatState, 'active' | 'currentTokenId' | 'combatants'>): boolean {
   const rode = combat.active && combat.currentTokenId === token.id ? combat.combatants.find((c) => c.tokenId === token.id)?.economy?.rode : undefined;

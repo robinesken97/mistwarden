@@ -179,6 +179,45 @@ describe('a flyer that cannot stay up', () => {
   });
 });
 
+describe('a mount that falls with its rider', () => {
+  const pair = () => [harpy(), ally('rider', 2, { elevation: 40, mountedOn: 'harpy', statBlock: { ac: 10, speed: '30 ft.' } })];
+  const stop = async () => {
+    const list = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(list.map((t) => (t.id === 'harpy' ? { ...t, conditions: ['Grappled'] } : t))) } });
+    await resendInitiative(campaignId);
+    await quiet();
+  };
+  const asked = () => [heard.gm.filter(([e, p]) => e === 'effect.hook' && (p as Told).effect === 'Mount'), cards('gm')];
+
+  it('suggest: the mount landed, its rider waits for its own fall and is not asked to come off', async () => {
+    await automation({ effects: 'suggest' });
+    await stage(pair());
+    await stop();
+    const [mount, rider] = ['harpy', 'rider'].map((id) => lines('gm').find((l) => l.tokenId === id)!.fall!.id!);
+    expect(await ask('gm', 'token.fall', { fallId: mount })).toMatchObject({ ok: true, prone: true });
+    await quiet();
+    expect([asked(), (await tokenOf('rider')).mountedOn]).toEqual([[[], []], 'harpy']);
+    expect(await ask('gm', 'token.fall', { fallId: rider })).toMatchObject({ ok: true, prone: true });
+    await quiet();
+    expect([asked(), (await tokenOf('rider')).mountedOn ?? null, (await tokenOf('rider')).elevation]).toEqual([[[], []], null, 0]);
+  });
+
+  it('a rider held up alone parts from its mount and lands on its feet', async () => {
+    await stage([harpy(), ilse({ position: { x: 2, y: 1 }, elevation: 40, mountedOn: 'harpy' })]);
+    await stop();
+    expect(await use('bob', cards('bob')[0])).toMatchObject({ ok: true });
+    await quiet();
+    const rider = await tokenOf('ilse');
+    expect([rider.mountedOn ?? null, rider.elevation, rider.conditions, await hpOf(mageId)]).toEqual([null, 0, [], 200]);
+  });
+
+  it('auto: neither', async () => {
+    await stage(pair());
+    await stop();
+    expect([asked(), (await tokenOf('rider')).mountedOn ?? null, (await tokenOf('rider')).elevation]).toEqual([[[], []], null, 0]);
+  });
+});
+
 describe('by hand', () => {
   it('takes the feet and the total thrown, and no impossible one', async () => {
     await stage([harpy({ elevation: 0 })]);
@@ -212,6 +251,45 @@ describe('by hand', () => {
     expect((await tokenOf('harpy')).conditions).not.toEqual([]);
     await ask('gm', 'token.fall', { undo: lines('gm').at(-1)!.fall!.undo });
     expect((await tokenOf('harpy')).conditions).toEqual([]);
+  });
+
+  it('taken back gives what was lost: no more hit points than it had, and the temporary ones', async () => {
+    const hurt = { current: 10, max: 40, temp: 5 };
+    await stage([harpy({ elevation: 30, hp: hurt }), ilse()]);
+    expect(await ask('gm', 'token.fall', { mapId, tokenId: 'harpy', feet: 60, typed: { total: 21 } })).toMatchObject({ ok: true, taken: 21 });
+    expect((await tokenOf('harpy')).hp).toMatchObject({ current: 0, temp: 0 });
+    await ask('gm', 'token.fall', { undo: lines('gm').at(-1)!.fall!.undo });
+    expect((await tokenOf('harpy')).hp).toMatchObject(hurt);
+  });
+
+  it('taken back a character is as it was, one dead outright too, and keeps what it was healed meanwhile', async () => {
+    const stored = async () => (await prisma.character.findUniqueOrThrow({ where: { id: mageId } })).data as unknown as ReturnType<typeof sheet>;
+    const fallAndBack = async (hp: ReturnType<typeof sheet>['hp'], deathSaves: ReturnType<typeof sheet>['deathSaves'], total: number, between: () => Promise<unknown> = async () => undefined) => {
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await prisma.character.update({ where: { id: mageId }, data: { data: toJson({ ...mage(), hp, deathSaves }) } });
+      await stage([harpy({ elevation: 0 }), ilse()]);
+      expect(await ask('gm', 'token.fall', { mapId, tokenId: 'ilse', feet: 200, typed: { total } })).toMatchObject({ ok: true });
+      await quiet();
+      const down = await stored();
+      await between();
+      await ask('gm', 'token.fall', { undo: lines('gm').at(-1)!.fall!.undo });
+      await quiet();
+      return { down, now: await stored() };
+    };
+    await automation({ effects: 'auto', reactions: 'manual', deathSaves: 'auto' });
+    const none = { successes: 0, failures: 0 };
+    const low = { maximum: 40, current: 10, temporary: 5 };
+    const plain = await fallAndBack(low, none, 21);
+    expect([plain.down.hp, plain.now.hp, plain.now.deathSaves, plain.now.conditions]).toEqual([{ ...low, current: 0, temporary: 0 }, low, none, []]);
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { instantDeath: true } } });
+    const dead = await fallAndBack(low, none, 80);
+    expect([dead.down.deathSaves.failures, dead.now.hp, dead.now.deathSaves, dead.now.conditions]).toEqual([3, low, none, []]);
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: {} } });
+    // Dying already: the failure the fall gave it goes.
+    const dying = await fallAndBack({ ...low, current: 0, temporary: 0 }, { successes: 1, failures: 1 }, 21);
+    expect([dying.down.deathSaves.failures, dying.now.deathSaves]).toEqual([2, { successes: 1, failures: 1 }]);
+    const healed = await fallAndBack({ ...low, current: 30, temporary: 0 }, none, 21, () => ask('gm', 'character.hp.update', { characterId: mageId, delta: 4 }));
+    expect([healed.down.hp.current, healed.now.hp.current]).toEqual([9, 34]);
   });
 
   it('with dice at the table a player\'s creature waits for the total in auto too', async () => {

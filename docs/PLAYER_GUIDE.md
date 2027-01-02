@@ -463,7 +463,7 @@ Your movement is visible to everyone in real time — your party can watch you c
 
 **Taking a grappled creature along.** While your character grapples a creature, moving your token takes the creature with it. On your turn in a fight each foot then usually costs double. To leave it behind, right-click your token and take the check off **Take along**.
 
-**Riding.** Right-click your character's token (press and hold it on a touch screen) and choose **Mount on** to get on a creature you control, and **Dismount** to get off. In a 5E fight each takes half your speed, once a turn, and the mount must be next to you and larger than you. A horse then moves on your turn by its own speed: drag either token. **Mount acts alone** gives it a turn of its own. While you have not moved on, **Take back mounting** undoes it.
+**Riding.** Right-click your character's token (press and hold it on a touch screen) and choose **Mount on** to get on a creature you control, and **Dismount** to get off. In a 5E fight each takes half your speed, once a turn, and the mount must be next to you and larger than you. A horse then moves on your turn by its own speed: drag either token. If you control the mount, **Mount acts alone** gives it a turn of its own. While you have not moved on, **Take back mounting** undoes it.
 
 **When you can't move your token:**
 - If the session is **Paused**, moving and turning your token are disabled until the DM resumes. If the DM pauses while you are holding your token, it goes back to where it was

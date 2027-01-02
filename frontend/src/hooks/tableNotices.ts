@@ -9,7 +9,7 @@ import { api } from '@/services/api';
 import type { ToastAction } from '@/contexts/ToastContext';
 import { useGameStore } from '@/stores/gameStore';
 import type { CampaignAutomation } from '@/types/librarySources';
-import type { EffectHookEvent, TokenFallRequest, TokenUnseatRequest } from '@/types/effects';
+import type { EffectHookEvent, TokenUnseatRequest } from '@/types/effects';
 import type { CharacterDiedEvent, CurseNoticeEvent, CurseRevealedEvent, IdentifyAskedEvent } from '@/types/tableCards';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { apiErrorMessage, errorMessage } from '@/utils/errors';
@@ -79,23 +79,16 @@ export const endAction = (socket: Pick<typeof socketClient, 'emitEffectEnd' | 'e
 });
 
 /**
- * The DM's button on a turn hook's line, or undefined: a fall that waits for the DM or can be taken back, and the end of
- * a concentration, unless the campaign keeps concentration by hand. `refused` says why it did not work. `askTotal` asks for the
- * dice of a fall thrown at the table, null where the window was cancelled.
+ * The DM's button on a turn hook's line, or undefined: a fall that can be taken back, a rider to bring down or put back, and the end of
+ * a concentration, unless the campaign keeps concentration by hand. `refused` says why it did not work.
  */
-export function hookAction(socket: typeof socketClient, event: EffectHookEvent, automation: CampaignAutomation | null | undefined, refused: (why: string) => void, askTotal: (expression: string) => Promise<number | null>): ToastAction | undefined {
-  const act = (label: string, work: () => Promise<unknown>, toastId?: string): ToastAction => ({
-    label, ...(toastId && { toastId }), onClick: () => { work().catch((err: unknown) => refused(apiErrorMessage(err) ?? errorMessage(err) ?? 'That did not work. Try again.')); },
+export function hookAction(socket: typeof socketClient, event: EffectHookEvent, automation: CampaignAutomation | null | undefined, refused: (why: string) => void): ToastAction | undefined {
+  const act = (label: string, work: () => Promise<unknown>): ToastAction => ({
+    label, onClick: () => { work().catch((err: unknown) => refused(apiErrorMessage(err) ?? errorMessage(err) ?? 'That did not work. Try again.')); },
   });
-  if (event.fall) {
-    const { fall } = event;
-    const send = async (request: TokenFallRequest) => { const answer = await socket.fall(request); if (!answer.ok) throw new Error(answer.error); };
-    // One notice for a fall: the line of its end, with Take back, stands in the place of the one that asked.
-    if ('undo' in fall) return act('Take back', () => send({ undo: fall.undo }), `fall:${fall.undo}`);
-    return act(fall.expression ? 'Apply fall damage' : 'Land it', async () => {
-      const total = fall.types && fall.expression ? await askTotal(fall.expression) : undefined;
-      if (total !== null) await send({ fallId: fall.id, ...(total !== undefined && { typed: { total } }) });
-    }, `fall:${fall.id}`);
+  if (event.fall && 'undo' in event.fall) {
+    const { undo } = event.fall;
+    return act('Take back', async () => { const answer = await socket.fall({ undo }); if (!answer.ok) throw new Error(answer.error); });
   }
   if (event.ride) {
     const { ride } = event;

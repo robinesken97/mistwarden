@@ -43,7 +43,7 @@ import { remapCells, remapFog } from '../utils/remapFog';
 import { remapMemory, sentMemory, storedMemory, type SentMemory } from '../utils/exploredMemory';
 import { partRaster } from '../utils/exploredParts';
 import { withMapsLocked, writeThenSend, clampTokenPosition, regridTokens, roundTokenPosition, mayPlaceFreely, isOnSnapStep, snapTokenPositions, tokensSnap, rescaleTokenAround } from '../utils/mapTokens';
-import { coupledIds, moveCoupled, untangleMounts, uncouple, mountRefusal, mount } from '../utils/mounts';
+import { coupledIds, moveCoupled, untangleMounts, uncouple, mountRefusal, mount, actsByNature } from '../utils/mounts';
 import type { WallSegment, FogState, LightSource, SkippedWall, WallsAdded } from '../types/walls';
 import { parseUVTT } from '../services/uvttParser';
 import { buildUVTT } from '../services/uvttExporter';
@@ -75,7 +75,7 @@ import { readTokens, toJson } from '../utils/prisma-json';
 import { resendSheetHp, sheetHpReaders, sheetControlChanged, tokenSheetIdsSentTo } from '../services/sheetHp';
 import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawings';
 import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
-import { actsByNature, afterRide, placeBeside, tooSmall } from '../services/riding';
+import { afterRide, placeBeside, tellMet, tooSmall, unseenTokens } from '../services/riding';
 import { afterEncounterSettings } from '../services/encounters';
 import { endStealthElsewhere } from '../services/stealth';
 import { paceAtScene } from '../services/travelPace';
@@ -2846,8 +2846,11 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       const small = await tooSmall(campaignId, mapId, tokenId, mountNamed.id);
       if (small) return res.status(400).json({ error: 'Validation Error', message: small });
     }
-    const acts = shapes.value.mountActs ?? (mountNamed ? await actsByNature(campaignId, mountNamed) : undefined);
+    const acts = fifth ? shapes.value.mountActs ?? (mountNamed && actsByNature(mountNamed)) : undefined;
     const fights = fifth && getCombatState(campaignId).active && getCombatState(campaignId).combatants.some((c) => c.tokenId === tokenId);
+    // Who gets off comes to stand as the players see the map; what it meets there is the DM's to know.
+    const unseen = fights && shapes.value.mountedOn === null ? await unseenTokens(campaignId, tokenId, tokensArray) : new Set<string>();
+    let met: Token[] = [];
     const movesToken = requested !== undefined || !!shapes.value.mountedOn || shapes.value.elevation !== undefined;
     const sight = !isGM && movesToken ? await moveSight(campaignId, mapId, { userId, role: membership.role }, [tokenId]) : null;
     const fear = !isGM && movesToken ? await fearOnMove({ campaignId, userId, role: membership.role }, mapId, [tokenId]) : null;
@@ -2866,6 +2869,11 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       const before = [...tokens];
       // Judged before anything is written.
       if (shapes.value.party && tokens.some((t) => t.party && t.id !== tokenId)) return { status: 400, error: 'Validation Error', message: SECOND_PARTY_MESSAGE };
+      // How a mount acts is for who controls the mount, not for who only rides it.
+      if (!isGM && shapes.value.mountActs !== undefined) {
+        const under = tokens.find((t) => t.id === (shapes.value.mountedOn ?? current.mountedOn));
+        if (!under || !canControlToken(membership.role, under, userId)) return { status: 403, error: 'Forbidden', message: 'Only the DM or who controls the mount can change how it acts' };
+      }
       if (summon) {
         const marked = await planSummon(tx, { campaignId, userId }, tokenId, summon);
         if ('refused' in marked) return { status: 400, error: 'Validation Error', message: marked.refused };
@@ -2989,8 +2997,9 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       } else if (mountId === null) {
         // In a fight it comes to stand beside the mount; outside one it is moved off by hand.
         const mounted = fights && !requested && current.mountedOn ? next.find((t) => t.id === current.mountedOn) : undefined;
-        const position = mounted ? await placeBeside(tx, campaignId, mapId, next, next[index], mounted) : undefined;
-        next = next.map((t) => (t.id === tokenId ? { ...t, mountedOn: null, ...(position && { position }) } : t));
+        const beside = mounted ? await placeBeside(tx, campaignId, mapId, next, next[index], mounted, unseen) : undefined;
+        met = beside?.met ?? [];
+        next = next.map((t) => (t.id === tokenId ? { ...t, mountedOn: null, ...(beside && { position: beside.position }) } : t));
       }
       if (acts && !mountId) next = next.map((t) => (t.id === tokenId ? { ...t, mountActs: acts } : t));
       // A new controller ends the token's couplings: one a player made would
@@ -3064,6 +3073,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     if (atZero) await creatureAtZero(getSocketInstance(), campaignId, mapId, updatedToken, formEnded);
     if (updatedSheet) await afterSheetConditions(campaignId, updatedSheet, userId);
 
+    await tellMet(campaignId, updatedToken, met);
     if (shapes.value.mountedOn !== undefined || shapes.value.mountActs) await bestEffort('the order after a ride', () => afterRide(campaignId, updatedToken.mountedOn && mountNamed ? updatedToken.mountedOn : undefined));
 
     // A combatant's own change follows the token. A layer, visibility or

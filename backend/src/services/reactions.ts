@@ -82,6 +82,7 @@ import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
 import { changeEconomy, campaignSettings, emitToTokenPeople, isProne, MARKED, mapTokens, modeOf, openContests, surpriseRefusal, tokenSheet, type AutomationMode, type EconomyActor, type Outcome } from './turnEconomy';
 import { resendInitiativeState } from './initiative';
 import { SAVE_FIRST, saveOwed, settleHeldSpell } from './heldSpells';
+import { ridesByRules } from './riding';
 import { sidesOf } from './sides';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { opposed, sideKnown, type Side } from '../utils/rules/effects/aura';
@@ -636,14 +637,15 @@ export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedE
   // A hidden mover is not named on any card: the DM handles it by hand.
   // An object is dragged, it does not move; nor does one react.
   // Carried by its mount, which provokes for both.
-  if (mover?.mountedOn && event.group?.includes(mover.mountedOn)) return 0;
+  const rides = await ridesByRules(event.campaignId);
+  if (rides && mover?.mountedOn && event.group?.includes(mover.mountedOn)) return 0;
   if (!map || !fog || !mover || mover.visible === false || mover.type === 'object' || (await isDown(event.campaignId, mover))) return 0;
   if (!isProne(mover) && (await hasFlyby(event.campaignId, mover))) return 0;
   // A surprised creature has no reaction until its first turn ends (SRD 5.1, Surprise).
   const ids = new Set(reactorsHere.filter((c) => !surpriseRefusal(c, rules, 'react')).map((c) => c.tokenId));
   const reactors = map.tokens.filter((t) => ids.has(t.id) && t.type !== 'object');
   const bodies = new Map(await Promise.all(reactors.map(async (t) => [t.id, await reactorBody(event.campaignId, t)] as const)));
-  const seated = map.tokens.filter((t) => t.mountedOn === mover.id && t.visible !== false && t.type !== 'object');
+  const seated = map.tokens.filter((t) => rides && t.mountedOn === mover.id && t.visible !== false && t.type !== 'object');
   const downed = await Promise.all(seated.map((t) => isDown(event.campaignId, t)));
   const riders = seated.filter((_, i) => !downed[i]);
   const sides = await sidesOf(event.campaignId, [mover, ...riders, ...reactors]);

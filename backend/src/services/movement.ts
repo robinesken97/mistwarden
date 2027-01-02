@@ -89,6 +89,7 @@ import { overlaps } from './forcedMove';
 import { formCreatureOf } from './transform';
 import { traitNamed } from '../utils/creatureForms';
 import { forgetFlyers, noticeFalls, tellGms } from './falls';
+import { ridesByRules } from './riding';
 import { noticeRiders } from './unseating';
 import { seenBy } from './effects';
 // A cycle (reactions.ts reaches this file), used at call time only.
@@ -167,7 +168,8 @@ export async function moveSight(campaignId: string, mapId: string, by: { userId?
   const map = await prisma.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true, ...GRID_FRAME_SELECT, feetPerSquare: true, campaign: { select: { automation: true } } } });
   const tokens = readTokens(map?.tokens);
   const onTurn = tokens.find((t) => t.id === state.currentTokenId);
-  const acting = ledMount(tokens, onTurn?.id ?? null) ?? onTurn;
+  const led = ledMount(tokens, onTurn?.id ?? null);
+  const acting = led && await ridesByRules(campaignId) ? led : onTurn;
   if (!map || !acting || !moving.some((id) => coupledIds(tokens, id).includes(acting.id)) || movementRule(map.campaign.automation) === 'manual') return null;
   const members = await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } });
   const [seen, sheets, sides] = await Promise.all([seenBy(campaignId, members), sheetsOf(campaignId, tokens), sidesOf(campaignId, tokens)]);
@@ -214,7 +216,8 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
   const free = { reserved: null };
   const turnOfId = getState(campaignId).active ? getState(campaignId).currentTokenId : null;
   const acts = before.find((t) => t.id === turnOfId);
-  const led = ledMount(before, turnOfId);
+  const under = ledMount(before, turnOfId);
+  const led = under && await ridesByRules(campaignId, tx) ? under : null;
   // One that is not in the fight has no feet to count.
   const token = led && getState(campaignId).combatants.some((c) => c.tokenId === led.id) ? led : acts;
   const tokenId = token?.id ?? null;

@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import type { EffectHookEvent, EffectsStateEvent } from '@/types/effects';
 import { useTableCards } from '@/stores/tableCardsStore';
 import { useGameStore } from '@/stores/gameStore';
@@ -134,34 +134,19 @@ describe('the button on a notice', () => {
   const action = (event: unknown): { label: string; toastId?: string; onClick: () => void } | undefined => { act(() => handlers.get('effect.hook')!(event as never)); return showToast.mock.lastCall![3]; };
   beforeEach(() => client.fall.mockClear());
 
-  it('lands the fall the server told of, says why where it did not work, and takes it back in the same notice', async () => {
+  it('a fall that waits is a card, which goes as the fall is over, and the notice takes it back', async () => {
+    useTableCards.getState().reset(true);
     renderHook(() => useEffectsSync());
-    const button = action(FALL)!;
-    expect(button.label).toBe('Apply fall damage');
-    await act(async () => button.onClick());
-    expect(client.fall).toHaveBeenCalledExactlyOnceWith({ fallId: 'f1' });
-    client.fall.mockResolvedValueOnce({ ok: false, error: 'That fall is over' });
-    await act(async () => button.onClick());
-    expect(showToast).toHaveBeenLastCalledWith('That fall is over', 'error');
+    showToast.mockClear();
+    act(() => handlers.get('effect.hook')!(FALL as never));
+    expect([showToast.mock.calls, Object.values(useTableCards.getState().told)]).toEqual([[], [FALL]]);
     const back = action({ ...FALL, fall: { undo: 'f1' } })!;
-    expect([back.label, back.toastId]).toEqual(['Take back', button.toastId]);
+    expect([back.label, useTableCards.getState().told]).toEqual(['Take back', {}]);
     await act(async () => back.onClick());
     expect(client.fall).toHaveBeenLastCalledWith({ undo: 'f1' });
-  });
-
-  it('asks for the total of real dice first, and sends nothing where that is cancelled', async () => {
-    const { result } = renderHook(() => useEffectsSync());
-    const button = action({ ...FALL, fall: { id: 'f1', expression: '3d6', types: true } })!;
-    act(() => button.onClick());
-    const drawn = render(<>{result.current}</>);
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: '11' } });
-    drawn.rerender(<>{result.current}</>);
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Done' })); });
-    expect(client.fall).toHaveBeenCalledExactlyOnceWith({ fallId: 'f1', typed: { total: 11 } });
-    act(() => button.onClick());
-    drawn.rerender(<>{result.current}</>);
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Cancel' })); });
-    expect(client.fall).toHaveBeenCalledTimes(1);
+    client.fall.mockResolvedValueOnce({ ok: false, error: 'That fall is taken back already, or too long ago' });
+    await act(async () => back.onClick());
+    expect(showToast).toHaveBeenLastCalledWith('That fall is taken back already, or too long ago', 'error');
   });
 
   it('brings a rider down, and puts it back', async () => {

@@ -13253,7 +13253,8 @@ paths:
                   description: |
                     How the mount this token rides acts in a 5E fight: on the rider's turn, or on
                     a turn of its own. Left out as the rider gets on, the server sets it by the
-                    mount: `alone` for one with a sheet or an Intelligence of 6 or more.
+                    mount: `alone` for one with a sheet or an Intelligence of 6 or more. A player sends it
+                    only for a mount they control (403 otherwise). Ignored in other game systems.
                 obscured:
                   type: boolean
                   description: Hide what the token is from players who do not control it. GM only; this route is the only way to change it after creation.

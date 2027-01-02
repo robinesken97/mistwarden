@@ -124,6 +124,8 @@ export interface TokenMenuView {
   mayDismount?: boolean;
   /** Mounted combat (5E): how the mount acts and what brings the rider down are offered. */
   ridesInFight?: boolean;
+  /** Its mount acts alone; undefined where this viewer does not say how it acts (map/mounts.ts mountActsAlone). */
+  mountAlone?: boolean;
   /** The token got on or off a mount this turn and stands where that left it: it may take that back. */
   rodeNow?: boolean;
   /** The viewer may move the token, so may teleport it by a spell (p08); off by default. */
@@ -291,8 +293,8 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
   if (token.mountedOn && ctx.mayDismount) {
     place.push(command('dismount', 'Dismount', Footprints, () => act.dismount(token)));
     if (ctx.ridesInFight) {
-      const alone = token.mountActs === 'alone';
-      place.push(command('mount-acts', 'Mount acts alone', Footprints, () => act.setMountActs?.(token, alone ? 'withRider' : 'alone'), { checked: alone, title: 'On its own turn. Otherwise it moves on the rider\'s turn, with Dash, Disengage and Dodge' }));
+      const alone = ctx.mountAlone;
+      if (alone !== undefined) place.push(command('mount-acts', 'Mount acts alone', Footprints, () => act.setMountActs?.(token, alone ? 'withRider' : 'alone'), { checked: alone, title: 'On its own turn. Otherwise it moves on the rider\'s turn, with Dash, Disengage and Dodge' }));
       if (isGM) rare.place.push(...([['save', 'Save to stay mounted'], ['prone', 'Falls off its mount'], ['feet', 'Lands beside its mount']] as const).map(([how, label]) => ({ id: `unseat:${how}`, label, icon: Footprints, run: () => act.unseat?.(token, how) })));
     }
   } else {

@@ -273,7 +273,7 @@ export async function damageToken(
  * sent the map and order again, as after damage. Null where the token is on
  * no map of the campaign, is a character's, or keeps no hit points.
  */
-export async function healToken(io: Server, campaignId: string, tokenId: string, amount: number, /** As damageToken's. */ within?: (tx: Prisma.TransactionClient, gained: number) => Promise<void>): Promise<{ hp: { current: number; max: number; temp: number }; gained: number; mapId: string } | null> {
+export async function healToken(io: Server, campaignId: string, tokenId: string, amount: number, /** As damageToken's. */ within?: (tx: Prisma.TransactionClient, gained: number) => Promise<void>, /** Temporary hit points a taken back fall took (services/landing.ts). */ temp = 0): Promise<{ hp: { current: number; max: number; temp: number }; gained: number; mapId: string } | null> {
   const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } });
   const mapId = maps.find((m) => readTokens(m.tokens).some((t) => t.id === tokenId))?.id;
   if (!mapId) return null;
@@ -283,7 +283,8 @@ export async function healToken(io: Server, campaignId: string, tokenId: string,
     const index = tokens.findIndex((t) => t.id === tokenId);
     const token = tokens[index];
     if (!map || index === -1 || token.characterId || !token.hp) return null;
-    const hp = applyHitPointChange(token.hp, Math.max(0, amount));
+    const healed = applyHitPointChange(token.hp, Math.max(0, amount));
+    const hp = { ...healed, temp: healed.temp + temp };
     tokens[index] = { ...token, hp };
     await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
     const gained = Math.max(0, hp.current - token.hp.current);

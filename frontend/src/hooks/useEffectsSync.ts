@@ -21,10 +21,8 @@
 // ============================================
 
 import { findingsOf } from '@/components/campaign/checkPurposes';
-import { useTableCards } from '@/stores/tableCardsStore';
-import { createElement, useEffect, useRef, type ReactNode } from 'react';
-import { ArrowDownToLine } from 'lucide-react';
-import { useAskRoll } from '@/components/sheet/useAskRoll';
+import { toldKey, useTableCards } from '@/stores/tableCardsStore';
+import { useEffect, useRef } from 'react';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
@@ -39,11 +37,9 @@ const ASK_AGAIN_MS = 400;
 const NOTICE_MS = 8000;
 const NOTICE_WITH_BUTTON_MS = 30_000;
 
-/** Answers the window a notice's button may open, for the page to draw. */
-export function useEffectsSync(): ReactNode {
+export function useEffectsSync() {
   const { socket, joinedEpoch } = useWebSocket();
   const { showToast, dismissToast } = useToast();
-  const { total: askTotal, dialog: asking } = useAskRoll();
   const tokenIds = useGameStore((s) => s.tokenOrder.join('|'));
   const table = useOptionalCampaign();
   // Read as a notice comes, so a change of the settings puts no listener on anew.
@@ -72,7 +68,12 @@ export function useEffectsSync(): ReactNode {
         if (event.effect !== 'Search') return;
         if (findingsOf([event.outcome]).length > 0) return void useTableCards.getState().toldArrived(event);
       }
-      const action = event.ends ? endAction(socket, { ...event, ends: event.ends }, refused) : dm.current.isGm ? hookAction(socket, event, dm.current.automation, refused, (dice) => askTotal(dice, 'Falling damage', { icon: createElement(ArrowDownToLine, { 'aria-hidden': true, className: 'size-5' }) })) : undefined;
+      // A fall that waits is the DM's card until it is over: then its line, with Take back, comes as any other.
+      if (event.fall && dm.current.isGm) {
+        if ('id' in event.fall) return void useTableCards.getState().toldArrived(event);
+        useTableCards.getState().toldClosed(toldKey(event));
+      }
+      const action = event.ends ? endAction(socket, { ...event, ends: event.ends }, refused) : dm.current.isGm ? hookAction(socket, event, dm.current.automation, refused) : undefined;
       if (event.ends && event.ends !== SHEET_RAGE) offered.current.add(event.ends);
       if (action) showToast(event.text, 'info', NOTICE_WITH_BUTTON_MS, action);
       else showToast(event.text, 'info', NOTICE_MS);
@@ -100,7 +101,7 @@ export function useEffectsSync(): ReactNode {
       socket.off('item.identify.asked', identify);
       socket.off('item.secrets.changed', secrets);
     };
-  }, [socket, showToast, dismissToast, askTotal]);
+  }, [socket, showToast, dismissToast]);
 
   const askedAfter = useRef(0);
   useEffect(() => {
@@ -114,6 +115,4 @@ export function useEffectsSync(): ReactNode {
     const timer = setTimeout(() => socket.emitEffectsRequestState(), ASK_AGAIN_MS);
     return () => clearTimeout(timer);
   }, [socket, joinedEpoch, tokenIds]);
-
-  return asking;
 }

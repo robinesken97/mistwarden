@@ -11,7 +11,7 @@ import { ReactionCard } from '@/components/campaign/TurnPrompts';
 import { TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
 import { SearchCard } from '@/components/campaign/combat/CheckOutcomes';
 import { useAreasOnScreen } from '@/components/campaign/map/areasOnScreen';
-import { BurnCard, SavesDueCard, CheckPromptCard, CheckRequestCard, EventCard, LairCard, LegendaryLine, TurnedCard, TurningCard, type TableCardSocket } from '@/components/campaign/combat/TableCards';
+import { BurnCard, FallCard, SavesDueCard, CheckPromptCard, CheckRequestCard, EventCard, LairCard, LegendaryLine, TurnedCard, TurningCard, type TableCardSocket } from '@/components/campaign/combat/TableCards';
 import { useGameStore } from '@/stores/gameStore';
 import type { DueSave, ToldEvent } from '@/stores/tableCardsStore';
 import type { MapArea } from '@/types/areas';
@@ -19,7 +19,7 @@ import type { ReactionOffer } from '@/types/economy';
 import type { CheckOutcome, CheckPrompt, CheckState, EventPromptCard, LairNotice, UndeadTurnCard } from '@/types/tableCards';
 
 const ok = async () => ({ ok: true as const });
-const SOCKET = { requestCheck: ok, answerCheck: ok, closeCheck: ok, closeEventPrompt: ok, markLairAction: ok, resolveTurning: ok, grantDie: ok, setTrapState: ok, showDoor: ok, disarmTrap: ok, advanceAffliction: ok, clearStealth: ok, on: () => {}, off: () => {} } as unknown as TableCardSocket;
+const SOCKET = { requestCheck: ok, answerCheck: ok, closeCheck: ok, closeEventPrompt: ok, markLairAction: ok, resolveTurning: ok, grantDie: ok, setTrapState: ok, showDoor: ok, disarmTrap: ok, advanceAffliction: ok, fall: async () => ({ ok: true as const, fallId: 'f1' }), clearStealth: ok, on: () => {}, off: () => {} } as unknown as TableCardSocket;
 const none = () => undefined;
 
 const CHECK: CheckPrompt = { requestId: 'q1', creatureId: 'char-brann', characterId: 'char-brann', tokenId: 'brann', name: 'Brann', check: { kind: 'skill', ability: 'str', skill: 'athletics' }, label: 'Strength (Athletics) Check' };
@@ -48,6 +48,8 @@ const ROLLED = [
   due('Ilse', 'ilse', PLAGUE),
 ];
 const burning = (minutesLeft: number): ToldEvent => ({ effect: 'Burn time', text: minutesLeft ? `Brann: the torch goes out in ${minutesLeft} minutes.` : 'Brann: the torch has burned out.', characterId: 'char-brann', burning: { characterId: 'char-brann', gear: 'torch', minutesLeft } });
+
+const falls = (more: object = {}): ToldEvent => ({ effect: 'Falling', text: 'Skeleton falls 30 ft: it is prone.', tokenId: 'skeleton', fall: { id: 'f1', expression: '3d6', ...more } });
 
 const EVENT: EventPromptCard = { id: 'p1', labels: ['Lingering injury'], who: { name: 'Brann', characterId: 'char-brann' }, save: { ability: 'con', dc: 15 }, tableId: 't1', note: 'On a fail, roll on the injury table.' };
 const ARRIVED: EventPromptCard = { id: 'p3', labels: ['Lantern Warden'], who: { name: 'Skeleton', tokenId: 'skeleton', mapId: 'm1' }, note: '+6 hit points, +3 damage, attacks count as magical', boons: { mapId: 'm1', tokenIds: ['skeleton'] } };
@@ -92,6 +94,9 @@ const STATES: Array<[string, ReactNode]> = [
   ['search', <SearchCard event={{ effect: 'Search', text: 'Brann searches: 17.', characterId: 'char-brann', outcome: { kind: 'hidden', found: true, creatures: [{ tokenId: 'skeleton', name: 'Skeleton', stealth: 12, found: true }] } }} socket={SOCKET} campaignId="dev" onClose={none} />],
   ['burn-low', <BurnCard event={burning(10)} onClose={none} />],
   ['burn-out', <BurnCard event={burning(0)} onClose={none} />],
+  ['fall', <FallCard event={falls()} socket={SOCKET} onClose={none} />],
+  ['fall-table', <FallCard event={falls({ types: true })} socket={SOCKET} onClose={none} />],
+  ['fall-short', <FallCard event={falls({ expression: null })} socket={SOCKET} onClose={none} />],
   ['saves-due', <SavesDueCard told={DUE} socket={SOCKET} atTable={false} onClose={none} />],
   ['saves-rolled', <SavesDueCard told={ROLLED} socket={SOCKET} atTable={false} onClose={none} />],
   ['saves-one', <SavesDueCard told={DUE.slice(0, 1)} socket={SOCKET} atTable={false} onClose={none} />],
@@ -120,7 +125,7 @@ const STATES: Array<[string, ReactNode]> = [
   ['reaction-enters', <ReactionCard offer={{ ...LEAVES, id: 'r4', text: 'Cult Fanatic enters your reach.', options: [{ key: 'attack', name: 'Attack with Longsword' }] }} isGm={false} />],
   ['reaction-spell', <ReactionCard offer={{ ...LEAVES, id: 'r5', options: [{ key: 'attack', name: 'Attack' }, { key: 'spell', name: 'Cast a spell of 1 action at it alone' }] }} isGm={false} />],
   ['reaction-ready', <ReactionCard offer={{ ...LEAVES, id: 'r6', kind: 'ready', text: 'The door opens.', triggerTokenId: null, triggerName: null }} isGm={false} />],
-  ['notice-fall', <ToastFace type="info" message="Harpy falls 30 ft: it is prone." action={{ label: 'Apply fall damage', onClick: none }} onClose={none} closeLabel="Dismiss notification" />],
+  ['notice-fall', <ToastFace type="info" message="Harpy fell 30 ft: 11 bludgeoning damage, prone." action={{ label: 'Take back', onClick: none }} onClose={none} closeLabel="Dismiss notification" />],
   ['notice-concentration', <ToastFace type="info" message="Brann is at 0 hit points: an incapacitated creature can't concentrate. End Bless on the sheet." action={{ label: 'End concentration', onClick: none }} onClose={none} closeLabel="Dismiss notification" />],
   ['notice-identify', <ToastFace type="info" message="Identify asked on the sheet of Brann: Odd Ring." onClose={none} closeLabel="Dismiss notification" />],
 ];

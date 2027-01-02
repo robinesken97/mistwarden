@@ -87,14 +87,14 @@ export default function CharacterPlayPage() {
 /** The initiative order, the table's effects and its combat events mirrored into the stores, as the table page does. */
 function TableMirror({ campaignId }: { campaignId: string }) {
   useInitiativeSync();
-  const asking = useEffectsSync();
+  useEffectsSync();
   useCombatEventsSync(campaignId);
   // After each join the events still open and the round's, for the roll log (the table page asks in TableTurnPrompts, which is not on this page).
   const ws = useOptionalWebSocket();
   const socket = ws?.socket;
   const joinedEpoch = ws?.joinedEpoch;
   useEffect(() => { if (joinedEpoch) socket?.emitReactionsRequestState(); }, [socket, joinedEpoch]);
-  return asking;
+  return null;
 }
 
 function Notice({ children }: { children: React.ReactNode }) {

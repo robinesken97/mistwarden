@@ -41,9 +41,9 @@ import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { fallsNow, tellGms } from './falls';
 import { placedTokens } from './fogCover';
 import { resendInitiative, resendInitiativeState } from './initiative';
-import { beginFalls } from './landing';
+import { beginFalls, fallOpen } from './landing';
 import { canReact, endOffer, offerOpen, offerReaction, reactionsBarred, reactionTimeoutMs, type EventCardClose } from './reactions';
-import { afterRide, placeBeside } from './riding';
+import { afterRide, placeBeside, ridesByRules, tellMet, unseenTokens } from './riding';
 import { afterTokenMoved } from './tokenMoved';
 import { campaignSettings, changeEconomy, isProne, modeOf, surpriseRefusal, tokenSheet, type Outcome } from './turnEconomy';
 
@@ -97,22 +97,24 @@ export async function unseatAfterSave(io: Server, campaignId: string, mapId: str
 
 /** The rider off its mount, beside it; `prone` puts that on it. From a mount in the air it falls. The id that takes it back, or null where it rides nothing now. */
 export async function comeOff(io: Server, campaignId: string, mapId: string, riderId: string, { prone, words, quiet = false }: { prone: boolean; words: string; /** Something else tells of it. */ quiet?: boolean }): Promise<string | null> {
+  const unseen = await unseenTokens(campaignId, riderId, (await placedTokens(campaignId)).map((p) => p.token));
   const written = await withMapsLocked([mapId], async (tx) => {
     const tokens = readTokens((await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true } }))?.tokens ?? null);
     const rider = tokens.find((t) => t.id === riderId);
     const mounted = rider?.mountedOn ? tokens.find((t) => t.id === rider.mountedOn) : undefined;
     if (!rider || !mounted) return null;
-    const position = await placeBeside(tx, campaignId, mapId, tokens, rider, mounted);
+    const { position, met } = await placeBeside(tx, campaignId, mapId, tokens, rider, mounted, unseen);
     const off = { ...rider, mountedOn: null, position };
     const row = await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens.map((t) => (t.id === riderId ? off : t))) } });
-    return { rider, off, mounted, row };
+    return { rider, off, mounted, row, met };
   });
   if (!written) return null;
-  const { rider, off, mounted, row } = written;
+  const { rider, off, mounted, row, met } = written;
   const id = randomUUID();
   if (done.size >= KEPT_MAX) done.delete(done.keys().next().value!);
   done.set(id, { campaignId, mapId, riderId, mountId: mounted.id, name: tokenDisplayName(rider), at: off.position });
   await bestEffort('unseating.map', async () => { await broadcastMapData(io, campaignId, row); });
+  await tellMet(campaignId, rider, met);
   // Not its own movement, so no reach is left by it.
   if (off.position.x !== rider.position.x || off.position.y !== rider.position.y) await afterTokenMoved({ campaignId, mapId, tokenId: riderId, from: rider.position, to: off.position, kind: 'push' });
   await afterRide(campaignId);
@@ -131,19 +133,20 @@ export async function comeOff(io: Server, campaignId: string, mapId: string, rid
 async function mountDown(io: Server, campaignId: string, mapId: string, mounted: Token, riders: readonly Token[]): Promise<void> {
   const mode = await campaignEffectsMode(campaignId);
   const name = tokenDisplayName(mounted);
+  const goes = isProne(mounted) ? 'is knocked prone' : 'goes down';
   if (mode === 'manual') {
-    for (const rider of riders) await say(campaignId, rider.id, `${name} is knocked prone: ${tokenDisplayName(rider)} lands on its feet beside it with its reaction, or falls prone there.`);
+    for (const rider of riders) await say(campaignId, rider.id, `${name} ${goes}: ${tokenDisplayName(rider)} lands on its feet beside it with its reaction, or falls prone there.`);
     return;
   }
   const { automation, rules } = await campaignSettings(campaignId);
   const fight = getState(campaignId);
   const barred = await reactionsBarred(campaignId, riders);
   const goesDown = async (rider: Token) => {
-    if (mode === 'auto') return void (await comeOff(io, campaignId, mapId, rider.id, { prone: true, words: `comes off ${name}, which is knocked prone, and lies prone beside it` }));
+    if (mode === 'auto') return void (await comeOff(io, campaignId, mapId, rider.id, { prone: true, words: `comes off ${name}, which ${goes}, and lies prone beside it` }));
     const id = randomUUID();
     if (waiting.size >= KEPT_MAX) waiting.delete(waiting.keys().next().value!);
     waiting.set(id, { campaignId, mapId, riderId: rider.id, mountId: mounted.id });
-    await say(campaignId, rider.id, `${name} is knocked prone: ${tokenDisplayName(rider)} comes off and falls prone beside it.`, { id });
+    await say(campaignId, rider.id, `${name} ${goes}: ${tokenDisplayName(rider)} comes off and falls prone beside it.`, { id });
   };
   for (const rider of riders) {
     const entry = fight.combatants.find((c) => c.tokenId === rider.id);
@@ -158,7 +161,7 @@ async function mountDown(io: Server, campaignId: string, mapId: string, mounted:
       await endOffer(io, card.id, choice, by);
       if (choice === 'use') {
         await resendInitiativeState(io, campaignId);
-        await comeOff(io, campaignId, mapId, rider.id, { prone: false, words: `lands on its feet beside ${name}, which is knocked prone` });
+        await comeOff(io, campaignId, mapId, rider.id, { prone: false, words: `lands on its feet beside ${name}, which ${goes}` });
       } else await goesDown(rider);
       return { ok: true };
     });
@@ -166,7 +169,7 @@ async function mountDown(io: Server, campaignId: string, mapId: string, mounted:
     const shown = await sentToItsPlayers(campaignId, rider, mounted.id);
     const card = able && await offerReaction(io, campaignId, shown ? rider : null, {
       kind: 'event', eventId: randomUUID(), reactorTokenId: rider.id, mapId, reactorName: tokenPublicName(rider), triggerTokenId: mounted.id, triggerName: tokenPublicName(mounted),
-      text: `${tokenPublicName(mounted)} is knocked prone.`, mode: modeOf(automation, 'reactions'), options: [{ key: LAND_KEY, name: 'Dismount and land on your feet' }],
+      text: `${tokenPublicName(mounted)} ${goes}.`, mode: modeOf(automation, 'reactions'), options: [{ key: LAND_KEY, name: 'Dismount and land on your feet' }],
     }, reactionTimeoutMs(automation), close, { on: 'mount', turnId: fight.turnId, turnsBegun: fight.turnsBegun?.[rider.id] ?? 0 });
     if (!card) await goesDown(rider);
   }
@@ -174,7 +177,9 @@ async function mountDown(io: Server, campaignId: string, mapId: string, mounted:
 
 /** By campaign: which tokens lay prone when last looked at. */
 const lying = new Map<string, Set<string>>();
-const down = (token: Token): boolean => isProne(token) || (token.conditions ?? []).some((c) => c.trim().toLowerCase() === 'unconscious');
+/** No condition says that a creature without a sheet is at 0 hit points. */
+const down = (token: Token): boolean => isProne(token) || (token.conditions ?? []).some((c) => c.trim().toLowerCase() === 'unconscious')
+  || (!token.characterId && !!token.hp && token.hp.max > 0 && token.hp.current <= 0);
 
 /**
  * Notice each rider, and each mount under one, that lies prone now and did not when last looked at (services/movement.ts
@@ -187,13 +192,14 @@ export function noticeRiders(campaignId: string, state: CombatState, tokens: rea
   lying.set(campaignId, new Set(tokens.filter(down).map((t) => t.id)));
   const fell = (t: Token) => down(t) && !!before && !before.has(t.id);
   for (const mounted of tokens) {
-    const riders = tokens.filter((t) => t.mountedOn === mounted.id);
+    // One that falls with its mount comes off as it lands.
+    const riders = tokens.filter((t) => t.mountedOn === mounted.id && !fallOpen(campaignId, t));
     const mapId = riders.length > 0 ? state.combatants.find((c) => c.tokenId === mounted.id || riders.some((r) => r.id === c.tokenId))?.mapId : undefined;
     if (!mapId) continue;
-    if (fell(mounted) && !fallsNow(campaignId, mounted.id)) inBackground('a mount knocked prone', () => mountDown(getSocketInstance(), campaignId, mapId, mounted, riders));
+    if (fell(mounted) && !fallsNow(campaignId, mounted.id)) inBackground('a mount knocked prone', async () => { if (await ridesByRules(campaignId)) await mountDown(getSocketInstance(), campaignId, mapId, mounted, riders); });
     else {
       const knocked = riders.filter(fell);
-      if (knocked.length > 0) inBackground('a rider knocked prone', () => askToStay(getSocketInstance(), campaignId, mapId, mounted, knocked, 'prone'));
+      if (knocked.length > 0) inBackground('a rider knocked prone', async () => { if (await ridesByRules(campaignId)) await askToStay(getSocketInstance(), campaignId, mapId, mounted, knocked, 'prone'); });
     }
   }
 }

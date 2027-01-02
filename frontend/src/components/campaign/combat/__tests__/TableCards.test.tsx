@@ -27,7 +27,7 @@ import { lairOptions, TableCards, type TableCardSocket } from '../TableCards';
 
 type Answer = { ok: true; [key: string]: unknown } | { ok: false; error: string };
 const send = () => vi.fn(async (..._: unknown[]): Promise<Answer> => ({ ok: true }));
-const socket = { requestCheck: send(), answerCheck: send(), closeCheck: send(), declineRest: send(), closeEventPrompt: send(), markLairAction: send(), resolveTurning: send(), grantDie: send(), advanceAffliction: send(), takeStandardAction: send(), setTrapState: send(), showDoor: send(), disarmTrap: send(), clearStealth: send(), on: send(), off: send() };
+const socket = { requestCheck: send(), answerCheck: send(), closeCheck: send(), declineRest: send(), closeEventPrompt: send(), markLairAction: send(), resolveTurning: send(), grantDie: send(), advanceAffliction: send(), fall: send(), takeStandardAction: send(), setTrapState: send(), showDoor: send(), disarmTrap: send(), clearStealth: send(), on: send(), off: send() };
 const store = () => useTableCards.getState();
 const show = (isGm: boolean, dice: 'app' | 'table' = 'app') => render(
   <ToastProvider><ToastContainer /><TableNoticeHost /><TableCards socket={socket as unknown as TableCardSocket} isGm={isGm} campaignId="c1" automation={{ dice }} /></ToastProvider>,
@@ -511,6 +511,56 @@ describe('a light that burns down', () => {
       for (const left of [1, 0]) { await userEvent.click(screen.getAllByRole('button', { name: 'Done' })[0]); await waitFor(() => expect(cards()).toHaveLength(left)); }
       unmount();
     }
+  });
+});
+
+describe('a fall that waits for the DM', () => {
+  const fall = (more: object = {}) => ({ effect: 'Falling', text: 'Wight falls 30 ft: it is prone.', tokenId: 'wight', fall: { id: 'f1', expression: '3d6', ...more } });
+
+  it('stays until it is landed, by the app\'s dice or the total of real ones', async () => {
+    store().toldArrived(fall());
+    show(true);
+    expect(screen.getByRole('region')).toHaveTextContent('Wight falls 30 ft: it is prone.');
+    await press('Apply fall damage');
+    expect(socket.fall).toHaveBeenCalledExactlyOnceWith({ fallId: 'f1' });
+    await waitFor(() => expect(cards()).toHaveLength(0));
+    act(() => store().toldArrived(fall({ id: 'f2' })));
+    await userEvent.type(screen.getByRole('textbox'), '19');
+    expect(screen.getByRole('button', { name: 'Apply fall damage' })).toBeDisabled();
+    await userEvent.clear(screen.getByRole('textbox'));
+    await userEvent.type(screen.getByRole('textbox'), '11{Enter}');
+    expect(socket.fall).toHaveBeenLastCalledWith({ fallId: 'f2', typed: { total: 11 } });
+  });
+
+  it('asks for the total where the dice are thrown at the table, and for none where nothing is rolled', async () => {
+    store().toldArrived(fall({ types: true }));
+    const { unmount } = show(true);
+    expect(screen.getByRole('button', { name: 'Apply fall damage' })).toBeDisabled();
+    unmount();
+    store().reset(true);
+    store().toldArrived(fall({ expression: null }));
+    show(true);
+    expect(screen.queryByRole('textbox')).toBeNull();
+    await press('Land it');
+    expect(socket.fall).toHaveBeenLastCalledWith({ fallId: 'f1' });
+  });
+
+  it('says a refusal and stays, goes where the fall is over, can be put away, and is no player\'s', async () => {
+    store().toldArrived(fall());
+    const { unmount } = show(true);
+    socket.fall.mockResolvedValueOnce({ ok: false, error: 'No answer from the server.' });
+    await press('Apply fall damage');
+    expect(cards()).toHaveLength(1);
+    socket.fall.mockResolvedValueOnce({ ok: false, error: 'That fall is over' });
+    await press('Apply fall damage');
+    await waitFor(() => expect(cards()).toHaveLength(0));
+    act(() => store().toldArrived(fall()));
+    await press('Not now');
+    expect(cards()).toHaveLength(0);
+    unmount();
+    store().toldArrived(fall());
+    show(false);
+    expect(cards()).toHaveLength(0);
   });
 });
 
