@@ -277,6 +277,7 @@ export default function TopBarMenu({
           {sheet && <div aria-hidden="true" onClick={close} className={cn('fixed inset-x-0 top-0 z-79 bg-black/40', listClassName)} />}
           <div
             ref={list}
+            data-side={sheet ? 'top' : undefined}
             id={listId}
             role="group"
             aria-label={label}

@@ -29,6 +29,7 @@ import { AtmosphereEngine } from './atmosphereEngine';
 import AtmosphereYouTube from './AtmosphereYouTube';
 import { UNDER_HEADER_CLASS } from '@/constants/layout';
 import type { AtmosphereListenersBroadcast, AtmosphereStateBroadcast } from '@/types';
+import { cardMotion } from '@/components/ui/slideAway';
 
 export default function AtmospherePlayer() {
   const { userRole, viewedMap } = useCampaign();
@@ -118,6 +119,7 @@ export default function AtmospherePlayer() {
     <>
     {youtube}
     <div
+      ref={cardMotion.above}
       role="status"
       className={`fixed left-1/2 ${UNDER_HEADER_CLASS} z-[60] flex -translate-x-1/2 items-center gap-u12 whitespace-nowrap rounded-full border border-float-edge bg-paper py-u8 pr-u8 pl-u16 font-semibold text-ink shadow-lg`}
     >

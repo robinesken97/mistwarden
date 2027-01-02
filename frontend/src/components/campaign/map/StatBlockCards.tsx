@@ -49,6 +49,7 @@ import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import HeadShrunk from '@/components/sheet-head/HeadShrunk';
 import { holdPressAfterMove, stackMoved } from '@/components/ui/stackSettle';
 import { holdNotices, typingIn, useHeld } from '@/components/ui/noticeFold';
+import { cardMotion, useMotionRef } from '@/components/ui/slideAway';
 
 interface StatBlockCardsProps {
   /** A phone: one sheet on the dock. */
@@ -217,7 +218,7 @@ const CARD_WIDTH = `${CARD_COLUMN.width} max-w-[calc(100vw-2rem)]`;
 function BlockHead({ token, hp, ac, onOpen, onClose, className = CARD_WIDTH }: { token: Token; hp: CharacterHpInfo | null; ac?: number; onOpen: () => void; onClose: () => void; className?: string }) {
   const name = tokenDisplayName(token);
   return (
-    <section data-table-card="" data-stat-id={token.id} aria-label={token.characterId ? name : `${name} stat block`} onClickCapture={holdPressAfterMove} className={cn('pointer-events-auto text-ink', className, TABLE_CARD)}>
+    <section ref={cardMotion.right} data-table-card="" data-stat-id={token.id} aria-label={token.characterId ? name : `${name} stat block`} onClickCapture={holdPressAfterMove} className={cn('pointer-events-auto text-ink', className, TABLE_CARD)}>
       <HeadShrunk
         creature
         name={name}
@@ -241,6 +242,7 @@ function StatCard({ id, name, square, pinned, onPin, onClose, own, children }: {
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const { ref: scroller, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
   const ref = useRef<HTMLElement>(null);
+  const moved = useMotionRef(cardMotion.right, ref);
   // A dragged card comes back inside as the room shrinks: the notices grow or the window changes.
   useLayoutEffect(() => {
     const card = ref.current;
@@ -288,7 +290,7 @@ function StatCard({ id, name, square, pinned, onPin, onClose, own, children }: {
   };
   return (
     <section
-      ref={ref}
+      ref={moved}
       // A token a finger lifts over the card goes back (MapCanvas).
       data-table-card=""
       data-stat-id={id}
