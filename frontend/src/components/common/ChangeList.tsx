@@ -51,7 +51,8 @@ export function ListGroup({ name, symbol, count, note, more, rows }: GroupProps 
   return (
     <RowGroup title={name} icon={symbol} count={count} note={note}>
       <ul aria-label={name}>
-        {rows.map(({ id, ...row }) => <li key={id} data-row-item=""><SheetRow {...row} /></li>)}
+        {/* An opened row stands on its own surface: no hairline on it or under it. */}
+        {rows.map(({ id, ...row }) => <li key={id} data-row-item="" className={cn(row.open && '[&>*]:border-t-0! [&+li>*]:border-t-0!')}><SheetRow {...row} /></li>)}
         <MoreRow more={more} />
       </ul>
     </RowGroup>

@@ -7,6 +7,9 @@
 //          has it, &dm  as its DM, &single  with one class
 //   ?v=2c  the class step of "Level up", a new class taken (?take=Rogue: one held)
 //   ?v=3d  the level-up's improvement with its parts
+//   ?v=change&what=class|species|background&to=Rogue   the window that trades one (fighter 5, High Elf, Acolyte);
+//          &at=Skills|Equipment|Spells|Hit points|What changes  on that step; &sub=  the subclass or subspecies; &custom  a Custom origin;
+//          &from=Bard  a caster with known spells in the fighter's place; &kept  the DM keeps the elf from players since
 //   ?v=4a  not built yet: what a changed background adds and removes        ?v=4b  only adds, removes nothing
 // The page marks <html data-ready> once nothing loads any more.
 // ============================================
@@ -24,13 +27,17 @@ import { SymbolDisc, SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import type { ScorePart } from '@/components/character/ScoreParts';
 import CharacterSheetEditorModal from '@/components/character/CharacterSheetEditorModal';
+import ChangeOriginWindow from '@/components/character/changeOrigin/ChangeOriginWindow';
 import LevelUpWizard from '@/components/character-sheets/fifth-edition/levelUp/LevelUpWizard';
 import { AuthContext } from '@/contexts/AuthContext';
 import { classSymbol, optionSymbol } from '@/utils/libraryRowContent';
 import { CHOICE_RING, originSymbol } from '@/utils/optionIcons';
+import { buildCharacter, emptyBuilderState } from '@/utils/characterBuilder';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { Ability } from '@/utils/levelUp';
 import library from '@/utils/__tests__/fixtures/srdLibrary.json';
-import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
+import type { BackgroundRow, SpeciesRow } from '@/types/characterOptions';
+import type { ClassDetail, SubclassListRow } from '@/types/classes';
 import type { Character } from '@/types';
 import { sheet } from './sheet/aldric';
 
@@ -66,17 +73,18 @@ const WIZARD_3 = {
   name: 'Elowen Vance', campaignId: 'c1',
 } as Character;
 
-// Builder's classes hold what its own pictures need; here their levels, proficiencies and texts are the seeded SRD library's own.
-const SRD = library as unknown as { classes: ClassDetail[]; subclasses: Array<SubclassListRow & Pick<ClassDetail, 'featureTexts'>> };
-const { listCampaignClasses, getCampaignClass } = api;
-const full = <T extends ClassListRow>(c: T): T => ({ ...c, progression: { ...c.progression, ...SRD.classes.find((x) => x.name === c.name)?.progression } });
+// One library in every picture: the seeded SRD library as it is, and of Builder's invented rows what it has none of.
+const SRD = library as unknown as { classes: ClassDetail[]; subclasses: Array<SubclassListRow & Pick<ClassDetail, 'featureTexts'>>; species: SpeciesRow[]; backgrounds: BackgroundRow[] };
+const { listCampaignCharacterOptions } = api;
+const srd = <T extends { name: string }>(rows: readonly T[]) => rows.map((row) => ({ ...row, id: `srd-${row.name}`, source: 'srd' }));
+const CLASSES = srd(SRD.classes), SUBCLASSES = srd(SRD.subclasses);
 Object.assign(api, {
   getHeldEntries: async () => ({ classes: [], subclasses: [], species: [], backgrounds: [], feats: [], mappings: [] }),
-  listCampaignClasses: async () => { const all = await listCampaignClasses(null); return { ...all, classes: all.classes.map(full) }; },
-  getCampaignClass: async (_campaign: string | null, id: string) => {
-    const c = full(await getCampaignClass(null, id));
-    const texts = (rows: ReadonlyArray<{ name: string; featureTexts?: Record<string, string> | null }>, name: string) => rows.find((x) => x.name === name)?.featureTexts ?? {};
-    return { ...c, description: SRD.classes.find((x) => x.name === c.name)?.description ?? c.description, featureTexts: texts(SRD.classes, c.name), subclasses: c.subclasses.map((x) => ({ ...x, featureTexts: texts(SRD.subclasses, x.name) })) };
+  listCampaignClasses: async () => ({ classes: CLASSES, subclasses: SUBCLASSES }),
+  getCampaignClass: async (_campaign: string | null, id: string) => { const c = CLASSES.find((x) => x.id === id)!; return { ...c, subclasses: SUBCLASSES.filter((x) => x.className === c.name) }; },
+  listCampaignCharacterOptions: async () => {
+    const all = await listCampaignCharacterOptions(null);
+    return { ...all, species: srd(SRD.species), backgrounds: [...srd(SRD.backgrounds), ...all.backgrounds.filter((x) => x.name !== 'Acolyte')] };
   },
   getCampaignSources: async () => ({ edition: '2014', sources: [] }),
   getCharacter: async () => ({ character: V === '3d' ? WIZARD_3 : CHARACTER }),
@@ -165,10 +173,44 @@ function Mock() {
   const step = V.startsWith('4') ? 'background' : q.get('step') ?? undefined;
   return (
     <>
-      <CharacterSheetEditorModal character={CHARACTER} isDm={q.has('dm')} onClose={noop} edit={{ step, onLevelUp: noop, onUndoLevelUp: noop }} />
+      <CharacterSheetEditorModal character={CHARACTER} isDm={q.has('dm')} onClose={noop} edit={{ step, onLevelUp: noop, onUndoLevelUp: noop, onChange: noop }} />
       {V.startsWith('4') && <Changes removes={V === '4a'} />}
     </>
   );
+}
+
+const KNOWN = [[0, 'Mage Hand'], [0, 'Vicious Mockery'], [0, 'Light'], [1, 'Healing Word'], [1, 'Faerie Fire'], [1, 'Sleep'], [1, 'Thunderwave'], [2, 'Invisibility'], [2, 'Shatter'], [3, 'Hypnotic Pattern'], [3, 'Dispel Magic']] as const;
+
+/** A fighter (or &from) the creator made, with its records, and two things typed by hand. */
+async function fighter(): Promise<Character> {
+  const [{ classes }, options] = await Promise.all([api.listCampaignClasses(null), api.listCampaignCharacterOptions(null)]);
+  const from = q.get('from') ?? 'Fighter';
+  const cls = classes.find((c) => c.name === from)!, subclass = { ...SRD.subclasses.find((s) => s.className === from)!, source: 'srd' };
+  const species = options.species.find((s) => s.name === 'Elf')!, background = options.backgrounds.find((b) => b.name === 'Acolyte')!;
+  const starter = sheet('Mara Flint', from, 1, [10, 10, 10, 10, 10, 10], [], { hp: { current: 10, maximum: 10, temporary: 0 }, hitDice: [], featuresAndTraits: [], proficienciesAndLanguages: [], currency: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 }, spellcasting: { spells: [] } });
+  const data = buildCharacter(starter.data as FifthEditionCharacterData, {
+    ...emptyBuilderState(), name: 'Mara Flint', species: { name: 'Elf', id: species.id, subspecies: 'High Elf' }, background: { name: 'Acolyte', id: background.id },
+    cls: { name: from, id: cls.id, level: 5, hitDie: CLASSES.find((c) => c.name === from)!.progression.hitDie, subclass: subclass.name }, method: 'manual', base: { strength: 16, dexterity: 14, constitution: 14, intelligence: 10, wisdom: 12, charisma: 8 },
+    languages: ['Draconic', 'Dwarvish', 'Giant'], classSkills: ['Athletics', 'Survival'], lessons: { 'High Elf:Cantrip': { spells: [{ name: 'Fire Bolt', level: 0 }] } }, ...(q.has('from') && { spells: KNOWN.map(([level, name]) => ({ name, level })) }), ...(q.has('custom') && { customOrigin: { strength: 2, constitution: 1 } }),
+  }, { species, background, cls: cls as never, subclass: subclass as never, library: classes as never, feats: [], mappings: [], spellLibrary: [] });
+  if (q.has('kept')) Object.assign(api, { getHeldEntries: async () => ({ classes: [], subclasses: [], species: [species], backgrounds: [], feats: [], mappings: [] }), listCampaignCharacterOptions: async () => ({ ...options, species: options.species.filter((s) => s !== species) }) });
+  return { ...starter, campaignId: q.has('player') || q.has('dm') ? 'c1' : null, data: { ...data, featuresAndTraits: [...data.featuresAndTraits ?? [], 'Blessing of the Well'] } } as Character;
+}
+
+function Trade() {
+  const [character, setCharacter] = useState<Character>();
+  useEffect(() => { void fighter().then((c) => { Object.assign(api, { getCharacter: async () => ({ character: c }), updateCharacter: async (_id: string, body: object) => ({ character: { ...c, ...body } }) }); setCharacter(c); }); }, []);
+  return character ? <ChangeOriginWindow character={character} what={(q.get('what') ?? 'class') as 'class'} isGm={q.has('dm')} onClose={noop} onApplied={noop} /> : null;
+}
+async function driveTrade() {
+  const to = q.get('to'), at = q.get('at'), part = q.get('sub');
+  await until(() => document.querySelector('[role="dialog"] input[type="search"], [role="dialog"] [data-row-item], [role="dialog"] li'));
+  if (to) (await until(() => button(to))).click();
+  if (part) {
+    (await until(() => document.querySelector('[role="dialog"] [role="combobox"]'))).click();
+    (await until(() => Array.from(document.querySelectorAll('[role="option"]')).find((o) => o.textContent?.includes(part)))).click();
+  }
+  if (at) { await until(() => button('Next')); (await until(() => Array.from(document.querySelectorAll('[role="dialog"] nav[aria-label="Steps"] button:not(:disabled)')).find((b) => (b.getAttribute('aria-label') ?? '').startsWith(at)))).click(); }
 }
 
 const LEVEL_UP = V === '2c' || V === '3d';
@@ -176,7 +218,8 @@ const CLIENT = new QueryClient({ defaultOptions: { queries: { retry: false } } }
 
 export default function EditCharacterDev() {
   useEffect(() => {
-    let driven = !LEVEL_UP;
+    let driven = !LEVEL_UP && V !== 'change';
+    if (V === 'change') void driveTrade().then(() => { driven = true; });
     if (LEVEL_UP) void driveLevelUp().then(() => { driven = true; });
     const timer = setInterval(() => {
       if (!driven || CLIENT.isFetching() || !document.querySelector('[role="dialog"]')) return;
@@ -188,7 +231,7 @@ export default function EditCharacterDev() {
   return (
     <QueryClientProvider client={CLIENT}>
       <AuthContext.Provider value={{ user: { id: 'dev' } } as never}>
-        {LEVEL_UP ? <LevelUpWizard character={V === '3d' ? WIZARD_3 : { ...CHARACTER, campaignId: 'c1' }} edition="2014" onClose={noop} onApplied={noop} Ring={StoredRing} parts={PARTS} /> : <Mock />}
+        {LEVEL_UP ? <LevelUpWizard character={V === '3d' ? WIZARD_3 : { ...CHARACTER, campaignId: 'c1' }} edition="2014" onClose={noop} onApplied={noop} Ring={StoredRing} parts={PARTS} /> : V === 'change' ? <Trade /> : <Mock />}
       </AuthContext.Provider>
     </QueryClientProvider>
   );
