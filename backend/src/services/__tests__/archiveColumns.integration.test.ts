@@ -115,7 +115,7 @@ const PEOPLE = 'the players and what is theirs stay with their server';
 const PLAY = 'what happened at the table stays there';
 const LEFT_TABLES: Record<string, string> = {
   CampaignMembership: PEOPLE, CampaignInvitation: PEOPLE, CampaignInviteLink: PEOPLE, CampaignRemoval: PEOPLE, Character: PEOPLE, CharacterStandIn: PEOPLE, DiceMacro: PEOPLE, CreatureFavorite: PEOPLE, AiDraft: PEOPLE, ItemSecret: 'with the characters',
-  Session: PLAY, Message: PLAY, DiceRoll: PLAY, CombatEvent: PLAY, TriggerCard: PLAY, DeathSaveProposal: PLAY, ActiveEffect: PLAY, TimeClock: PLAY, TravelWalk: PLAY, SystemLog: 'the server\'s own log',
+  Session: PLAY, Message: PLAY, DiceRoll: PLAY, CombatEvent: PLAY, AppliedChange: PLAY, TriggerCard: PLAY, DeathSaveProposal: PLAY, ActiveEffect: PLAY, TimeClock: PLAY, TravelWalk: PLAY, SystemLog: 'the server\'s own log',
   PersonalNote: 'the exporter\'s own alone (campaignArchiveNotes.test.ts)', CampaignDocument: 'no document goes along (campaignArchiveDocuments.test.ts)', GalleryPicture: 'what was shown to whom stays with the players', Asset: 'the files the archive uses, with their details (campaignImportFidelity.test.ts)',
   CampaignSource: 'by its tag (campaignArchiveSources.test.ts)', CampaignShownEntry: 'by the entry\'s name (campaignArchiveSources.test.ts)',
 };

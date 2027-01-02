@@ -1,4 +1,5 @@
 import { Server } from 'socket.io';
+import { ChangedOnly } from './changedOnly';
 import { CampaignRole } from '@prisma/client';
 import type { GameSystem, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
@@ -105,6 +106,7 @@ export async function emitCharacterUpdated<C extends { id: string; userId: strin
   fields: Record<string, unknown>
 ): Promise<void> {
   const io = getSocketInstance();
+  const changed = ChangedOnly.now();
   const hiding = await hiddenLinkFilter(campaignId, character.data);
   const capped = await cappedForPlayers(campaignId, character);
   const sockets = await campaignSockets(io, campaignId);
@@ -118,13 +120,15 @@ export async function emitCharacterUpdated<C extends { id: string; userId: strin
     const { role, userId } = s as unknown as AuthenticatedFields;
     const reader = { userId, role };
     if (!rule.whole(reader, character)) {
-      if (fields.tokensChanged === true && rule.seen(reader, character)) s.emit('character.updated', rule.named(reader, character) ? { characterId: character.id, tokensChanged: true } : { tokensChanged: true });
+      if (!changed && fields.tokensChanged === true && rule.seen(reader, character)) s.emit('character.updated', rule.named(reader, character) ? { characterId: character.id, tokensChanged: true } : { tokensChanged: true });
       continue;
     }
     const isGm = role === 'GM';
     const sent = isGm ? character : { ...character, data: withCurrentHp(hiding ? (await hiding(userId ?? '')) as Prisma.JsonValue : character.data, capped) };
-    s.emit('character.updated', { ...fields, character: characterForReader(sent, isGm, userId ?? '') });
+    const payload = { ...fields, character: characterForReader(sent, isGm, userId ?? '') };
+    if (!changed || changed.passes(s, `character.updated ${character.id}`, payload.character)) s.emit('character.updated', payload);
   }
+  if (changed?.priming) return;
   const characterId = (character as { id?: unknown }).id;
   if (typeof characterId !== 'string') return;
   for (const listener of [...characterListeners]) {
