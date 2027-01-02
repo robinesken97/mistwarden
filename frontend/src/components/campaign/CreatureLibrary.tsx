@@ -24,7 +24,8 @@ import SheetRow, { SheetRowButton } from '@/components/sheet/SheetRow';
 import LibraryBlock from './map/creature/LibraryBlock';
 import ScenesMenu from './ScenesMenu';
 import { shownCommand, useShownEntry } from './useShownEntry';
-import { useState, useEffect, useEffectEvent, useCallback, useId, useRef, type ReactNode } from 'react';
+import { memo, useState, useEffect, useEffectEvent, useCallback, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { replaceEqualDeep } from '@tanstack/react-query';
 import {
   BookOpen,
   Image,
@@ -64,6 +65,7 @@ import NumberField from '@/components/ui/NumberField';
 import { ABILITY_KEYS, ABILITY_LABELS, CHALLENGE_RATINGS, type AbilityKey } from '@/utils/rules/fifthEdition';
 import { GAME_SYSTEM_SHORT_LABELS, isGameSystem, playedGameSystem } from '@/constants/game-systems';
 import Button from '@/components/ui/Button';
+import Later from '@/components/ui/Later';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { LibraryScroll } from './LibraryScroll';
 import { LibraryFilterRow, LibrarySearch, LibraryStatus, OpenedRowActions } from './LibraryControls';
@@ -219,7 +221,8 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       });
       if (ask !== asked.current) return;
       if (resetOffset) {
-        setCreatures(result.creatures);
+        // What the server says again stays the same object, so its row is not drawn again.
+        setCreatures((prev) => replaceEqualDeep(prev, result.creatures));
       } else {
         setCreatures((prev) => newOffset === 0 ? result.creatures : [...prev, ...result.creatures]);
       }
@@ -249,7 +252,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
     api.listCreatureFavorites(campaign.id)
       .then((res) => {
         setFavoriteIds(new Set(res.favoriteIds));
-        setFavoriteCreatures(res.creatures);
+        setFavoriteCreatures((prev) => replaceEqualDeep(prev, res.creatures));
       })
       .catch(() => {});
   // eslint-disable-next-line react-hooks/exhaustive-deps -- fetches on opening and on a filter change; typing searches through the debounce below
@@ -493,18 +496,28 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   // The campaign's own: the SRD's and the server's imported ones are shared, so the server refuses changing them.
   const own = ownCreature;
 
-  const row = (creature: CreatureTemplate, key: string) => (
-    <CreatureRow
-      key={key}
-      creature={creature}
-      open={expandedId === creature.id}
-      onToggle={() => setExpandedId(expandedId === creature.id ? null : creature.id)}
-      placing={placingId === creature.id}
-      onPlace={() => handlePlace(creature)}
-      gameSystem={campaignSystem}
-      more={<RowMore name={creature.name} menuKey={creature.id} open={menu?.key === creature.id} onPress={toggleMenu} />}
-    />
+  // The same functions for the list's whole life: a row is drawn again only when something of its own changes.
+  const placeNow = useRef(handlePlace);
+  useLayoutEffect(() => { placeNow.current = handlePlace; });
+  const onPlace = useCallback((creature: CreatureTemplate) => void placeNow.current(creature), []);
+  const onToggle = useCallback((id: string) => setExpandedId((open) => (open === id ? null : id)), []);
+  /** `index`: its place among the rows that show, for those under the screen to come after the first (Later). */
+  const row = (creature: CreatureTemplate, key: string, index: number) => (
+    <Later key={key} index={index}>
+      <CreatureRow
+        creature={creature}
+        open={expandedId === creature.id}
+        onToggle={onToggle}
+        placing={placingId === creature.id}
+        onPlace={onPlace}
+        gameSystem={campaignSystem}
+        menuOpen={menu?.key === creature.id}
+        toggleMenu={toggleMenu}
+      />
+    </Later>
   );
+  /** A page that Load more adds stands on the screen from its own first row. */
+  const placeOf = (at: number) => (at < LIMIT && showFavorites ? favorites.length : 0) + (at % LIMIT);
 
   // The SRD 5.1 is credited wherever its material may be shown: an SRD
   // creature in the list or under Favorites, or a custom one on an instance
@@ -560,7 +573,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         {favorites.length > 0 && (
           <RowGroup as="div">
             <FolderHead title="Favorites" count={favorites.length} unit="creature" open={showFavorites} onToggle={() => setShowFavorites(!showFavorites)} />
-            {showFavorites && favorites.map((creature) => row(creature, `fav-${creature.id}`))}
+            {showFavorites && favorites.map((creature, i) => row(creature, `fav-${creature.id}`, i))}
           </RowGroup>
         )}
         {isLoading && creatures.length === 0 ? (
@@ -596,7 +609,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
               count={!byRating ? total : hasMore && i === groups.length - 1 ? undefined : group.rows.length}
               end={i === 0 && rated ? <LibrarySortSelect sort={sort} onPick={pickSort} value="CR" /> : undefined}
             >
-              {group.rows.map((creature) => row(creature, creature.id))}
+              {group.rows.map((creature) => row(creature, creature.id, placeOf(creatures.indexOf(creature))))}
             </RowGroup>
           ))}
           </>
@@ -678,16 +691,17 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
 interface CreatureRowProps {
   creature: CreatureTemplate;
   open: boolean;
-  onToggle: () => void;
+  onToggle: (id: string) => void;
   placing: boolean;
-  onPlace: () => void;
+  onPlace: (creature: CreatureTemplate) => void;
   gameSystem: GameSystem | null;
-  /** The row's "...". */
-  more: ReactNode;
+  /** Its "..." menu is open. */
+  menuOpen: boolean;
+  toggleMenu: (from: HTMLElement) => void;
 }
 
 /** A listed creature: the sheet's row with its token's disc; opened it reads its block. */
-function CreatureRow({ creature, open, onToggle, placing, onPlace, gameSystem, more }: CreatureRowProps) {
+const CreatureRow = memo(function CreatureRow({ creature, open, onToggle, placing, onPlace, gameSystem, menuOpen, toggleMenu }: CreatureRowProps) {
   const statBlock = creature.statBlock as NpcStatBlock;
   const { titles } = useLibrarySources(useCampaign().campaign?.id ?? null);
   // A rating kept from before on a creature of a system with none (creatureModel) stays stored, unshown.
@@ -711,12 +725,12 @@ function CreatureRow({ creature, open, onToggle, placing, onPlace, gameSystem, m
       parts={[...creatureParts([line.value, ...line.facts].filter(Boolean).map(String)), ...hiddenPart(creature)]}
       trailing={open ? (
         <OpenedRowActions>
-          <SheetRowButton onClick={onPlace} disabled={placing} aria-label="Place on map">Place</SheetRowButton>
-          {more}
+          <SheetRowButton onClick={() => onPlace(creature)} disabled={placing} aria-label="Place on map">Place</SheetRowButton>
+          <RowMore name={creature.name} menuKey={creature.id} open={menuOpen} onPress={toggleMenu} />
         </OpenedRowActions>
       ) : undefined}
       open={open}
-      onToggle={onToggle}
+      onToggle={() => onToggle(creature.id)}
       details={{ source: creature.source === 'srd' ? 'SRD 5.1' : itemSourceTitle(creature, titles), note: dmOnlyNote(creature) }}
     >
       <Unfold open={open}>
@@ -729,7 +743,7 @@ function CreatureRow({ creature, open, onToggle, placing, onPlace, gameSystem, m
       </Unfold>
     </SheetRow>
   );
-}
+});
 
 // ============================================
 // Name/Description pair list — reusable for traits, actions, etc.

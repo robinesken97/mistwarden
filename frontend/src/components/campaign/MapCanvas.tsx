@@ -53,6 +53,7 @@ import {
   clipOutFog, punchOutFog,
   drawTokens,
   drawCoverage,
+  sightBox,
   compositeHolds,
   drawAllDark,
   drawDynamicLighting,
@@ -81,7 +82,6 @@ import {
   gridFrame,
   gridLookOf,
   viewportGrid,
-  viewportFrame,
 } from './map/layers';
 import { moveFlames, placeFlames } from './map/layers/fireGlow';
 import { createVisionCache, sightTokens, wholeMapSight } from './map/vision';
@@ -121,10 +121,11 @@ import { createClickSwallow } from './map/clickSwallow';
 import {
   previewOwnFor, previewControlsFor, previewRevealsFor, previewMemoryUser, previewOptions, reconcilePreviewSelection, previewPlane,
   encodePreviewSelection, decodePreviewSelection, resolvePreviewSelection, followStepTokens, type PreviewSelection,
-  type PreviewPlane, type PreviewSheets, previewTokens, tokensShownInPreview,
+  type PreviewPlane, type PreviewSheets, previewTokens,
   previewHp,
   spiritToolsOffered,
 } from './map/previewSelection';
+import { drawingsSentTo, groundWithoutFor, ownsAmong, sharingPicture, sightRule } from './map/mapCallbacks';
 import { useExploredMemory } from './map/useExploredMemory';
 import { useFogStateRequest } from './map/useFogStateRequest';
 import { useWallLightRequest } from './map/useWallLightRequest';
@@ -156,19 +157,18 @@ import { isTypingInto } from './map/typingTarget';
 import { keyBelongsToMap, mapKeyAction, createRepeatPacer, ARROW_REPEAT_MS, MAP_KEYS_HINT, RAIL_TOOL_KEYS, toolKeyBelongsToMap, type RailTool } from './map/keyboard';
 import { selectableTokens, nextSelectedId, squareFromArrow, panToKeepInView, keepInViewMargin, settleArrowEcho, type ArrowKey, type StepDirection } from './map/selection';
 import { cellCentre, isHexGrid, tokenCentre, type GridFrame } from '@/utils/tokenCentre';
-import { wallSteps, difficultCellSet, isFreeArea, movementRule, type FreeGround } from '@/utils/movementCost';
+import { wallSteps, difficultCellSet, movementRule } from '@/utils/movementCost';
 import { createOwnEdits } from './map/ownEdits';
 import mapService from '@/services/map.service';
 import { isHexColor, isSafeVibeFilter, parseSpiritStyle } from '@/utils/styleAllowlists';
-import { isSeenToken, carriedLightCounts, sensesOf, type Viewer, type Lit, type InsideFn } from '@/utils/visibilityRule';
-import { lightOfHidden, pageSides } from '@/utils/tokenSides';
+import { pageSides } from '@/utils/tokenSides';
 import { areaLights, darknessOutlines, fogAreas, sightTest } from '@/utils/areaGeometry';
 import { wallForPlayers } from '@/utils/doorLocks';
 import { burningSideArea, isBurningSide } from './map/spellWalls';
 import { trapDoors } from './map/trapRules';
 import { tokenLightAreas } from './map/spellLights';
 import type { NewArea } from '@/types/areas';
-import { blocksSight, insidePolygon } from '@/utils/raycasting';
+import { blocksSight } from '@/utils/raycasting';
 
 /** A player's revealed set before the server has answered: nothing revealed. */
 const EMPTY_REVEALED: ReadonlySet<number> & Set<number> = new Set<number>();
@@ -236,7 +236,7 @@ import { pictureOnScreen } from '@/utils/periodPicture';
 import { effectiveGlobalIllumination, lightsDecidingPeriod } from '@/utils/lightsDecide';
 import { preparingHoldsBack } from '@/components/campaign/PreparingBanner';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
-import { canDraw, canEraseDrawing, drawingSentTo } from '@/utils/drawingRules';
+import { canDraw, canEraseDrawing } from '@/utils/drawingRules';
 import TokenDetailsCard from '@/components/campaign/TokenDetailsCard';
 import ActiveEffectsCard from './map/ActiveEffectsCard';
 // p08 move-tele: the measured path's costs, difficult terrain, the Teleport card.
@@ -970,7 +970,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
   // Whose spell areas the fog leaves this viewer: their own, and what follows a token of theirs (castAreas.ts liesUnderFog).
   const viewerId = !previewing ? user?.id : previewViewer?.kind === 'player' ? previewViewer.userId : null;
-  const ownsToken = useCallback((id: string) => tokens.some((t) => t.id === id && viewerOwn(t)), [tokens, viewerOwn]);
+  const ownsToken = useMemo(() => ownsAmong(tokens, viewerOwn), [tokens, viewerOwn]);
 
   // Light source state
   const { lightSources, setLightSources, resetLights, pushLights, previewLights, ...lightEdits } = useLightEdits({ mapId: currentMap?.id, socket, ownEdits });
@@ -1138,7 +1138,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     controls: mapControls, anchoredRef, markDirty,
   });
   moveViewRef.current = (dirty) => {
-    if (flamesRef.current) moveFlames(flamesRef.current, mapControls.viewRef.current);
+    if (flamesRef.current) moveFlames(flamesRef.current, mapControls.viewRef, canvasSize);
     return beforeDraw(dirty);
   };
   const exploredPictureRef = useRef<MemoryPicture | null>(null);
@@ -1203,10 +1203,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     return { cells: areaFrame ? areaDifficultCells(areas, areaFrame) : new Set<string>(), costs: areaFrame ? areaMovementCosts(areas, areaFrame) : new Map<string, number>() };
   }, [areaFrame, mapAreas.areas]);
   // The same without the kinds a feature frees a creature of (ice, a spell's ground).
-  const groundWithout = useCallback((free: FreeGround, strides: boolean) => {
-    const areas = mapAreas.areas.filter((a) => (!strides || areaIsMagical(a)) && !isFreeArea(free, { label: a.label, magical: areaIsMagical(a) }));
-    return { cells: areaFrame ? areaDifficultCells(areas, areaFrame) : new Set<string>(), costs: areaFrame ? areaMovementCosts(areas, areaFrame) : new Map<string, number>() };
-  }, [areaFrame, mapAreas.areas]);
+  const groundWithout = useMemo(() => groundWithoutFor(areaFrame, mapAreas.areas), [areaFrame, mapAreas.areas]);
   /** What the token's card says of the ground under it: a square of its footprint difficult, and the area that makes it so. */
   const terrainUnder = (token: Token): string | null => {
     if (!currentMap || !areaFrame) return null;
@@ -1316,14 +1313,17 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   }, [drawOffered, eraseOnly]);
   // The drawings the screen draws, and the eraser may find: in Player
   // Preview, those a player is sent.
-  const drawingsShown = useCallback(
-    () => mapDrawings.drawings.filter((d) => drawingSentTo(isGM && !previewing ? 'GM' : 'PLAYER', d)),
+  const drawingsShown = useMemo(
+    () => drawingsSentTo(mapDrawings.drawings, isGM && !previewing ? 'GM' : 'PLAYER'),
     [mapDrawings.drawings, isGM, previewing],
   );
+  // Neither is made anew with each render: the tool's callbacks follow the drawings alone, and would hold the render (map/mapCallbacks.ts).
+  const hoverAt = useCallback(() => hoverMapPxRef.current, []);
+  const hint = useCallback((message: string) => showToast(message, 'info'), [showToast]);
   const drawTool = useDrawTool({
     kind: drawKind, setKind: setDrawKind, settings: drawLook, mapId: currentMap?.id, gridSize: currentMap?.gridSize ?? 50,
     role: userRole, userId: user?.id, drawnDrawings: drawingsShown, mapControls, markDirty, drawings: mapDrawings,
-    hoverAt: () => hoverMapPxRef.current, hint: (message) => showToast(message, 'info'),
+    hoverAt, hint,
   });
 
   // Paint (map/paint/usePaintSurface.ts): the GM painting the picture of a
@@ -1335,14 +1335,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Save writes over that picture, so they change too, and are named before.
   const campaignMapList = campaign?.maps;
   // A map's night picture counts too: one map's picture may be another's night picture.
-  const mapsSharingPicture = useCallback((mapId: string, address: string | null | undefined) => {
-    const pictureId = extractAssetId(address);
-    const fields = (m: Pick<CampaignMap, 'imageUrl' | 'nightImageUrl'>) =>
-      (['imageUrl', 'nightImageUrl'] as const).filter((f) => extractAssetId(m[f]) === pictureId);
-    return pictureId
-      ? (campaignMapList ?? []).filter((m) => m.id !== mapId && fields(m).length > 0).map((m) => ({ ...m, fields: fields(m) }))
-      : [];
-  }, [campaignMapList]);
+  const mapsSharingPicture = useMemo(() => sharingPicture(campaignMapList), [campaignMapList]);
   const paint = usePaintSurface({
     map: currentMap, picture: shownPicture, pictureKind, pictureFailed: imageError !== null, painted, isGM, mapControls, markDirty,
     campaignId: campaign?.id,
@@ -2591,55 +2584,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * token carries counts, still only those a player could be sent (visible, on
    * the material plane), as a light on a hidden token never shines for one.
    */
-  const ruleFor = useCallback((myTokens: readonly Token[], viewport: Viewport, held: ReadonlyMap<string, Position> | null = null, seesAll = false) => {
-    const globalIllumination = globalLightNow;
-    const inside: InsideFn = (p, poly) => poly.points.length >= 3 && insidePolygon(p, poly);
-    // Lights tokens carry, at their centres. Like sight, a light moves when
-    // its token is put down, unless `held` places it where a hand carries it
-    // (the lighting layer's drag preview). A player holds only
-    // the tokens the server sends; a GM preview holds every token, so only
-    // those the previewed player could be sent bear a light (visible, on
-    // their plane).
-    const pool = isGM ? tokensShownInPreview(tokens, () => true, null, viewport, previewedPlane) : tokens;
-    const bearers = pool.flatMap((t) => (t.light?.enabled === true
-      ? [{ id: t.id, invisible: lightOfHidden(t, sides), light: { ...t.light, id: `carried:${t.id}`, ...tokenCentre({ size: t.size, position: held?.get(t.id) ?? t.position }, viewportFrame(viewport)) } }]
-      : []));
-    const carried: LightSource[] = bearers.map((b) => b.light);
-    const mapLights = spellLights.length > 0 ? [...lightSources.filter((l) => l.enabled), ...spellLights] : lightSources.filter((l) => l.enabled);
-    const candidates = carried.length > 0 ? [...mapLights, ...carried] : mapLights;
-    const all = visionCacheRef.current.compute(myTokens, candidates, wallSegments, viewport, { globalIllumination });
-    const viewers: Viewer[] = myTokens.map((t, i) => ({
-      cx: all.tokenSight[i].cx,
-      cy: all.tokenSight[i].cy,
-      sight: all.tokenSight[i].poly,
-      ...sensesOf(t, viewport.gridSize),
-      selfPx: (Math.max(t.size.width, t.size.height) / 2) * viewport.gridSize,
-    }));
-    // A carried light shines for this viewer only while its bearer is theirs
-    // or in their line of sight (carriedLightCounts): what the server counts.
-    const mine = new Set(myTokens.map((t) => t.id));
-    const keep = candidates.map((l, i) => seesAll || i < mapLights.length
-      || carriedLightCounts(mine.has(bearers[i - mapLights.length].id), l, viewers, inside, bearers[i - mapLights.length].invisible, darknessFn));
-    const enabledLights = carried.length > 0 ? candidates.filter((_, i) => keep[i]) : candidates;
-    const vision = carried.length > 0 ? { ...all, lightVision: all.lightVision.filter((_, i) => keep[i]) } : all;
-    const lits: Lit[] = enabledLights.map((l, i) => ({
-      cx: l.x,
-      cy: l.y,
-      reach: vision.lightVision[i].poly,
-      brightPx: l.brightRadius * viewport.gridSize,
-      dimPx: l.dimRadius * viewport.gridSize,
-    }));
-    // Closed doors lie exactly on a sight polygon's boundary, so each viewer
-    // tests the point nudged 2px toward itself, as the door filter always has.
-    // `invisible`: the point is a creature invisibility hides (hiddenByInvisibility), seen only by the viewers that perceive it (isSeenToken).
-    const canSee = (x: number, y: number, invisible = false) => viewers.some((v) => {
-      const dx = v.cx - x;
-      const dy = v.cy - y;
-      const d = Math.hypot(dx, dy) || 1;
-      return isSeenToken({ x: x + (dx / d) * 2, y: y + (dy / d) * 2 }, invisible, [v], lits, globalIllumination, inside, darknessFn);
-    });
-    return { vision, enabledLights, globalIllumination, canSee, darkness, fog };
-  }, [lightSources, spellLights, wallSegments, globalLightNow, isGM, tokens, sides, previewedPlane, darknessFn, darkness, fog]);
+  const ruleFor = useMemo(
+    () => sightRule({ visionCacheRef, lightSources, spellLights, wallSegments, globalLightNow, isGM, tokens, sides, previewedPlane, darknessFn, darkness, fog }),
+    [lightSources, spellLights, wallSegments, globalLightNow, isGM, tokens, sides, previewedPlane, darknessFn, darkness, fog],
+  );
 
   /**
    * Who is asking which doors the map offers (doorAccess.ts): the viewer's
@@ -2741,7 +2689,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const wholeMapSights = useMemo(() => [wholeMapSight(mapWidthPx, mapHeightPx)], [mapWidthPx, mapHeightPx]);
 
   // What the terrain takes from the map, by what it says: the grey copy below is made again when it changes, and every map.changed is a new map object.
-  const groundLook = useByContent(useMemo(() => (currentMap ? { gridLinesHidden: currentMap.gridLinesHidden, grid: gridLookOf(currentMap), difficultCells: currentMap.difficultCells } : null), [currentMap]));
+  const groundLook = useByContent(useMemo(() => (currentMap ? { mapId: currentMap.id, gridLinesHidden: currentMap.gridLinesHidden, grid: gridLookOf(currentMap), difficultCells: currentMap.difficultCells } : null), [currentMap]));
 
   /**
    * The terrain as this viewer has it, in map pixels: map image, grid and spirit imagery, with what
@@ -3133,7 +3081,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             lastExploredSourceRef.current = { composite: lightingCompositeRef.current, explored };
             // Pixels that cannot be read back cost the report, not the darkness just drawn.
             try {
-              const seen = exploredPartsFromCoverage(lightCoverageOffscreenRef.current, explored, exploredScratchRef);
+              const seen = exploredPartsFromCoverage(lightCoverageOffscreenRef.current, explored, exploredScratchRef, undefined, sightBox(myTokens, rule.vision.tokenSight, viewport));
               // Explored ground is its person's: what they see only through a character they stand in for is not theirs to keep.
               const own = (t: Token) => viewerOwn(t) && t.controlledBy === exploringAs;
               if (seen && tokens.some((t) => viewerOwn(t) && !own(t))) {

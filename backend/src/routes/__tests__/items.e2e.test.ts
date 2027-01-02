@@ -90,7 +90,8 @@ beforeAll(async () => {
   for (const p of [player, otherPlayer]) {
     await prisma.campaignMembership.create({ data: { userId: p.id, campaignId, role: 'PLAYER', characterIds: [] } });
   }
-});
+  // Four sign-ins, the first of them on a machine that has yet to load everything.
+}, 30000);
 
 afterAll(async () => {
   await prisma.itemTemplate.deleteMany({ where: { OR: [{ source: `custom:${tag}` }, { name: { endsWith: run } }] } });
@@ -179,6 +180,23 @@ describe('the item editor\'s structured fields', () => {
     expect(made.body).toMatchObject({ subtype: 'Heavy Armor', armorClass: '18', strengthReq: null, stealthDisadvantage: false });
     expect((await gm.agent.delete(`/api/campaigns/${campaignId}/items/${made.body.id}`)).status).toBe(200);
   });
+});
+
+/** The DM's Library puts the answer into its list instead of reading the whole list again (frontend ItemLibrary.tsx putInList). */
+it('answers a switch with the row as the list then has it, and the description', async () => {
+  // `family` comes from the name alone: no switch changes it, and the page keeps the one it has.
+  const row = async (id: string) => {
+    const { family: _name, ...rest } = ((await gm.agent.get(`/api/campaigns/${campaignId}/items`)).body.items as Array<{ id: string; family?: boolean }>).find((i) => i.id === id)!;
+    return rest;
+  };
+  const made = await gm.agent.post(`/api/campaigns/${campaignId}/items/${ropeId}/override`).send({ hidden: true });
+  expect(made.status).toBe(201);
+  const { description: _text, ...listed } = made.body;
+  expect(listed).toMatchObject({ hidden: true, baseItemId: ropeId });
+  expect(listed).toEqual(expect.objectContaining(await row(made.body.id)));
+  const shown = await gm.agent.put(`/api/campaigns/${campaignId}/items/${made.body.id}`).send({ hidden: false });
+  expect(shown.body).toEqual(expect.objectContaining(await row(made.body.id)));
+  await gm.agent.delete(`/api/campaigns/${campaignId}/items/${made.body.id}`);
 });
 
 describe('a campaign\'s override', () => {

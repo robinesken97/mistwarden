@@ -999,6 +999,14 @@
         "alwaysFrom": {
           "feature": "from choice feature 3211 always",
           "option": "from choice option 3212 always"
+        },
+        "fromPreparing": {
+          "name": "from preparing name 9300",
+          "level": 4,
+          "ritual": true,
+          "concentration": false,
+          "class": "from preparing class 9301",
+          "ability": "cha"
         }
       }
     ],

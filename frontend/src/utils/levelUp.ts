@@ -35,6 +35,7 @@ import {
   type SpellSlotPools,
 } from '@/utils/rules/fifthEdition';
 import { sameName } from './onePerName';
+import { SPELL_SWAPPERS } from '@/utils/rules/classSpells';
 import { classSpellAbility, isSpellOfClass, sheetSpellAbility } from '@/utils/rules/spellAbility';
 import { withStoredTotals } from '@/utils/rules/storedTotals';
 import { abilityScoreBonus, hpMaxPerLevelBonus, sheetModifiers, unarmoredDefenseClass } from '@/utils/rules/effects/evaluate';
@@ -409,16 +410,13 @@ function withoutReplaced(sheet: FifthEditionCharacterData, className: string, ta
   return removed.length ? { sheet: { ...sheet, featuresAndTraits: list.filter((_, i) => !removed.some((r) => r.index === i)) }, removed } : { sheet, removed };
 }
 
-/** The classes that may change one spell they know at each level they gain (SRD 5.1). */
-const REPLACERS: ReadonlySet<string> = new Set(['bard', 'ranger', 'sorcerer', 'warlock']);
-
 /**
  * The spells a level of the class may give up, each with its place in the list: the known ones, never a cantrip,
  * an always prepared one, a feature's or a warlock's Mystic Arcanum (above 5th level). A row without a class is the
  * class's where the rest of the app says so (rules/spellAbility.ts isSpellOfClass).
  */
 export function replaceableSpells(sheet: FifthEditionCharacterData, className: string, classes?: FifthEditionClassLevel[]): Array<{ index: number; spell: FifthEditionSpell }> {
-  if (!REPLACERS.has(className.trim().toLowerCase())) return [];
+  if (!SPELL_SWAPPERS.has(className.trim().toLowerCase())) return [];
   const held = classes ?? sheet.classes ?? [];
   // A class taken now knows nothing yet: a row without a class is another's.
   if (held.length && !held.some((c) => sameName(c.name, className))) return [];

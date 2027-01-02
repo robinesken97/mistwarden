@@ -9,6 +9,7 @@ import type { AreaDamageWhen, AreaElement } from '@/constants/areaLimits';
 import type { SpellArea, SpellSummary } from '@/types/spells';
 import { DAMAGE_TYPES, type DamageType, type FeatureTeleport } from '@/utils/rules/effects/model';
 import type { AbilityKey } from '@/utils/rules/fifthEdition';
+import { spellRank } from '@/utils/rules/classSpells';
 import { joinedLists, joinedSpells } from '@/utils/rules/spellAbility';
 import { materialOf } from '@/utils/rules/spellComponents';
 import { damageParts, readHigherLevel } from './spellDice';
@@ -39,12 +40,10 @@ export const SPELL_SCOPE_LABELS: Record<SpellScopeName, string> = {
 /** A Library source filter's scopes before its imports (LibraryRow's ImportedSourceOptions), on Spells and Creatures. */
 export const FILTER_SCOPES: SpellScopeName[] = ['campaign', 'instance', 'srd'];
 
-const PRECEDENCE: Record<SpellScopeName, number> = { campaign: 0, instance: 1, imported: 2, srd: 3 };
-
 type Resolvable = Pick<SpellSummary, 'name' | 'source' | 'campaignId'> & Partial<Pick<SpellSummary, 'area' | 'element'>>;
 
 const nameKey = (name: string) => String(name ?? '').trim().toLowerCase();
-const rank = (spell: Resolvable) => PRECEDENCE[spellScope(spell)];
+const rank = (spell: Resolvable) => spellRank(spell);
 
 /**
  * The spell a name means, matched in any case and ignoring spaces at
