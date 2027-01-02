@@ -66,6 +66,7 @@ import { setInnateUsed } from '@/utils/innateSpells';
 import { spellTable, tableHint, tableResult } from '@/utils/rules/effects/srdTables';
 import { deathSpellHint } from '@/utils/rules/effects/revival';
 import { useDeathSaves, useSheetShowsDeathSaves } from './useDeathSaves';
+import type { Shown } from '@/utils/shown';
 import { useTokenOf } from './useEscape';
 import { useFeaturePools } from './useFeaturePools';
 import { useDeathActions } from './useDeathActions';
@@ -116,8 +117,8 @@ export interface SheetActionsOptions {
   canEdit: boolean;
   /** The campaign's GM: gives and takes inspiration, and levels up without approval. */
   isGm: boolean;
-  /** False for a sheet kept in a folded or covered panel: the table's notice then shows its death saves. */
-  visible?: boolean;
+  /** Says no for a sheet kept in a folded or covered panel: the table's notice then shows its death saves. */
+  shown?: Shown;
   /** Spends a hit die at the table: the server rolls it and heals (`character.hitdice.spend` with heal); omitted where the sheet cannot roll there. */
   spendHitDie?: (index: number, roll: HitDieRoll) => void | Promise<unknown>;
   /** Off the table (the play page with none joined): the page rolls the die and the spend and healing are a saved change to the sheet. `spendHitDie` wins where given. */
@@ -240,7 +241,7 @@ const saveProblem = (error: unknown, fallback: string) =>
   apiErrorStatus(error) === 409 ? 'The character kept changing meanwhile, so this change was not saved. Try again.'
     : apiErrorMessage(error) ?? (error instanceof Error ? error.message : fallback);
 
-export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, hitDiceBySave, logLine, rollTotal, askTotal, askTyped, rollForetold, rollWithDie, rollForetoldDice, ownsCharacter = false, viewerId, onCharacterChanged, socket, rollContext, rollName, onRoll, visible = true }: SheetActionsOptions): SheetActions {
+export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, hitDiceBySave, logLine, rollTotal, askTotal, askTyped, rollForetold, rollWithDie, rollForetoldDice, ownsCharacter = false, viewerId, onCharacterChanged, socket, rollContext, rollName, onRoll, shown }: SheetActionsOptions): SheetActions {
   // Mistwarden, 2026-12-06: the level-up assistant and undoing the last level-up.
   const [levelUp, setLevelUp] = useState<{ className?: string } | null>(null);
   const [undoOpen, setUndoOpen] = useState(false);
@@ -311,7 +312,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   };
   // Death saves at the table: the turn's prompt worked out from the order, and the outcomes the server says back.
   const deathSaves = useDeathSaves({ socket, characterId: character.id, data: sheetNow, mayRoll: canEdit });
-  useSheetShowsDeathSaves(character.id, visible && !!socket && canEdit);
+  useSheetShowsDeathSaves(character.id, !!socket && canEdit, shown);
 
 
   const keepOwner = (saved: Character) => setCharacter((previous) => ({ ...saved, user: saved.user ?? previous.user }));
@@ -742,7 +743,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // page rolls it in its own log and saves the change itself.
   const concentrationSave = useConcentrationSave({
     // With real dice the save is the player's own roll: typed, saved with the sheet, never rolled by itself.
-    socket: askTotal ? null : socket, characterId: character.id, concentration: sheetNow.concentration, mayRoll: canEdit, ownsCharacter: ownsCharacter && visible, mode: askTotal ? 'suggest' : concentrationRule, rollMode, rollContext,
+    socket: askTotal ? null : socket, characterId: character.id, concentration: sheetNow.concentration, mayRoll: canEdit, ownsCharacter: !!ownsCharacter, shown, mode: askTotal ? 'suggest' : concentrationRule, rollMode, rollContext,
     local: {
       roll: (rollTotal || askTotal) && (async (save) => {
         const inMode = concentrationSaveRoll(sheetNow, rollMode, character.gameSystem, { automation, rules });

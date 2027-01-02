@@ -126,7 +126,7 @@ function roomFoot(): number {
 const roomBox = (): RoomBox => ({ x: GAP, y: GAP, width: window.innerWidth - 2 * GAP, height: roomFoot() - 2 * GAP });
 const asBox = (el: Element): RoomBox => { const { left, top, width, height } = el.getBoundingClientRect(); return { x: left, y: top, width, height }; };
 // Of two inside one another the outer: what a sheet holds runs on under its edge.
-const drawn = (selector: string, but?: Element | null) => Array.from(document.querySelectorAll(selector)).filter((el) => !(but && el.contains(but)) && !el.parentElement?.closest(selector) && getComputedStyle(el).visibility !== 'hidden').map(asBox).filter((b) => b.width > 0 && b.height > 0);
+const drawn = (selector: string, but?: Element | null) => Array.from(document.querySelectorAll(selector)).filter((el) => !(but && el.contains(but)) && !el.parentElement?.closest(selector) && !el.closest('.panel-away') && getComputedStyle(el).visibility !== 'hidden').map(asBox).filter((b) => b.width > 0 && b.height > 0);
 
 /**
  * What the card stands clear of, by level (cardPlace.ts): all of it and the table's other cards; the target with its panel, what

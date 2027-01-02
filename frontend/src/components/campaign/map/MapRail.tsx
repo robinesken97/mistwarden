@@ -17,8 +17,10 @@ import { ChevronUp, X, type LucideIcon } from 'lucide-react';
 import { TABLE_CARD } from '@/constants/layout';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { cn } from '@/utils/cn';
+import { useTableChrome } from '@/stores/tableChromeStore';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { useDismiss } from '../TopBarMenu';
+import { useShowsFirst } from '@/hooks/useAfterPaint';
 import { still, UNFOLD_MS } from '../../ui/Unfold';
 
 /** How long a finger holds a cell before its name shows. */
@@ -52,7 +54,7 @@ export interface RailCellProps {
   children?: ReactNode;
 }
 
-export function RailCell({ label, icon: Icon, onClick, shortcut, pressed, expanded, quiet, disabled, tour, buttonRef, iconClassName, onNameHeld, children }: RailCellProps) {
+export function RailCell({ label, icon: Icon, onClick, shortcut, pressed: isPressed, expanded: isExpanded, quiet, disabled, tour, buttonRef, iconClassName, onNameHeld, children }: RailCellProps) {
   const [named, setNamed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const held = useRef(false);
@@ -69,6 +71,11 @@ export function RailCell({ label, icon: Icon, onClick, shortcut, pressed, expand
     clear();
     timer.current = setTimeout(() => setNamed(false), ms);
   };
+  // A tool's own cell shows the press at once; the tool, which draws the map's whole component, comes right after that frame.
+  const turns = isPressed !== undefined || (isExpanded !== undefined && !quiet);
+  const [turned, press] = useShowsFirst(false);
+  const pressed = turned ? isPressed !== undefined ? !isPressed : undefined : isPressed;
+  const expanded = turned ? isExpanded !== undefined ? !isExpanded : undefined : isExpanded;
   const opened = expanded === true && !quiet;
   const on = pressed === true || opened;
 
@@ -89,7 +96,8 @@ export function RailCell({ label, icon: Icon, onClick, shortcut, pressed, expand
           // A press held up to the name does nothing else.
           if (held.current) { held.current = false; return; }
           setNamed(false);
-          onClick();
+          if (turns) press(true, onClick);
+          else onClick();
         }}
         onPointerEnter={(e) => { if (e.pointerType === 'mouse') showLater(400); }}
         onPointerLeave={(e) => { if (e.pointerType === 'mouse') { clear(); setNamed(false); } }}
@@ -184,6 +192,12 @@ export function useRailSlide<K extends string>(open: K | null): { leaving: K | n
 export function RailSlide({ leaving, fresh, from, children }: { leaving: boolean; fresh: boolean; from: 'rail' | 'below'; children: ReactNode }) {
   const last = useRef(children);
   if (!leaving) last.current = children;
+  // For what goes by it elsewhere on the page (App, TableNoticeHost): a `:has()` would search the whole page at every change.
+  useLayoutEffect(() => {
+    if (leaving) return;
+    document.body.toggleAttribute('data-rail-card', true);
+    return () => { document.body.removeAttribute('data-rail-card'); };
+  }, [leaving]);
   return (
     <div
       data-rail-slide={leaving ? 'out' : 'in'}
@@ -201,7 +215,7 @@ export function RailSlide({ leaving, fresh, from, children }: { leaving: boolean
   );
 }
 
-/** The hint on a touch screen, left of the rail's top, on the first three visits. */
+/** The hint on a touch screen, left of the rail's top, on the first three visits. It waits while a table card is up, which may reach over its place. */
 export function useRailHint(coarse: boolean) {
   const [visits] = useState(() => Number(optionalStorage.getItem(RAIL_HINT_KEY)) || 0);
   const [closed, setClosed] = useState(false);
@@ -223,6 +237,8 @@ export function useRailHint(coarse: boolean) {
 
 /** Names the rail on a touch screen; away while the tour speaks, whose ring would run through it. */
 export function RailHint({ onDismiss }: { onDismiss: () => void }) {
+  const covered = useTableChrome((st) => st.waiting > 0 || st.stripRoom > 0);
+  if (covered) return null;
   return (
     <div className="absolute right-[calc(100%+8px)] top-0 z-30 flex h-11 [body:has([data-tour-card])_&]:hidden items-center gap-2 whitespace-nowrap rounded-full border border-brand bg-surface/95 pl-4 text-sm font-medium text-brand-ink shadow-lg">
       Press and hold for names.

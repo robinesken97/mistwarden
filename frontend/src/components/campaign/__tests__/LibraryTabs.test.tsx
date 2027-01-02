@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import LibraryTabs from '../LibraryTabs';
-import { useTableChrome } from '@/stores/tableChromeStore';
+import { closeLibrary, openLibrary, useTableChrome } from '@/stores/tableChromeStore';
 
 const names = (list: HTMLElement) => within(list).getAllByRole('tab').map((t) => t.textContent);
 const chosen = (list: HTMLElement) => within(list).getAllByRole('tab').filter((t) => t.getAttribute('aria-selected') === 'true').map((t) => t.textContent);
@@ -54,5 +54,20 @@ describe('the Library tab’s sub-tabs', () => {
     expect(screen.queryByRole('tablist', { name: 'Tokens' })).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Options' }));
     expect(useTableChrome.getState()).toMatchObject({ library: 'options', libraryTab: 'options' });
+  });
+
+  it('keep the focus on the pressed tab as its panel brings a row of its own, and take it nowhere once the Library was closed in between', () => {
+    const creatures = () => screen.getByRole('tab', { name: 'Creatures' });
+    const first = render(<LibraryTabs isGM />);
+    fireEvent.click(creatures());
+    first.unmount();
+    const second = render(<LibraryTabs isGM />);
+    expect(creatures()).toHaveFocus();
+    fireEvent.click(screen.getByRole('tab', { name: 'Tokens' }));
+    second.unmount();
+    act(() => closeLibrary());
+    act(() => openLibrary('tokens'));
+    render(<LibraryTabs isGM />);
+    expect(document.body).toHaveFocus();
   });
 });

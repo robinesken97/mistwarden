@@ -78,8 +78,8 @@ export type EncounterStartAck = {
   failed: Array<{ step: 'show' | 'add' | 'surprise' | 'ask' | 'roll'; tokenIds: string[]; error: string }>;
 } | Refused;
 
-/** `initiative.ask`, to each player: their own creatures that still have to roll, the whole list each time; empty closes the card. Answered with `initiative.roll`. */
-export interface InitiativeAskEvent { tokens: Array<{ tokenId: string; mapId: string }> }
+/** `initiative.ask`, to each player: their own creatures that still have to roll, the whole list each time; empty closes the card. `bonus`: what is added to its d20, left out where nothing is rolled. Answered with `initiative.roll`. */
+export interface InitiativeAskEvent { tokens: Array<{ tokenId: string; mapId: string; bonus?: number }> }
 /** `initiative.missing`, to the DM: everyone asked who has not rolled. `userIds`: who may roll for it; empty where nobody can now. */
 export interface InitiativeMissingEvent { tokens: Array<{ tokenId: string; mapId: string; name: string; userIds: string[] }> }
 /** `initiative.ask.all`, sent with `{}`. `unasked`: without a value and nobody to ask, the DM's to roll. */

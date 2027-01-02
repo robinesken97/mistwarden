@@ -728,7 +728,7 @@ export const pageDom: TourDom = {
   shown: (el) => {
     const box = el.getBoundingClientRect();
     if (box.width === 0 || box.height === 0) return false;
-    if (getComputedStyle(el).visibility === 'hidden' || el.closest('[inert]')) return false;
+    if (getComputedStyle(el).visibility === 'hidden' || el.closest('.panel-away') || el.closest('[inert]')) return false;
     // The middle of the part on screen: a group taller than a short screen still counts.
     const [left, right] = [Math.max(box.left, 0), Math.min(box.right, window.innerWidth)];
     const [top, bottom] = [Math.max(box.top, 0), Math.min(box.bottom, window.innerHeight)];
@@ -744,7 +744,7 @@ export const pageDom: TourDom = {
   press: (el) => (el as HTMLElement).click(),
   scrollIn: (el, press) => {
     const box = el.getBoundingClientRect();
-    if (box.width === 0 || getComputedStyle(el).visibility === 'hidden' || el.closest('[inert]')) return false;
+    if (box.width === 0 || getComputedStyle(el).visibility === 'hidden' || el.closest('.panel-away') || el.closest('[inert]')) return false;
     // Clear of the fade over a scrolling list's edge too.
     const { style } = el as HTMLElement;
     const was = style.scrollMarginBlock;

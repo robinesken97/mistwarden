@@ -266,6 +266,13 @@ describe('the automation', () => {
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { automation: { ...AUTOMATION_DEFAULTS, dice: 'table' } }));
   });
 
+  it('switches the encounters in sight off, in a 5E campaign alone', async () => {
+    show([SRD]);
+    expect(within(group('Encounters')).getByRole('radio', { name: 'Suggest' })).toBeChecked();
+    fireEvent.click(within(group('Encounters')).getByRole('radio', { name: 'By hand' }));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { automation: { ...AUTOMATION_DEFAULTS, encounters: 'off' } }));
+  });
+
   it('offers a player\'s results at once, waiting for the DM unless chosen', async () => {
     show([SRD], { automation: AUTOMATION_PRESETS.digital });
     expect(within(group('Player results')).getByRole('radio', { name: 'Wait for the DM' })).toBeChecked();
