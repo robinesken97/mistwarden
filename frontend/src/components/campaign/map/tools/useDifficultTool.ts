@@ -9,7 +9,7 @@
 // the echo of its own save: it carries the save's operation id, and applying
 // it would put an older list over a stroke made since. Saves go one at a
 // time, so the server ends on the last list sent.
-// Square grids only. Escape puts the paint away.
+// On a hex map it paints hexes. Escape puts the paint away.
 // ============================================
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -18,7 +18,9 @@ import type { CampaignMap } from '@/types';
 import type { DifficultCellsUpdatedEvent, GridCell } from '@/types/movement';
 import mapService from '@/services/map.service';
 import { cellKey } from '@/utils/movementCost';
+import { cellOnMap } from '@/utils/tokenCentre';
 import { apiErrorMessage } from '@/utils/errors';
+import { gridFrame } from '../layers/types';
 import type { MapTool, PointerAt } from './types';
 
 interface UseDifficultToolArgs {
@@ -48,7 +50,6 @@ export function useDifficultTool({ isGM, shown, campaignId, map, updateMap, onRe
   const [painting, setPainting] = useState(false);
   // The press under way: whether it marks or clears, and the list before it, to put back if refused.
   const stroke = useRef<{ mapId: string; add: boolean; before: GridCell[]; cells: GridCell[] } | null>(null);
-  const square = map ? (map.gridType ?? 'square') === 'square' : false;
   const mapId = map?.id;
   const ownEdits = useRef(createOwnEdits());
   const saves = useRef<Promise<void>>(Promise.resolve());
@@ -70,7 +71,7 @@ export function useDifficultTool({ isGM, shown, campaignId, map, updateMap, onRe
   const cellAt = (at: PointerAt): GridCell | null => {
     if (!map) return null;
     const cell = { x: Math.floor(at.gridCoords.x), y: Math.floor(at.gridCoords.y) };
-    return cell.x < 0 || cell.y < 0 || cell.x >= map.width || cell.y >= map.height ? null : cell;
+    return cellOnMap(cell, gridFrame(map)) ? cell : null;
   };
   const show = useCallback((id: string, cells: GridCell[]) => updateMap(id, (latest) => ({ ...latest, difficultCells: cells })), [updateMap]);
 
@@ -88,13 +89,14 @@ export function useDifficultTool({ isGM, shown, campaignId, map, updateMap, onRe
     await saves.current;
   };
 
-  const on = painting && shown && isGM && square;
+  const on = painting && shown && isGM && !!map;
   const tool: MapTool = {
     down(at) {
       if (!on || !map) return false;
       const cell = cellAt(at);
       if (!cell) return true;
-      const before = map.difficultCells ?? [];
+      // A map that was painted on squares before it had hexes may hold some off the map, which the server refuses.
+      const before = (map.difficultCells ?? []).filter((c) => cellOnMap(c, gridFrame(map)));
       const add = !before.some((c) => cellKey(c) === cellKey(cell));
       const cells = paintCell(before, cell, add);
       stroke.current = { mapId: map.id, add, before, cells };
@@ -136,5 +138,5 @@ export function useDifficultTool({ isGM, shown, campaignId, map, updateMap, onRe
     void save(map.id, before, []);
   };
 
-  return { tool, painting: on, offered: isGM && square, setPainting, clearAll, count: map?.difficultCells?.length ?? 0 };
+  return { tool, painting: on, offered: isGM && !!map, setPainting, clearAll, count: map?.difficultCells?.length ?? 0 };
 }

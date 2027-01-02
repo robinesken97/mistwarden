@@ -213,8 +213,8 @@ describe('what the server holds for a client that does not read', () => {
     const count = Math.ceil((2 * MAX_QUEUED_BYTES) / chunk.length);
     for (let i = 0; i < count; i += 1) {
       socket.emit('probe-reply', chunk);
-      // A reader keeps up with a sender that waits for the network.
-      if (i % 8 === 7) await sleep(5);
+      // A sender that waits for its reader, however slow the machine: twice what may wait goes through, and never much of it at once.
+      if (i % 8 === 7) await settle(() => received.length > i, 20000);
     }
     await settle(() => received.length >= count, 20000);
     expect(received).toHaveLength(count);

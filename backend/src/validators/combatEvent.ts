@@ -98,7 +98,8 @@ const turnFields = { requestId: id.optional(), spend: z.boolean().optional(), ca
 const attackTurnFields = { ...turnFields, bonus: z.enum(BONUS_ATTACKS).optional(), haste: z.literal(true).optional(), feature: name.optional() };
 export interface TurnFields { requestId?: string; spend?: boolean; castFrom?: CastFrom; anyway?: true; beyondRange?: true; goesOn?: { slot?: 'action' | 'bonus' }; bonus?: (typeof BONUS_ATTACKS)[number]; haste?: true; feature?: string | { index: number; name: string } }
 
-const CombatAttackRequestSchema = z.object({
+/** An attack's fields; services/structures.ts takes them for one on a door or a wall piece. */
+export const combatAttackFields = z.object({
   kind: z.literal('attack'),
   ...attackTurnFields,
   mapId: id,
@@ -122,7 +123,8 @@ const CombatAttackRequestSchema = z.object({
   groupId: id.optional(),
   breakdown: breakdown.optional(),
   secret: z.boolean().optional(),
-}).strict()
+}).strict();
+const CombatAttackRequestSchema = combatAttackFields
   .refine((r) => !r.typed || /^\s*\d*d20(?!\d)/i.test(r.roll.expression), { error: 'A typed d20 is for a roll that starts with a d20' });
 
 const coordinate = z.number().finite().min(-1_000_000).max(1_000_000);
@@ -411,6 +413,7 @@ export const CombatEventSchema = z.object({
   redirect: z.object({ request: z.unknown(), by: z.object({ userId: id, role: z.enum(['GM', 'PLAYER']) }).strict() }).strict().optional(),
   redirected: z.literal(true).optional(),
   flask: z.enum(THROWN_FLASKS).optional(),
+  siege: z.literal(true).optional(),
   melee: z.literal(true).optional(),
   attackKind: z.enum(REACTION_ATTACKS).optional(),
   opportunity: z.literal(true).optional(),

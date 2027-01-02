@@ -206,7 +206,7 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
         <>
           <Row lead={<TokenSymbolAvatar token={{ name: encounter.name, icon: encounter.icon ?? null, characterId: null }} type={TokenType.NPC} disposition={TokenDisposition.HOSTILE} className="size-10" />}
             title={encounter.name} line={encounter.fought ? facts('Fought', later) : facts(encounter.table, `Rolled ${encounter.roll}`, later)} />
-          {wayOn}
+          {!chooses && wayOn}
         </>
       ), (
         <>
@@ -220,6 +220,8 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
             {scenes.map((m) => <option key={m.id} value={m.id} data-hint={m.id === journey?.lastSceneId ? 'Last used' : undefined}>{m.name}</option>)}
             {templates.length > 0 && <optgroup label="New from a template">{templates.map((m) => <option key={m.id} value={`${TEMPLATE}${m.id}`}>{m.name}</option>)}</optgroup>}
           </Select>
+          {/* After what the fight needs: a phone cuts the card here. */}
+          <BlockRows ruleFirst>{wayOn}</BlockRows>
         </>
       ));
     }

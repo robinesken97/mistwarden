@@ -70,6 +70,7 @@ import { INCAPACITATING } from '../utils/creatureState';
 import { tokenPublicName } from '../utils/tokenDisplayName';
 import { readEffects, type OpportunityRule } from '../utils/rules/effects/model';
 import { wieldedWith } from '../utils/rules/effects/reactions';
+import { inChaseTogether } from './chaseState';
 import { attackerModifiers } from './hitFollowUps';
 import { longerReach, rowWeaponStats, srdWeaponByName } from '../utils/rules/effects/attacks';
 import { tokenDistanceFt, type ContextMap } from '../utils/rules/targetContext';
@@ -121,6 +122,8 @@ export interface ReactionOffer {
   /** An event card's: the combat event it answers, and the reactions the creature can take. An opportunity attack lists `options` only where a feature gives it another. */
   eventId?: string;
   options?: ReactionChoice[];
+  /** Using it costs no reaction, whichever option is taken: the card says so. */
+  free?: true;
 }
 
 /** One reaction an event card offers: its key, its name, and a spell's slot levels left (lowest first). */
@@ -669,6 +672,11 @@ export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedE
     foes.push(...entered.filter((e) => seen.has(e.foe.id)).map((e) => ({ ...e, verb: 'enters', at: stops[stop] })));
   }
   foes = foes.filter(({ foe }) => !disengaged || does(foe.id, 'ignoreDisengage'));
+  // Nobody who runs in a chase stops for one on another in it (services/chase.ts), but by the campaign's word.
+  if (foes.length > 0 && !tableRulesOf(rules).chaseOpportunityAttacks) {
+    const together = await inChaseTogether(event.campaignId);
+    foes = foes.filter(({ foe }) => !together(mover, foe));
+  }
   const struck = foes.length > 0 && moverEntry ? economyOf(moverEntry).struck ?? [] : [];
   if (struck.length > 0 && (await opportunityRules(event.campaignId, mover)).some((r) => r.do === 'notFromAttacked')) foes = foes.filter(({ foe }) => !struck.includes(foe.id));
   const barred = await reactionsBarred(event.campaignId, foes.map((f) => f.foe));

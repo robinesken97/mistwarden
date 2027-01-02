@@ -25,7 +25,8 @@ describe('the tapped area card', () => {
     const text = (area: AreaCardProps['area']) => render(<p>{areaFactParts(area)}</p>).container.textContent;
     expect(text(SPHERE)).toBe('5 ft2d6');
     expect(text({ ...SPHERE, shape: 'line', sizeFt: 60, widthFt: null, damage: null, damageType: null, audience: 'GM' })).toBe('60 ft × 5 ftFireDM only');
-    expect(text({ ...SPHERE, element: 'none', damage: '3d8', damageType: 'radiant' })).toBe('5 ft3d8None');
+    expect(text({ ...SPHERE, element: 'none', damage: '3d8', damageType: 'radiant' })).toBe('5 ft3d8');
+    expect(areaTitle({ label: null, shape: 'sphere', element: 'none' })).toBe('Circle');
     card();
     expect(document.body.textContent).not.toContain('·');
   });

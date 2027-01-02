@@ -88,4 +88,11 @@ describe('the Teleport card', () => {
     // A large creature's far square still touches.
     expect(nextTo(at(2, 4), at(3, 2, 2))).toBe(true);
   });
+
+  it('counts hexes on a hex map, and says so', () => {
+    const hex = { width: 20, height: 20, gridSize: 50, gridType: 'hexPointy', gridOffsetX: 0, gridOffsetY: 0 };
+    const plan = planMovePath({ x: 2, y: 5 }, { x: 2, y: 11 }, { ...rules([]), hex }, 0, null);
+    expect(plan.steps).toHaveLength(6);
+    expect(planTips(plan).end.text).toBe('30 ft  (6 hex)');
+  });
 });

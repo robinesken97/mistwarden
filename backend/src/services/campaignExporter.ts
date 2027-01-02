@@ -38,6 +38,7 @@ import { lightsOfEffects } from './stateLights';
 import { libraryChoicesForArchive } from './librarySources';
 import { MAX_TABLES } from '../validators/randomTables';
 import { withoutSizes } from './effectSize';
+import { withoutAway } from './planes';
 import { backFromCreature } from './creatureCombat';
 
 // ── Exported types ──────────────────────────────────────────────────────────
@@ -219,8 +220,8 @@ export async function prepareCampaignExport(
     select: { title: true, content: true, kind: true, shared: true, folder: true, sortIndex: true, createdAt: true, updatedAt: true },
   });
 
-  // Every scene's tokens. As themselves: effects are not exported, so neither is a form or a size they gave.
-  const stored = includeTokens ? campaign.maps.map((map) => readTokens(map.tokens)) : [];
+  // Every scene's tokens. As themselves: effects are not exported, so neither is a form, a size or another plane they gave.
+  const stored = includeTokens ? campaign.maps.map((map) => withoutAway(readTokens(map.tokens))) : [];
   const unsized = await withoutSizes(prisma, campaignId, stored.flat());
   const tokensOf = stored.map((list, i) => list.reduce((own, t) => backFromCreature(own, t.id, campaign.maps[i]), unsized.splice(0, list.length)));
   const trackIds = includeAudio ? [...atmosphereTrackIds(campaign.vibeSettings), ...campaign.playlists.flatMap((p) => p.tracks.map((t) => t.assetId))] : [];
@@ -376,6 +377,8 @@ export async function prepareCampaignExport(
       showHpBar: template.showHpBar,
       statBlock: template.statBlock,
       sightRadius: template.sightRadius,
+      object: template.object,
+      siege: template.siege,
     });
   }
 
@@ -561,6 +564,8 @@ export async function prepareCampaignExport(
     noteFolderOrder,
     // A table is named by its id in tables/tables.json.
     eventPrompts: campaign.eventPrompts,
+    // A chase stays at the table it runs at.
+    chase: null,
     // Which books of the server's library it uses, and the DM only entries its players are shown, by name.
     library: await libraryChoicesForArchive(campaignId),
     // Tracks name their asset by id, as the periods do; the importer points them at its copies.

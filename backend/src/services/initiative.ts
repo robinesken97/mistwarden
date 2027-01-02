@@ -43,6 +43,8 @@ import { readEffects } from '../utils/rules/effects/model';
 import { collectSheetFeatures } from '../utils/featureEntries';
 import { sheetWithoutHiddenConditions } from '../utils/sheetConditions';
 import logger from '../utils/logger';
+// A cycle (planes.ts imports this file), used at call time only.
+import { endBlinks } from './planes';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { formOfToken } from '../utils/creatureState';
 import { withMapsLocked } from '../utils/mapTokens';
@@ -90,6 +92,8 @@ import { promptDeathSave } from './deathSavePrompt';
 import { onTurnChange } from './effectClock';
 import { byHand, type PassedBy } from './idleTurn';
 import { settleAfterFight } from './heldSpells';
+// A cycle (chase.ts passes the turn here), used at call time only.
+import { chaseFollowsFight } from './chase';
 import { nightAfterFight, sleepersIntoFight } from './nightWatch';
 import { clearPace } from './travelPace';
 import { dropFlurryMarks, onFeatureCombatStart, onFeatureInitiative } from './featureTurn';
@@ -563,6 +567,7 @@ export async function removeCombatant(io: Server, actor: InitiativeActor, data: 
   if (next) await settleAfterFight(actor.campaignId, before.combatants.filter((c) => c.tokenId === tokenId));
   // The last one left: the fight is over.
   if (before.active && next && !next.active) await nightAfterFight(actor.campaignId, before.round);
+  await chaseFollowsFight(io, actor.campaignId);
   return { ok: true, removed: next !== null };
 }
 
@@ -1344,6 +1349,7 @@ async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Pro
   if (!quiet && !goesOn) await promptSurprise(io, actor.campaignId);
   // Owed from a turn passed over: Next Round passes the next turn at once, and that pass sends the order with it.
   if (!goesOn) await promptDeathSave(io, actor.campaignId, quiet);
+  await chaseFollowsFight(io, actor.campaignId);
   logger.debug('initiative.next', { round: state.round, current: state.currentTokenId, campaignId: actor.campaignId });
   return { ok: true, advanced: true };
 }
@@ -1392,6 +1398,7 @@ export async function previousTurn(io: Server, actor: InitiativeActor, data: { t
   setCombatState(actor.campaignId, state);
   await broadcastInitiativeState(io, actor.campaignId);
   await bestEffort('areas.crossings', () => dropStaleCrossings(io, actor.campaignId));
+  await chaseFollowsFight(io, actor.campaignId);
   logger.debug('initiative.previous', { round: state.round, current: state.currentTokenId, campaignId: actor.campaignId });
   return { ok: true, advanced: true };
 }
@@ -1483,6 +1490,7 @@ export async function endCombat(io: Server, actor: InitiativeActor, data: Initia
   clearCombatState(actor.campaignId);
   // An order that never started is only called off: who sneaked up is still sneaking when they meet again.
   if (active) await bestEffort('stealth.end', () => endAllStealth(actor.campaignId));
+  if (active) await endBlinks(io, actor.campaignId);
   await forgetEncounters(io, actor.campaignId, 'ended');
   await dropFlurryMarks(actor.campaignId, combatants);
   // The turn's open crossing cards go with the fight (services/areaTriggers.ts).
@@ -1490,6 +1498,7 @@ export async function endCombat(io: Server, actor: InitiativeActor, data: Initia
   await broadcastInitiativeState(io, actor.campaignId);
   await settleAfterFight(actor.campaignId, combatants);
   if (active) await nightAfterFight(actor.campaignId, round);
+  await chaseFollowsFight(io, actor.campaignId);
   logger.info('initiative.end', { campaignId: actor.campaignId });
   return { ok: true };
 }

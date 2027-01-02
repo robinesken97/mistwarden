@@ -117,7 +117,8 @@ export function useDoorTool({
       if (at.via === 'drag' || wallMode || fogMode || lightMode || tokenTakesClick(at)) return false;
       const door = doorAt(at.mapPx);
       if (!door) return false;
-      if (door.type === 'door-locked') {
+      // A locked one, and a broken one, which a press never mends by the way.
+      if (door.type === 'door-locked' || door.broken) {
         openMenu(door, at.e.clientX, at.e.clientY);
         return true;
       }

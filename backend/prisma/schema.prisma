@@ -264,6 +264,10 @@ model Campaign {
   // pace of the last travel and a long rest broken off. Omitted from every read: the DM's alone.
   beforeFight Json?
 
+  // Mistwarden, 2027-01-02: the chase that runs, whole, with the steps that can be taken back
+  // (services/chaseState.ts). Omitted from every read: it holds hidden creatures and the DM's notes.
+  chase Json?
+
   // Drawing Settings
   // Players may draw on the map while the session is live; the GM always may.
   playersMayDraw Boolean @default(true)
@@ -1442,9 +1446,9 @@ model AppliedChange {
   event      CombatEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
   /// The event's target (a token id) it came of; null where it came of the event as a whole
   targetId   String?
-  /// What it wrote: `sheet`, `token`, `effect`, `area`, `hitPoints` or `reaction`; `ranOn` names what it set off and did not write itself
+  /// What it wrote: `sheet`, `token`, `effect`, `area`, `hitPoints`, `reaction` or `wall`; `ranOn` names what it set off and did not write itself
   kind       String
-  /// The id of the sheet, token, effect or area; the event's for `ranOn`
+  /// The id of the sheet, token, effect, area or wall; the event's for `ranOn`
   rowId      String
   mapId      String?
   /// services/appliedChanges.ts Change
@@ -1834,6 +1838,9 @@ model TokenTemplate {
   showHpBar   Boolean @default(false)
   statBlock   Json? // NpcStatBlock or null
   sightRadius Float? // For dynamic lighting (grid squares)
+  /// What an object is made of (utils/rules/worldRules.ts TokenObject), and the siege weapon it is (utils/rules/siegeWeapons.ts TokenSiege); null for neither
+  object      Json?
+  siege       Json?
 
   // Ownership
   createdById String?

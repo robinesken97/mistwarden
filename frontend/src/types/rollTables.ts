@@ -3,7 +3,7 @@
 // services/libraryTables.ts, validators/loot.ts). The DM only.
 import type { TableRollResult } from './tableCards';
 import type { CreatureRef } from './effects';
-import type { DamageType, EffectCondition, Modifier } from '@/utils/rules/effects/model';
+import type { AbilityKey, DamageType, EffectCondition, Modifier } from '@/utils/rules/effects/model';
 
 export type Coin = 'cp' | 'sp' | 'ep' | 'gp' | 'pp';
 export interface TableRef { source: string; key: string }
@@ -23,8 +23,12 @@ export interface TableRow extends Further {
     damage?: Array<{ dice: Amount; type?: DamageType }>;
     healing?: Array<{ dice: Amount }>;
     effects?: TableEffect[];
+    hindrance?: Hindrance;
   };
 }
+
+/** What is in the way in a chase: the check or save that gets past it, and the feet a failure costs; the row's damage and effects are then a failure's too. */
+export interface Hindrance { check?: ({ kind: 'ability' | 'save'; ability: AbilityKey } | { kind: 'skill'; skill: string }) & { dc: number }; feet?: number }
 
 /** An effect in a row's own words. Without `rounds` it lasts until the DM ends it. */
 export interface TableEffect { name: string; conditions?: EffectCondition[]; modifiers?: Modifier[]; rounds?: number }
@@ -54,6 +58,7 @@ export interface TableRoll extends TableRollResult {
       damage?: RolledDamage[];
       healing?: number;
       effects?: TableEffect[];
+      hindrance?: Hindrance;
     };
   }>;
   coins?: Partial<Record<Coin, number>>;

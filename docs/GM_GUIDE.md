@@ -125,7 +125,7 @@ A link such as "Automation, Opportunity attacks" in a note at the table opens th
 - **Player results**, under **Before the first session**: when a player's attack, spell or feature takes effect. The presets of **How you play** leave it as you set it.
   - With **Wait for the DM**, set in every campaign until you change it, you press **Apply** on the card.
   - With **Apply at once** the damage, the healing and the effects go on by themselves, after every reaction has been asked and answered. A spell that needs concentration goes on once the caster's sheet holds it. Nothing goes on by itself while **Effects on others** or **Attack and damage** is on **By hand**.
-  - Either way you can take a result back. Once it is applied, a button at the foot of the map says **Undo** and its name; open it and press **Undo** for all, or the arrow beside one creature. **Apply again** puts it back on. The last five results of the hour keep their card until you press **Done**, and it does not matter which of two hits you take back first. What somebody changed since stays as it is: the card names the value, and **Undo that too** takes that back as well. Where the app cannot know the right number, because the creature has changed shape since, for example, nothing changes and a message says what to set by hand.
+  - Either way you can take a result back. Once it is applied, a button at the foot of the map says **Undo** and its name; open it and press **Undo** for all, or the arrow beside one creature. **Apply again** puts it back on. The last five results of the hour keep their card until you press **Done**, and it does not matter which of two hits you take back first. A creature that Etherealness took away comes back where its token stands now, or on the nearest free square, not where it was at the cast. What somebody changed since stays as it is: the card names the value, and **Undo that too** takes that back as well. Where the app cannot know the right number, because the creature has changed shape since, for example, nothing changes and a message says what to set by hand.
   - A rest or a potion counts for the hit points it gave. At full hit points that is none, and the app counts as if there had been no rest: if you take back healing from before it, check the hit points.
   - What the app cannot decide still waits for you: a creature without an Armor Class or a saving throw, defenses it cannot read, the player's own word on what the creature is (Divine Smite), a spell you judge (Heat Metal), one that harms without a save or an attack (Sleep), one the library has no entry for, a new form, and any target the player does not see.
   - So does a spell that names whom it works on where the target is not known to be such a creature, as Hold Person on a beast or on a creature without a type in its stat block. A spell that is not the SRD's always waits where its text names a creature type.
@@ -422,6 +422,7 @@ Under **Grid** in Create scene and Edit scene, **Grid type** picks **Squares**, 
 - A token stands on one hex, whatever its size; a large creature is drawn around that hex's centre. A hex counts as on the map when its centre lies inside the picture. When you switch the grid type, or change the grid size or offset, every token moves to the cell nearest where it stood on the picture, and a rider stays on its mount. A token can land up to about half a cell away, and switching to hexes and back can leave it one square off where it started. A token whose hex is no longer on the map after a change of width or height moves to the nearest one.
 - The ruler and a carried token's readout count hexes, each step to a neighbour one, times the **Grid scale**; **Diagonal movement** is hidden, since hexes have no diagonals.
 - The arrow keys move a selected token to a neighbouring hex: Left and Right along the row (on flat-topped hexes, across the columns), Up and Down to the hex above or below, which on pointy hexes falls half a hex left and right by turns, so a run of presses keeps to its column.
+- Moving, cover and flanking count as on squares. Difficult terrain, painted hex by hex in the **Terrain** tab or made by a spell, costs double, and a move takes the cheapest way round it and round other creatures. **Cover** is traced to the six corners of the target's hex: one to three blocked lines give half cover, four or five three-quarters, six total. **Flanking** needs the ally on the hex directly opposite. Flaming Sphere and Moonbeam are moved from hex to hex. A push is still moved by hand, and **Facing** counts on squares only.
 - What stays square: fog of war (one square cell per grid square, as before), area templates, which are placed freely rather than snapped, and wall snapping, which is off on hexes. **Grid detected** looks for squares only, so it is not offered while a hex type is chosen. A hex map cannot be exported as a Universal VTT file, since the format has square grids only. An imported file always makes a square map.
 
 **Grid offset (px)**, on square and hex maps alike, moves the whole grid by that many map pixels from the picture's top-left corner, to line it up with a grid printed on the picture that starts inside a border. On a square map, fog squares move with the grid. Applying a **Grid detected** suggestion sets the offset it found as well as the size, and keeps a size between whole pixels (70.4, say) rather than rounding it. The offset is exact when the picture is a whole number of squares wide and high. Otherwise the picture is stretched a little differently each way and the lines can drift by up to half a square at the far edge.
@@ -1868,6 +1869,25 @@ The active combatant is highlighted in two places, for everyone at the table:
 
 The ring uses a gold band edged in black so it stays visible over any map image, light or dark. It follows the normal visibility rules: if a token is hidden from players or sitting in unexplored fog, players see no ring — so an ambusher waiting in the dark stays secret even when their turn comes around. You'll still see the ring on your own screen.
 
+### What a Failed Save Leaves for Long
+
+- **Feeblemind:** a character that fails its save has Intelligence and Charisma 1 on its sheet, and the app refuses its spells and the spells of its items (by your **Effects on others** setting). Each time 30 days have passed, the save is rolled again. A creature without a sheet gets the effect, and its save every 30 days is yours to ask for.
+- **Contagion:** choose the disease when you apply the effect. The app counts the saves at the end of the creature's turns. Three successes end it, and after three failures it stays for the seven days. Who is immune to disease does not get it.
+- **Geas:** the creature is charmed for 30 days, longer with a higher slot.
+- Greater Restoration, Remove Curse, Lesser Restoration, Heal and Wish end what the rules say they end. You can end each of them by hand at any time.
+
+### A Zone Without Magic
+
+In a 5E campaign, place the area of the spell Antimagic Field, or any area of your own with that name as its label, and let it follow its caster.
+
+- Spells on the creatures in it and their magic items pause, artifacts aside. Conditions a spell gave go off and come back when the creature leaves, and the time of the spells runs on.
+- Nobody casts a spell in it, into it or out of it. As elsewhere, you are warned where a player is refused.
+- A summoned creature vanishes while it stands in it, and comes back at the nearest free place.
+- Other spells' areas do nothing to a creature in it. Their light, darkness and difficult terrain stay on the map.
+- A shape or a control that a spell gave, and a changed size, are yours to pause.
+
+To undo it, move the area or remove it. With **Effects on others** on **By hand** nothing pauses by itself.
+
 ### Unidentified and Cursed Items
 
 To give an item that its player does not know, open its row under **Library › Items** and press **Give**. In the **Give item** window, **Unidentified name** is all the player sees of it, and the fold **Cursed** holds the same fields as **Curse** below. An SRD item that is cursed brings its own curse, so it has no such fold and needs an unidentified name.
@@ -1879,6 +1899,8 @@ To deal with it later, open the character's sheet and its **Inventory** tab. A r
 - **Reveal** shows a hidden curse on the sheet. **Lift** is for Remove Curse: the attunement ends and the item can be given up, the curse stays with it.
 - **Forget** drops what an item truly is and leaves the sheet as the player knows it. An item its player renamed, gave away or used up stands at the end of the tab under **DM only, not on the sheet**, where you can still identify it as a new row.
 
+**Items with a mind.** The server can keep the scores, senses, languages and purpose of a sentient item for you, show the player the parts you choose, and roll the contest when its owner acts against its will. It does the same for an artifact: good and bad properties in your own words, each counting from when you show it. The screens for both are still to come.
+
 ### Cards the Table Asks You
 
 What waits for you comes up as a card over the map. The newest stands open, the older ones are one line each; press one to open it.
@@ -1888,7 +1910,7 @@ What waits for you comes up as a card over the map. The newest stands open, the 
 - **A reaction.** A creature leaves another's reach, or a hit or a spell can be answered (Shield, Parry). Press **Attack** or **Use**, or **Skip**. For a player's character the player gets the card, and you can answer it for them. The attack or spell waits until it is answered. **Time to react** in the **Rules** tab sets a limit.
 - **A grapple, a shove or another contest.** Press the die for your side. The card then says who won and sets the condition.
 - **A move that is too far.** Your own drop past the speed of the creature whose turn it is goes back. **Place anyway** puts it there without counting the feet. A player only reads why.
-- **A check you asked for.** It lists who has rolled and who has not. The die beside a creature rolls for it. **End** closes the request with what was rolled, **Withdraw** takes it back.
+- **A check you asked for.** It lists who has rolled and who has not. **Roll** beside a creature rolls for it. **End** closes the request with what was rolled, **Withdraw** takes it back.
 - **A hit that waits for its damage.** A player decides about a smite, or types the dice they threw at the table. **Resolve** rolls the damage in the app instead. **Later** puts the card away until you bring it back.
 - **A reminder of one of your own rules.** **Ask for save** sends the save to the creature's player. **Roll on table** rolls on the table you chose and shows the result to you alone, and **Apply** puts its damage, healing or effect on the creature. With **Effects on others** on **Auto** the roll does both.
 - **A lair action.** On initiative count 20 the turn waits for a creature you marked with **Mark as in Lair** (see [What Befalls a Creature](#what-befalls-a-creature)). Pick what the lair does and press **Use**, or **Let pass**, then **Next turn** to go on. The action of the round before is marked. Mistwarden only notes it. Play what it does yourself.
@@ -1958,7 +1980,7 @@ Choose **End combat** in the **...** menu beside **Next turn** and confirm with 
 ### What the App Applies by Itself
 
 - **Spell range.** A spell cast at a creature on the map is checked against its range (5E). Past it, **Effects on others** on **Auto** refuses a player and asks you, **Suggest** asks whoever casts (**Cast anyway**), **By hand** only warns. A spell with an area, and one that acts from something it made (Spiritual Weapon, Guardian of Faith), is not checked. Nor is a reaction. A familiar delivering a touch spell is not known to it: pass it yourself.
-- **Movement.** With **Movement** on **Auto**, the feet of the creature whose turn it is are counted, and a move past its speed goes back. On a square map the move takes the cheapest way and the ruler shows it: round difficult terrain, round foes, and through friends at double cost. A foe's space is closed unless it is two sizes larger or smaller. A move that creatures leave no way for goes back too. **Place anyway** is yours alone. A move on another creature's turn is not counted.
+- **Movement.** With **Movement** on **Auto**, the feet of the creature whose turn it is are counted, and a move past its speed goes back. The move takes the cheapest way and the ruler shows it: round difficult terrain, round foes, and through friends at double cost. A foe's space is closed unless it is two sizes larger or smaller. A move that creatures leave no way for goes back too. **Place anyway** is yours alone. A move on another creature's turn is not counted.
 - **On the way.** A creature that passes through a foe's reach in one move provokes an opportunity attack from the square it leaves. A spell area on its way, such as Spike Growth or Moonbeam, counts at once.
 - **Wall corners.** With **Movement** on **Auto**, on a square map a diagonal step past the corner of a wall or closed door counts two squares. A wall that only runs past, slanted or curved, is no corner. Creatures that fly or have Incorporeal Movement pay nothing.
 - **Stabilizing.** With a fallen character's token selected, **Medicine** on the **Sheet** tab rolls the check and, on 10 or more within 5 feet, makes a dying character stable. It does not mark the action.
@@ -2098,7 +2120,7 @@ Maps made before this setting existed have fog on, exactly as they always did.
 
 ### Revealing and Hiding
 
-Press **DM tools** on the map's rail. Its card opens left of the rail, with the tabs **Fog**, **Walls**, **Lights**, on a square grid **Terrain**, and **Spirit** while the [spirit layer](#the-spirit-layer) is offered (press **DM tools** again or the card's ✕ to hide it, and a card taller than the room left scrolls). On the **Fog** tab, pick a mode:
+Press **DM tools** on the map's rail. Its card opens left of the rail, with the tabs **Fog**, **Walls**, **Lights**, **Terrain**, and **Spirit** while the [spirit layer](#the-spirit-layer) is offered (press **DM tools** again or the card's ✕ to hide it, and a card taller than the room left scrolls). On the **Fog** tab, pick a mode:
 
 - **Reveal**: drag a box over the map to show that area to players.
 - **Hide**: drag a box to cover an area back up.
@@ -2225,11 +2247,11 @@ To play without it, switch off **Walls stop players' tokens** in the Rules tab. 
 
 **Glyph of Warding.** Open trap cards are kept by the server, so a restart does not lose one: reopen the map and they come back. To set a trap off yourself (a glyph on a chest or a book), select the creature that set it off, tap the area and press **Set off trap** on its card; with no creature selected it goes off with nobody named. The server also knows a glyph set off by the door it wards being opened, explosive runes that deal their dice to every creature within their burst, a spell glyph whose card names the spell it holds for you to cast at the creature (a spell of 3rd level or lower, or up to the level of a higher slot the glyph is cast with), and a glyph a player places as its caster, hidden from every player, its caster included, until it goes off. The door, the burst and the stored spell stand under **More trap rules**.
 
-**Traps: notice and disarm.** In the **Spell area** card, choose **Trap** in place of **Area** to put a trap on a square. Placing one, open **Detection and disarming** for what makes it a trap: the DC to notice it, the DC to disarm it, the feet it drops a creature, and whether it is mechanical or magical. A magical one also takes a DC against Dispel Magic, and Arcana can disarm it. Leave the fold shut for a trap that needs none of this. Tap the trap on the map for its card. **Show** and **Hide** decide whether players have it on their map, **Disable** and **Arm** whether it goes off. **Who notices** compares each character's passive Perception with the DC, the light counted. **Disarm** takes who tries, how, and the total of the check, and with **Failure sets it off** a failed check sets the trap off. When a character ends a move within 30 feet of a hidden trap it notices or may notice, a card tells you, and only you. While you look at the map as a player, these cards and the trigger cards step aside, and come back afterwards.
+**Traps: notice and disarm.** In the **Spell area** card, choose **Trap** in place of **Area** to put a trap on a square. Placing one, open **Detection and disarming** for what makes it a trap: the DC to notice it, the DC to disarm it, the feet it drops a creature, and whether it is mechanical or magical. A magical one also takes a DC against Dispel Magic, and Arcana can disarm it. Leave the fold shut for a trap that needs none of this. Tap the trap on the map for its card. **Show** and **Hide** decide whether players have it on their map, **Turn off** and **Turn on** whether it goes off. **Who notices** compares each character's passive Perception with the DC, the light counted. **Disarm** takes who tries, how, and the total of the check, and with **Failure sets it off** a failed check sets the trap off. When a character ends a move within 30 feet of a hidden trap it notices or may notice, a card tells you, and only you. While you look at the map as a player, these cards and the trigger cards step aside, and come back afterwards.
 
 **More trap rules.** The row **More trap rules** on the trap's card opens a window for the rest: what a made save leaves of the damage, attack rolls against the creature that set the trap off or against random ones near it, extra damage of a second type, a condition on a failed save or in any case with how long it lasts and the check to get free, what sets the trap off (a step, a door of this map, or you), a burst, a place in the initiative order, and a stored spell. **Done** takes it over and the row says what is set. A door is named by its number and its square. A trap already on the map cannot be changed: end it and place it anew.
 
-**A trap in the initiative order.** Under **More trap rules**, **In the initiative order**, switch on **Acts by itself** and set its **Initiative** and its **Actions each round**, up to five. In every round of a fight on its scene, after everyone with the same number, the trap acts on whoever is in it. You get its usual card for each creature and each action: **Resolve** the ones it is aimed at and **Skip** the rest. With nobody in it nothing happens, and a hidden trap stays hidden. With somebody in it, a hidden trap is shown as it acts where every player is shown that creature, and otherwise once you press **Resolve**. Disable it and it stops. The trap has its own row in your **Initiative** tab while its scene is open. Players see neither the row nor its number. The SRD has no such trap, so the numbers are yours.
+**A trap in the initiative order.** Under **More trap rules**, **In the initiative order**, switch on **Acts by itself** and set its **Initiative** and its **Actions each round**, up to five. In every round of a fight on its scene, after everyone with the same number, the trap acts on whoever is in it. You get its usual card for each creature and each action: **Resolve** the ones it is aimed at and **Skip** the rest. With nobody in it nothing happens, and a hidden trap stays hidden. With somebody in it, a hidden trap is shown as it acts where every player is shown that creature, and otherwise once you press **Resolve**. Turn it off and it stops. The trap has its own row in your **Initiative** tab while its scene is open. Players see neither the row nor its number. The SRD has no such trap, so the numbers are yours.
 
 **Breaking free.** An effect that a check ends, such as a net, and a grapple have **Escape** on their row: on the character sheet's Effects tab, in the creature block's Effects tab, and in a fight over the Actions. It takes the creature's action. The server rolls against the DC, or for a grapple the higher of Athletics and Acrobatics against the Athletics of the creature that holds it, where a tie changes nothing. A success ends the effect. The log shows the DC to players only while they see the target numbers. What a trap puts on a creature has **Escape** where the trap names a check to get free, and the player of that creature then sees its DC. What a spell's area puts on it has none: roll that check by hand and end the effect. An effect you keep hidden is yours alone to try, and so are its rolls.
 
@@ -2555,6 +2577,17 @@ The tab also holds:
 Players on the spirit layer see a pulsing **Spirit layer** badge in the corner of the map, so they know why the view changed.
 
 > **A player on the spirit layer cannot see ordinary tokens — including their own.** That is the point: they have left the material plane. It has one surprising consequence, below.
+
+### Blink and Etherealness
+
+In a 5E campaign, Blink and Etherealness take a creature to the spirit layer by themselves, a player's character as well as your own creatures:
+
+- While it is away, the other players do not see it on the map or in the turn order, and attacks and spells do not reach it from the ordinary plane, nor the other way round. You can still press **anyway**.
+- Its player sees the spirit layer, and the ordinary plane up to 60 feet around their token.
+- **Blink** rolls the d20 at the end of each of its turns and brings the creature back as its next turn starts, or as the fight ends, within 10 feet of where it vanished. Its player can move the token first to choose the place.
+- **Etherealness** lasts until you or its player end the effect, or its 8 hours are over. If the place it comes back to is taken, it is moved to the nearest free one and takes 2 force damage for each foot.
+
+With **Effects on others** on **By hand**, the app only tells you, and you move the token to the spirit layer and back. On **Suggest**, Blink rolls and leaves the move to you.
 
 ### The spirit layer and dynamic lighting
 

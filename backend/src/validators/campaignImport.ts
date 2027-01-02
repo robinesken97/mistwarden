@@ -17,7 +17,7 @@ import { ShelteredAreasSchema, WeatherSchema } from '../utils/weather';
 import { DifficultCellsSchema } from './movement';
 import { SPIRIT_STYLE_PATTERN } from '../utils/styleAllowlists';
 import { NpcStatBlockSchema } from './statBlock';
-import { TokenElevationSchema, TokenHpSchema, TokenObjectSchema, HiddenGroundSchema, TokenSightRadiusSchema, TokenSizeSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES, TOKEN_ATTITUDES } from './tokens';
+import { TokenElevationSchema, TokenHpSchema, TokenObjectSchema, TokenSiegeSchema, HiddenGroundSchema, TokenSightRadiusSchema, TokenSizeSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES, TOKEN_ATTITUDES } from './tokens';
 import { MapSideSchema, GridSizeSchema, GridTypeSchema, GridOffsetSchema, PictureSideSchema, FeetPerSquareSchema, DrawnBackgroundSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAX_FOG_CELLS, SceneConditionsSchema } from './maps';
 import { TOKEN_LIMITS } from './tokenLimits';
 import { CarriedLightSchema } from './walls';
@@ -302,6 +302,8 @@ export const ImportTokenSchema = z.object({
   ignoresMagicalDarkness: z.boolean().optional().catch(undefined),
   // Mistwarden, 2026-12-25. What an object is made of; one that is not well formed is left off.
   object: TokenObjectSchema.nullable().optional().catch(undefined),
+  // Mistwarden, 2027-01-02. The siege weapon it is, with its steps taken.
+  siege: TokenSiegeSchema.nullable().optional().catch(undefined),
   // Mistwarden, 2027-01-01. The party's marker, a place's scene by its file in the archive, and its ground kept under the fog.
   // Ground that is not a number of cells keeps the most.
   party: z.boolean().optional().catch(undefined),
@@ -437,6 +439,8 @@ export const TokenTemplateImportSchema = z.object({
   showHpBar: z.boolean().optional(),
   statBlock: StatBlockSchema.nullable().optional(),
   sightRadius: TokenSightRadiusSchema.nullable().optional(),
+  object: TokenObjectSchema.nullable().optional().catch(undefined),
+  siege: TokenSiegeSchema.nullable().optional().catch(undefined),
 }).strip();
 
 // ── Asset manifest ──────────────────────────────────────────────────────────

@@ -48,8 +48,8 @@ it('takes the first message away after its own time, while a later one stays', (
   act(() => show('Token placed', 'success', 5000));
   act(() => { vi.advanceTimersByTime(2100); });
 
-  expect(screen.queryByText('Saved the map')).toBeNull();
-  expect(screen.getByText('Token placed')).toBeTruthy();
+  expect(screen.queryByText('Saved the map.')).toBeNull();
+  expect(screen.getByText('Token placed.')).toBeTruthy();
 });
 
 // The close button was the 16-pixel cross alone. jsdom cannot show a touch

@@ -126,3 +126,21 @@ describe('carryChange', () => {
     expect(carryChange([], [wall('w1')], [wall('w1')])).toEqual([wall('w1')]);
   });
 });
+
+describe('a wall that was hit', () => {
+  const hp = (current: number, more: Partial<WallSegment> = {}): WallSegment => ({ ...wall('a1'), structure: { substance: 'stone', hp: { current, max: 30 } }, ...more });
+  const hit = (to: WallSegment) => (walls: WallSegment[]) => walls.map((w) => (w.id === to.id ? { ...to, x1: w.x1, x2: w.x2 } : w));
+
+  it('keeps the hit points it has now, and stays broken, through undo and redo of a wall edit', () => {
+    const { result } = renderHook(() => useWallHistory([hp(30)]));
+    act(() => { result.current.push([hp(30), wall('a2', 100)]); });
+    act(() => { result.current.carry(hit(hp(12))); });
+    let sent: WallSegment[] | null = null;
+    act(() => { sent = result.current.undo(); });
+    expect(sent).toEqual([hp(12)]);
+    const gone = hp(0, { type: 'door-open', broken: true });
+    act(() => { result.current.carry(hit(gone)); });
+    act(() => { sent = result.current.redo(); });
+    expect(sent).toEqual([gone, wall('a2', 100)]);
+  });
+});

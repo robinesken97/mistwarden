@@ -1,5 +1,7 @@
 // Added for Mistwarden on 2026-12-14 (C-p08).
 import { cheapestWay, difficultCellSet, gridFeet, movementBudgetFt, movementLeftFt, movementRule, pathCostFt, stepCosts, straightPath, wallSteps } from '../movementCost';
+import { remapCells } from '../remapFog';
+import { cellAt, cellCentre, hexDistance } from '../tokenCentre';
 import { sightLineBlocked } from '../raycasting';
 import { areaDifficultCells } from '../areaGeometry';
 import type { WallSegment } from '../../types/walls';
@@ -148,5 +150,62 @@ describe('a diagonal past a wall corner', () => {
   it('is not saved by a way that steps through a wall', () => {
     const way = cheapestWay(at(0, 0), at(1, 1), rules([stub]), frame, 30)!;
     expect(way.costFt).toBe(10);
+  });
+});
+
+describe('on a hex map', () => {
+  const HEX = { width: 20, height: 20, gridSize: 50, gridType: 'hexPointy', gridOffsetX: 0, gridOffsetY: 0 };
+  const from = { x: 2, y: 5 };
+  const to = { x: 6, y: 5 };
+  const rules = { feetPerSquare: 5, difficult: none, hex: HEX };
+  const row = (...xs: number[]) => xs.map((x) => ({ x, y: 5 }));
+
+  it.each(['hexPointy', 'hexFlat'])('goes from hex to neighbouring hex, as many as the two are apart (%s)', (gridType) => {
+    const frame = { ...HEX, gridType };
+    for (const end of [{ x: 9, y: 12 }, { x: 2, y: 11 }, { x: 11, y: 4 }, { x: 0, y: 0 }]) {
+      const path = straightPath(from, end, frame);
+      expect(path).toHaveLength(hexDistance(from, end, frame));
+      expect(path.at(-1)).toEqual(end);
+      path.forEach((cell, i) => expect(hexDistance(i ? path[i - 1] : from, cell, frame)).toBe(1));
+    }
+  });
+
+  it('costs 10 ft into difficult terrain for a token of any size on its one hex, and no step is a diagonal', () => {
+    const difficult = difficultCellSet([{ x: 4, y: 5 }]);
+    expect(stepCosts(from, straightPath(from, to, HEX), { ...rules, difficult, diagonalRule: 'alternating' })).toEqual([5, 10, 5, 5]);
+    expect(stepCosts(from, row(3), { ...rules, difficult, size: { width: 2, height: 2 } })).toEqual([5]);
+    expect(gridFeet(from, { x: 2, y: 11 }, 5, 'alternating', HEX)).toBe(30);
+  });
+
+  it('takes the straight line where nothing is cheaper, and goes round a bog and a foe', () => {
+    expect(cheapestWay(from, to, rules, HEX, 30)).toEqual({ path: row(3, 4, 5, 6), costFt: 20 });
+    expect(cheapestWay(from, to, { ...rules, difficult: difficultCellSet(row(4)) }, HEX, 30)).toEqual({ path: row(3, 4, 5, 6), costFt: 25 });
+    expect(cheapestWay(from, to, { ...rules, difficult: difficultCellSet(row(3, 4, 5)) }, HEX, 30)?.costFt).toBe(25);
+    const round = cheapestWay(from, to, { ...rules, blocked: new Set(['4,5']), size: { width: 2, height: 2 } }, HEX, 30)!;
+    expect(round.costFt).toBe(25);
+    expect(round.path).not.toContainEqual({ x: 4, y: 5 });
+    expect(cheapestWay(from, to, { ...rules, blocked: new Set(['4,5']) }, HEX, 20)).toBeNull();
+  });
+
+  it('goes round no way that leads through a wall', () => {
+    const at = cellCentre({ x: 4, y: 5 }, HEX);
+    // A wall across the map in the middle of the row's fourth hex, open in the row alone.
+    const walls = wallSteps([{ x1: at.x + 1, y1: 0, x2: at.x + 1, y2: at.y - 20 }, { x1: at.x + 1, y1: at.y + 20, x2: at.x + 1, y2: 1000 }], HEX);
+    expect(cheapestWay(from, to, { ...rules, blocked: new Set(['4,5']) }, HEX, 200)).not.toBeNull();
+    expect(cheapestWay(from, to, { ...rules, blocked: new Set(['4,5']), walls }, HEX, 200)).toBeNull();
+  });
+});
+
+describe('painted ground over a change of the grid', () => {
+  const SQUARES = { width: 20, height: 20, gridSize: 50, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 };
+  const HEXES = { ...SQUARES, gridType: 'hexFlat' };
+
+  it('stays on the picture from squares to hexes and back', () => {
+    const block = [3, 4, 5, 6].flatMap((x) => [8, 9, 10, 11].map((y) => ({ x, y })));
+    const hexes = remapCells(block, SQUARES, HEXES, 1, 1);
+    expect(hexes.length).toBeGreaterThan(12);
+    for (const h of hexes) expect(block).toContainEqual(cellAt(cellCentre(h, HEXES), SQUARES));
+    expect(remapCells(hexes, HEXES, HEXES, 1, 1)).toHaveLength(hexes.length);
+    expect(remapCells(hexes, HEXES, SQUARES, 1, 1)).toEqual(expect.arrayContaining([{ x: 4, y: 9 }, { x: 5, y: 10 }]));
   });
 });

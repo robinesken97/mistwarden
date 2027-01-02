@@ -373,7 +373,7 @@ describe('Set off on a tapped trigger', () => {
     h.fireTrigger.mockResolvedValue({ ok: false, error: 'That trap is not on this scene' });
     tapArea();
     await setOff();
-    expect(screen.getByText('That trap is not on this scene')).toBeInTheDocument();
+    expect(screen.getByText('That trap is not on this scene.')).toBeInTheDocument();
     await setOff();
     expect(h.fireTrigger).toHaveBeenCalledTimes(2);
   });

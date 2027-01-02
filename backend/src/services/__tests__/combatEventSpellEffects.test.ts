@@ -12,7 +12,7 @@ import { SRD_SPELL_EFFECT_NAMES, spellEffectFor, srdSpellEffect, srdSpellVariant
 
 /** Spells whose effect on a target a failed save or a hit puts on, by the spell's own name (SRD 5.1): the rule takes them. */
 const PUT_ON = [
-  'bane', 'charm person', 'confusion', 'enthrall', 'entangle', 'faerie fire', 'fear', 'flesh to stone', 'hideous laughter', 'hold monster',
+  'bane', 'charm person', 'confusion', 'enthrall', 'entangle', 'faerie fire', 'fear', 'feeblemind', 'flesh to stone', 'geas', 'hideous laughter', 'hold monster',
   'hold person', 'hypnotic pattern', 'irresistible dance', 'levitate', 'phantasmal killer', 'power word stun', 'ray of frost', 'sleep', 'slow', 'sunburst', 'web', 'weird',
 ];
 /** Spells that ask a save or an attack and are left to the GM, each with its reason. */
@@ -25,6 +25,7 @@ const LEFT_TO_THE_GM: Record<string, string> = {
   'dominate monster': 'the row must hand over control, and the request names nobody',
   'blindness/deafness': 'a spell of variants: the request names none',
   'bestow curse': 'a spell of variants: the request names none',
+  'contagion': 'a spell of variants: the request names none',
   'enlarge/reduce': 'a spell of variants: the request names none (an unwilling creature saves against it)',
 };
 /** Every other spell of the table: no save and no attack against a target (a willing creature, the caster, a place), so nothing for a failed save to put on. */
@@ -32,7 +33,7 @@ const NO_SAVE_OR_ATTACK = [
   'protection from energy', 'enhance ability', 'fire shield', 'false life', 'mind blank', 'protection from poison', 'stoneskin', 'heroism', 'blink',
   'regenerate', 'time stop', 'aid', 'bless', 'darkvision', 'haste', 'barkskin', 'longstrider', 'mage armor', 'hunter\'s mark', 'divine favor', 'branding smite',
   'shield of faith', 'shield', 'invisibility', 'greater invisibility', 'blur', 'sanctuary', 'spider climb', 'true seeing', 'fly', 'foresight', 'beacon of hope',
-  'protection from evil and good', 'warding bond', 'mislead', 'gaseous form', 'pass without trace', 'heroes\' feast', 'holy aura', 'water breathing', 'water walk',
+  'protection from evil and good', 'warding bond', 'mislead', 'gaseous form', 'pass without trace', 'heroes\' feast', 'holy aura', 'water breathing', 'water walk', 'etherealness',
 ];
 
 const BASE_NAMES = [...new Set(SRD_SPELL_EFFECT_NAMES.map((n) => n.replace(/ \(.*\)$/, '')))];

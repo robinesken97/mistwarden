@@ -17,11 +17,11 @@
  * Geometry is worked in grid squares on a square grid, x to the right and y
  * upward, as a token's stored position counts them (utils/tokenCentre.ts):
  * a token covers [x, x + width] by [y, y + height]. Walls are stored in map
- * pixels with y from the top, and are turned into squares here. A hex grid
- * gets no cover and no flanking from the map: the roll's own choice stays.
+ * pixels with y from the top, and are turned into squares here. On a
+ * hex grid both are worked in map pixels, a token of any size on its one hex.
  */
 
-import { isHexGrid, squareOrigin } from '../tokenCentre';
+import { cellCentre, isHexGrid, squareOrigin, type GridFrame } from '../tokenCentre';
 
 // ---------------------------------------------------------------------------
 // The switches
@@ -99,6 +99,36 @@ export function squareGrid(map: GridMap): boolean {
   return !isHexGrid({ gridType: map.gridType ?? 'square' }) && (map.gridSize ?? 0) > 0 && (map.height ?? 0) > 0;
 }
 
+/** A hex map's frame, or null for a square map or one without a size. */
+export function hexFrame(map: GridMap): GridFrame | null {
+  const { width = 0, height = 0, gridSize = 0, gridType = 'square', gridOffsetX = 0, gridOffsetY = 0 } = map;
+  return isHexGrid({ gridType }) && width > 0 && height > 0 && gridSize > 0 ? { width, height, gridSize, gridType, gridOffsetX, gridOffsetY } : null;
+}
+
+/** The corners of the hex `t` stands on, in map pixels in turn, drawn in toward its middle by `inset` of a hex's width. */
+function hexCorners(t: GridToken, frame: GridFrame, inset: number): P[] {
+  const c = cellCentre(t.position, frame);
+  const r = (frame.gridSize / Math.sqrt(3)) * (1 - 2 * inset);
+  const start = frame.gridType === 'hexFlat' ? 0 : Math.PI / 6;
+  return Array.from({ length: 6 }, (_, i) => ({ x: c.x + r * Math.cos(start + (i * Math.PI) / 3), y: c.y + r * Math.sin(start + (i * Math.PI) / 3) }));
+}
+
+/** Whether segment a-b passes through the inside of a convex space whose corners run one way round (y down: clockwise). */
+function throughSpace(a: P, b: P, corners: readonly P[]): boolean {
+  let t0 = 0;
+  let t1 = 1;
+  for (let i = 0; i < corners.length; i++) {
+    const c = corners[i];
+    const d = corners[(i + 1) % corners.length];
+    const side = (p: P) => (d.x - c.x) * (p.y - c.y) - (d.y - c.y) * (p.x - c.x);
+    const [from, to] = [side(a), side(b)];
+    if (from <= 0 && to <= 0) return false;
+    if (from < 0) t0 = Math.max(t0, from / (from - to));
+    else if (to < 0) t1 = Math.min(t1, from / (from - to));
+  }
+  return t1 - t0 > EPS;
+}
+
 /** A map-pixel point (y from the top) in squares (y upward). */
 function toSquares(p: P, map: GridMap): P {
   const g = map.gridSize ?? 1;
@@ -164,6 +194,21 @@ function spaceCorners(t: GridToken): P[] {
 const LEVEL_RANK: Record<CoverLevel, number> = { none: 0, half: 1, threeQuarters: 2, total: 3 };
 const byWalls = (blocked: number): CoverLevel => (blocked >= 4 ? 'total' : blocked === 3 ? 'threeQuarters' : blocked >= 1 ? 'half' : 'none');
 
+/** coverFrom on a hex map. */
+function hexCover(source: CoverSource, target: GridToken, frame: GridFrame, walls: readonly MapWall[], creatures: readonly GridToken[]): CoverLevel {
+  const segs = walls.filter(blocks).map((w) => ({ a: { x: w.x1, y: w.y1 }, b: { x: w.x2, y: w.y2 } }));
+  const others = creatures.filter((c) => c.id !== target.id && !('token' in source && c.id === source.token.id)).map((c) => hexCorners(c, frame, CREATURE_INSET));
+  const to = hexCorners(target, frame, INSET);
+  let best: CoverLevel = 'total';
+  for (const c of 'token' in source ? hexCorners(source.token, frame, INSET) : [source.point]) {
+    const open = to.filter((k) => !segs.some((w) => crosses(c, k, w.a, w.b)));
+    const walled = to.length - open.length;
+    const level: CoverLevel = walled === 6 ? 'total' : walled >= 4 ? 'threeQuarters' : walled >= 1 || open.some((k) => others.some((o) => throughSpace(c, k, o))) ? 'half' : 'none';
+    if (LEVEL_RANK[level] < LEVEL_RANK[best]) best = level;
+  }
+  return best;
+}
+
 /** Where cover is traced from: an attacker's space, or the point an area spreads from (map pixels, y from the top). */
 export type CoverSource = { token: GridToken } | { point: { x: number; y: number } };
 
@@ -173,10 +218,14 @@ export type CoverSource = { token: GridToken } | { point: { x: number; y: number
  * Walls that block sight block a line: one or two blocked lines give half cover, three three-quarters, all four
  * total. A creature between them (any line through another creature's space) gives half cover, as the SRD has
  * it. The attacker takes the corner and the square that give the least.
- * Null on a map the geometry cannot read (a hex grid): no cover is worked out there.
+ * On a hex map the lines go to the six corners of the target's one hex: one to three blocked give half cover, four or
+ * five three-quarters, all six total.
+ * Null on a map without a size: no cover is worked out there.
  * shortcut: a creature gives half cover at most, whatever its size and however many lines it blocks; the roll's choice sets more by hand.
  */
 export function coverFrom(source: CoverSource, target: GridToken, map: GridMap, walls: readonly MapWall[], creatures: readonly GridToken[]): CoverLevel | null {
+  const hex = hexFrame(map);
+  if (hex) return hexCover(source, target, hex, walls, creatures);
   if (!squareGrid(map)) return null;
   const segs = walls.filter(blocks).map((w) => ({ a: toSquares({ x: w.x1, y: w.y1 }, map), b: toSquares({ x: w.x2, y: w.y2 }, map) }));
   const others = creatures.filter((c) => c.id !== target.id && !('token' in source && c.id === source.token.id)).map(footprint);
@@ -211,8 +260,15 @@ export function coverFrom(source: CoverSource, target: GridToken, map: GridMap, 
  * Whether `attacker` and `ally` stand on opposite sides or corners of `target`'s space: the line between the
  * centres of their spaces passes through the inside of the target's space and leaves it by the side (or corner)
  * opposite the one it entered by. Adjacency, sides and whether each can act are the caller's to check.
+ * On a hex map (`map`) the target's hex lies on the straight line between theirs.
  */
-export function oppositeAcross(attacker: GridToken, ally: GridToken, target: GridToken): boolean {
+export function oppositeAcross(attacker: GridToken, ally: GridToken, target: GridToken, map: GridMap = {}): boolean {
+  const hex = hexFrame(map);
+  if (hex) {
+    const [p, q, t] = [attacker, ally, target].map((c) => cellCentre(c.position, hex));
+    const [u, v] = [{ x: p.x - t.x, y: p.y - t.y }, { x: q.x - t.x, y: q.y - t.y }];
+    return u.x * v.x + u.y * v.y < 0 && Math.abs(u.x * v.y - u.y * v.x) < 1e-6 * hex.gridSize ** 2;
+  }
   const centre = (t: GridToken): P => { const r = footprint(t); return { x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 }; };
   const a = centre(attacker);
   const b = centre(ally);

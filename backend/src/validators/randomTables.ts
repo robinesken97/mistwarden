@@ -4,6 +4,7 @@
 // services/randomTables.ts.
 
 import { z } from 'zod';
+import { ABILITY_KEYS, FIFTH_EDITION_SKILLS } from '../utils/rules/fifthEdition';
 import { EFFECT_CONDITIONS, DAMAGE_TYPES } from '../utils/rules/effects/model';
 import { EFFECT_ROUNDS_MAX, EFFECT_TARGETS_MAX, modifierSchema } from './effects';
 
@@ -56,6 +57,19 @@ const tableEffect = z.object({
 }).strict();
 export type TableEffect = z.infer<typeof tableEffect>;
 
+const hindranceDc = { dc: z.int({ error: 'dc must be a whole number' }).min(1, { error: 'dc is at least 1' }).max(30, { error: 'dc is at most 30' }) };
+const hindranceAbility = z.enum(ABILITY_KEYS, { error: 'ability must be str, dex, con, int, wis or cha' });
+/** What is in the way in a chase (services/chase.ts): the check or save that gets past it, and the feet a failure costs; without a check they are lost at once. The row's `damage` and `effects` are then a failure's too. */
+const hindrance = z.object({
+  check: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('ability'), ability: hindranceAbility, ...hindranceDc }).strict(),
+    z.object({ kind: z.literal('skill'), skill: z.string().refine((key) => FIFTH_EDITION_SKILLS.some((s) => s.key === key), { error: 'skill must be one of the eighteen skills' }), ...hindranceDc }).strict(),
+    z.object({ kind: z.literal('save'), ability: hindranceAbility, ...hindranceDc }).strict(),
+  ], { error: 'check is an ability check, a skill check or a saving throw with its dc' }).optional(),
+  feet: z.int({ error: 'feet must be a whole number' }).min(0, { error: 'feet is at least 0' }).max(1000, { error: 'feet is at most 1000' }).optional(),
+}, { error: 'hindrance is { check?, feet? }' }).strict().refine((h) => !!h.check || !!h.feet, { error: 'hindrance names a check or the feet lost' });
+export type Hindrance = z.infer<typeof hindrance>;
+
 export const RowGivesSchema = z.object({
   coins: z.array(z.object({
     dice: amount,
@@ -73,8 +87,9 @@ export const RowGivesSchema = z.object({
   damage: z.array(z.object({ dice: amount, type: z.enum(DAMAGE_TYPES, { error: 'type is a damage type, such as fire' }).optional() }).strict()).optional(),
   healing: z.array(z.object({ dice: amount }).strict()).optional(),
   effects: z.array(tableEffect).optional(),
-}, { error: 'gives is { coins?, rolls?, items?, creatures?, damage?, healing?, effects? }' }).strict().refine(
-  (g) => { const n = Object.values(g).reduce((sum, parts) => sum + (parts?.length ?? 0), 0); return n >= 1 && n <= MAX_ROW_PARTS; },
+  hindrance: hindrance.optional(),
+}, { error: 'gives is { coins?, rolls?, items?, creatures?, damage?, healing?, effects?, hindrance? }' }).strict().refine(
+  (g) => { const n = Object.values(g).reduce((sum, parts) => sum + (Array.isArray(parts) ? parts.length : parts ? 1 : 0), 0); return n >= 1 && n <= MAX_ROW_PARTS; },
   { error: `gives names 1 to ${MAX_ROW_PARTS} things` },
 );
 export type RowGives = z.infer<typeof RowGivesSchema>;
