@@ -15,6 +15,7 @@ import { readFeatureEntries, type FeatureEntry, type FeatureUses } from '@/utils
 import { hitDieSize } from '@/utils/hitDice';
 import { averageHitDie, spellSlotsFor, withSubclassCasting, type LibraryClass, type LibrarySubclass } from '@/utils/levelUp';
 import { appliedItem, appliedSpell } from '@/utils/libraryRows';
+import { grantSources, multiclassSource, type GrantSource } from '@/utils/profGrants';
 import { nameKey, rowVersions, sameName as same, type OnePerName } from '@/utils/onePerName';
 import { hpMaxPerLevelBonus, sheetModifiers } from '@/utils/rules/effects';
 import { manualAttackRow, type DerivedAttack } from '@/utils/rules/effects/attacks';
@@ -80,6 +81,18 @@ export function defaultHitDice(sheet: Sheet, pool: Pick<FifthEditionHitDice, 'cl
   const held = countedClasses(sheet).find((c) => same(c.name, pool.class));
   const row = library.classes?.find((c) => same(c.name, pool.class));
   return held && row ? { die: `d${row.progression.hitDie}`, maximum: held.level } : undefined;
+}
+
+/** SRD 5.1, "Classes": for a sheet whose library cannot be read. */
+const SRD_HIT_DICE: Readonly<Record<string, number>> = { barbarian: 12, fighter: 10, paladin: 10, ranger: 10, bard: 8, cleric: 8, druid: 8, monk: 8, rogue: 8, warlock: 8, sorcerer: 6, wizard: 6 };
+
+/** A new row of Hit Dice: the first class of the sheet without one, with its own die; one to fill in where none is known. */
+export function newHitDie(sheet: Sheet, library: SheetLibrary): FifthEditionHitDice {
+  const classes = sheetClassLevels(sheet);
+  const next = classes.find((c) => !(sheet.hitDice ?? []).some((pool) => same(pool.class, c.name))) ?? classes[0];
+  const name = next?.name ?? sheet.class ?? '';
+  const die = library.classes?.find((c) => same(c.name, name))?.progression.hitDie ?? SRD_HIT_DICE[name.trim().toLowerCase()] ?? 8;
+  return { class: name, die: `d${die}`, maximum: 1, remaining: 1 };
 }
 
 /** What the one class of a sheet gives now; undefined for several classes, or where its die is not known. The die of the sheet's own pool goes before the library's. */
@@ -198,6 +211,28 @@ export function originGivesSkill(sheet: Sheet, skill: string, library: SheetLibr
   const backgrounds = rowsOn((library.options?.backgrounds ?? []).filter((b) => same(b.name, sheet.background)), booksOf(sheet, 'background', sheet.background ?? '')).map((b) => b.data.skills ?? []);
   // Of a book not known, only what each of them gives.
   return [backgrounds, speciesOn(sheet, library).map((n) => n.skills)].some((lists) => lists.length > 0 && lists.every((l) => l.some((s) => same(s, label))));
+}
+
+/** A feature that says it gives a skill, where no row of the library counts it. */
+const GIVES_SKILL = /\bgain proficiency (?:in|with)\b[^.]*\bskills?\b/i;
+
+/**
+ * How many skills the sheet's species, background, classes and features give; undefined where one of them is not in the library or
+ * a feature gives some nothing counts, so that nobody is told of too many by a guess. Of a name several books have, the most one gives.
+ */
+export function defaultSkillCount(sheet: Sheet, library: SheetLibrary): number | undefined {
+  const [first, ...more] = countedClasses(sheet).map((c) => library.classes?.find((l) => same(l.name, c.name)));
+  const species = speciesOn(sheet, library);
+  const backgrounds = rowsOn((library.options?.backgrounds ?? []).filter((b) => same(b.name, sheet.background)), booksOf(sheet, 'background', sheet.background ?? ''));
+  if (library.editionUnknown || !first?.progression.skillChoices || more.some((c) => !c) || !species.length || !backgrounds.length) return undefined;
+  const mappings = library.mappings ?? [];
+  const features = readFeatureEntries(sheet.featuresAndTraits);
+  const skillsOf = (sources: readonly GrantSource[]) => sources.flatMap((s) => s.grants).filter((g) => g.what === 'skill' && g.level !== 'expertise').reduce((n, g) => n + (g.give?.length ?? 0) + (g.pick?.count ?? 0), 0);
+  const counted = features.map((f) => skillsOf(grantSources([f], mappings)));
+  if (features.some((f, i) => !counted[i] && f.origin?.kind !== 'species' && f.origin?.kind !== 'background' && GIVES_SKILL.test(`${f.name}. ${f.description ?? ''}`))) return undefined;
+  const others = more.map((c) => skillsOf([multiclassSource(c!.name, mappings, c!.progression.skillChoices?.from, c!.progression.multiclass?.proficiencies)].filter((s): s is GrantSource => !!s)));
+  return first.progression.skillChoices.count + Math.max(...species.map((n) => n.skills.length + (n.skillChoices ?? 0)))
+    + Math.max(...backgrounds.map((b) => (b.data.skills?.length ?? 0) + (b.data.skillChoices?.count ?? 0))) + [...counted, ...others].reduce((sum, n) => sum + n, 0);
 }
 
 /** The spellcasting class and ability the sheet's classes give; the class typed stays where it is one that casts. */

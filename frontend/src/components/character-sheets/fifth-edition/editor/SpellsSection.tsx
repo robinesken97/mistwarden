@@ -12,6 +12,9 @@ import { RowGroup } from '@/components/ui/Row';
 import { EditorField, EditorHead } from '@/components/campaign/EditorWindow';
 import { AREA_BOX, NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { ringOf, SpellSymbol } from '@/components/sheet/tab-spells/SpellLine';
+import { overPrepared, spellsRows } from '@/components/sheet/tab-spells/model';
+import { Warnings } from '@/components/character/StepTask';
+import { OVER_PREPARED } from '@/utils/sheetWarnings';
 import {
   ABILITY_LABELS, MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE, type fifthEditionPreparedMax,
 } from '@/utils/rules/fifthEdition';
@@ -26,6 +29,7 @@ import { cn } from '@/utils/cn';
 import ListLimitNote, { listIsFull } from '../../ListLimitNote';
 import { LinkedSpell, useLibraryReadable, useLinkedSpells } from '../components/LibraryLink';
 import type { FifthEditionSpell } from '@/types/game-systems';
+import type { SpellSummary } from '@/types/spells';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { nameSymbol } from '@/components/ui/nameSymbol';
 import { classSymbol } from '@/utils/libraryRowContent';
@@ -49,10 +53,11 @@ interface Props {
   onAddFromLibrary: () => void;
 }
 
-/** Which rows their library entry has changed since: only where the library can be read (LibraryLink.tsx useLibraryReadable). */
-function ChangedSpells({ campaignId, rows, children }: { campaignId: string | null; rows: readonly FifthEditionSpell[]; children: (changed: boolean[]) => React.ReactNode }) {
+type Linked = ReadonlyArray<SpellSummary | null | undefined>;
+/** The rows' library entries: only where the library can be read (LibraryLink.tsx useLibraryReadable). */
+function LinkedSpells({ campaignId, rows, children }: { campaignId: string | null; rows: readonly FifthEditionSpell[]; children: (linked: Linked) => React.ReactNode }) {
   const { linked } = useLinkedSpells(campaignId, rows);
-  return children(rows.map((row, i) => !!linked[i] && libraryChanged(row, linked[i])));
+  return children(linked);
 }
 
 export default function SpellsSection({
@@ -103,11 +108,13 @@ export default function SpellsSection({
     </div>
   );
 
-  const list = (changed: boolean[]) => (
+  const withLinked = (draw: (linked: Linked) => React.ReactNode) => (readable ? <LinkedSpells campaignId={campaignId} rows={spells}>{draw}</LinkedSpells> : draw([]));
+  const list = (linked: Linked) => (
     <RowGroup title="Spells" note={casting.length > 1 ? 'Each spell uses the spellcasting ability of its class. One without a class follows the class spell lists.' : undefined}>
       {spells.length === 0 && <NoRows>No spells added yet.</NoRows>}
       {spells.map((spell, index) => {
         const error = errors[`spellcasting.spells.${index}.name`];
+        const link = linked[index];
         const was = opened.spellcasting?.spells?.[index];
         const picked = casting.find((c) => c.name.toLowerCase() === spell.class?.trim().toLowerCase());
         return (
@@ -120,7 +127,7 @@ export default function SpellsSection({
               spell.alwaysPrepared ? 'Always prepared' : spell.prepared ? 'Prepared' : null,
               spell.ritual ? 'Ritual' : null,
               // A closed row says it too: the offer to apply it is inside.
-              changed[index] ? <span key="lib" className="text-warning-ink">Library changed</span> : null,
+              link && libraryChanged(spell, link) ? <span key="lib" className="text-warning-ink">Library changed</span> : null,
               spell.concentration ? 'Concentration' : null,
             ].filter(Boolean)}
             open={open === index || !!error}
@@ -222,6 +229,7 @@ export default function SpellsSection({
           {preparedLimit.mode === 'manual' && preparedLimit.computed && (
             <BackTo to={preparedLimit.computed.total} label="Number of prepared spells" onClick={() => update('preparedMaxMode', 'computed')} />
           )}
+          {withLinked((linked) => overPrepared(data, spellsRows(data, linked), library.edition) && <Warnings of={[OVER_PREPARED]} className="justify-center" />)}
         </NumberEntry>
       )}
 
@@ -259,7 +267,7 @@ export default function SpellsSection({
         }} />
       )}
 
-      {readable ? <ChangedSpells campaignId={campaignId} rows={spells}>{list}</ChangedSpells> : list([])}
+      {withLinked(list)}
     </>
   );
 }

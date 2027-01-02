@@ -94,8 +94,8 @@ export function Worked({ label, id, value, title, icon }: { label: string; id: s
 }
 
 /** A row of a list: closed, a press opens its fields in place, Remove stands under them. */
-export function ListRow({ tone, symbol, title, parts, open, onToggle, onRemove, removeLabel, children }: {
-  tone?: React.ComponentProps<typeof SheetRow>['tone']; symbol: ReactNode; title: string; parts?: ReactNode[]; open: boolean; onToggle: () => void; onRemove: () => void; removeLabel: string; children: ReactNode;
+export function ListRow({ tone, symbol, title, parts, warnings, open, onToggle, onRemove, removeLabel, children }: {
+  /** What goes past the rules, as the sheet's own row says it. */ warnings?: string[]; tone?: React.ComponentProps<typeof SheetRow>['tone']; symbol: ReactNode; title: string; parts?: ReactNode[]; open: boolean; onToggle: () => void; onRemove: () => void; removeLabel: string; children: ReactNode;
 }) {
   return (
     <SheetRow
@@ -103,6 +103,7 @@ export function ListRow({ tone, symbol, title, parts, open, onToggle, onRemove, 
       tone={tone}
       title={title}
       parts={parts}
+      warnings={warnings}
       chevron
       open={open}
       onToggle={onToggle}

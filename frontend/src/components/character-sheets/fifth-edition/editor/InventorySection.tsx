@@ -13,6 +13,10 @@ import ItemFields, { NEW_ITEM } from '../components/ItemFields';
 import type { FifthEditionInventoryItem } from '@/types/game-systems';
 import { SHEET_SHORT_TEXT_MAX } from '@/constants/sheetLimits';
 import { libraryChanged } from '@/utils/libraryRows';
+import { readProficiencyGroups } from '@/utils/proficiencies';
+import { fifthEditionAttunementMax } from '@/utils/rules/fifthEdition';
+import { gearWarnings } from '@/utils/sheetWarnings';
+import type { ItemSummary } from '@/types/items';
 import { useLibraryReadable, useLinkedItems } from '../components/LibraryLink';
 import BackTo from '@/components/ui/BackTo';
 import { AddRow, ListRow, NoRows, NumberEntry, TextEntry, type EditorForm } from './shared';
@@ -25,10 +29,10 @@ interface Props {
   onAddFromLibrary: () => void;
 }
 
-/** Which rows their library entry has changed since: only where the library can be read (LibraryLink.tsx useLibraryReadable). */
-function ChangedItems({ campaignId, rows, children }: { campaignId: string | null; rows: readonly FifthEditionInventoryItem[]; children: (changed: boolean[]) => React.ReactNode }) {
+/** The rows' library entries: only where the library can be read (LibraryLink.tsx useLibraryReadable). */
+function LinkedItems({ campaignId, rows, children }: { campaignId: string | null; rows: readonly FifthEditionInventoryItem[]; children: (linked: readonly (ItemSummary | null | undefined)[]) => React.ReactNode }) {
   const { linked } = useLinkedItems(campaignId, rows);
-  return children(rows.map((row, i) => !!linked[i] && libraryChanged(row, linked[i])));
+  return children(linked);
 }
 
 export default function InventorySection({ form, onRemove, onAddFromLibrary }: Props) {
@@ -37,11 +41,14 @@ export default function InventorySection({ form, onRemove, onAddFromLibrary }: P
   const [open, setOpen] = useState<number | null>(null);
   const items = data.inventory ?? [];
 
-  const list = (changed: boolean[]) => (
+  const list = (linked: readonly (ItemSummary | null | undefined)[]) => {
+    const warned = gearWarnings(items, linked, readProficiencyGroups(data), fifthEditionAttunementMax(data));
+    return (
     <RowGroup title="Items">
       {items.length === 0 && <NoRows>No items in inventory yet.</NoRows>}
       {items.map((item, index) => {
         const error = errors[`inventory.${index}.name`];
+        const link = linked[index];
         return (
           <ListRow key={index}
             symbol={<SymbolGlyph src={carriedGlyph(item)} />}
@@ -51,8 +58,9 @@ export default function InventorySection({ form, onRemove, onAddFromLibrary }: P
               item.weight ? <span key="w" className="inline-flex items-center gap-1.5"><Weight aria-hidden="true" className="size-3.5" />{`${item.weight} lb`}</span> : null,
               item.equipped ? 'Equipped' : null,
               // A closed row says it too: the offer to apply it is inside.
-              changed[index] ? <span key="lib" className="text-warning-ink">Library changed</span> : null,
+              link && libraryChanged(item, link) ? <span key="lib" className="text-warning-ink">Library changed</span> : null,
             ].filter(Boolean)}
+            warnings={[...warned.held(index), ...warned.attuned(index)]}
             open={open === index || !!error}
             onToggle={() => setOpen(open === index ? null : index)}
             removeLabel={`Remove ${item.name || 'item'}`}
@@ -74,7 +82,8 @@ export default function InventorySection({ form, onRemove, onAddFromLibrary }: P
       </AddRow>
       <ListLimitNote full={listIsFull(data.inventory)} />
     </RowGroup>
-  );
+    );
+  };
 
   return (
     <>
@@ -87,7 +96,7 @@ export default function InventorySection({ form, onRemove, onAddFromLibrary }: P
         ))}
       </div>
 
-      {readable ? <ChangedItems campaignId={campaignId} rows={items}>{list}</ChangedItems> : list([])}
+      {readable ? <LinkedItems campaignId={campaignId} rows={items}>{list}</LinkedItems> : list([])}
     </>
   );
 }

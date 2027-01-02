@@ -49,7 +49,7 @@ import { WEAPON_FACTS } from '@/components/ui/TermParts';
 import { useLongPress } from '@/hooks/useLongPress';
 import { api } from '@/services/api';
 import { cn } from '@/utils/cn';
-import { equipProficiency } from '@/utils/equipProficiency';
+import { gearWarnings } from '@/utils/sheetWarnings';
 import { equipChangeOf, equipKindOf } from '@/utils/equipChange';
 import { readFeatureUses, type FeatureUses } from '@/utils/featureEntries';
 import { effectiveSort, groupInventory, INVENTORY_SORTS, useInventorySort, type InventorySort } from '@/utils/inventorySort';
@@ -71,7 +71,7 @@ import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { useGameStore } from '@/stores/gameStore';
 import { chooseTargets } from '@/stores/targetStore';
 import { useAimPlace, useWeaponAim } from '../target/useWeaponAim';
-import { carryingCapacity, equipPlaces, equipSlotWarnings, fifthEditionAttunementMax, sheetAbilityScore } from '@/utils/rules/fifthEdition';
+import { carryingCapacity, fifthEditionAttunementMax, sheetAbilityScore } from '@/utils/rules/fifthEdition';
 import { carriedWeight, containerCapacityOf, containerLoads, tableRulesOf } from '@/utils/rules/tableRules';
 import { ammoKindOf, chargesOf, healingPotionOf, itemSpellsOf, scrollSpellOf, usedGearOf, type ItemSpell } from '@/utils/rules/itemUse';
 import { chargesHint, chargeSpendChoice, pickAttuned, seenRow, unableToAct, weaponMarksOf, type ItemRef, type RowSeen, coinExchange } from '@/utils/sheetMechanics';
@@ -401,8 +401,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
   const groups = groupRows(inventory);
   const carried = groupInventory(groups.carried.map((index) => ({ item: inventory[index], index, linked: linked[index] ?? null })), sort, showWeight)
     .flatMap((group) => group.entries.map((entry) => entry.index));
-  const mainHand = equipPlaces(inventory).main;
-  const slotWarnings = equipSlotWarnings(inventory);
+  const warned = gearWarnings(inventory, linked, proficiencies, attunementMax);
   const onAttack = props.onRoll && !props.realDice && !core.locked ? roll.rollItemAttack : undefined;
   // Real dice: a throw at a target alone, its d20 typed in the bar.
   const throws = !!onAttack || (!!props.realDice && !!aim && !core.locked);
@@ -420,22 +419,10 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     return [...new Map(names.map((name) => [name.toLowerCase(), name])).values()];
   };
 
-  const warningsOf = (group: GroupId, index: number): string[] => [...overloadOf(index), ...placeWarningsOf(group, index)];
+  const warningsOf = (group: GroupId, index: number): string[] => [...overloadOf(index), ...(group === 'attuned' ? warned.attuned(index) : group === 'held' ? warned.held(index) : [])];
   const overloadOf = (index: number): string[] => {
     const load = loadOf(index);
     return load && load.weight > load.capacity ? [`Holds ${pounds(load.weight)}, more than its ${pounds(load.capacity)}. Fine if your DM allows it.`] : [];
-  };
-  const placeWarningsOf = (group: GroupId, index: number): string[] => {
-    if (group === 'attuned') return groups.attuned.indexOf(index) >= attunementMax ? [`${groups.attuned.length} of ${attunementMax} attuned.`] : [];
-    // Said on what is on the body or in the hands; the main hand keeps its item, so too many hands are the others' to say.
-    if (group !== 'held') return [];
-    const row = inventory[index];
-    const proficiency = row.equipped ? equipProficiency(row, linked[index] ?? null, proficiencies) : null;
-    const slots = index === mainHand ? undefined : slotWarnings.get(index);
-    return [
-      ...(proficiency && !proficiency.proficient ? [`Not proficient. Fine if your DM allows it. ${proficiency.effect}`] : []),
-      ...(slots ? [`${slots}. Fine if your DM allows it.`] : []),
-    ];
   };
 
   // What real dice came to for a potion, typed in its opened row.

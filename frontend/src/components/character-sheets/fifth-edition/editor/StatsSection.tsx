@@ -29,7 +29,7 @@ import {
 } from '@/utils/rules/fifthEdition';
 import { FIFTH_EDITION_DARKVISION_FEET_MAX, FIFTH_EDITION_HIT_DIE_MAX, SHEET_SHORT_TEXT_MAX } from '@/constants/sheetLimits';
 import BackTo from '@/components/ui/BackTo';
-import { classGivesSave, defaultHitDice, defaultHitPointMaximum, speciesDefaults } from '@/utils/sheetDefaults';
+import { classGivesSave, defaultHitDice, defaultHitPointMaximum, newHitDie, speciesDefaults } from '@/utils/sheetDefaults';
 import { cn } from '@/utils/cn';
 import ListLimitNote, { listIsFull } from '../../ListLimitNote';
 import { PROFICIENCY_ICON, SKILL_ICONS } from '../components/skillIcons';
@@ -226,7 +226,7 @@ export default function StatsSection({ form, levelBonus, initiativeModifier, pas
           );
         })}
         <AddRow disabled={listIsFull(data.hitDice)}
-          onClick={() => { setOpenDie(hitDice.length); update('hitDice', [...hitDice, newRow({ class: data.class || '', die: 'd6', maximum: 1, remaining: 1 })]); }}>
+          onClick={() => { setOpenDie(hitDice.length); update('hitDice', [...hitDice, newRow(newHitDie(data, library))]); }}>
           Add a hit die
         </AddRow>
         <ListLimitNote full={listIsFull(data.hitDice)} />

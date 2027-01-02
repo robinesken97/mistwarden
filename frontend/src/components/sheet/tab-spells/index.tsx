@@ -23,8 +23,7 @@ import { abilityCode } from '@/utils/libraryRowMeta';
 import { breakdownText } from '@/utils/breakdownText';
 import { OriginGlyph } from '@/components/campaign/OptionIcon';
 import { sheetSpellAbility, castingClasses } from '@/utils/rules/spellAbility';
-import { CampaignRole } from '@/types';
-import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
+import { OVER_PREPARED } from '@/utils/sheetWarnings';
 import { cn } from '@/utils/cn';
 import {
   fifthEditionPreparedMax, fifthEditionSpellAttackBonus, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDC, fifthEditionSpellSaveDCBreakdown, hasSpellcasting, spellcastingAbilityKey,
@@ -41,14 +40,13 @@ import { workingsAttribute } from '@/components/character-sheets/RollWorkings';
 import { usePartsTipByHand } from '@/components/character-sheets/useRollPartsTip';
 import SpellLine, { ringOf, SpellSymbol } from './SpellLine';
 import { UsePips } from '@/components/character-sheets/fifth-edition/components/FeatureUses';
-import { classCasts, classRoom, classTerms, concentratesOnRow, rowClassOf, isPreparable, isUnprepared, levelGroups, linkRows, prepareState, spellKey, spellsRows, type SlotPoolCount, type SpellFilter, type SpellsRow } from './model';
+import { classCasts, classRoom, classTerms, concentratesOnRow, rowClassOf, isPreparable, isUnprepared, levelGroups, linkRows, overPrepared, prepareState, spellKey, spellsRows, type SlotPoolCount, type SpellFilter, type SpellsRow } from './model';
 
 /** The symbols' widths by their ink, so the gap to the word is the same for all three. */
 const SYMBOL_INK = { action: 'w-[.8333rem]', bonus: 'w-[.9167rem]', reaction: 'w-[.7031rem]' };
 const FILTERS = [['all', 'All'], ['action', 'Action'], ['bonus', 'Bonus'], ['reaction', 'Reaction']] as const;
 const EXTRA_FILTERS = [['ritual', 'Ritual'], ['concentration', 'Concentration']] as const;
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
-const OVER_MAX = `Over your maximum. Fine if your ${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]} allows it.`;
 
 function Figure({ label, icon, value, onClick, parts, rollParts }: { label: string; icon: React.ReactNode; value: React.ReactNode; onClick?: () => void; parts?: string; rollParts?: string }) {
   const Tag = onClick ? 'button' : 'div';
@@ -178,9 +176,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   const complete = room ? room.open.length === 0 : state.complete;
   // Class by class, one's surplus fills no other's room: the button must not read "14 of 14" and still be open.
   const filled = room ? casting.reduce((sum, c) => sum + Math.min(room.counts.get(c.name) ?? 0, c.prepared?.total ?? 0), 0) : state.count;
-  const over = prepares && (room
-    ? casting.some((c) => (room.counts.get(c.name) ?? 0) > (c.prepared?.total ?? Infinity))
-    : limit.max !== undefined && state.count > limit.max);
+  const over = overPrepared(data, rows, edition, draft ?? undefined);
   const isFull = (name: string | undefined) => (room
     ? (room.counts.get(name!) ?? 0) >= (maxOf(name) ?? Infinity)
     : limit.max !== undefined && state.count >= limit.max);
@@ -286,7 +282,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
           )}
         </div>
       )}
-      {over && !preparing && <p data-over-max="" role="status" className="mt-4 text-sm text-warning-ink">{OVER_MAX}</p>}
+      {over && !preparing && <p data-over-max="" role="status" className="mt-4 text-sm text-warning-ink">{OVER_PREPARED}</p>}
 
       {/* Trimmed to the baseline: the head below then stands 28 px of ink under it, as drawn (bogen-offen 4-zauber). */}
       {preparing && room && !!named?.length && (
@@ -410,7 +406,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
       {preparing && (
         <WhileShown root={root} foot={foot}>
           <div data-prepare-bar="" className="sticky bottom-0 z-20 flex-none border-t border-hairline bg-fill p-4">
-            {over && <p data-over-max="" role="status" className="mb-3 text-sm text-warning-ink">{OVER_MAX}</p>}
+            {over && <p data-over-max="" role="status" className="mb-3 text-sm text-warning-ink">{OVER_PREPARED}</p>}
             <div className="grid grid-cols-2 gap-2">
               <Button type="button" variant="soft" className="bg-fill-on!" onClick={() => close(false)}>Cancel</Button>
               <Button type="button" variant={complete ? 'primary' : 'soft'} className={complete ? undefined : 'bg-fill-on!'} onClick={() => close(true)}>

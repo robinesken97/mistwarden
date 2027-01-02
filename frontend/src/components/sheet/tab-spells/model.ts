@@ -7,7 +7,7 @@ import type { FifthEditionCharacterData, FifthEditionConcentration, FifthEdition
 import type { SpellSummary } from '@/types/spells';
 import { castsFreely, sheetModifiers, type InnateSpell, type SourcedModifier } from '@/utils/rules/effects';
 import { mappingKeyParts } from '@/utils/rules/effects/srdFeatures';
-import { countsAsPrepared, fifthEditionPreparedMax, isPrepared, sheetClassLevels, slotChips, spellIsToPrepare, type AbilityKey, type Breakdown } from '@/utils/rules/fifthEdition';
+import { countsAsPrepared, fifthEditionPreparedMax, hasSpellcasting, isPrepared, sheetClassLevels, slotChips, spellIsToPrepare, type AbilityKey, type Breakdown } from '@/utils/rules/fifthEdition';
 import { castingClasses, spellClass } from '@/utils/rules/spellAbility';
 import { concentratesOn, levelName, type SlotPool } from '@/utils/sheetMechanics';
 
@@ -156,6 +156,16 @@ export function rowClassOf(sheet: FifthEditionCharacterData, row: SpellsRow, cas
   if (row.spell.ability) return undefined;
   const named = sheet.spellcasting?.class?.toLowerCase();
   return casting.find((c) => c.name.toLowerCase() === named)?.name;
+}
+
+/** Whether more is prepared, `draft` over the sheet, than the sheet's maximum, or than one class of several may. */
+export function overPrepared(sheet: FifthEditionCharacterData, rows: readonly SpellsRow[], edition?: string, draft: ReadonlyMap<string, boolean> = new Map()): boolean {
+  const limit = fifthEditionPreparedMax(sheet, edition);
+  if (!limit.prepares || !hasSpellcasting(sheet)) return false;
+  const casting = classCasts(sheet, edition);
+  if (!casting.length || limit.mode !== 'computed') return limit.max !== undefined && prepareState(sheet.spellcasting?.spells ?? [], [], draft, limit.max).count > limit.max;
+  const { counts } = classRoom(sheet, rows, [], draft, casting);
+  return casting.some((c) => (counts.get(c.name) ?? 0) > (c.prepared?.total ?? Infinity));
 }
 
 /** Each class's prepared spells with `draft` over the sheet, and the classes that still have room and a spell to put in it. */

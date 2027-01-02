@@ -102,6 +102,7 @@ describe('the window', () => {
 
   it('holds a burst of 15 ft typed digit by digit, and a small one to the least a burst has', async () => {
     const { onDone } = show({ burstFt: 10 });
+    await fold('Set off by');
     const burst = screen.getByRole('spinbutton', { name: 'Burst radius in feet' });
     await userEvent.clear(burst);
     await userEvent.type(burst, '15');
