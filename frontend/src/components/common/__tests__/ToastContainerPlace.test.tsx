@@ -34,6 +34,8 @@ describe('a notice at the table', () => {
     oneLine(320);
     expect(show().style.left).toBe('500px');
     expect(useTableChrome.getState().toastRoom).toBe(0);
+    // It stays until it is answered: the rail's hint waits for it.
+    expect(useTableChrome.getState().toastWaits).toBe(true);
   });
 
   it('stands on top of the card column when one line does not fit the row, and says the room it takes', () => {

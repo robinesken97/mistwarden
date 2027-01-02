@@ -12,7 +12,7 @@ import { tellGms } from './falls';
 const NOTICES = {
   waterFire: 'New rule: a creature under water has resistance to fire damage (SRD). To play without it, switch off "Fire under water" in the Rules tab.',
   longCasting: 'New rule: a casting time of a minute or more takes the action of each turn in a fight, with concentration (SRD). To play without it, switch off "Long casting times" in the Rules tab.',
-  longRestLimit: 'New rule: a second long rest within 24 hours of the campaign\'s time is named to you and goes on if you want (SRD). To play without it, switch off "One long rest a day" in the Rules tab.',
+  longRestLimit: 'New rule: you are told of a second long rest within 24 hours of the campaign\'s time, and it can be taken anyway (SRD). To play without it, switch off "One long rest a day" in the Rules tab.',
 } as const satisfies Partial<Record<keyof TableRules, string>>;
 
 /** Tell of `rule`, on by default, where the campaign has no word on it yet. Not awaited: what the rule does stands either way. */

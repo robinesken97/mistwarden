@@ -69,7 +69,7 @@ export default function PassTime({ open, rules, onClose }: { open: boolean; rule
   const cards = travels ? ' Each player gets a card to rest their own character.' : '';
   const rests: readonly Step[] = [
     { title: 'Short rest', line: takes('short'), icon: Timer, asks: `The party takes a short rest of ${durationWords(restMinutes(variant, 'short'))}. What lasts until a short rest ends.${cards}`, said: 'A short rest passed.', request: { rest: 'short' } },
-    { title: 'Long rest', line: takes('long'), icon: Moon, asks: `The party takes a long rest of ${durationWords(restMinutes(variant, 'long'))}. Concentration and what lasts until a rest end.${cards}`, said: 'A long rest passed.', request: { rest: 'long' } },
+    { title: 'Long rest', line: takes('long'), icon: Moon, asks: `The party takes a long rest of ${durationWords(restMinutes(variant, 'long'))}. Concentration ends, and so does everything that lasts until a rest.${cards}`, said: 'A long rest passed.', request: { rest: 'long' } },
   ];
   const { showToast } = useToast();
   /** What is asked before the time passes, and the step that says yes: by this window first, then where the server has a doubt. */

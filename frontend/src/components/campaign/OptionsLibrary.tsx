@@ -331,7 +331,7 @@ function OptionsLibraryContent() {
       )}>
         {loading && <p className={NONE}>Loading {noun}.</p>}
         {query?.isError && <p className={cn(NONE, 'text-danger-ink')}>{apiErrorMessage(query.error) ?? `Could not load the ${noun}.`}</p>}
-        {!loading && !query?.isError && entries.length === 0 && <p className={NONE}>No {noun} yet. An administrator can import the SRD character options and books, under Administration, in the Library tab.</p>}
+        {!loading && !query?.isError && entries.length === 0 && <p className={NONE}>No {noun} yet. An administrator imports the SRD&apos;s with + in the Spells tab, and books in the Library tab of the Admin Panel.</p>}
         {entries.length > 0 && shown.length === 0 && <p className={NONE}>No {noun} match.</p>}
         {shown.length > 0 && (
           <div key={segment}>
@@ -356,7 +356,7 @@ function OptionsLibraryContent() {
         )}
         {/* They have no "+": the DM is told where more come from. */}
         {isGM && segment !== 'conditions' && entries.length > 0 && (
-          <p className="hint py-3 text-sm text-ink-muted">More {noun} come from books. An administrator imports books, under Administration, in the Library tab.</p>
+          <p className="hint py-3 text-sm text-ink-muted">More {noun} come from books. An administrator imports books in the Library tab of the Admin Panel.</p>
         )}
         {srd && <SrdCredit />}
       </LibraryScroll>

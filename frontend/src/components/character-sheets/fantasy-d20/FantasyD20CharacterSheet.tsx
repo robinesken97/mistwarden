@@ -10,6 +10,7 @@ import { CharacterSheetProps } from '../types';
 import type { CharacterData } from '../../../types';
 import FantasyD20CharacterView from './FantasyD20CharacterView';
 import FantasyD20CharacterEditor from './FantasyD20CharacterEditor';
+import { useCancelEdit } from '../useCancelEdit';
 
 export const FantasyD20CharacterSheet: React.FC<CharacterSheetProps> = (props) => {
   const { mode, character, onSave, onDirtyChange, onEditStart, allowTokenPicture } = props;
@@ -30,11 +31,7 @@ export const FantasyD20CharacterSheet: React.FC<CharacterSheetProps> = (props) =
     }
   };
 
-  const handleCancel = () => {
-    // Discarding the edit leaves nothing outstanding for a host to warn about.
-    onDirtyChange?.(false);
-    setCurrentMode('view');
-  };
+  const cancelEdit = useCancelEdit(onDirtyChange, () => setCurrentMode('view'));
 
   const handleEdit = () => {
     setCurrentMode('edit');
@@ -42,14 +39,17 @@ export const FantasyD20CharacterSheet: React.FC<CharacterSheetProps> = (props) =
 
   if (currentMode === 'edit') {
     return (
-      <FantasyD20CharacterEditor
-        character={character}
-        onSave={handleSave}
-        onCancel={handleCancel}
-        onDirtyChange={onDirtyChange}
-        onDone={() => setCurrentMode('view')}
-        allowTokenPicture={allowTokenPicture}
-      />
+      <>
+        <FantasyD20CharacterEditor
+          character={character}
+          onSave={handleSave}
+          onCancel={cancelEdit.cancel}
+          onDirtyChange={cancelEdit.onDirtyChange}
+          onDone={() => setCurrentMode('view')}
+          allowTokenPicture={allowTokenPicture}
+        />
+        {cancelEdit.dialog}
+      </>
     );
   }
 

@@ -241,7 +241,7 @@ export default function GmWallControls({
             >
               <OnOff label="Arcane Lock" checked={selectedDoorLock.arcaneLock} onChange={(on) => onSelectedDoorLockChange?.({ arcaneLock: on })} />
             </BlockRow>
-            <BlockRow label="Stuck" hint="Shuts and locks the door. Only you open it, and Knock frees it.">
+            <BlockRow label="Stuck" hint="Shuts and locks the door. It cannot be picked, only forced. Knock frees it.">
               <OnOff label="Stuck" checked={selectedDoorLock.stuck === true} onChange={(on) => onSelectedDoorLockChange?.({ stuck: on })} />
             </BlockRow>
             <BlockRow label="Secret" hint="A wall to the players while it is shut.">

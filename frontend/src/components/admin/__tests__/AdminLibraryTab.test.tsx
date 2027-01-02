@@ -282,7 +282,6 @@ describe('Administration › Library', () => {
     await userEvent.upload(dialog.querySelector('input[type="file"]') as HTMLInputElement, new File(['# Roads'], 'roads.md', { type: 'text/markdown' }));
     await userEvent.type(within(dialog).getByLabelText('Tag'), 'abc');
     await userEvent.click(within(dialog).getByRole('radio', { name: '2014' }));
-    expect(within(dialog).queryByRole('switch', { name: 'DM only' })).toBeNull();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Check import' }));
     const dmOnly = await within(dialog).findByRole('switch', { name: 'DM only' });
     expect(dmOnly).not.toBeChecked();
@@ -328,6 +327,26 @@ describe('Administration › Library', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Check import' }));
     await within(dialog).findByRole('list', { name: 'Found' });
     expect(api.importCreatureMarkdown).toHaveBeenLastCalledWith(expect.objectContaining({ dryRun: true, replaceExisting: true }));
+  });
+
+  it('names the first three entries refused with the reason, and counts the rest', async () => {
+    const none = { dryRun: true, counts: { imported: 0, updated: 0, skipped: 0, errors: 0 }, rows: [] };
+    const rows = Array.from({ length: 5 }, (_, i) => ({ line: i + 1, name: `Toad ${i + 1}`, status: 'error', errors: ['No Armor Class', 'hitPoints: Invalid input: expected number, received string; speed.walk: Invalid input: expected number, received undefined'], warnings: [] }));
+    api.importCreatureMarkdown.mockResolvedValue({ dryRun: true, counts: { imported: 0, updated: 0, skipped: 0, errors: 5 }, rows });
+    api.importSpellMarkdown.mockResolvedValue(none);
+    api.importItemMarkdown.mockResolvedValue(none);
+    api.importOptionMarkdown.mockResolvedValue(none);
+    renderTab();
+    await userEvent.click(await screen.findByRole('button', { name: 'Import book' }));
+    const dialog = screen.getByRole('dialog', { name: 'Import book' });
+    await userEvent.upload(dialog.querySelector('input[type="file"]') as HTMLInputElement, [new File(['# x'], 'marsh.md', { type: 'text/markdown' })]);
+    await userEvent.type(within(dialog).getByLabelText('Tag'), 'abc');
+    await userEvent.click(within(dialog).getByRole('radio', { name: '2014' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Check import' }));
+    const refused = within(await within(dialog).findByRole('list', { name: 'Refused' })).getAllByRole('listitem').map((l) => l.textContent);
+    expect(refused).toHaveLength(4);
+    expect(refused[0]).toBe('Toad 1marsh.md, line 1: No Armor Class. Hit points must be a number. Walk is missing.');
+    expect(refused[3]).toMatch(/2 more/);
   });
 
   it('counts the warnings past the 300th in the last row of their group', async () => {

@@ -115,7 +115,7 @@ describe('the Hidden switch over the lists', () => {
   it('is on at first: a hostile creature is placed hidden, and the DM is told', async () => {
     expect((await place(CreatureLibrary, 'Boss Bat')).visible).toBe(false);
     expect(switchOf('Hidden')).toBeChecked();
-    expect(screen.getByText('Hostile creatures you place from Creatures and Templates are hidden from the players.')).toBeInTheDocument();
+    expect(screen.getByText('Hostile creatures you place from Creatures and Saved tokens are hidden from the players.')).toBeInTheDocument();
     expect(showToast).toHaveBeenCalledWith('Boss Bat is on the map, hidden from the players.', 'success');
   });
 

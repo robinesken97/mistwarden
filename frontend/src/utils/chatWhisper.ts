@@ -9,13 +9,13 @@
  * rule, applied in order, each step only to names still equal after the last:
  *
  * 1. A display name another member shares gets their role beside it, and a
- *    player's character after the role: "Dana (GM)", "Mara (Player, Nesk)",
- *    "Mara (Player)", "Ash (Spectator)". The role comes first, so a character
- *    named "GM" makes "Dana (Player, GM)", never the GM's "Dana (GM)".
- * 2. Names still equal get the day each member joined: "Mara (Player,
+ *    player's character after the role: "Dana (DM)", "Mara (PC, Nesk)",
+ *    "Mara (PC)", "Ash (SP)". The role comes first, so a character
+ *    named DM makes "Dana (PC, DM)", never the DM's "Dana (DM)".
+ * 2. Names still equal get the day each member joined: "Mara (PC,
  *    joined 3 Oct)", in the browser's own way of writing a date.
  * 3. Names still equal, members who joined on the same day, get their order
- *    of joining among them, the earlier keeping 1: "Mara (Player, joined 3
+ *    of joining among them, the earlier keeping 1: "Mara (PC, joined 3
  *    Oct, 2)". A name written to copy another's can need this more than once.
  *
  * What a member writes cannot mark them as the GM: the To list gives the GM a
@@ -157,7 +157,7 @@ export function slashWhisperRefusal(read: Exclude<SlashWhisper, { kind: 'none' }
     case 'to':
       return 'Write your message after the name.';
     case 'several':
-      return `That name fits more than one person: ${read.labels.join(', ')}. Choose one in the To list.`;
+      return `That name fits more than one person: ${read.labels.join(', ')}. Choose the person in the list beside the box.`;
     case 'nobody':
       return read.typed ? `Nobody in this campaign is called "${read.typed}".` : 'Write a name after /w or /whisper, then your message.';
   }

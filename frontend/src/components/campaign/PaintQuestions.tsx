@@ -67,7 +67,7 @@ export function PaintLeaveQuestion({ leaving, mapName, overwrites, answering, on
     return (
       <ConfirmDialog
         isOpen
-        title="Discard your painting?"
+        title="Discard changes?"
         message={leavingQuestion(mapName, leaving)}
         confirmLabel="Discard my painting"
         cancelLabel="Not now"

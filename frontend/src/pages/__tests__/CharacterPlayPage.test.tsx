@@ -320,8 +320,8 @@ describe('a character in a campaign', () => {
     localStorage.removeItem('sheet-view:char-1');
   });
 
-  it('while the session is paused, rolls the hit die on the page and saves the spend, with no table event', async () => {
-    const stored = server(inCampaign());
+  it('spends the hit die at the table while the session is paused too', async () => {
+    server(inCampaign());
     mocks.getCampaign.mockResolvedValue({ id: 'camp-1', name: 'The Fen', status: 'PAUSED', userRole: 'PLAYER' });
     const sock = socket();
     mocks.ws.current = { socket: sock, status: 'connected', joinedEpoch: 1 };
@@ -329,21 +329,20 @@ describe('a character in a campaign', () => {
     renderPage();
     await screen.findByText('Hit Dice');
     await user.click(screen.getByRole('button', { name: /^Spend one hit die/ }));
-    await waitFor(() => expect(stored().hitDice[0].remaining).toBe(2));
-    expect(sock.emitHitDiceSpend).not.toHaveBeenCalled();
-    expect(mocks.rollDice).not.toHaveBeenCalled();
+    await waitFor(() => expect(sock.emitHitDiceSpend).toHaveBeenCalledTimes(1));
+    expect(mocks.updateCharacter).not.toHaveBeenCalled();
   });
 
-  it('rolls on the page while the session is paused, and says so', async () => {
+  it('rolls at the table while the session is paused too, and says so', async () => {
     server(inCampaign());
     mocks.getCampaign.mockResolvedValue({ id: 'camp-1', name: 'The Fen', status: 'PAUSED', userRole: 'PLAYER' });
     mocks.ws.current = { socket: socket(), status: 'connected', joinedEpoch: 1 };
     const user = userEvent.setup();
     renderPage();
     await user.click(await screen.findByRole('button', { name: /Strength saving throw/ }));
-    expect(mocks.rollDice).not.toHaveBeenCalled();
+    expect(mocks.rollDice).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole('button', { name: /^Roll log/ }));
-    expect(screen.getByText(/The session is paused\. Rolls stay on this page/)).toBeInTheDocument();
+    expect(screen.getByText('Rolls go to the table of The Fen.')).toBeInTheDocument();
   });
 
   it('shows the sheet read only to a spectator, with no rolls', async () => {

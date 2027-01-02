@@ -370,7 +370,6 @@ export default function CharacterEditorPage() {
     <>
     <UnsavedDialog
       isOpen={confirmLeave}
-      title="Leave without saving?"
       onConfirm={() => navigate('/characters', { state: route })}
       onCancel={() => setConfirmLeave(false)}
     />

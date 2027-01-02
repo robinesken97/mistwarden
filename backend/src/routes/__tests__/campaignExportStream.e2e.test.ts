@@ -261,7 +261,7 @@ describe('a campaign export', () => {
     expect(res.body).toEqual({
       error: 'Export Too Large',
       message:
-        "This campaign's files add up to 8 MB, more than the 5 MB a campaign archive can hold on this server. " +
+        "This campaign’s files add up to 8 MB, more than the 5 MB a campaign archive can hold on this server. " +
         'Remove maps or pictures the campaign no longer uses, then export again.',
     });
   });
@@ -277,8 +277,8 @@ describe('a campaign export', () => {
 
     expect(res.status).toBe(422);
     expect(res.body.message).toBe(
-      "This campaign's files add up to 8 MB, more than the 5 MB a campaign archive can hold on this server. " +
-        'Without audio it is 2 MB: turn off Include audio assets and export again.'
+      "This campaign’s files add up to 8 MB, more than the 5 MB a campaign archive can hold on this server. " +
+        'Turn off Include audio to export.'
     );
     // And without audio it goes through.
     expect((await agent.get(`/api/campaigns/${campaignId}/export`)).status).toBe(200);

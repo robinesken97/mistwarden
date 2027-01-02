@@ -172,7 +172,7 @@ export default function ConfirmDialog({
  * itself only where something other than a window with changes goes (a page, a draft, the editing alone).
  */
 export function UnsavedDialog({
-  title = 'Close without saving?',
+  title = 'Discard changes?',
   message = 'Your changes will be lost.',
   confirmLabel = 'Discard',
   cancelLabel = 'Keep editing',

@@ -889,7 +889,7 @@ export default function ProfilePage() {
                   <div className="row-list pb-7">
                     <Row lead={<RingSymbol><MessageSquare /></RingSymbol>} title="Chat messages and dice rolls" line="They stay where they are. A whisper is still read by the other person in it." />
                     <Row lead={<RingSymbol><FileText /></RingSymbol>} title="Files and documents in campaigns" line="Files you uploaded into a campaign and documents you shared into one stay there." />
-                    <Row lead={<RingSymbol><HardDrive /></RingSymbol>} title="Personal files a campaign uses" line="They stay on the server with no owner. The campaign cannot show them again until an administrator moves them there." />
+                    <Row lead={<RingSymbol><HardDrive /></RingSymbol>} title="Personal files a campaign uses" line="One used in a single campaign of yours becomes that campaign's. Any other stays with no owner, and no campaign shows it until an administrator moves it." />
                     <Row lead={<RingSymbol><LibraryBig /></RingSymbol>} title="Templates and creatures" line="Character templates you published stay in the shared library, and saved tokens and creatures you made stay in their campaigns. Delete any you want gone first." />
                     <Row lead={<RingSymbol><Crown /></RingSymbol>} title="Campaigns you own" line="They pass to whoever runs them as DM. One you run yourself has to be handed to another DM, or deleted, first." />
                   </div>
