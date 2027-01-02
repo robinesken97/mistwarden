@@ -477,6 +477,26 @@ describe('hit, a change outside, hit, and the first taken back', () => {
   });
 });
 
+describe('a heal, the maximum falls, and the heal taken back', () => {
+  it.each([
+    ['an Aid that ended', 22, 13, async () => prisma.activeEffect.deleteMany({ where: { campaignId } }), 30, 22],
+    ['exhaustion 4', 12, 18, async () => sheet(rogueId, { ...(await sheetNow(rogueId)), exhaustionLevel: 4 }), 15, 12],
+  ])('%s', async (what, from, amount, outside, found, right) => {
+    if (what === 'an Aid that ended') await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: rogueId, effect: toJson({ name: 'Aid', source: { kind: 'spell', name: 'Aid' }, modifiers: [{ kind: 'bonus', target: 'hpMax', amount: 5 }] }) } });
+    await sheet(rogueId, rogue({ hp: { maximum: 30, current: from, temporary: 0 } }));
+    const healed = await ask('gm', 'combat.request', { kind: 'heal', mapId, actorTokenId: 'pc', targetTokenIds: ['bob'], heal: { expression: `1d1+${amount - 1}` }, spell: { name: 'Cure Wounds', slotLevel: 2 } });
+    expect((await sheetNow(rogueId)).hp.current).toBe(from + amount);
+    await outside();
+    await sheet(rogueId, { ...(await sheetNow(rogueId)), hp: { maximum: 30, current: found, temporary: 0 } });
+    expect(await undo(healed.eventId!)).toEqual({ ok: true });
+    if (last('gm', healed.eventId!)!.targets[0].leftAsIs) {
+      expect(last('gm', healed.eventId!)!.targets[0].leftAsIs).toMatchObject([{ back: String(right) }]);
+      expect(await undo(healed.eventId!, { changedToo: true })).toEqual({ ok: true });
+    }
+    expect((await sheetNow(rogueId)).hp.current).toBe(right);
+  });
+});
+
 describe('what is told, with nothing changed', () => {
   const laugh = async () => (await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: 'pc', targetTokenIds: ['orc'], ability: 'wis', dc: 35, spell: { name: 'Hideous Laughter', slotLevel: 1 } })).eventId!;
   const older = () => prisma.$executeRaw`UPDATE "ActiveEffect" SET "createdAt" = "createdAt" - interval '6 seconds' WHERE "campaignId" = ${campaignId}`;

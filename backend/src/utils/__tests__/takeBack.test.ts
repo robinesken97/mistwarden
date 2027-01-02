@@ -141,9 +141,18 @@ describe('any hits, healing and effects with undos in any order', () => {
 
 /**
  * What leaves no trace in the numbers cannot be counted, and is not asked of it here: that a rest would have taken temporary hit points a hit had used up
- * already, and a maximum that went down and up again between two changes.
+ * already, a maximum that went down and up again between two changes, and how much more a rest or a potion would have given than there was room for:
+ * after one that filled the hit points up, no heal is taken back here.
  */
-describe('hits taken back with rests, potions and other maximums between them', () => {
+describe('hits and heals taken back with rests, potions and other maximums between them', () => {
+  it.each([
+    ['an Aid that ended', { ...at(22), max: 35 }, 13, at(30), 22],
+    ['exhaustion', at(12), 18, { ...at(15), max: 15 }, 12],
+  ])('a heal, and the maximum falls by %s: that is no damage', (_, start, healed, found, right) => {
+    const links = chain(start, { amount: healed });
+    expect(replay(links, new Set([1]), found).now).toEqual({ ...found, current: right });
+  });
+
   it('end as if they had never been', () => {
     for (let seed = 1; seed <= 4000; seed++) {
       let n = seed;
@@ -155,15 +164,17 @@ describe('hits taken back with rests, potions and other maximums between them', 
       const all: Array<number | ((p: Pools) => Pools)> = [];
       /** One thing from outside between two changes: of a second nothing would be seen but the sum. */
       let outsideLast = false;
+      let [gained, full] = [false, false];
       for (let step = 0; step < 14; step++) {
         const kind = upTo(9);
-        const standing = links.filter((l) => !l.undone && 'amount' in l.did && l.did.amount < 0);
+        const standing = links.filter((l) => !l.undone && 'amount' in l.did && (l.did.amount < 0 || !full));
         if (kind === 0 && standing.length > 0) {
           const done = replay(links, new Set([standing[upTo(standing.length)].id]), live);
           links = [...links.slice(0, links.length - done.links.length), ...done.links];
           live = done.now;
           const never = all.reduce<Pools>((p, one) => { if (typeof one === 'function') return one(p); const link = links.find((l) => l.id === one)!; return link.undone ? p : change(p, link.did); }, start);
           expect({ seed, step, ...live }).toEqual({ seed, step, ...never });
+          full ||= gained && live.current === live.max;
           if (outsideLast) break;
         } else if (kind < 4) {
           if (outsideLast) continue;
@@ -174,6 +185,8 @@ describe('hits taken back with rests, potions and other maximums between them', 
               : (p: Pools): Pools => ({ ...p, max: most, current: Math.min(p.current, most) });
           all.push(outside);
           live = outside(live);
+          gained ||= kind < 3;
+          full ||= kind < 3 && live.current === live.max;
         } else {
           const did: HpChange = kind < 7 ? { amount: -1 - upTo(12) } : kind === 7 ? { amount: 1 + upTo(12) } : { grant: 1 + upTo(8) };
           const after = change(live, did);

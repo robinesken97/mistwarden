@@ -104,7 +104,8 @@ function moved(now: Pools, left: Pools, found: Pools): Pools {
   const max = found.max === null ? now.max : now.max === null || left.max === null ? found.max : by(now.max, left.max, found.max);
   return {
     // Never above the maximum, as it would not have been then: what a rest or a potion gave past it was nothing.
-    current: Math.min(by(now.current, left.current, found.current), max ?? Infinity),
+    // And what fell only because the maximum did is no damage: both are held by the maximum found before they are compared.
+    current: Math.min(by(Math.min(now.current, max ?? Infinity), Math.min(left.current, found.max ?? Infinity), found.current), max ?? Infinity),
     temp: found.temp > left.temp ? Math.max(now.temp, found.temp) : found.temp === 0 && left.temp > 0 ? 0 : by(now.temp, left.temp, found.temp),
     form: now.form === null || found.form === null || left.form === null ? now.form : by(now.form, left.form, found.form),
     max,
