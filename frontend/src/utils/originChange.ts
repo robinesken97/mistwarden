@@ -30,15 +30,16 @@ import {
   applyLevelUp, averageHitDie, learnOffers, levelChanges, offerFromList, prepareLevelUpWithOffers, proposeClassSplit, undoLastLevelUp, withSubclassCasting,
   type Ability, type AlwaysSpellSource, type LevelUpChoices, type LibraryClass, type LibrarySubclass,
 } from '@/utils/levelUp';
-import { appliedItem, linkedItem } from '@/utils/libraryRows';
+import { appliedItem, libraryChanged, linkedItem } from '@/utils/libraryRows';
 import { pickedRow, sameName } from '@/utils/onePerName';
 import { classFeatId, lessonId, originId, readPicks } from '@/utils/originPicks';
 import { flattenProficiencyGroups, listEntry, readProficiencyGroups, type ProficiencyGroups } from '@/utils/proficiencies';
 import { SRD_LANGUAGES, type GrantOffer } from '@/utils/profGrants';
 import { baseFeatureName, mappingKeyParts, readChoicePicks, readFeatureOrigin, sheetChoices, type ChoiceStep, type ChoiceView, type FeatureOrigin, type MappingRow } from '@/utils/rules/effects';
 import { ABILITY_LABELS, FIFTH_EDITION_SKILLS, abilityModifier, fifthEditionArmorClassBreakdown, highestSpellLevelFor, slotEditionOf, srdArmorByName } from '@/utils/rules/fifthEdition';
-import { bonusSum, isCustomOrigin, type ScoreBonus, type ScorePartsField } from '@/utils/rules/scoreParts';
+import { CUSTOM_ORIGIN, bonusSum, isCustomOrigin, type ScoreBonus, type ScorePartsField } from '@/utils/rules/scoreParts';
 import { castingClasses, isSpellOfClass } from '@/utils/rules/spellAbility';
+import { rowWeaponStats, srdWeaponByName } from '@/utils/rules/effects/attacks';
 import { attacksWithoutRow } from '@/utils/rules/itemUse';
 import { equal, rowKey } from '@/utils/rules/sheetChanges';
 import { withStoredTotals } from '@/utils/rules/storedTotals';
@@ -249,6 +250,9 @@ function customOf(sheet: Sheet, species: BuilderState['species'], library: Chang
   const sums = (is: (b: ScoreBonus) => boolean) => ABILITIES.flatMap((a) => { const own = rows(sheet.scoreParts?.[a]?.bonuses).filter(is); return own.length ? [[a, own.reduce((sum, b) => sum + (b.standard ?? b.amount), 0)] as const] : []; });
   const named = sums(isCustomOrigin);
   if (named.length) return Object.fromEntries(named);
+  // A sheet with a record has the name where it is due; bonuses of another species are that one's, its name typed over since.
+  const ofSpecies = (b: ScoreBonus) => [species?.name, species?.subspecies, sheet.race].some((n) => sameName(n, b.source));
+  if (rows(sheet.originPicks).some((p) => /^species:.*:origin$/.test(p.id)) || ABILITIES.some((a) => sheet.scoreParts?.[a]?.bonuses.some((b) => b.kind === 'race' && !ofSpecies(b)))) return null;
   const row = pickedRow(library.species, species);
   const held = Object.fromEntries(sums((b) => b.kind === 'race')) as Partial<Record<Ability, number>>;
   if (!row || !Object.keys(held).length) return null;
@@ -968,25 +972,36 @@ function nextBuilt(old: Built, change: OriginChange, at: number, library: Change
   return withFeats({ state, classes: old.classes.map((c, i) => (i === at ? made : { ...c, improvements: {} })) }, scope, openImprovements);
 }
 
-/** What an inventory row says of its item beside how it is carried. */
-const ITEM_FACTS = ['weight', 'value', 'requiresAttunement', 'heals', 'consumable', 'useRoll', 'useRollType', 'kind', 'subtype', 'damage', 'properties', 'scroll'] as const;
-/** What no starting gear has: the person, or the DM, gave it. */
-const IMPROVED = ['notes', 'attuned', 'imbued', 'effectsOff', 'libraryBonus', 'libraryBaseItemId', 'curse', 'pactWeapon', 'sacredWeapon', 'chosenWeapon', 'bonus', 'acBonus', 'charges', 'rarity', 'itemSpells'] as const;
+/** What an inventory row says of its item beside how it is carried; the library says it too. */
+const ITEM_FACTS = ['weight', 'value', 'requiresAttunement', 'heals', 'consumable', 'useRoll', 'useRollType', 'kind', 'subtype', 'damage', 'properties', 'scroll', 'bonus', 'acBonus', 'charges', 'rarity', 'itemSpells'] as const;
+/** What no library item gives a row: the person, or the DM, did. */
+const IMPROVED = ['notes', 'attuned', 'imbued', 'effectsOff', 'libraryBonus', 'libraryBaseItemId', 'curse', 'pactWeapon', 'sacredWeapon', 'chosenWeapon'] as const;
 const isSet = (v: unknown) => (Array.isArray(v) ? v.length > 0 : typeof v === 'string' ? !!v.trim() : !!v);
+/** A fact to compare: what is spent of a count is play. */
+const plainFact = (v: unknown) => { const { used: _used, restsLeft: _rests, ...fact } = { ...(v as object) } as Record<string, unknown>; return v && typeof v === 'object' && !Array.isArray(v) ? Object.entries(fact).sort() : v; };
 
 /**
  * Whether a row of the starting gear was made the person's own: improved, or no longer as its library item has it. One without an
- * item came by its name alone, so that anything said of it was written since.
+ * item came by its name alone, so that anything said of it was written since. `unsure` where the library may be what changed, or
+ * does not hold the item any more.
  */
-function madeOwn(row: FifthEditionInventoryItem, library: ChangeLibrary): boolean {
-  if (IMPROVED.some((f) => isSet(row[f])) || row.armor?.bonus) return true;
+function madeOwn(row: FifthEditionInventoryItem, library: ChangeLibrary): 'own' | 'unsure' | undefined {
+  if (IMPROVED.some((f) => isSet(row[f]))) return 'own';
   const item = linkedItem(library.items ?? [], row);
-  const from = item ? appliedItem({ name: row.name }, item) : undefined;
-  if (row.effects?.length && !(row.libraryEffects && (!from || equal(row.effects, from.effects)))) return true;
-  // Linked to an item this library does not hold: nothing to compare with.
-  if (!item && (row.libraryItemId || row.libraryAppliedId)) return false;
+  const from = item ? { ...appliedItem({ name: row.name }, item), ...(item.rarity && { rarity: item.rarity }) } : undefined;
+  if (row.effects?.length && !row.libraryEffects) return 'own';
+  if (!item && (row.libraryItemId || row.libraryAppliedId)) {
+    // Nothing to compare with but the SRD's own tables.
+    const [weapon, table, armor] = [rowWeaponStats(row), srdWeaponByName(row.name), srdArmorByName(row.name)];
+    const facts = (w: typeof weapon) => w && [w.damage, w.damageType, w.versatile];
+    const differs = (weapon && !equal(facts(weapon), facts(table))) || (row.armor && !equal(plainFact(row.armor), plainFact(armor ?? {})));
+    return differs || (['bonus', 'acBonus', 'charges', 'rarity', 'itemSpells', 'effects'] as const).some((f) => isSet(row[f])) ? 'unsure' : undefined;
+  }
   const armor = from ? from.armor : srdArmorByName(row.name) ?? undefined;
-  return ITEM_FACTS.some((f) => isSet(row[f]) && !equal(row[f], from?.[f])) || (!!row.armor && !equal(Object.entries(row.armor).sort(), Object.entries(armor ?? {}).sort()));
+  const differs = ITEM_FACTS.some((f) => isSet(row[f]) && !equal(plainFact(row[f]), plainFact(from?.[f])))
+    || (!!row.armor && !equal(plainFact(row.armor), plainFact(armor ?? {}))) || (!!row.effects?.length && !equal(row.effects, from?.effects));
+  if (!differs) return undefined;
+  return item && libraryChanged(row, item) ? 'unsure' : 'own';
 }
 
 /** The starting gear of the old choice out of the inventory and the new one's in. An item changed since is the person's own. */
@@ -1003,12 +1018,15 @@ function changedGear(sheet: Sheet, old: Built, next: Built, scope: Scope, librar
   const report: ChangedRow[] = [];
   const quantity = new Map<number, number>();
   const gone = new Set<number>();
+  const spared = new Set<number>();
   for (const { name, quantity: n } of gave) {
-    const at = held.findIndex((r, i) => !gone.has(i) && sameName(r.name, name));
-    if (at < 0) continue;
+    const named = held.flatMap((r, i) => (!gone.has(i) && !spared.has(i) && sameName(r.name, name) ? [{ i, why: madeOwn(r, library) ?? (held.some((h) => sameName(h.containedIn, r.name)) ? 'own' as const : undefined) }] : []));
+    // Of several the one that is still as it was given.
+    const found = named.find((r) => !r.why) ?? named[0];
+    if (!found) continue;
+    const { i: at, why } = found;
     const row = held[at];
-    const own = madeOwn(row, library) || held.some((r) => sameName(r.containedIn, row.name));
-    if (own) { report.push({ group: 'kept', what: 'item', name: row.name, why: 'own' }); continue; }
+    if (why) { spared.add(at); report.push({ group: 'kept', what: 'item', name: row.name, why }); continue; }
     const left = (quantity.get(at) ?? row.quantity ?? 1) - n;
     if (left > 0) quantity.set(at, left);
     else gone.add(at);
@@ -1074,7 +1092,7 @@ export function planChange(sheet: Sheet, change: OriginChange, library: ChangeLi
   let finished: Sheet | undefined;
   return {
     get sheet() { return (finished ??= recorded()); },
-    rows: changedRows(sheet, top.sheet, old, next, scope, top.was, unsure, gear?.rows ?? [], library),
+    rows: changedRows(sheet, top.sheet, old, next, scope, top.was, top.now, unsure, gear?.rows ?? [], library),
     open: openChoices(top.sheet, next, scope, top.was, top.now, openImprovements, library), state, leftOut: top.leftOut,
   };
 }
@@ -1097,7 +1115,7 @@ function withGear(sheet: Sheet, gear: ReturnType<typeof changedGear>, scope: Sco
 
 // ── What to show ──
 
-function changedRows(was: Sheet, now: Sheet, old: Built, next: Built, scope: Scope, gives: Reference, unsure: readonly Unsure[], gear: readonly ChangedRow[], library: ChangeLibrary): ChangedRow[] {
+function changedRows(was: Sheet, now: Sheet, old: Built, next: Built, scope: Scope, gives: Reference, comes: Reference, unsure: readonly Unsure[], gear: readonly ChangedRow[], library: ChangeLibrary): ChangedRow[] {
   const out: ChangedRow[] = [];
   const diff = (what: ChangedKind, before: readonly string[], after: readonly string[]) => {
     const left = [...after];
@@ -1152,7 +1170,8 @@ function changedRows(was: Sheet, now: Sheet, old: Built, next: Built, scope: Sco
     keep('save', unexplained(saving(was), saving(gives.sheet), saving(now)), why);
     const follow = slotsFollow(was, next, scope);
     const slotted = (sheet: Sheet) => { const t = slotTotals(sheet); return !!t.pact || t.slots.some((n) => n > 0); };
-    if (follow !== 'yes' && slotted(was) && equal(slotTotals(was), slotTotals(now))) keep('slots', ['Spell slots'], follow);
+    // Also none typed, where the new class would give some.
+    if (follow !== 'yes' && (slotted(was) || slotted(comes.sheet)) && equal(slotTotals(was), slotTotals(now))) keep('slots', ['Spell slots'], follow);
     // Increases an older sheet has in the scores themselves.
     const gone = old.classes[scope.at];
     const levels = gone.known ? asiLevels(gone.row.progression, gone.level) : [...scope.carried];
@@ -1163,7 +1182,8 @@ function changedRows(was: Sheet, now: Sheet, old: Built, next: Built, scope: Sco
   if (scope.what === 'class') keep('spell', rows(was.spellcasting?.spells).filter((s) => !s.class && !s.ability && !s.fromChoice).map((s) => s.name).filter((n) => spells(now).includes(n)));
   if (scope.what === 'species') {
     const numbers = speciesNumbers(pickedRow(library.species, old.state.species), old.state.species?.subspecies);
-    if (customUnsaid(was, old)) keep('score', ['Custom origin'], 'unsure');
+    // The new species' own do not come beside them.
+    if (old.state.customOrigin && equal(old.state.customOrigin, next.state.customOrigin)) keep('score', [CUSTOM_ORIGIN], customUnsaid(was, old) ? 'unsure' : 'own');
     if (assumed && why === 'unsure') keep('score', [`Bonuses of ${scope.old.sub || scope.old.name}`], 'unsure');
     if (assumed && (numbers.abilityChoices || numbers.flexibleAbilities)) keep('score', [`Free bonuses of ${scope.old.sub || scope.old.name}`], 'unsure');
   }

@@ -456,6 +456,29 @@ describe('what the person made their own, and what nobody can tell', () => {
     expect(left(withRow(linked, 'Longsword', { damage: '1d10 slashing' }), library)).toContain('Longsword');
   });
 
+  it('what the library’s item has itself is no improvement; where the library changed since, it stays as unsure', () => {
+    const fine = [item({ bonus: 1, rarity: 'uncommon' })];
+    const row = { libraryItemId: 'ls', libraryAppliedId: 'ls', librarySyncedAt: '2027-01-01', kind: 'weapon', damage: '1d8 slashing', bonus: 1, rarity: 'uncommon' };
+    const linked = withRow(build('Fighter', 1, longsword), 'Longsword', row);
+    expect(left(linked, { ...LIBRARY, items: fine })).not.toContain('Longsword');
+    const why = (sheet: Sheet, items: ChangeLibrary['items']) => planChange(sheet, toClass('Wizard', {}, null), { ...LIBRARY, items }).rows.find((r) => r.what === 'item' && r.name === 'Longsword');
+    expect(why(withRow(linked, 'Longsword', { damage: '2d6 slashing' }), fine)).toMatchObject({ group: 'kept', why: 'own' });
+    expect(why(linked, [item({ bonus: 2, rarity: 'uncommon', updatedAt: '2027-02-01' })])).toMatchObject({ group: 'kept', why: 'unsure' });
+  });
+
+  it.each([['gone', []], ['not passed', undefined]])('a linked weapon whose item is %s goes as the SRD has it, and stays as unsure with numbers of its own', (_what, items) => {
+    const linked = (damage: string) => withRow(build('Fighter', 1, longsword), 'Longsword', { libraryItemId: 'ls', kind: 'weapon', subtype: 'Martial melee weapon', damage, properties: ['Versatile (1d10)'] });
+    const rows = (damage: string) => planChange(linked(damage), toClass('Wizard', {}, null), { ...LIBRARY, items }).rows.filter((r) => r.what === 'item' && r.name === 'Longsword');
+    expect(rows('1d8 slashing')).toEqual([{ group: 'taken', what: 'item', name: 'Longsword' }]);
+    expect(rows('2d8 slashing')).toEqual([{ group: 'kept', what: 'item', name: 'Longsword', why: 'unsure' }]);
+  });
+
+  it('of an improved and a plain one the plain one goes', () => {
+    const fighter = build('Fighter', 1, longsword);
+    const two = { ...fighter, inventory: [{ name: 'Longsword', quantity: 1, bonus: 1 }, ...fighter.inventory!] };
+    expect(planChange(two, toClass('Wizard', {}, null), LIBRARY).sheet.inventory!.filter((i) => i.name === 'Longsword')).toEqual([{ name: 'Longsword', quantity: 1, bonus: 1 }]);
+  });
+
   it('an attack keeps its numbers when its weapon goes, the others follow their rows', () => {
     const fighter = build('Fighter', 1, longsword);
     const made = { ...fighter, inventory: [...fighter.inventory!, { name: 'Old club', quantity: 1 }] };
@@ -485,6 +508,8 @@ describe('what the person made their own, and what nobody can tell', () => {
     const kept = planChange(typed, toClass('Fighter'), LIBRARY);
     expect(totals(kept.sheet)).toEqual(totals(typed));
     expect(kept.rows).toContainEqual({ group: 'kept', what: 'slots', name: 'Spell slots', why: 'own' });
+    // None typed, and a class that would give some.
+    expect(planChange({ ...build('Fighter', 3), slotsMode: 'manual' }, toClass('Wizard'), LIBRARY).rows).toContainEqual({ group: 'kept', what: 'slots', name: 'Spell slots', why: 'own' });
   });
 
   it('a species the library lacks leaves its bonuses in an older sheet’s scores, and says so', () => {
@@ -565,6 +590,7 @@ describe('bonuses placed by Custom origin', () => {
     const before = made();
     expect(before.scoreParts!.strength!.bonuses).toEqual([{ kind: 'own', source: 'Custom origin', what: 'Ability Score Increase', amount: 2 }]);
     const { sheet, open } = planChange(before, toSpecies('Half-Elf'), LIBRARY);
+    expect(planChange(before, toSpecies('Half-Elf'), LIBRARY).rows).toContainEqual({ group: 'kept', what: 'score', name: 'Custom origin', why: 'own' });
     expect(sheet.stats).toEqual(before.stats);
     expect(sheet.scoreParts).toEqual(before.scoreParts);
     expect(open.some((o) => o.kind === 'abilities')).toBe(false);
@@ -577,9 +603,20 @@ describe('bonuses placed by Custom origin', () => {
   it('under the species’ name, as older sheets have them, they stay and a row says so', () => {
     const before = made();
     const named = Object.fromEntries(Object.entries(before.scoreParts!).map(([a, p]) => [a, { ...p, bonuses: p!.bonuses.map((b) => ({ ...b, kind: 'race' as const, source: 'High Elf' })) }]));
-    const { sheet, rows } = planChange({ ...before, scoreParts: named }, toSpecies('Half-Orc'), LIBRARY);
+    const { sheet, rows } = planChange({ ...older(before), scoreParts: named }, toSpecies('Half-Orc'), LIBRARY);
     expect(sheet.stats).toEqual(before.stats);
     expect(rows).toContainEqual({ group: 'kept', what: 'score', name: 'Custom origin', why: 'unsure' });
+  });
+
+  it('a species’ bonuses are none, with its name typed over or the library corrected since', () => {
+    const { scoreParts: _parts, ...bare } = build('Fighter', 1, { species: { name: 'Half-Orc', id: 'half-orc' }, languages: [] });
+    const elf = build('Fighter', 1);
+    for (const sheet of [{ ...older(elf), race: 'Hill Dwarf' }, { ...elf, race: 'Hill Dwarf' }]) {
+      const orc = planChange(sheet, toSpecies('Half-Orc'), LIBRARY).sheet;
+      expect([orc.stats.dexterity.score, orc.stats.intelligence.score, orc.stats.strength.score]).toEqual([bare.stats.dexterity.score, bare.stats.intelligence.score, bare.stats.strength.score]);
+    }
+    const corrected = { ...LIBRARY, species: SRD_SPECIES.map((s) => (s.name === 'Elf' ? { ...s, data: { ...s.data, abilityBonuses: [{ ability: 'wisdom' as const, value: 2 }] } } : s)) };
+    expect(planChange(elf, toSpecies('Half-Orc'), corrected).sheet.stats).toEqual(bare.stats);
   });
 });
 
