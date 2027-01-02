@@ -12,7 +12,8 @@ import { releaseCanvas } from '../paint/blankPicture';
 
 /** Warm amber, candlelight, firelight: red over green over blue, far enough apart that daylight and white are not. */
 const isFireColour = (hex: string): boolean => {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const rgb = parseInt(hex.slice(1, 7), 16);
+  const [r, g, b] = [rgb >> 16, (rgb >> 8) & 255, rgb & 255];
   return r > g && g > b && r - b >= 80;
 };
 
@@ -221,6 +222,22 @@ function pace(id: string): { duration: number; ahead: number } {
   return { duration: 1.9 + (hash % 8) / 10, ahead: (hash % 2300) / 1000 };
 }
 
+/** Whether the layer has just these flames, each painted from what it is now. */
+function isPlaced(layer: Layer, flames: readonly Flame[], gridSize: number, seen: readonly unknown[], radius: (flame: Flame) => number): boolean {
+  let count = 0;
+  for (let i = 0; i < flames.length; i++) {
+    const flame = flames[i];
+    if (radius(flame) <= 0) continue;
+    count += 1;
+    const from = layer.flames.get(flame.light.id)?.from;
+    const { light, reach } = flame;
+    if (!from || from.length !== 7 + seen.length || from[0] !== light.x || from[1] !== light.y || from[2] !== light.brightRadius || from[3] !== light.dimRadius
+      || from[4] !== light.color || from[5] !== gridSize || from[6] !== reach) return false;
+    for (let k = 0; k < seen.length; k++) if (from[7 + k] !== seen[k]) return false;
+  }
+  return count === layer.flames.size;
+}
+
 /**
  * Make the flames in `element` those of `flames`, painting one again only
  * when its light, its reach or `seen` (what `clip` is made from, compared by identity) changed.
@@ -234,6 +251,8 @@ export function placeFlames(
 ): void {
   const layer = layerOf(element);
   const radius = ({ light }: Flame) => Math.max(light.brightRadius, light.dimRadius) * gridSize;
+  // Nothing changed, as at each redraw of the mist, ten a second: nothing to make.
+  if (layer.canvas && isPlaced(layer, flames, gridSize, seen, radius)) return;
   // Those that go first: what comes takes their canvases.
   const staying = new Set(flames.filter((flame) => radius(flame) > 0).map(({ light }) => light.id));
   for (const [id, flame] of layer.flames) {

@@ -91,6 +91,30 @@ describe('the flames of a scene', () => {
     expect(made.every((c) => c.width === 0)).toBe(true);
   });
 
+  // The mist over a player's map has the lighting drawn ten times a second.
+  it('do nothing where nothing changed, and see each change', () => {
+    const layer = layerIn();
+    const made = watchMade();
+    moveFlames(layer, view(1), { width: 800, height: 600 });
+    const [one] = torches(1);
+    const sight = {};
+    const seen = [sight, undefined];
+    placeFlames(layer, [one], 50, () => {}, seen);
+    const calls = () => made.flatMap((c) => drawn.take(c)).length;
+    calls();
+    placeFlames(layer, [{ light: { ...one.light } }], 50, () => {}, [sight, undefined]);
+    expect(calls()).toBe(0);
+    for (const change of [{ x: 101 }, { y: 201 }, { brightRadius: 0.5 }, { dimRadius: 1.5 }, { color: '#ff9933' }]) {
+      placeFlames(layer, [{ light: { ...one.light, ...change } }], 50, () => {}, seen);
+      expect(calls(), JSON.stringify(change)).toBeGreaterThan(0);
+    }
+    for (const next of [() => placeFlames(layer, [one], 60, () => {}, seen), () => placeFlames(layer, [one], 50, () => {}, [{}, undefined]), () => placeFlames(layer, [one], 50, () => {}, [sight]),
+      () => placeFlames(layer, [{ ...one, reach: [{ x: 0, y: 0 }, { x: 300, y: 0 }, { x: 0, y: 300 }] }], 50, () => {}, seen), () => placeFlames(layer, torches(2), 50, () => {}, seen), () => placeFlames(layer, [one], 50, () => {}, seen)]) {
+      next();
+      expect(calls()).toBeGreaterThan(0);
+    }
+  });
+
   it('give a canvas its size in one go', () => {
     const layer = layerIn();
     const made = watchMade();
