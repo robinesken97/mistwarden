@@ -82,7 +82,7 @@ export default function TableStrip({ title, icon, lead, shorter = false, said, n
         <div className="min-w-0 flex-1">
           <RowText title={<span className={cn('font-semibold text-ink', phone && 'block pr-7')}>{lead(short)}</span>} line={notes[step]} />
         </div>
-        <div className={cn('flex gap-2', phone && 'order-last grid basis-full auto-cols-fr grid-flow-col')}>
+        <div className={cn('flex gap-2', phone && 'order-last grid basis-full grid-flow-col', phone && (actions.length > 2 ? 'auto-cols-auto' : 'auto-cols-fr'))}>
           {!phone && <Button variant="soft" className={button} title={dismiss.title} disabled={busy} onClick={dismiss.onClick}>{dismiss.label ?? 'Dismiss'}</Button>}
           {actions.map((a) => <Button key={a.label} variant={a.soft ? 'soft' : 'soft-accent'} className={button} title={a.title} disabled={busy || a.disabled} loading={a.loading} onClick={a.onClick}>{a.label}</Button>)}
         </div>

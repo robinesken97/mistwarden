@@ -11,7 +11,7 @@ import type { GameDate } from '../utils/calendar';
 import { toJson } from '../utils/prisma-json';
 import type { TravelPace } from '../utils/rules/worldRules';
 // A cycle (services/calendar.ts imports this one), used at call time only.
-import { tellClock } from './calendar';
+import { passHeld } from './calendar';
 
 /** `fresh`: no scene was opened since that travel. */
 export interface KeptPace { pace: TravelPace; fresh?: true }
@@ -19,11 +19,11 @@ export interface KeptPace { pace: TravelPace; fresh?: true }
 /** What broke it off: the creatures its row rolled, and the row in words. */
 export interface NightCause { text: string; creatures?: Array<{ count: number; name: string }> }
 
-/**
- * The clock as the players know it while the night waits (services/calendar.ts): the hour of the encounter would tell them of it. `minutes` have
- * passed since `date`, and since `at` (epoch ms) what runs down has run on by them.
- */
-export interface HeldClock { date: GameDate | null; minutes: number; at: number }
+/** Minutes that have passed on the DM's date alone: `at` (epoch ms), with the lights (services/timePassing.ts lightsBurning) that burned then. */
+export interface Waiting { at: number; minutes: number; lights: string[] }
+
+/** The clock of everything but the DM's date while the night waits (services/calendar.ts): the players' `date`, and the minutes that have yet to pass for the rest, for the DM `userId`. */
+export interface HeldClock { date: GameDate | null; userId: string; waiting: Waiting[] }
 
 /** A long rest an encounter broke off. */
 export interface Night {
@@ -40,6 +40,8 @@ export interface Night {
   checked: number;
   /** The characters asleep now, who are not in a fight yet: in one, an effect on the sheet says so. */
   asleep: string[];
+  /** A fight has come since it was broken off: what broke it is not met again. */
+  fought?: true;
 }
 
 export interface BeforeFight { pace?: KeptPace; night?: Night }
@@ -50,20 +52,24 @@ export async function beforeFight(campaignId: string): Promise<BeforeFight> {
   return read((await prisma.campaign.findUnique({ where: { id: campaignId }, select: { beforeFight: true } }))?.beforeFight);
 }
 
-/** Change it under the campaign's row lock, and tell the players the time where the clock is held for them no longer: `change` answers what is kept from now on, or null for no change. True where it was written. Asked once without the lock, as mostly nothing is kept and nothing changes. */
-export async function changeBeforeFight(campaignId: string, change: (now: BeforeFight) => BeforeFight | null): Promise<boolean> {
+/**
+ * Change it under the campaign's row lock: `change` answers what is kept from now on, or null for no change. True where it was written. Asked once
+ * without the lock, as mostly nothing is kept and nothing changes. Where the clock is held no longer, what waited passes, once whoever asks at the
+ * same time: `release` has it otherwise.
+ */
+export async function changeBeforeFight(campaignId: string, change: (now: BeforeFight) => BeforeFight | null, release: (held: HeldClock) => unknown = (held) => passHeld(campaignId, held)): Promise<boolean> {
   if (!change(await beforeFight(campaignId))) return false;
-  let released = false;
+  let released: HeldClock | undefined;
   const changed = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Campaign" WHERE id = ${campaignId} FOR UPDATE`;
     const row = await tx.campaign.findUnique({ where: { id: campaignId }, select: { beforeFight: true } });
     const now = read(row?.beforeFight);
     const next = row && change(now);
     if (!next) return false;
-    released = !!now.night?.held && !next.night?.held;
+    released = next.night?.held ? undefined : now.night?.held;
     await tx.campaign.update({ where: { id: campaignId }, data: { beforeFight: next.pace || next.night ? toJson(next) : Prisma.DbNull }, select: { id: true } });
     return true;
   });
-  if (released) await tellClock(campaignId);
+  if (released) await release(released);
   return changed;
 }

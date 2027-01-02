@@ -49,12 +49,12 @@ export const brokenWords = ({ by, restedMinutes }: Pick<NightView, 'by' | 'reste
 export const NIGHT_GOES_ON = 'Less than an hour of combat or travel: go on resting. An hour or more: the rest starts over.';
 
 const names = (those: NightView['awake']) => listed(those.map((c) => c.name));
-/** Who is awake and who sleeps, the fullest first. */
+/** Who is awake and who sleeps, the fullest first; how much of the rest is to go stands in each. */
 export function nightNotes({ awake, asleep, restMinutes, restedMinutes }: NightView): string[] {
   const left = `${clock(restMinutes - restedMinutes)} of rest to go.`;
   if (asleep.length === 0) return [`Everyone is awake. ${left}`];
   const who = awake.length === 0 ? 'Everyone is asleep.' : `${names(awake)} ${awake.length === 1 ? 'is' : 'are'} awake, ${names(asleep)} ${asleep.length === 1 ? 'is' : 'are'} asleep.`;
-  return [`${who} ${left}`, who, `${awake.length} awake, ${asleep.length} asleep.`];
+  return [`${who} ${left}`, `${awake.length} awake, ${asleep.length} asleep. ${left}`, left];
 }
 
 /** What came of a rest that passed or went on, as a toast says it. Nothing for a broken night: the strip and the chat say that. */

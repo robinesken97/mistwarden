@@ -91,7 +91,6 @@ import { formOf, withStoredForm } from './storedForm';
 export { formOf, withStoredForm };
 import { rowsInPlay, mappingsOnSheet } from './featureMappings';
 // A cycle (effects.ts reaches this file through effectConditions.ts), used at call time only.
-import { minutesHeld } from './calendar';
 import { endRows, isSource, resendEffects, type EndedRow } from './effects';
 import { endConcentrationOfEffects } from './areaConcentration';
 // A cycle (creatureCombat.ts reaches this file), used at call time only.
@@ -916,7 +915,7 @@ export async function viewForm(member: FormMember, characterId: string): Promise
   if (!form) return { ok: true, form: null, view: null, remainingRounds: null, picture: null, canRevert };
   const row = form.effectId ? await prisma.activeEffect.findFirst({ where: { id: form.effectId, campaignId: member.campaignId }, select: { remainingRounds: true } }) : null;
   const view = await formViewOf(character.data, await effectsOn(member.campaignId, character.id, member.role === 'GM'));
-  return { ok: true, form: publicForm(form), view, remainingRounds: row?.remainingRounds != null ? row.remainingRounds + (member.role === 'GM' ? 0 : (await minutesHeld(member.campaignId)).minutes * 10) : null, picture: await pictureFor(member, character.data), canRevert };
+  return { ok: true, form: publicForm(form), view, remainingRounds: row?.remainingRounds ?? null, picture: await pictureFor(member, character.data), canRevert };
 }
 
 /** The table's effects on a character a viewer is shown: every one for the GM, none hidden for anyone else (services/effects.ts projectEffects). */

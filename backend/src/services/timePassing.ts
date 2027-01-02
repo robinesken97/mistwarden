@@ -35,8 +35,7 @@ import { changeCharacterHitPoints } from '../websocket/handlers/characters';
 import { suspendedRows } from './afflictions';
 import { sheetAtZero } from './bindingConditions';
 import { afterMaps } from './effectConditions';
-import type { NightCause } from './beforeFight';
-import { minutesHeld } from './calendar';
+import type { NightCause, Waiting } from './beforeFight';
 import { inForce } from './effects';
 import { tellGms } from './falls';
 import { clockWritesSheets } from './featureTurn';
@@ -95,33 +94,34 @@ const burnedOf = (held: { minutes: number; source: string | null } | null | unde
 
 /** The minutes each light of a character's gear still burns, by the word its "Burn time" line has (`item.burning`). Empty where the campaign counts no time. */
 export type MinutesLeft = Record<string, number>;
-/** `role`: who is told; not a DM, as of the time they know (services/calendar.ts). */
-export async function burningLeft(campaignId: string, characterId: string, role: string | undefined): Promise<MinutesLeft> {
+export async function burningLeft(campaignId: string, characterId: string): Promise<MinutesLeft> {
   if (!(await clockWritesSheets(campaignId))) return {};
-  const behind = role === 'GM' ? 0 : (await minutesHeld(campaignId)).minutes;
   const labels = [...Object.values(BURNING_GEAR), 'Lantern'];
   const held = await prisma.timeClock.findMany({ where: { campaignId, key: { in: labels.map((l) => lightKeyOf(characterId, l)) } } });
   return Object.fromEntries(labels.map((label) => {
     const total = gearLightNamed(label)!.hours * 60;
-    const burned = burnedOf(held.find((h) => h.key === lightKeyOf(characterId, label)), label, total);
-    return [label.toLowerCase(), total - Math.max(0, burned - behind)];
+    return [label.toLowerCase(), total - burnedOf(held.find((h) => h.key === lightKeyOf(characterId, label)), label, total)];
   }));
-}
-
-/** Send what is left to the DM and to who plays each: of these characters, or of all whose gear has burned. */
-export async function tellBurning(io: Server, campaignId: string, characterIds?: readonly string[]): Promise<void> {
-  const ids = characterIds ?? (await prisma.timeClock.findMany({ where: { campaignId, key: { startsWith: 'light:' } }, select: { key: true } })).map((c) => c.key.split(':')[1]);
-  for (const { id, userId } of await prisma.character.findMany({ where: { id: { in: [...new Set(ids)] }, campaignId }, select: { id: true, userId: true } })) {
-    const [all, told] = await Promise.all([burningLeft(campaignId, id, 'GM'), burningLeft(campaignId, id, 'PLAYER')]);
-    const holder = { controlledBy: userId, characterId: id };
-    await emitToTokenPeople(io, campaignId, [holder], 'item.burning', (role: string) => ({ characterId: id, left: role === 'GM' ? all : told }));
-  }
 }
 
 /** A light to speak of: `characterId` where its character's own gear set it. */
 interface Burned { tokenId: string; tokenName: string; characterId: string | null; label: string; left: number }
 
-export async function passBurning(io: Server, campaignId: string, minutes: number): Promise<void> {
+/** The gear whose light a token carries: its character's `own`, by the character and the gear, so half a torch is still half a torch on the next scene, and after a candle; else the token's. */
+function burningOn(token: ReturnType<typeof readTokens>[number], feetPerSquare = 5) {
+  const own = token.characterId && token.light?.enabled ? gearLightOn(token, feetPerSquare) : null;
+  const gear = own ?? (token.light?.enabled ? carriedGearLight(token.light, feetPerSquare) : null);
+  return gear && { own, gear, key: own ? lightKeyOf(token.characterId!, gear.label) : `light:${token.id}` };
+}
+
+/** The clocks (TimeClock.key) of the lights that burn on the group's map now. */
+export async function lightsBurning(campaignId: string): Promise<string[]> {
+  const map = (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMap: { select: { tokens: true, feetPerSquare: true } } } }))?.currentMap;
+  return [...new Set(readTokens(map?.tokens ?? []).flatMap((t) => burningOn(t, map?.feetPerSquare ?? 5)?.key ?? []))];
+}
+
+/** `waiting`: those of the minutes that waited (services/calendar.ts), which only the lights burning then have burned. */
+export async function passBurning(io: Server, campaignId: string, minutes: number, waiting: readonly Waiting[] = []): Promise<void> {
   await bestEffort('time.burning', async () => {
     if (minutes < 1 || !(await clockWritesSheets(campaignId))) return;
     const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
@@ -137,19 +137,17 @@ export async function passBurning(io: Server, campaignId: string, minutes: numbe
       // A character's light is counted once, on however many of its tokens it burns.
       const counted = new Map<string, number>();
       for (const token of readTokens(map?.tokens ?? [])) {
-        const own = token.characterId && token.light?.enabled ? gearLightOn(token, map?.feetPerSquare ?? 5) : null;
-        const gear = own ?? (token.light?.enabled ? carriedGearLight(token.light, map?.feetPerSquare ?? 5) : null);
-        if (!gear) { tokens.push(token); continue; }
+        const burning = burningOn(token, map?.feetPerSquare ?? 5);
+        if (!burning) { tokens.push(token); continue; }
+        const { own, gear, key } = burning;
         const characterId = own ? token.characterId! : null;
-        // By the character and the gear: half a torch is still half a torch on the next scene, and after a candle.
-        const key = characterId ? lightKeyOf(characterId, gear.label) : `light:${token.id}`;
         const total = gear.hours * 60;
         let burned = counted.get(key);
         if (burned === undefined) {
           const held = await tx.timeClock.findUnique({ where: at(campaignId, key) });
           const before = burnedOf(held, gear.label, total);
           if (characterId) holders.add(characterId);
-          burned = Math.min(total, before + minutes);
+          burned = Math.min(total, before + minutes - waiting.reduce((sum, w) => sum + (w.lights.includes(key) ? 0 : w.minutes), 0));
           counted.set(key, burned);
           await tx.timeClock.upsert({ where: at(campaignId, key), create: { campaignId, key, minutes: burned, source: gear.label }, update: { minutes: burned, source: gear.label } });
           const soon = total - BURNS_SOON_MINUTES;
@@ -163,7 +161,10 @@ export async function passBurning(io: Server, campaignId: string, minutes: numbe
     });
     if (said.some((l) => l.left === 0)) await afterMaps(campaignId, [mapId]);
     for (const line of said) await bestEffort('time.burning.one', () => sayBurned(io, campaignId, line));
-    await tellBurning(io, campaignId, [...holders]);
+    for (const { id, userId } of await prisma.character.findMany({ where: { id: { in: [...holders] }, campaignId }, select: { id: true, userId: true } })) {
+      const holder = { controlledBy: userId, characterId: id };
+      await emitToTokenPeople(io, campaignId, [holder], 'item.burning', { characterId: id, left: await burningLeft(campaignId, id) });
+    }
   });
 }
 
@@ -280,6 +281,6 @@ export async function checkEncounters(campaignId: string, userId: string, minute
     if (!own) return;
     const lines: string[] = [];
     for (let n = 1; n <= checks; n++) lines.push(`${checks > 1 ? `${n}. ` : ''}${(await rollCheck(campaignId, userId, own)).text}`);
-    await tellGms(campaignId, ENCOUNTER_TABLE_NAME, `${ENCOUNTER_TABLE_NAME}: ${lines.join(' · ')}`);
+    await tellGms(campaignId, ENCOUNTER_TABLE_NAME, `${ENCOUNTER_TABLE_NAME}: ${lines.join(', ')}`);
   });
 }

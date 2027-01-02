@@ -192,6 +192,7 @@ const ROWS: Row[] = [
   { route: 'POST /api/campaigns/:campaignId/maps/:mapId/travel', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/maps/${NO_MAP}/travel`).send({}) },
   { route: 'POST /api/campaigns/:campaignId/maps/:mapId/travel/undo', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/maps/${NO_MAP}/travel/undo`).send({}) },
   { route: 'POST /api/campaigns/:campaignId/maps/:mapId/travel/scene', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/maps/${NO_MAP}/travel/scene`).send({}) },
+  { route: 'POST /api/campaigns/:campaignId/maps/:mapId/travel/night', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/maps/${NO_MAP}/travel/night`).send({}) },
   { route: 'POST /api/campaigns/:campaignId/travel/preview', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/travel/preview`).send({}) },
   { route: 'POST /api/campaigns/:campaignId/travel/apply', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/travel/apply`).send({}) },
   { route: 'POST /api/campaigns/:campaignId/travel/confirm', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/travel/confirm`).send({}) },

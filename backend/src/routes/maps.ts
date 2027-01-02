@@ -3052,8 +3052,9 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // Hidden or shown, its name decides whether the effects on its sheet go by the sheet or by the token (services/effects.ts projectEffects).
     if (updatedToken.characterId && (updatedToken.nameHidden === true) !== (existingToken.nameHidden === true)) await resendEffects(campaignId);
 
-    // Shown in the night it broke off, it says so itself (services/calendar.ts).
-    if (updatedToken.visible !== false && existingToken.visible === false) await releaseClock(campaignId);
+    // A creature shown where the group is, in the night it broke off, says so itself (services/calendar.ts).
+    if (updatedToken.visible !== false && existingToken.visible === false && updatedToken.type !== 'object' 
+      && (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } }))?.currentMapId === mapId) await releaseClock(campaignId);
     if ((updatedToken.visible !== false) !== (existingToken.visible !== false) || (updatedToken.obscured === true) !== (existingToken.obscured === true)) {
       await bestEffort('auras after a token was hidden or shown', () => aurasAfterShown(getSocketInstance(), campaignId, mapId, [tokenId]));
     }

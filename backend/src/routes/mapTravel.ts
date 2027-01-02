@@ -8,6 +8,8 @@
 // (services/travelMap.ts), and `POST /scene` puts the party, and what has
 // come to it, into a scene the DM then opens alone. The table stays where it
 // is: nothing here is told to a player but what the map itself shows them.
+// `POST /night` is for the table's own map: it puts what broke the long rest
+// there, hidden, and answers with the `encounter.start` of that fight.
 
 import { Router, Response } from 'express';
 import type { z } from 'zod';
@@ -15,7 +17,9 @@ import { prisma } from '../config/database';
 import type { AuthenticatedRequest } from '../middleware/rbac';
 import { campaignGM } from '../middleware/compose';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
-import { characterSheets } from '../services/sides';
+import { beforeFight } from '../services/beforeFight';
+import { characterSheets, partyCharacters } from '../services/sides';
+import { surpriseAmong } from '../services/stealth';
 import { creaturesNamed } from '../services/libraryTables';
 import { inTurn } from '../services/travelDay';
 import { NOT_A_TRAVEL_MAP, takeBackTravel, tellGmsTravel, walkRoute, type Refused } from '../services/travelMap';
@@ -27,7 +31,11 @@ import { cellOnMap, isHexGrid, type GridFrame } from '../utils/tokenCentre';
 import { rescaleSenses } from '../utils/tokenSenses';
 import { sizeOnMap } from '../utils/tokenSize';
 import { isTravelMap, readTravel } from '../utils/travelMap';
+import type { EncounterStart } from '../validators/encounters';
+import { MAX_GROUP_ROLL } from '../validators/initiative';
 import { MapTravelSchema, TravelSceneSchema, type TravelSceneRequest } from '../validators/mapTravel';
+import { tokenDistanceFt } from '../utils/rules/targetContext';
+import { getState } from '../websocket/initiativeState';
 import type { Token } from '../websocket/shared';
 import { ADD_TOKEN_READ, addTokenLocked, afterTokensAdded, copyMapLocked, mapAsSent, mapWithTimeOfDay, SummonRefused, TEMPLATE_NOT_CURRENT_MESSAGE, tokenToAdd, type AddedToken, type TokenToAdd } from './maps';
 
@@ -59,6 +67,88 @@ router.post('/', campaignGM, gmActionLimiter, answer(MapTravelSchema, async ({ c
 }));
 router.post('/undo', campaignGM, gmActionLimiter, answer(null, ({ campaignId, mapId, userId }) => takeBackTravel(campaignId, userId, mapId)));
 router.post('/scene', campaignGM, gmActionLimiter, answer(TravelSceneSchema, ({ campaignId, mapId, userId }, body) => inTurn(campaignId, () => openScene(campaignId, mapId, userId, body))));
+
+router.post('/night', campaignGM, gmActionLimiter, answer(null, ({ campaignId, mapId, userId }) => inTurn(campaignId, () => nightFight(campaignId, mapId, userId))));
+
+// ── What broke the long rest ──
+
+/** How far from the party what comes in the night is put. */
+const NIGHT_FT = 30;
+/** One within this reach of the party is taken as come already: the DM placed it, or an earlier press did. */
+const COME_FT = 60;
+const unnumbered = (name: string) => name.replace(/ \d+$/, '').toLowerCase();
+
+/** The creatures that broke the long rest, hidden beside the party where they do not stand yet, and who fights and is surprised as `encounter.start` takes it. */
+async function nightFight(campaignId: string, mapId: string, userId: string): Promise<Refused | { start: EncounterStart; met: Array<{ tokenId: string; name: string }> }> {
+  const [{ night }, campaign, map] = await Promise.all([
+    beforeFight(campaignId),
+    prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { currentMapId: true } }),
+    prisma.map.findUnique({ where: { id: mapId }, select: { campaignId: true, ...ADD_TOKEN_READ } }),
+  ]);
+  const creatures = night?.fought ? undefined : night?.by?.creatures;
+  if (!creatures?.length) return refuse(409, 'No creatures wait to be fought');
+  if (map?.campaignId !== campaignId || campaign.currentMapId !== mapId) return refuse(409, 'An encounter starts on the map the table is on');
+  if (isTravelMap(map)) return refuse(409, 'A fight needs a scene, not a travel map');
+  if (getState(campaignId).active) return refuse(409, 'A fight is already running');
+  const sides = await partyCharacters(campaignId, readTokens(map.tokens));
+  if (sides.size === 0) return refuse(409, 'None of the characters is on this map');
+
+  const bodies: TokenToAdd[] = [];
+  for (const body of await creatureBodies(campaignId, userId, creatures, map.feetPerSquare)) {
+    const one = await tokenToAdd(campaignId, { userId, isGm: true }, { ...body, position: { x: 0, y: 0 } });
+    if ('status' in one) return refuse(one.status === 404 || one.status === 409 ? one.status : 400, one.message);
+    bodies.push(one);
+  }
+  const outcome = await withMapsLocked([mapId], async (tx): Promise<Refused | { party: Token[]; here: Token[]; added: AddedToken[] }> => {
+    const scene = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: ADD_TOKEN_READ });
+    const tokens = readTokens(scene.tokens);
+    const party = tokens.filter((t) => sides.has(t.id));
+    if (party.length === 0) return refuse(409, 'None of the characters is on this map');
+    const free = tokens.filter((t) => t.type === 'npc' && !t.characterId && (t.hp?.current ?? 1) > 0 && party.some((c) => tokenDistanceFt(t, c, scene) <= COME_FT));
+    const here: Token[] = [];
+    const missing = bodies.filter(({ newToken }) => {
+      const at = free.findIndex((t) => unnumbered(t.name) === unnumbered(newToken.name));
+      if (at >= 0) here.push(...free.splice(at, 1));
+      return at < 0;
+    });
+
+    // From the party towards the middle of the map, where there is most room.
+    const middle = (key: 'x' | 'y') => party.reduce((sum, t) => sum + t.position[key], 0) / party.length;
+    const camp = { x: middle('x'), y: middle('y') };
+    const way = { x: scene.width / 2 - camp.x, y: scene.height / 2 - camp.y };
+    const far = Math.hypot(way.x, way.y);
+    const step = NIGHT_FT / scene.feetPerSquare;
+    const near = far < 1 ? { x: camp.x + step, y: camp.y } : { x: camp.x + (way.x / far) * step, y: camp.y + (way.y / far) * step };
+    const taken = new Set(tokens.flatMap((t) => standsOn(t.position, t.size ?? ONE, scene)));
+    const added: AddedToken[] = [];
+    for (const one of missing) {
+      const requested = freePlace(near, one.size, scene, taken);
+      const next = await addTokenLocked(tx, { campaignId, userId }, scene, [...tokens, ...added.map((a) => a.token as Token)], { ...one, requested, newToken: { ...one.newToken, position: requested } });
+      if (!('done' in next)) throw new SummonRefused(next);
+      added.push(next.done);
+    }
+    if (added.length > 0) await tx.map.update({ where: { id: mapId }, data: { tokens: toJson([...tokens, ...added.map((a) => a.token)]) }, select: { id: true } });
+    return { party, here, added };
+  }).catch(asRefusal);
+  if ('refused' in outcome) return outcome;
+  const { party, here, added } = outcome;
+  if (added.length > 0) await afterTokensAdded(campaignId, mapId, userId, added);
+
+  const foes = [...here, ...added.map((a) => a.token as Token)];
+  const all = [...party, ...foes].slice(0, MAX_GROUP_ROLL);
+  const named = all.map((t) => t.id);
+  const { suggestion } = await surpriseAmong(campaignId, named.map((tokenId) => ({ tokenId, mapId })));
+  return {
+    start: { mapId, tokenIds: named, show: all.filter((t) => t.visible === false && foes.includes(t)).map((t) => t.id), surprised: suggestion.surprised },
+    met: all.map((t) => ({ tokenId: t.id, name: t.name })),
+  };
+}
+
+/** Thrown inside a write so that it goes back as a whole. */
+function asRefusal(error: unknown): Refused {
+  if (error instanceof SummonRefused) return refuse(error.refusal.status === 404 || error.refusal.status === 409 ? error.refusal.status : 400, error.refusal.message);
+  throw error;
+}
 
 // ── The party put into a scene ──
 
@@ -203,10 +293,7 @@ async function openScene(campaignId: string, mapId: string, userId: string, { sc
     });
     await dropUndo(campaignId, mapId, tx);
     return { sceneId: id, added };
-  }).catch((error: unknown) => {
-    if (error instanceof SummonRefused) return refuse(error.refusal.status === 404 || error.refusal.status === 409 ? error.refusal.status : 400, error.refusal.message);
-    throw error;
-  });
+  }).catch(asRefusal);
   if ('refused' in outcome) return outcome;
   // Only where the table is on that scene already: anything told of another one would say that it is being set up.
   const { currentMapId } = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { currentMapId: true } });

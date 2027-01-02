@@ -43,8 +43,9 @@ import { passControlTime } from './effectControl';
 import { campaignEffectsMode } from './effects';
 import { passLongRests } from './longRest';
 import type { RestKind } from '../utils/rules/tableRules';
-import { passCalendar } from './calendar';
-import { endNight } from './nightWatch';
+import type { Waiting } from './beforeFight';
+import { holdMinutes, passCalendar } from './calendar';
+import { endNight, strainNight } from './nightWatch';
 import { setPace } from './travelPace';
 import { passSceneTime } from './sceneSaves';
 import { checkEncounters } from './timePassing';
@@ -275,8 +276,29 @@ export async function sayMiles(campaignId: string, miles: number, pace: TravelPa
   await sendSystemMessage(campaignId, `The group travels ${miles} ${miles === 1 ? 'mile' : 'miles'} ${manner}.`);
 }
 
-/** Minutes pass for the effects, the scene, the long rests and the control, `rest` where they are a rest's; how many effects ended. `part`: of a broken night (services/nightWatch.ts), as passTime has it. The calendar and the encounters are the caller's. */
-export async function passHours(campaignId: string, userId: string, minutes: number, rest?: RestKind, part?: { over: boolean }): Promise<number> {
+/**
+ * What began while those minutes waited has not lived through them: an effect or an area is given them before they pass.
+ * shortcut: not the minutes of a Knock nor the hours of a creature stable since; give them theirs too if a table minds.
+ */
+async function spareWhatBegan(campaignId: string, waiting: readonly Waiting[]): Promise<void> {
+  for (const { at, minutes } of waiting) {
+    const [rounds, since] = [{ increment: minutes * 10 }, { gt: new Date(at) }];
+    await prisma.activeEffect.updateMany({ where: { campaignId, createdAt: since }, data: { remainingRounds: rounds, controlRounds: rounds } });
+    await prisma.mapArea.updateMany({ where: { map: { campaignId }, createdAt: since }, data: { remainingRounds: rounds } });
+  }
+}
+
+/** Minutes pass for the effects, the scene, the long rests and the control, `rest` where they are a rest's; how many effects ended. `part`: of a broken night (services/nightWatch.ts), as passTime has it, with what waited for it (services/calendar.ts), passed by now. Where one waits other minutes wait with it, and another rest ends it. The calendar and the encounters are the caller's. */
+export async function passHours(campaignId: string, userId: string, more: number, rest?: RestKind, part?: { over: boolean; waiting?: readonly Waiting[] }): Promise<number> {
+  if (!part && rest) await endNight(campaignId);
+  else if (!part && await holdMinutes(campaignId, more)) {
+    await strainNight(campaignId, more);
+    return 0;
+  }
+  const waiting = part?.waiting ?? [];
+  const minutes = more + waiting.reduce((sum, w) => sum + w.minutes, 0);
+  if (part && !part.over && minutes === 0) return 0;
+  await spareWhatBegan(campaignId, waiting);
   const ended = await passTime(getSocketInstance(), campaignId, rest ? { rest } : { minutes }, part && { minutes, ...part });
   await passSceneTime(campaignId, minutes);
   await passLongRests(campaignId, userId, (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } }))?.rules, minutes, rest === 'long' && part?.over !== false);

@@ -15,6 +15,7 @@ import { InitiativePromptCard, InitiativeWaitCard, SpottedCard, SpottedStrip, ty
 import { useAsk, useGoOnResting } from '@/components/campaign/combat/TableCards';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useToast } from '@/contexts/ToastContext';
+import { api } from '@/services/api';
 import { useBeforeFight } from '@/stores/beforeFightStore';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
@@ -23,11 +24,13 @@ import type { HiddenCreature } from '@/types/initiativeTools';
 import type { EncounterAttackEvent, EncounterClosedEvent, EncounterNearEvent, EncounterSpottedEvent, EncounterStartEvent, InitiativeAskEvent, InitiativeMissingEvent } from '@/types/encounters';
 import { brokenWords, nearWords, tooFast } from '@/utils/beforeFight';
 import { areSurprised, besidesFighters, initiativeAdds, failedWords, LOOK_AGAIN, meetWords, metCharacters, metCreatures, nobodySurprised, NO_CHANGES, type EncounterChanges } from '@/utils/encounterCard';
+import { apiErrorMessage } from '@/utils/errors';
 import { focusTheMap } from '@/utils/focusTheMap';
 import { listed } from '@/utils/listed';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
+import { isTravelMap } from '@/utils/travelRoute';
 
-type TableCampaign = Pick<Campaign, 'rules' | 'automation' | 'characters' | 'memberships'>;
+type TableCampaign = Pick<Campaign, 'id' | 'maps' | 'rules' | 'automation' | 'characters' | 'memberships'>;
 
 export default function TableEncounters({ isGm, campaign }: { isGm: boolean; campaign: TableCampaign | null | undefined }) {
   const { socket, joinedEpoch } = useWebSocket();
@@ -51,6 +54,8 @@ function DmEncounters({ campaign }: { campaign: TableCampaign | null | undefined
   const { socket, joinedEpoch } = useWebSocket();
   const { showToast } = useToast();
   const { busy, ask } = useAsk();
+  /** What broke the night is being put on the map. */
+  const [placing, setPlacing] = useState(false);
   const { resting, resume } = useGoOnResting(socket);
   const { combatants, active, ready } = useOrder();
   /** The party's tokens on the map. */
@@ -220,7 +225,16 @@ function DmEncounters({ campaign }: { campaign: TableCampaign | null | undefined
   }
   if (night && !(nightAt?.as === 'away' && nightAt.rested === night.restedMinutes)) {
     const as = (next: 'away' | 'card' | null) => setNightAt(next && { rested: night.restedMinutes, as: next });
-    const props = { night, busy: busy || resting, onResume: resume };
+    const map = campaign?.maps?.find((m) => m.id === mapId);
+    const fight = async () => {
+      setPlacing(true);
+      try {
+        const { start: sent, met } = await api.fightOfTheNight(campaign!.id, map!.id);
+        await start(sent, met, sent.surprised ?? []);
+      } catch (error) { showToast(apiErrorMessage(error) ?? 'No answer from the server. Try again.', 'error'); }
+      setPlacing(false);
+    };
+    const props = { night, busy: busy || resting || placing, onResume: resume, ...(night.by?.creatures?.length && !night.fought && map && !isTravelMap(map) && { onFight: () => void fight() }) };
     return (
       <Told said={brokenWords(night)}>
         {nightAt?.as === 'card'

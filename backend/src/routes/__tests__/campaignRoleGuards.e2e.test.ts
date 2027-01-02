@@ -119,6 +119,7 @@ const GM_ONLY = [
   'POST /api/campaigns/:campaignId/maps/:mapId/travel',
   'POST /api/campaigns/:campaignId/maps/:mapId/travel/undo',
   'POST /api/campaigns/:campaignId/maps/:mapId/travel/scene',
+  'POST /api/campaigns/:campaignId/maps/:mapId/travel/night',
   'POST /api/campaigns/:campaignId/travel/preview',
   'POST /api/campaigns/:campaignId/travel/apply',
   'POST /api/campaigns/:campaignId/travel/confirm',

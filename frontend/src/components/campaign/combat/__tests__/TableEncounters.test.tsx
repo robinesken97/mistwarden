@@ -11,6 +11,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import type { Campaign, CombatantEntry } from '@/types';
 import type { EncounterSpottedEvent } from '@/types/encounters';
+import { api } from '@/services/api';
 import TableEncounters from '../TableEncounters';
 
 const listeners = vi.hoisted(() => new Map<string, (data: unknown) => void>());
@@ -32,7 +33,7 @@ const event: EncounterSpottedEvent = {
 };
 const entry = (tokenId: string, name: string, over: Partial<CombatantEntry> = {}): CombatantEntry => ({ tokenId, mapId: 'm1', name, imageUrl: '', initiative: null, hp: null, type: 'npc', disposition: 'hostile', characterId: null, ...over });
 const ARIA = entry('aria', 'Aria', { type: 'player', characterId: 'c-aria' });
-const campaign = { gameSystem: 'FIFTH_EDITION', rules: {}, characters: [{ id: 'c-aria', userId: 'p1' }], memberships: [{ userId: 'p1', role: 'PLAYER', user: { displayName: 'Ilse' } }] } as unknown as Campaign;
+const campaign = { id: 'camp', gameSystem: 'FIFTH_EDITION', rules: {}, maps: [{ id: 'm1', feetPerSquare: 5 }, { id: 'valley', feetPerSquare: 1320 }], characters: [{ id: 'c-aria', userId: 'p1' }], memberships: [{ userId: 'p1', role: 'PLAYER', user: { displayName: 'Ilse' } }] } as unknown as Campaign;
 
 const tell = (name: string, data: unknown) => act(async () => listeners.get(name)!(data));
 const order = (combatants: CombatantEntry[], active = false) => act(() => useGameStore.getState().setCombatState({ active, round: 0, currentTokenId: null, combatants }));
@@ -285,6 +286,51 @@ describe('the DM, around a fight', () => {
     expect(screen.queryByText('The long rest is broken by 3 Wolves after 3 hours.')).toBeNull();
     act(() => useBeforeFight.setState({ night: { ...night, restedMinutes: 240 } }));
     expect(screen.getAllByText('The long rest is broken by 3 Wolves after 4 hours.')).toHaveLength(2);
+  });
+});
+
+describe('a night broken by creatures', () => {
+  const night = { restMinutes: 480, restedMinutes: 180, brokenMinutes: 0, by: { text: 'Wolves', creatures: [{ count: 1, name: 'Wolf' }] }, awake: [], asleep: [{ characterId: 'c-aria', name: 'Aria' }] };
+  const brightOf = () => screen.getAllByRole('button').filter((b) => /(^| )bg-accent( |$)/.test(b.className)).map((b) => b.textContent);
+  const answer = { start: { mapId: 'm1', tokenIds: ['aria', 'wolf'], show: ['wolf'], surprised: ['aria'] }, met: [{ tokenId: 'aria', name: 'Aria' }, { tokenId: 'wolf', name: 'Wolf' }] };
+  const on = (tokensMapId: string) => act(() => useGameStore.setState({ tokensMapId }));
+
+  it('leads to the fight with them, in the strip and on the card, where resting on stays at hand', async () => {
+    const asked = vi.spyOn(api, 'fightOfTheNight').mockResolvedValue(answer);
+    socket.startEncounter.mockImplementation(async () => { order([ARIA, entry('wolf', 'Wolf', { initiative: 12 })]); return started({ surprised: ['aria'] }); });
+    at(true);
+    on('m1');
+    act(() => useBeforeFight.setState({ night }));
+    expect(brightOf()).toEqual(['Fight']);
+    await press('Look');
+    expect(brightOf()).toEqual(['Fight']);
+    await press('Go on resting');
+    expect(socket.emitTimePass).toHaveBeenCalledWith({ rest: 'long', resume: true });
+    await press('Fight');
+    expect(asked).toHaveBeenCalledWith('camp', 'm1');
+    expect(socket.startEncounter).toHaveBeenCalledWith(answer.start);
+    await tell('initiative.missing', { tokens: [{ tokenId: 'aria', mapId: 'm1', name: 'Aria', userIds: ['p1'] }] });
+    expect(screen.getByRole('button', { name: 'Call it off' })).toBeTruthy();
+  });
+
+  it('says why where the server refuses, and starts nothing', async () => {
+    vi.spyOn(api, 'fightOfTheNight').mockRejectedValue({ response: { data: { message: 'None of the characters is on this map' } } });
+    at(true);
+    on('m1');
+    act(() => useBeforeFight.setState({ night }));
+    await press('Fight');
+    expect(screen.getByText('None of the characters is on this map')).toBeTruthy();
+    expect(socket.startEncounter).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['nothing the table knows broke it', { by: { text: 'Howling' } }, 'm1'], ['the fight has been', { fought: true as const }, 'm1'], ['the map is a travel map', {}, 'valley'],
+  ])('goes on resting first where %s', (_why, more, map) => {
+    at(true);
+    on(map);
+    act(() => useBeforeFight.setState({ night: { ...night, ...more } }));
+    expect(screen.queryByRole('button', { name: 'Fight' })).toBeNull();
+    expect(brightOf()).toEqual(['Go on resting']);
   });
 });
 

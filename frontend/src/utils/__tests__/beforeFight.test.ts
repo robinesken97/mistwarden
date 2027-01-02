@@ -27,6 +27,8 @@ describe('the words before a fight', () => {
   it('says who is awake, and what came of the rest', () => {
     const night = { restMinutes: 480, restedMinutes: 180, brokenMinutes: 0, awake: [], asleep: [c('Aria')] };
     expect(nightNotes(night)[0]).toBe('Everyone is asleep. 5 hours of rest to go.');
+    // Whatever the strip has room for, how much of the rest is to go stands in it.
+    expect(nightNotes({ ...night, awake: [c('Borin')] })).toEqual(['Borin is awake, Aria is asleep. 5 hours of rest to go.', '1 awake, 1 asleep. 5 hours of rest to go.', '5 hours of rest to go.']);
     expect(nightNotes({ ...night, awake: [c('Aria')], asleep: [] })).toEqual(['Everyone is awake. 5 hours of rest to go.']);
     expect([restWords({ offered: 2 }), restWords({ night })]).toEqual(['The long rest is over. 2 characters have a rest card.', undefined]);
   });

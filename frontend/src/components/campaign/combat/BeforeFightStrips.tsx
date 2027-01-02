@@ -3,7 +3,7 @@
 // What the DM is told before a fight, on the encounter's strip (TableStrip) and cards:
 // - NearStrip: hostile creatures are near and nobody sees anybody yet: Sneak, which asks every character for Stealth.
 // - AttackStrip: somebody attacked and no fight runs: Roll initiative, with the surprise an ambush still brings.
-// - NightStrip and NightCard: an encounter broke the long rest: who is awake, who sleeps, Wake, Go on resting, End the night. "Later" leaves it to Pass time.
+// - NightStrip and NightCard: an encounter broke the long rest: who is awake, who sleeps, Wake, Fight, Go on resting, End the night. "Later" leaves it to Pass time.
 // They show what the events carried and call back: TableEncounters mounts them, and the sample table (/dev/themes-table?encounter=).
 // ============================================
 
@@ -78,9 +78,10 @@ export function AttackStrip({ event, nobody, busy, onDismiss, onStart }: StripPr
   );
 }
 
-interface NightProps { night: NightView; busy?: boolean; onResume: () => void }
+/** `onFight`: what broke the rest can be fought here. It is the main action then, and going on with the rest the quiet one. */
+interface NightProps { night: NightView; busy?: boolean; onResume: () => void; onFight?: () => void }
 
-export function NightStrip({ night, busy, onDismiss, onLook, onResume }: NightProps & StripProps & { onLook: () => void }) {
+export function NightStrip({ night, busy, onDismiss, onLook, onResume, onFight }: NightProps & StripProps & { onLook: () => void }) {
   return (
     <TableStrip
       title="Long rest"
@@ -91,12 +92,12 @@ export function NightStrip({ night, busy, onDismiss, onLook, onResume }: NightPr
       dismiss={{ title: 'The rest waits in Pass time.', onClick: onDismiss, label: 'Later' }}
       busy={busy}
       onOpen={onLook}
-      actions={[{ label: 'Look', onClick: onLook, soft: true }, { label: 'Go on resting', onClick: onResume, loading: busy }]}
+      actions={[{ label: 'Look', onClick: onLook, soft: true }, { label: 'Go on resting', onClick: onResume, soft: !!onFight, loading: busy && !onFight }, ...(onFight ? [{ label: 'Fight', onClick: onFight, loading: busy }] : [])]}
     />
   );
 }
 
-export function NightCard({ night, busy = false, takesFocus, onResume, onEnd, onWake, onClose }: NightProps & { takesFocus?: boolean; onEnd: () => void; onWake: (characterId: string) => void; onClose: () => void }) {
+export function NightCard({ night, busy = false, takesFocus, onResume, onFight, onEnd, onWake, onClose }: NightProps & { takesFocus?: boolean; onEnd: () => void; onWake: (characterId: string) => void; onClose: () => void }) {
   const tokens = useGameStore((s) => s.tokens);
   const tokenOf = (characterId: string) => Object.values(tokens).find((t) => t.characterId === characterId)?.id ?? null;
   const rows = (those: NightView['awake'], wake = false) => (
@@ -119,6 +120,10 @@ export function NightCard({ night, busy = false, takesFocus, onResume, onEnd, on
           {night.awake.length > 0 && <RowGroup as="div" title="Awake" count={night.awake.length}>{rows(night.awake)}</RowGroup>}
           <RowGroup as="div" title="Rest">
             <ul>
+              {onFight && (
+                <StaticLibraryRow symbol={<RingSymbol><Moon /></RingSymbol>} name="Go on resting" parts={['For what is left of it.']}
+                  slots={[inSlot(<Button variant="soft" className="w-full px-0!" aria-label="Go on resting" disabled={busy} onClick={onResume}>Go on</Button>)]} />
+              )}
               <StaticLibraryRow symbol={<RingSymbol><Sun /></RingSymbol>} name="End the night" parts={['Nobody gets this long rest.']}
                 slots={[inSlot(<Button variant="soft" className="w-full px-0!" aria-label="End the night" disabled={busy} onClick={onEnd}>End</Button>)]} />
             </ul>
@@ -126,7 +131,7 @@ export function NightCard({ night, busy = false, takesFocus, onResume, onEnd, on
         </WholeRowsList>
       )}
       grouped
-      primary={{ label: 'Go on resting', onClick: onResume, loading: busy }}
+      primary={onFight ? { label: 'Fight', onClick: onFight, loading: busy } : { label: 'Go on resting', onClick: onResume, loading: busy }}
       secondary={{ label: 'Close', onClick: onClose, disabled: busy }}
       takesFocus={takesFocus}
       className={cn(CARD, 'text-pretty')}

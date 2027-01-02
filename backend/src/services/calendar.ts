@@ -3,21 +3,20 @@
  * The campaign's in-game date (Campaign.calendar, utils/calendar.ts): moved on wherever the DM lets time pass (`time.pass`,
  * a travel day, the days between adventures), where a calendar is kept. Every member is told, as `calendar.updated`.
  *
- * While a broken night waits (services/nightWatch.ts) the new time is the DMs' alone, as its hour tells of an encounter: the players keep the date they
- * had, in what a page loads with too, and what is left of their effects and lights is said as of then. They are told once the night goes on or is over, a fight begins,
- * the DM sets a date or shows a creature on the map.
- * shortcut: an effect or a light that runs out in those hours still ends for them; hold its end too if a table minds.
+ * While a broken night waits (services/nightWatch.ts) the DMs' date alone moves, as its hour tells of an encounter: the players keep the date they
+ * had, in what a page loads with too, and for everything that counts time the minutes wait (HeldClock). They pass once a fight begins, the night is over,
+ * the DM sets a date or shows a creature on the group's map, and the players are told the date then. A night that goes on passes as one.
  */
 
 import { prisma } from '../config/database';
 import { advanceDate, gameDateOf } from '../utils/calendar';
 import { toJson } from '../utils/prisma-json';
-import { bestEffort, broadcastToCampaign, getSocketInstance } from '../websocket/utils';
+import { bestEffort, broadcastToCampaign } from '../websocket/utils';
 import { beforeFight, changeBeforeFight, type BeforeFight, type HeldClock } from './beforeFight';
 import { toGms } from './falls';
 // Cycles, used at call time only.
-import { sendEffectsState } from './effects';
-import { tellBurning } from './timePassing';
+import { lightsBurning } from './timePassing';
+import { passHours } from './travelDay';
 
 export function sendCalendar(campaignId: string, stored: unknown): void {
   broadcastToCampaign(campaignId, 'calendar.updated', { campaignId, calendar: gameDateOf(stored) });
@@ -46,12 +45,17 @@ export async function passCalendar(campaignId: string, minutes: number): Promise
 
 const heldClock = async (campaignId: string): Promise<HeldClock | undefined> => (await beforeFight(campaignId)).night?.held;
 
-/** `minutes` are about to pass: what the players are told runs behind by them where the clock is held. */
-export async function holdMinutes(campaignId: string, minutes: number): Promise<void> {
-  await changeBeforeFight(campaignId, ({ night, ...rest }) => (night?.held ? { ...rest, night: { ...night, held: { ...night.held, minutes: night.held.minutes + minutes } } } : null));
+/** `minutes` pass on the DM's date alone where the clock is held: they wait for the rest. True where they do. */
+export async function holdMinutes(campaignId: string, minutes: number): Promise<boolean> {
+  if (!(await heldClock(campaignId))) return false;
+  const waiting = { at: Date.now(), minutes, lights: await lightsBurning(campaignId) };
+  return changeBeforeFight(campaignId, ({ night, ...rest }) => (night?.held ? { ...rest, night: { ...night, held: { ...night.held, waiting: [...night.held.waiting, waiting] } } } : null));
 }
 
-/** The players may know the time. Nothing where they do. Never throws. */
+/** The minutes that wait to pass. */
+export const minutesWaiting = async (campaignId: string): Promise<number> => ((await heldClock(campaignId))?.waiting ?? []).reduce((sum, w) => sum + w.minutes, 0);
+
+/** What waited may pass, and the players know the time. Nothing where they do. Never throws. */
 export async function releaseClock(campaignId: string): Promise<void> {
   await bestEffort('calendar.released', async () => {
     await changeBeforeFight(campaignId, ({ night, ...rest }) => {
@@ -62,19 +66,10 @@ export async function releaseClock(campaignId: string): Promise<void> {
   });
 }
 
-/** Everybody is told the time as it is, and what is left of effects and lights. Never throws. */
-export async function tellClock(campaignId: string): Promise<void> {
-  await bestEffort('calendar.told', async () => {
-    sendCalendar(campaignId, (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { calendar: true } }))?.calendar);
-    await sendEffectsState(getSocketInstance(), campaignId);
-    await tellBurning(getSocketInstance(), campaignId);
-  });
-}
-
-/** The minutes an effect or a light is said to last longer to somebody who is not told the time; `since`: one that began later is not. */
-export async function minutesHeld(campaignId: string): Promise<{ minutes: number; since: number }> {
-  const held = await heldClock(campaignId);
-  return { minutes: held?.minutes ?? 0, since: held?.at ?? 0 };
+/** The clock was let go: its minutes pass for all but the date, which they have passed for, and everybody is told that. Never throws. */
+export async function passHeld(campaignId: string, { userId, waiting }: HeldClock): Promise<void> {
+  await bestEffort('calendar.held', async () => { await passHours(campaignId, userId, 0, 'long', { over: false, waiting }); });
+  await bestEffort('calendar.told', async () => sendCalendar(campaignId, (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { calendar: true } }))?.calendar));
 }
 
 /** The dates a player's answer has in place of the stored ones, by campaign. */

@@ -245,6 +245,8 @@ export async function walkRoute(campaignId: string, userId: string, mapId: strin
       if ('refused' in plan) return plan;
       if (plan.end === 0) return nightFalls(campaignId, userId, mapId, asked, plan);
 
+      // What waited for a broken night passes first, and is no part of the walk.
+      await endNight(campaignId);
       // All the walk writes from here on is known as its own (services/travelUndo.ts).
       const writes = new WalkWrites(campaignId, mapId);
       const done = await writes.run(() => withMapsLocked([mapId], (tx) => writeWalk(tx, campaignId, mapId, asked, seen.map, plan))).catch((err: unknown) => {
@@ -261,7 +263,6 @@ export async function walkRoute(campaignId: string, userId: string, mapId: strin
         const day = await dayOf(campaignId, userId, asked, done.day);
         if (asked.announce && done.day.miles > 0) await bestEffort('the miles of a walk', () => sayMiles(campaignId, done.day.miles, asked.pace, asked.by));
         if (done.day.timePassed) await bestEffort('the hours of a walk', async () => { await passHours(campaignId, userId, done.day.minutes); });
-        await endNight(campaignId);
         await setPace(campaignId, asked.by === 'ship' ? null : asked.pace);
         return day;
       });

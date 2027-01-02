@@ -86,7 +86,6 @@ import { readControl, takeControl } from './effectControl';
 import { canHoldTokens } from './permissions';
 import { holdOwnerCreates } from '../utils/ownerLimit';
 import { emitHitPoints, sheetIdsSentTo, sheetReadRule, type HpReader } from './sheetHp';
-import { minutesHeld } from './calendar';
 import { playersSeeNumbers } from './mapAreas';
 // A cycle (websocket/shared.ts), used at call time only.
 import { fogCoverOf, FOG_SELECT, partyKnown } from './fogCover';
@@ -595,16 +594,13 @@ export async function sendEffectsState(io: Server, campaignId: string, only?: Ef
   const sheets = rows.flatMap((r) => [r.targetCharacterId, r.sourceCharacterId, readEffects([r.effect])?.[0]?.markTargetId]);
   const [seen, owners, namesOf] = await Promise.all([seenBy(campaignId, players), ownersOf(campaignId, rows), sheetIdsSentTo(campaignId, players, sheets)]);
   const levelsOf = await levelRules(campaignId, rows, owners, players, seen);
-  const clock = players.length > 0 ? await minutesHeld(campaignId) : null;
-  // What the players are told of an effect's time runs behind with the date (services/calendar.ts).
-  const asTold = clock?.minutes ? rows.map((r) => (r.remainingRounds !== null && r.createdAt.getTime() < clock.since ? { ...r, remainingRounds: r.remainingRounds + clock.minutes * 10 } : r)) : rows;
   const heldEnds = players.length > 0 && rows.some((r) => isHold(r, readEffects([r.effect])?.[0])) ? await heldSideEnds(campaignId) : undefined;
   if (overtaken()) return;
   for (const r of live) {
     if (r.role === 'GM') send(r, projectEffects(rows, { isGm: true, userId: r.userId, role: 'GM' }, null, owners));
     else if (r.userId) {
       const viewer = { isGm: false, userId: r.userId, role: r.role ?? 'PLAYER' };
-      send(r, projectEffects(asTold, viewer, seen.get(r.userId) ?? null, owners, namesOf(viewer), levelsOf(viewer), heldEnds));
+      send(r, projectEffects(rows, viewer, seen.get(r.userId) ?? null, owners, namesOf(viewer), levelsOf(viewer), heldEnds));
     }
   }
   if (!only) owedToAll.delete(campaignId);

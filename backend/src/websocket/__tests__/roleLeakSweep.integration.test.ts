@@ -3324,6 +3324,11 @@ describe('a broken night, the travel pace and a second group in a fight', () => 
     await prisma.campaign.update({ where: { id: campaignId }, data: { calendar: toJson(EVENING) } });
     await barrier();
     for (const who of WHO) heard[who] = [];
+    // Something of everybody's that counts the hours: they say nothing of them before the fight.
+    const bob = await prisma.character.findUniqueOrThrow({ where: { id: bobPcId } });
+    await prisma.character.update({ where: { id: bobPcId }, data: { data: toJson({ ...(bob.data as object), longRest: { minutes: 960, passed: true } }) } });
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: bobPcId, appliedById: ids.gm, remainingRounds: 50, effect: toJson({ name: 'Watchful', source: { kind: 'spell', name: 'Watchful' }, modifiers: [], duration: { rounds: 50 } }) } });
+    await prisma.mapArea.create({ data: { mapId, authorId: ids.gm, shape: 'sphere', anchorX: 900, anchorY: 50, sizeFt: 5, label: 'Watchfire', remainingRounds: 50 } });
     await setPace(campaignId, 'slow');
     for (const who of WHO) sockets[who].emit('initiative.request_state');
     await until(() => of('gm', 'travel.pace').length > 1, 'the pace, live and again');
@@ -3364,7 +3369,7 @@ describe('a broken night, the travel pace and a second group in a fight', () => 
     setState(campaignId, fight);
     await prisma.campaignTable.deleteMany({ where: { campaignId } });
     await prisma.campaign.update({ where: { id: campaignId }, data: { beforeFight: Prisma.DbNull, calendar: Prisma.DbNull } });
-    await prisma.activeEffect.deleteMany({ where: { campaignId, effect: { path: ['name'], equals: 'Asleep' } } });
+    await prisma.activeEffect.deleteMany({ where: { campaignId, effect: { path: ['name'], string_starts_with: '' } } });
     const bob = await prisma.character.findUniqueOrThrow({ where: { id: bobPcId } });
     await prisma.character.update({ where: { id: bobPcId }, data: { data: toJson({ ...(bob.data as object), conditions: [] }) } });
     const { tokens: was, wallSegments, lightingEnabled, globalIllumination } = before;
@@ -3393,7 +3398,8 @@ describe('a broken night, the travel pace and a second group in a fight', () => 
     for (const who of MEMBERS) {
       expect(loads[who].match(/"calendar":\{[^}]*\}/g)).toEqual([expect.stringContaining(JSON.stringify(EVENING)), expect.stringContaining(JSON.stringify(EVENING))]);
       expect(loads[who]).not.toMatch(/beforeFight|"held"/);
-      expect(calm[who].filter(([e]) => e === 'calendar.updated')).toEqual([]);
+      expect(calm[who].filter(([e]) => /^(calendar|effects|character|area|item)/.test(e))).toEqual([]);
+      expect(joined[who].map(([e]) => e)).toContain('effects.state');
       expect(joined[who].filter(([e]) => e === 'calendar.updated').map(([, p]) => (p as { calendar: unknown }).calendar)).toEqual([real]);
     }
   });

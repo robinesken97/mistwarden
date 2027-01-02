@@ -569,7 +569,7 @@ The sheet keeps `daysWithoutFood`, `needsExhaustion` and `lastTravelDay`. Only i
 owner and the DM are sent them, and a save that leaves one out keeps it. A level
 lowered by hand takes `needsExhaustion` down with it.
 
-### `POST /api/campaigns/:campaignId/maps/:mapId/travel`, `POST …/travel/scene` and `POST …/travel/undo`
+### `POST /api/campaigns/:campaignId/maps/:mapId/travel`, `POST …/travel/scene`, `POST …/travel/night` and `POST …/travel/undo`
 
 The journey on a travel map: a map with `feetPerSquare` over 100. **DM only**; anyone else gets `403`.
 
@@ -591,6 +591,12 @@ into that scene, or into a new one made from the template, and the creatures hid
 setup. The table does not switch. A scene of another campaign is `404`.
 An NPC's sheet comes in as its token stands on another scene, `visible`, `nameHidden` and `obscured` included, and hidden where it stands on none.
 When the table goes back to the travel map from that scene (`set-current`), an open encounter is marked as fought.
+
+`night` takes no body and is for the map the table is on, not a travel map: the creatures that broke the long rest (`rest.night`, `by.creatures`)
+are put beside the party, hidden from the players. One of their name within 60 feet of a character that has hit points left is taken instead of a
+new one, so a second request places nothing twice. It answers `{ start: { mapId, tokenIds, show, surprised }, met: [{ tokenId, name }] }`, `start` being
+what `encounter.start` takes for the party and those creatures. Nothing is shown or rolled before that. It is `409` where no named creatures broke the rest,
+after a fight since (`fought`), while one runs, and where no character is on the map.
 
 `undo` takes back the last walk: the party, the trail, the fog, the calendar, the sheets, and the effects, areas and lights whose time
 ran on. It is `409`, and nothing changes, once anything else has happened since: a sheet, the map, its fog, the time or an effect

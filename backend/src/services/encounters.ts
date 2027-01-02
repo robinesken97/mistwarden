@@ -52,6 +52,7 @@ import { addCombatants, askInitiative, FIGHT_RUNS, NO_FIGHT, resendInitiativeSta
 import { playedTokens } from './initiativeAsks';
 import { resendSheetHp } from './sheetHp';
 import { partyCharacters, sidesOf } from './sides';
+import { releaseClock } from './calendar';
 import { anyHiding, livingOf, onStealthKept, sneaksTooFast, surpriseAmong, whoSeesWhom, type SurpriseSuggestion, type SurpriseWhy } from './stealth';
 import { campaignSettings, mapTokens, surpriseSkipsTurn, type EconomyActor, type Outcome } from './turnEconomy';
 
@@ -453,6 +454,8 @@ async function showTokens(io: Server, campaignId: string, mapId: string, tokenId
   });
   if (shown.length === 0) return [];
   const ids = shown.map((t) => t.id);
+  // The players see what broke their rest: they may know the time (services/calendar.ts).
+  await releaseClock(campaignId);
   await bestEffort('the map after an encounter was shown', () => broadcastMapData(io, campaignId, { id: mapId }));
   await resendInitiativeState(io, campaignId);
   await bestEffort('auras after an encounter was shown', () => aurasAfterShown(io, campaignId, mapId, ids));

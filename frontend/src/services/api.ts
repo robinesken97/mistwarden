@@ -5,6 +5,7 @@ import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'ax
 import type { DowntimeApplied, DowntimeApplyRequest, DowntimePreview, DowntimeRequest } from '@/types/downtime';
 import type { CreatureRef } from '@/types/effects';
 import type { AppliedTo, ApplyResultRequest, CampaignTable, GiveLootRequest, LibraryTable, LibraryTableHead, TableRef, TableRoll } from '@/types/rollTables';
+import type { NightFight } from '@/types/beforeFight';
 import type { MapTravelRequest, TravelApplied, TravelApplyRequest, TravelConfirmed, TravelConfirmRequest, TravelPreview, TravelRequest, TravelSceneRequest } from '@/types/travel';
 import type { CurseRef, IdentifyRequest, IdentifyResult, ItemCurse, ItemSecretEntry, RowRef } from '@/types/itemSecrets';
 import { handleUnauthorized } from '@/services/unsavedWork';
@@ -2007,6 +2008,12 @@ class ApiClient {
   /** The party and what it has met put into a scene, which the DM then opens alone. */
   async openTravelScene(campaignId: string, mapId: string, request: TravelSceneRequest): Promise<{ map: CampaignMap }> {
     const response = await this.client.post<{ map: CampaignMap }>(`/api/campaigns/${campaignId}/maps/${mapId}/travel/scene`, request);
+    return response.data;
+  }
+
+  /** What broke the long rest put beside the party on the table's map, hidden, and the fight it leads to. */
+  async fightOfTheNight(campaignId: string, mapId: string): Promise<NightFight> {
+    const response = await this.client.post<NightFight>(`/api/campaigns/${campaignId}/maps/${mapId}/travel/night`);
     return response.data;
   }
 

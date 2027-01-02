@@ -5,6 +5,7 @@
  */
 
 import type { TravelPace } from '../utils/rules/worldRules';
+import type { EncounterStartEvent } from './encounters';
 
 type Refused = { ok: false; error: string };
 interface Named { characterId: string; name: string }
@@ -19,7 +20,11 @@ export interface NightView {
   asleep: Named[];
   /** What broke it: the row the table rolled, and the creatures it brings where it names any. Missing in a night kept by an older server. */
   by?: { text: string; creatures?: Array<{ count: number; name: string }> };
+  /** A fight has come since. */
+  fought?: true;
 }
+/** `POST …/travel/night`: what broke the rest stands beside the party now, hidden; `start` is what `encounter.start` takes for that fight. */
+export interface NightFight { start: EncounterStartEvent; met: Array<{ tokenId: string; name: string }> }
 /** `rest.night`: `night` null where no rest waits. `canWatch`: whom a `watch` may name now; `hidden`: the players are not sent its token. */
 export interface RestNightEvent { night: NightView | null; canWatch: Array<Named & { hidden?: true }> }
 

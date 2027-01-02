@@ -1284,8 +1284,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     if (rests) {
       closeForRest(rests.campaignId, id, rests.kind, restCard);
       await restTaken(rests.campaignId, updatedCharacter, rests.kind, restCard);
-      // A long rest of a player's character: the night that waited is over. Not by a card: a broken night sends none, so it is an earlier one's.
-      if (rests.kind === 'long' && restOffer === undefined && updatedCharacter.npc !== true) await endNight(rests.campaignId);
+      // A long rest of a player's character: the night that waited is over. Not by a card: a broken night sends none, so it is an earlier one's. Nor while its hour is the DM's: the date would jump for the player.
+      if (rests.kind === 'long' && restOffer === undefined && updatedCharacter.npc !== true) await endNight(rests.campaignId, { held: false });
     }
 
     // A second long rest within 24 hours is told to the DM (services/longRest.ts); of one the DM passed, they were asked.
