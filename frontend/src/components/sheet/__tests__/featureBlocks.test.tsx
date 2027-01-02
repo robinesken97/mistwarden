@@ -13,7 +13,7 @@ import { tableDieRoll } from '@/utils/dieRolls';
 import Sheet from '../Sheet';
 import { aldric, character } from './fixtures';
 
-const table = vi.hoisted(() => ({ role: 'PLAYER', automation: {} as object, map: { id: 'm1' } as object | null }));
+const table = vi.hoisted(() => ({ role: 'PLAYER', automation: {} as object, map: { id: 'm1', gridSize: 50, gridOffsetX: 0, gridOffsetY: 0 } as object | null }));
 const socket = vi.hoisted(() => ({ useFeature: vi.fn(), isConnected: () => true, on: vi.fn(), off: vi.fn() }));
 vi.mock('@/contexts/WebSocketContext', async (real) => ({ ...(await real<object>()), useOptionalWebSocket: () => ({ socket }) }));
 vi.mock('@/contexts/CampaignContext', async (real) => ({ ...(await real<object>()), useOptionalCampaign: () => ({ campaign: { id: 'k1', automation: table.automation }, userRole: table.role, viewedMap: table.map }) }));
@@ -46,7 +46,7 @@ const toast = () => showToast.mock.calls.map(([text]) => text);
 
 beforeEach(() => {
   settle.ms = 0;
-  Object.assign(table, { role: 'PLAYER', automation: {}, map: { id: 'm1' } });
+  Object.assign(table, { role: 'PLAYER', automation: {}, map: { id: 'm1', gridSize: 50, gridOffsetX: 0, gridOffsetY: 0 } });
   useGameStore.getState().clearGameState();
   cancelTargets();
   showToast.mockReset();
@@ -165,13 +165,15 @@ describe('a command, a place and a study', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
-  it('places its area at the point chosen on the map', async () => {
+  it('places its area in the middle of the square chosen, as its preview stood, or where it was placed freely', async () => {
     await open(sheetOf([gift({ kind: 'placesArea', feet: 10, range: 60, lasts: { rounds: 10 }, grants: { resist: ['fire'] } })]));
     await press('Place');
     const { choice } = useTargets.getState();
     expect(choice).toMatchObject({ need: { kind: 'area', area: { shape: 'sphere', sizeFt: 10 } }, reachFt: { near: 60 } });
-    await act(async () => { await choice!.send([], { anchorX: 120, anchorY: 80 } as never); });
-    expect(sent()).toEqual([{ do: 'place', mapId: 'm1', at: { x: 120, y: 80 } }]);
+    await act(async () => { await choice!.send([], { anchorX: 120, anchorY: 80, exact: false } as never); });
+    await act(async () => { await choice!.send([], { anchorX: 120, anchorY: 80, exact: true } as never); });
+    expect(sent().map(({ at }) => at)).toEqual([{ x: 125, y: 75 }, { x: 120, y: 80 }]);
+    expect(sent()[0]).toMatchObject({ do: 'place', mapId: 'm1' });
   });
 
   it('shows what the studied creature is, by the name the viewer is sent', async () => {

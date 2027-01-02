@@ -12,6 +12,7 @@ import { useAttackTarget } from '@/components/character-sheets/fifth-edition/com
 import { DamageWords, Fact, FactList, FACT_ICON } from '@/components/character-sheets/fifth-edition/components/FactList';
 import { ForetoldRolls } from '@/components/character-sheets/fifth-edition/components/ForetoldRolls';
 import { CAP } from '@/components/character-sheets/fifth-edition/sheetStyle';
+import { gridFrame } from '@/components/campaign/map/layers/types';
 import { EditorField } from '@/components/campaign/EditorWindow';
 import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { Hint } from '@/components/ui/Block';
@@ -28,7 +29,7 @@ import { shownOnCard } from '@/stores/tableCardsStore';
 import { chooseTargets, type Sent } from '@/stores/targetStore';
 import type { FeatureUseAck, FeatureUseRequest } from '@/types/featureUse';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
-import type { AreaSpec } from '@/utils/areaGeometry';
+import { areaPivot, type AreaSpec } from '@/utils/areaGeometry';
 import type { FeatureEntry } from '@/utils/featureEntries';
 import { aheadCount, aheadOf, blocksOf, priceOf, slotPrice, spendPrice, spendSteps, tradeLevels, type Of, type Price, type TradeLevel } from '@/utils/featureUseBlocks';
 import { modifierTitle } from '@/utils/itemEffects';
@@ -54,9 +55,9 @@ function useBlock({ table, feature, index, icon }: BlockProps) {
   const { busy, once } = useAsked();
   const { showToast } = useToast();
   const [problem, setProblem] = useState('');
-  const viewed = useOptionalCampaign()?.viewedMap?.id;
+  const viewed = useOptionalCampaign()?.viewedMap;
   const marked = useAttackTarget(table.characterId)?.tokenId;
-  const onMap = table.own?.mapId === viewed ? table.own : null;
+  const onMap = viewed && table.own?.mapId === viewed.id ? table.own : null;
 
   const ask = async (what: What, said: (answer: Taken) => string, payer?: string, typed?: Typed): Promise<Sent> => {
     const kept = sending(JSON.stringify(['feature.use', table.characterId, index, feature.name]), what);
@@ -93,10 +94,11 @@ function useBlock({ table, feature, index, icon }: BlockProps) {
   };
   const point = (feet: number, range: number, send: (at: { mapId: string; at: { x: number; y: number } }) => Parameters<typeof ask>) => {
     setProblem('');
-    if (!onMap) return setProblem("Open the map the character's token stands on first.");
+    if (!onMap || !viewed) return setProblem("Open the map the character's token stands on first.");
     chooseTargets({
       ...choice(range, false), need: { kind: 'area', area: { shape: 'sphere', sizeFt: feet } },
-      send: async (_, area?: AreaSpec) => (area ? ask(...send({ mapId: onMap.mapId, at: { x: area.anchorX, y: area.anchorY } })) : { ok: false, error: 'Choose the point on the map first.', unsent: true }),
+      // The middle of the square its preview was drawn on: the server takes the point as it is.
+      send: async (_, area?: AreaSpec) => (area ? ask(...send({ mapId: onMap.mapId, at: areaPivot({ x: area.anchorX, y: area.anchorY }, area.exact, gridFrame(viewed)) })) : { ok: false, error: 'Choose the point on the map first.', unsent: true }),
     });
   };
   return { busy, problem, setProblem, press, creature, point };
