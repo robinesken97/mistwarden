@@ -125,7 +125,7 @@ A link such as "Automation, Opportunity attacks" in a note at the table opens th
 - **Player results**, under **Before the first session**: when a player's attack, spell or feature takes effect. The presets of **How you play** leave it as you set it.
   - With **Wait for the DM**, set in every campaign until you change it, you press **Apply** on the card.
   - With **Apply at once** the damage, the healing and the effects go on by themselves, after every reaction has been asked and answered. A spell that needs concentration goes on once the caster's sheet holds it. Nothing goes on by itself while **Effects on others** or **Attack and damage** is on **By hand**.
-  - Either way you can take a result back. Once it is applied, a button at the foot of the map says **Undo** and its name; open it and press **Undo** for all, or the arrow beside one creature. **Apply again** puts it back on. The last five results of the hour keep their card until you press **Done**, and it does not matter which of two hits you take back first. A creature that Etherealness took away comes back where its token stands now, or on the nearest free square, not where it was at the cast. What somebody changed since stays as it is: the card names the value, and **Undo that too** takes that back as well. Where the app cannot know the right number, because the creature has changed shape since, for example, nothing changes and a message says what to set by hand.
+  - Either way you can take a result back. Once it is applied, a button at the foot of the map says **Undo** and its name; open it and press **Undo** for all, or the arrow beside one creature. **Apply again** puts it back on. The last five results of the hour keep their card until you press **Done**, and it does not matter which of two hits you take back first. A creature that Etherealness took away comes back where its token stands now, or on the nearest free square, not where it was at the cast. What somebody changed since stays as it is: the card names the value, and **Undo that too** takes that back as well. Where the app cannot know the right number, because the creature has changed shape since, for example, nothing changes and a message says what to set by hand. A rest or a recharge between the hit and its **Undo** is not worked out for a creature's own uses: check what it has left then.
   - A rest or a potion counts for the hit points it gave. At full hit points that is none, and the app counts as if there had been no rest: if you take back healing from before it, check the hit points.
   - What the app cannot decide still waits for you: a creature without an Armor Class or a saving throw, defenses it cannot read, the player's own word on what the creature is (Divine Smite), a spell you judge (Heat Metal), one that harms without a save or an attack (Sleep), one the library has no entry for, a new form, and any target the player does not see.
   - So does a spell that names whom it works on where the target is not known to be such a creature, as Hold Person on a beast or on a creature without a type in its stat block. A spell that is not the SRD's always waits where its text names a creature type.
@@ -896,7 +896,8 @@ For a token of the type Object, **Edit Token** has **Substance**. Choose what it
 The rarer things you do to a creature in a 5E campaign stand in its right-click menu (press and hold it on a touch screen), each only on a token it applies to. Players never see these entries.
 
 - **Roll initiative as group**, with several creatures selected: one roll for identical creatures, one each for the others. They join the order if they are not in it yet.
-- **More → Mark as in Lair**, on a creature in the initiative order whose stat block has lair actions. A check mark shows it; choosing it again takes the mark off.
+- **More → Mark as in Lair**, on a creature whose stat block has lair actions or regional effects, in a fight or not. The scene is then its lair: each fight there that begins with the creature in the order has its lair actions. A check mark shows it; choosing it again takes the mark off. A copy of the scene starts without it.
+- **More → Attack recklessly**, on a creature whose traits let it, such as a berserker. Until its next turn attacks on it have advantage, and so do its melee attacks on its own turn. Choosing it again ends it. A card reminds you as its turn starts.
 - **More → Out of breath**, in a fight: the creature's last rounds are counted as an effect, and then it drops to 0 hit points. End the effect when it can breathe again.
 - **Weakness**, on a creature whose traits name one, such as a vampire spawn: **Sunlight**, **Running water** or **Stake to the heart**. A drow has **Sunlight** alone.
 - **More → Affliction** opens a window with the SRD's sample diseases, poisons and madness. For a disease or a poison, choose only creatures that have failed the save the window names, as it does not ask for it. Choose whether the effect is **Hidden** from the players, then press **Apply to**. The window then says for each creature what happened and what is left for you to do by hand, such as damage or exhaustion. With several creatures selected it starts with all of them.
@@ -904,6 +905,18 @@ The rarer things you do to a creature in a 5E campaign stand in its right-click 
 On the **Effects** tab of a creature's stat block or a character's sheet, and on the token card of a creature with neither, a disease or a poison has its next step on its row: **Next save**, which the server rolls (**Passed** and **Failed** appear where it cannot), **Show symptoms** for a disease that incubates, and for Sight Rot **Next rest** and **Eyebright**, a rest with a dose of the ointment. Under a **Charmed** or **Frightened** you set by hand, **From** says which creature on the map it comes from.
 
 In a fight, the movement in the turn line of the stat block or the sheet also has **Fly** and **Burrow** for a creature with that speed. A player has them for their own character.
+
+### What a Creature's Traits Do by Themselves
+
+In a 5E campaign Mistwarden reads these traits from the text of the stat block, so an imported creature has them too. Where **Conditions on rolls** is on **Auto** they count in the attack or the save, and the dice log tells you alone which trait it was.
+
+- Blood Frenzy, Ambusher, Assassinate and Grappler give advantage on an attack against a creature that is hurt, surprised, has not acted yet, or is held by the attacker. Assassinate makes a hit on a surprised creature critical.
+- Sure-Footed gives advantage on a save against being knocked prone.
+- Relentless leaves a boar at 1 hit point as often as its name or text allows, and comes back after that rest. Where no limit can be read, you are only told.
+- Only the plain trait counts by itself, and only where the text calls the creature "it", "the swarm" or by a word of its token's name. A renamed token brings the note instead. Where its text says more ("While it is in water, ...", "This applies only at night."), nothing is counted, and you get a note with the text when the rest of it fits. The same goes for healing that a text may bar: it goes through, and you read the sentence.
+- A swarm deals its lower damage at half its hit points, and no healing reaches it. You can still set its hit points by hand.
+
+If the players could learn something hidden from such a roll, such as the wounds of a creature whose hit points they are not shown, it stays out of the roll and a line tells you so.
 
 ### Placing Summoned and Raised Creatures
 

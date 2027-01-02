@@ -11,7 +11,7 @@ import type {
   CombatTurnFields, Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomyEquipAck, EconomyEquipRequest, EconomySetRequest, EconomyUseRequest,
   ReactionOffer, ReactionResolved, ReadyFireAck,
 } from '@/types/economy';
-import type { AfflictionAdvanceAck, AfflictionAdvanceRequest, AfflictionApplyAck, AfflictionApplyRequest, BreathOutAck, ConditionSourceRequest, GroupRollAck, WeaknessAck, WeaknessRequest } from '@/types/creatureActions';
+import type { AfflictionAdvanceAck, AfflictionAdvanceRequest, AfflictionApplyAck, AfflictionApplyRequest, BreathOutAck, ConditionSourceRequest, GroupRollAck, WeaknessAck, WeaknessRequest, FactsAck, FactShareRequest } from '@/types/creatureActions';
 import type { StealthCompareAck, SurpriseSuggestAck } from '@/types/initiativeTools';
 import type { ChaseAck, ChaseAddRequest, ChaseComplicationRequest, ChaseEditRequest, ChaseEndRequest, ChaseEndTurnRequest, ChaseInitiativeRequest, ChaseMoveRequest, ChaseOneRequest, ChaseSearchRequest, ChaseSettleRequest, ChaseStartRequest, ChaseStateEvent } from '@/types/chase';
 import type { EncounterClosedEvent, EncounterDismissAck, EncounterDismissEvent, EncounterResetAck, EncounterSpottedEvent, EncounterStartAck, EncounterStartEvent, InitiativeAskEvent, InitiativeMissingEvent } from '@/types/encounters';
@@ -98,8 +98,7 @@ import type { DoorKnockAck, DoorKnockEvent, DoorNoticeAck, DoorNoticedEvent, Wal
 import { withDoorLock } from '@/utils/doorLocks';
 import type {
   CharacterDiedEvent, CheckAnswer, CheckAnswerAck, CheckPrompt, CheckRequest, CheckRequestAck, CheckState, RestOffer, CurseNoticeEvent, CurseRevealedEvent, EventPromptCard,
-  IdentifyAskedEvent, LairNotice, LairUseAck, LegendaryNotice, UndeadTurnCard, UndeadTurned,
-} from '@/types/tableCards';
+  IdentifyAskedEvent, LairNotice, LairUseAck, LegendaryNotice, UndeadTurnCard, UndeadTurned, RegionalLairsEvent, RegionalRolled, RegionalRollRequest } from '@/types/tableCards';
 
 export { TURN_CARDS_OPEN };
 /** What Next and Next round answer. */
@@ -1234,8 +1233,22 @@ class SocketClient {
     return this.askFor<DoneAck>('stealth.clear', { ...(tokenId && { tokenId }) }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
-  /** The DM says that a creature of the order is in its lair, or is not; the DMs' `initiative.state` has it. */
-  setInLair(data: { tokenId: string; inLair: boolean }): Promise<DoneAck> {
+  /** GM: the regional effects of the lairs on a map, with what each lets roll; nothing said on a refusal (a read). */
+  getRegionalLairs(mapId: string): Promise<({ ok: true } & Pick<RegionalLairsEvent, 'lairs'>) | { ok: false; error: string }> {
+    return this.askFor<{ ok: true } & Pick<RegionalLairsEvent, 'lairs'>>('lair.regional.get', { mapId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: roll what a regional effect names, in secret. */
+  rollRegionalEffect(request: RegionalRollRequest): Promise<RegionalRolled | { ok: false; error: string }> {
+    return this.askFor<RegionalRolled>('lair.regional.roll', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  onRegionalLairs(callback: EventCallback<RegionalLairsEvent>) {
+    this.addListener('lair.regional', callback);
+  }
+
+  /** The DM says that a creature of the order is in its lair, or is not (the DMs' `initiative.state` has it); with `mapId` that the scene is its lair, in a fight or not. */
+  setInLair(data: { tokenId: string; inLair: boolean; mapId?: string }): Promise<DoneAck> {
     return this.askFor<DoneAck>('initiative.lair.set', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
@@ -1649,6 +1662,16 @@ class SocketClient {
   /** GM: change a creature's state by hand; the GM's pages are sent `token.creature.state`. */
   updateCreature(request: CreatureUpdateRequest): Promise<CreatureAck> {
     return this.askAndSayRefusal<Extract<CreatureAck, { ok: true }>>('token.creature.update', request);
+  }
+
+  /** GM: which facts of a creature's stat block the players may be told, and which they are; nothing said on a refusal (a read). */
+  getFacts(mapId: string, tokenId: string): Promise<FactsAck> {
+    return this.askFor<Extract<FactsAck, { ok: true }>>('token.facts.get', { mapId, tokenId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: share one fact with the players, or take it back; their token has it among its `facts`. */
+  shareFact(request: FactShareRequest): Promise<FactsAck> {
+    return this.askFor<Extract<FactsAck, { ok: true }>>('token.fact.share', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** GM: a creature's state changed (by hand, or at its turn: a recharge, regeneration). */

@@ -293,6 +293,12 @@ describe('deriveAttacks', () => {
       expect(derive(sheet([equipped('Shortsword'), { name: 'Dagger', equipped: false }])).map((r) => r.name)).toEqual(['Shortsword']);
     });
 
+    it('the weapon in the other hand counts its own proficiency, not the main one\'s', () => {
+      const rows = (skilled: string) => deriveAll(sheet([equipped('Shortsword'), equipped('Dagger')]), undefined, undefined, (row) => row.name === skilled).filter((r) => r.derivedFrom.inventoryIndex !== undefined).map((r) => [r.name, r.proficient, r.attackBonus]);
+      expect(rows('Shortsword')).toEqual([['Shortsword', true, 6], ['Dagger', false, 3], ['Dagger (Off-hand)', false, 3]]);
+      expect(rows('Dagger')).toEqual([['Shortsword', false, 3], ['Dagger', true, 6], ['Dagger (Off-hand)', true, 6]]);
+    });
+
     it('a shield in use takes a hand: no Off-hand row', () => {
       expect(derive(sheet([...pair, equipped('Shield')])).map((r) => r.name)).toEqual(['Shortsword', 'Dagger']);
       expect(derive(sheet([...pair, { name: 'Shield', equipped: false }])).map((r) => r.name)).toEqual(['Shortsword', 'Dagger', 'Dagger (Off-hand)']);

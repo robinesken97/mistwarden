@@ -80,10 +80,61 @@ export interface MaskableToken {
   down?: boolean;
   /** Worked out by tokenSentTo, never stored: the stat block's actions, bonus actions and reactions, for the controller alone. */
   statActions?: StatAction[];
+  /** Mistwarden, 2027-01-02: the facts of its stat block the GM shares with the players (services/sharedFacts.ts); itself never sent. */
+  sharedFacts?: unknown;
+  /** In another creature's form by a spell: its stat block is not its own just now. Never sent. */
+  turned?: unknown;
+  /** Worked out by tokenSentTo, never stored: those facts in words, for whoever is sent the token whole. */
+  facts?: FactSent[];
   /** Mistwarden, 2026-12-25: the spell that summoned the creature, as stored (services/summons.ts); the controller is sent a `SummonSent` of it. */
   summon?: unknown;
   /** Mistwarden, 2027-01-02: the siege weapon an object is, as stored (rules/siegeWeapons.ts); who is sent its name is sent a `SiegeSent` of it. */
   siege?: unknown;
+}
+
+// ── Facts of a stat block the GM shares ──
+
+/** The kinds of defense a fact can be about (services/shownDefenses.ts). */
+export const DEFENSE_FACTS = ['immunity', 'resistance', 'vulnerability', 'conditionImmunity'] as const;
+/** One fact the GM shares: read off the creature as it is now, but for a defense, which is kept in the words it was shared in. A trait's text may name the creature, so it goes along only where the GM says so. */
+export type SharedFact = { kind: 'ac' } | { kind: 'hp' } | { kind: (typeof DEFENSE_FACTS)[number]; what: string } | { kind: 'trait'; name: string; withText?: true };
+/** A shared fact as the players are sent it: "13", "Badly hurt", "fire", "Pack Tactics" with its text. */
+export interface FactSent { kind: SharedFact['kind']; text: string; description?: string }
+
+/** The facts stored on a token; none for a value that cannot be read. */
+export function readSharedFacts(stored: unknown): SharedFact[] {
+  if (!Array.isArray(stored)) return [];
+  return stored.flatMap((f: { kind?: unknown; what?: unknown; name?: unknown; withText?: unknown } | null): SharedFact[] => {
+    const defense = DEFENSE_FACTS.find((kind) => kind === f?.kind);
+    if (f?.kind === 'ac' || f?.kind === 'hp') return [{ kind: f.kind }];
+    if (defense) return typeof f?.what === 'string' ? [{ kind: defense, what: f.what }] : [];
+    return f?.kind === 'trait' && typeof f.name === 'string' ? [{ kind: 'trait', name: f.name, ...(f.withText === true && { withText: true }) }] : [];
+  });
+}
+
+/** How a creature looks, in place of its hit points; null where its token keeps none. */
+export function hitPointWord(hp: unknown): string | null {
+  const { current, max } = (hp ?? {}) as { current?: unknown; max?: unknown };
+  if (typeof current !== 'number' || typeof max !== 'number' || max <= 0) return null;
+  if (current <= 0) return 'Down';
+  if (current >= max) return 'Unhurt';
+  return current > max / 2 ? 'Hurt' : current > max / 4 ? 'Badly hurt' : 'Near death';
+}
+
+/** The facts of a token as the players are sent them: of a creature with a stat block of its own, each only while it still holds one. */
+export function factsSent(token: Pick<MaskableToken, 'sharedFacts' | 'statBlock' | 'characterId' | 'hp' | 'nameHidden' | 'turned'>): FactSent[] {
+  const facts = readSharedFacts(token.sharedFacts);
+  // In another creature's form every one of them would tell of that one.
+  if (facts.length === 0 || token.characterId || token.turned || !token.statBlock || typeof token.statBlock !== 'object') return [];
+  const { ac, traits } = token.statBlock as { ac?: unknown; traits?: unknown };
+  return facts.flatMap((f): FactSent[] => {
+    if (f.kind === 'ac') return typeof ac === 'number' || (typeof ac === 'string' && ac) ? [{ kind: 'ac', text: String(ac) }] : [];
+    if (f.kind === 'hp') return hitPointWord(token.hp) ? [{ kind: 'hp', text: hitPointWord(token.hp)! }] : [];
+    if (f.kind !== 'trait') return [{ kind: f.kind, text: f.what }];
+    const trait = (Array.isArray(traits) ? traits : []).find((t: { name?: unknown } | null) => t?.name === f.name) as { description?: unknown } | undefined;
+    // The text of a creature whose name is hidden stays back whatever was said: it is the likeliest place for the name.
+    return trait ? [{ kind: 'trait', text: f.name, ...(f.withText && token.nameHidden !== true && typeof trait.description === 'string' && { description: trait.description }) }] : [];
+  });
 }
 
 /** What the controller of a summoned creature is sent of its summoning: never who cast it, nor the server's own bookkeeping. */
@@ -270,6 +321,9 @@ export const PLAYER_TOKEN_FIELDS = [
  * controller is sent the spell, the slot and whether it needs concentration
  * (`SummonSent`), not the caster; nobody else is told that it was summoned.
  *
+ * Mistwarden, 2027-01-02: the facts of its stat block the GM shares (`sharedFacts`, itself never sent) go in words as `facts` to
+ * whoever is sent the token whole, each alone: an obscured creature's stay back with the rest of it (factsSent).
+ *
  * Mistwarden, 2026-12-18: the sheet a token is bound to (`characterId`) is
  * named only where `sheetNamed` says the recipient may know it (on the
  * server services/sheetHp.ts sheetIdsSentTo: they read the sheet whole, or
@@ -305,6 +359,8 @@ export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean, mou
   else if (own && sightSquares(token) > sightSquares(sent)) sent.sightRadius = sightSquares(token);
   const actions = own ? statBlockActions(token.statBlock) : [];
   if (actions.length > 0) sent.statActions = actions;
+  const facts = factsSent(token);
+  if (facts.length > 0) sent.facts = facts;
   const summon = own ? summonSent(token.summon) : null;
   if (summon) sent.summon = summon;
   // What kind of weapon it is would tell a hidden name.

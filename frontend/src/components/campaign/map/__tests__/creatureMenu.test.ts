@@ -33,12 +33,22 @@ describe('creatureMenuView', () => {
     }
   });
 
-  it('knows a lair only of a creature of the order with lair actions, and whether it is marked', () => {
+  it('knows a lair of a creature with lair actions or regional effects, in the order or not, and whether it is marked', () => {
     expect(creatureMenuView(dragon, table()).inLair).toBe(false);
     expect(creatureMenuView(dragon, table({}, true, { dragon: {} })).inLair).toBe(true);
     expect(creatureMenuView(ogre, table()).inLair).toBeUndefined();
-    expect(creatureMenuView({ ...dragon, id: 'other' }, table()).inLair).toBeUndefined();
+    expect(creatureMenuView({ ...dragon, id: 'other' }, table()).inLair).toBe(false);
+    expect(creatureMenuView({ ...dragon, id: 'other', creatureState: { lair: true } }, table()).inLair).toBe(true);
+    expect(creatureMenuView({ ...ogre, statBlock: block({ regionalEffects: [{ name: 'Fouled water', description: '' }] }) }, table()).inLair).toBe(false);
     expect(creatureMenuView({ ...dragon, characterId: 'c' }, table()).inLair).toBeUndefined();
+  });
+
+  it('offers a reckless attack by the trait\'s text, and knows whether it is on', () => {
+    const berserker = token('berserker', { statBlock: block({ traits: [{ name: 'Reckless', description: 'At the start of its turn, the berserker can gain advantage on all melee weapon attack rolls during that turn, but attack rolls against it have advantage until the start of its next turn.' }] }) });
+    expect(creatureMenuView(berserker, table()).reckless).toEqual({ trait: 'Reckless' });
+    const on = { id: 'e1', targetTokenId: 'berserker', pending: false, effect: { name: 'Reckless', source: { kind: 'feature', name: 'Reckless' }, modifiers: [] } } as unknown as EffectView;
+    expect(creatureMenuView(berserker, table({ effects: [on] })).reckless).toEqual({ trait: 'Reckless', effectId: 'e1' });
+    expect(creatureMenuView(ogre, table()).reckless).toBeUndefined();
   });
 
   it('lets a creature run out of breath in a running fight, once, and only with a Constitution known', () => {
