@@ -56,7 +56,17 @@ describe('Export Campaign', () => {
     fireEvent.click(exportButton());
 
     await waitFor(() => expect(showToast).toHaveBeenCalledWith('Campaign exported successfully', 'success'));
-    expect(downloadCampaignExport).toHaveBeenCalledWith('c1', { includeAudio: true }, 'The_Keep-export.mistwarden');
+    expect(downloadCampaignExport).toHaveBeenCalledWith('c1', { includeAudio: true, includeNotes: true }, 'The_Keep-export.mistwarden');
+  });
+
+  it('takes the DM\'s notes along unless they are switched off', async () => {
+    downloadCampaignExport.mockResolvedValue('saved');
+    render(<CampaignSettings onClose={() => undefined} onDeleted={() => undefined} />);
+    const notes = screen.getByRole('switch', { name: 'Include my notes' });
+    expect(notes).toBeChecked();
+    fireEvent.click(notes);
+    fireEvent.click(exportButton());
+    await waitFor(() => expect(downloadCampaignExport).toHaveBeenCalledWith('c1', { includeAudio: false, includeNotes: false }, 'The_Keep-export.mistwarden'));
   });
 
   it('says nothing when the GM cancels the save dialog', async () => {

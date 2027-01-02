@@ -115,3 +115,21 @@ describe('how the group travels', () => {
     expect(aboard.after.exhaustionLevel).toBe(0);
   });
 });
+
+describe('a part of a day (a walk on a travel map)', () => {
+  const who = { exhaustionLevel: 0, needsExhaustion: 0, daysWithoutFood: 0, constitutionModifier: 0, immune: null };
+  const rations = { pounds: 0, gallons: 0 };
+  const hours = async (day: Parameters<typeof travelDay>[1], more: object = {}) => (await travelDay({ ...who, ...more }, day, () => ({ total: 20, passed: true })))!.saves.filter((s) => s.for !== 'water').map((s) => s.hour);
+
+  it('asks the saves its own hours bring, fractions counted together', async () => {
+    expect(await hours({ ...rations, hours: 3, walkedBefore: 7 })).toEqual([9, 10]);
+    expect(await hours({ ...rations, hours: 2, walkedBefore: 10 })).toEqual([11, 12]);
+    expect(await hours({ ...rations, hours: 0.3333, walkedBefore: 8.66667 })).toEqual([9]);
+    expect(await hours({ ...rations, hours: 1, walkedBefore: 4, highAltitude: true })).toEqual([9, 10]);
+    expect(await hours({ ...rations, hours: 1.5, walkedBefore: 1.5, by: 'swim' })).toEqual([2, 3]);
+  });
+  it('asks nothing for food and water where the day\'s were had', async () => {
+    const done = await travelDay({ ...who, daysWithoutFood: 2, needsExhaustion: 0 }, { ...rations, hours: 1, walkedBefore: 1, fed: true }, () => null);
+    expect(done).toMatchObject({ food: null, water: null, after: { exhaustionLevel: 0, needsExhaustion: 0, daysWithoutFood: 2 } });
+  });
+});

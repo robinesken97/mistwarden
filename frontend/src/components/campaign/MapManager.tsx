@@ -87,6 +87,7 @@ import SceneCopyDialog, { type SceneCopyKind } from './SceneCopyDialog';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import MoveToFolderDialog from './MoveToFolderDialog';
 import { folderOrderAfterMove, matchesSearch, positionAfterMove, shownFolders, withFolders } from '@/utils/folders';
+import { isTravelMap } from '@/utils/travelRoute';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import SlideOver, { PanelTabsContext, SlideOverHeader } from '@/components/ui/SlideOver';
 import { Row, RowGroup } from '@/components/ui/Row';
@@ -616,6 +617,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
           tag={(flat || query !== '') && (active ? 'Live' : preparing && 'Preparing')}
           line={(
             <span className="library-row-parts text-sm">
+              {isTravelMap(map) && <span>Travel map</span>}
               <span>{map.width} × {map.height}</span>
               <span>{map.gridSize} px</span>
               {/* A search hit says where it stands. */}

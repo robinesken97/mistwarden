@@ -34,15 +34,25 @@ const DEFAULT_PLACEMENT: LightPlacementDefaults = {
   color: '#ffcc66',
 };
 
-/** The SRD 5.1 lights of rules/gearRules.ts, and a campfire, which is no SRD gear (radii in grid squares; `dim` is the whole radius). */
-export const LIGHT_PRESETS: Array<{ label: string; bright: number; dim: number }> = [
-  { label: 'Candle',    ...lightSquares(GEAR_LIGHTS.candle) },
-  { label: 'Torch',     ...lightSquares(GEAR_LIGHTS.torch) },
-  { label: 'Lamp',      ...lightSquares(GEAR_LIGHTS.lamp) },
-  { label: 'Lantern',   ...lightSquares(GEAR_LIGHTS.hoodedLantern) },
-  { label: 'Lantern, hooded', ...lightSquares(GEAR_LIGHTS.hoodedLantern.hoodDown) },
-  { label: 'Campfire',  bright: 8,  dim: 16 },
+/** The SRD 5.1 lights of rules/gearRules.ts, and a campfire, which is no SRD gear. */
+const PRESETS_IN_FEET = [
+  { label: 'Candle',    of: GEAR_LIGHTS.candle },
+  { label: 'Torch',     of: GEAR_LIGHTS.torch },
+  { label: 'Lamp',      of: GEAR_LIGHTS.lamp },
+  { label: 'Lantern',   of: GEAR_LIGHTS.hoodedLantern },
+  { label: 'Lantern, hooded', of: GEAR_LIGHTS.hoodedLantern.hoodDown },
+  { label: 'Campfire',  of: { brightFt: 40, dimFt: 40 } },
 ];
+
+/** What the server takes of a light's radii, in squares (backend validators/walls.ts). */
+const MAX_LIGHT_SQUARES = 100;
+export const MIN_DIM_SQUARES = 0.5;
+
+/** The presets on a map of this scale: radii in its grid squares, `dim` the whole radius. */
+export const lightPresets = (feetPerSquare = 5): Array<{ label: string; bright: number; dim: number }> => PRESETS_IN_FEET.map(({ label, of }) => {
+  const { bright, dim } = lightSquares(of, feetPerSquare > 0 ? feetPerSquare : 5);
+  return { label, bright: Math.min(MAX_LIGHT_SQUARES, bright), dim: Math.min(MAX_LIGHT_SQUARES, Math.max(MIN_DIM_SQUARES, dim)) };
+});
 
 /** Preset glow colors for the palette. */
 export const LIGHT_COLOR_PRESETS = [
@@ -86,6 +96,8 @@ interface GmLightControlsProps {
   onDefaultsChange?: (defaults: LightPlacementDefaults) => void;
   /** Current placement defaults (parent is source of truth). */
   placementDefaults?: LightPlacementDefaults;
+  /** The map's scale, which the presets follow. */
+  feetPerSquare?: number;
 }
 
 /**
@@ -128,11 +140,17 @@ export default function GmLightControls({
   onRedo,
   onDefaultsChange,
   placementDefaults = DEFAULT_PLACEMENT,
+  feetPerSquare = 5,
 }: GmLightControlsProps) {
+  /** The last light a slider sent. */
+  const sent = useRef<LightSource | null>(null);
   // Debounced version of onSelectedLightChange for slider drags — prevents
   // raycasting on every input tick (fixes the freezing issue).
   const debouncedSelectedChange = useDebouncedCallback(
-    (light: LightSource) => onSelectedLightChange?.(light),
+    (light: LightSource) => {
+      sent.current = light;
+      onSelectedLightChange?.(light);
+    },
     80
   );
 
@@ -142,11 +160,14 @@ export default function GmLightControls({
   const [localDim, setLocalDim] = useState<number | null>(null);
 
 
-  // Sync local overrides when selected light changes externally
+  // The sliders' own values hold until what they sent has come back; another light, or other radii from elsewhere (an
+  // undo, another page, the map's new scale), take their place.
   useEffect(() => {
+    if (sent.current && selectedLight && sent.current.id === selectedLight.id
+      && sent.current.brightRadius === selectedLight.brightRadius && sent.current.dimRadius === selectedLight.dimRadius) return;
     setLocalBright(null);
     setLocalDim(null);
-  }, [selectedLight?.id]);
+  }, [selectedLight]);
 
   const updateSelected = (changes: Partial<LightSource>) => {
     if (!selectedLight || !onSelectedLightChange) return;
@@ -177,13 +198,14 @@ export default function GmLightControls({
     : placementDefaults.dimRadius;
   const displayColor = isEditing ? selectedLight.color : placementDefaults.color;
 
+  const presets = lightPresets(feetPerSquare);
   const applyPreset = (label: string) => {
-    const p = LIGHT_PRESETS.find((x) => x.label === label);
+    const p = presets.find((x) => x.label === label);
     if (!p) return;
     if (isEditing) updateSelected({ brightRadius: p.bright, dimRadius: p.dim });
     else updateDefaults({ brightRadius: p.bright, dimRadius: p.dim });
   };
-  const preset = presetNameOf(LIGHT_PRESETS, displayBright, displayDim);
+  const preset = presetNameOf(presets, displayBright, displayDim);
   const setColour = (color: string) => (isEditing ? updateSelected({ color }) : updateDefaults({ color }));
 
   return (
@@ -209,7 +231,7 @@ export default function GmLightControls({
             </BlockRow>
           )}
           <CardSelect label="Preset" title="Candle, Torch, Lamp, Lantern (also hooded), Campfire or Custom." value={preset} onChange={applyPreset}>
-            {LIGHT_PRESETS.map((p) => <option key={p.label} value={p.label}>{p.label}</option>)}
+            {presets.map((p) => <option key={p.label} value={p.label}>{p.label}</option>)}
             {preset === 'Custom' && <option value="Custom">Custom</option>}
           </CardSelect>
         </BlockRows>

@@ -92,7 +92,7 @@ describe('ImportMapSchema size', () => {
     expect(ImportMapSchema.safeParse({ ...map, gridSize }).success).toBe(true);
   });
 
-  it.each([['gridSize', 501], ['gridSize', 9], ['width', 501], ['height', 0], ['feetPerSquare', 101]])(
+  it.each([['gridSize', 501], ['gridSize', 9], ['width', 501], ['height', 0], ['feetPerSquare', 158401]])(
     'refuses %s %s, as the map routes do',
     (field, value) => {
       expect(ImportMapSchema.safeParse({ ...map, [field]: value }).success).toBe(false);
