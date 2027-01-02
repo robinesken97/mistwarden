@@ -228,7 +228,9 @@ def handler_body(code, m):
     call_end = closing(code, m.start() + len('socket.on')) + 1
     spans, blocks = [(m.start(), call_end)], []
     value = re.compile(r'\s*,').match(code, m.end())
-    own = function_body(code, value.end()) if value else None
+    # `undoableEvent(socket, about, async (...) => ...)` (services/tableUndo.ts): the handler is its last function.
+    undoable = re.compile(r'\s*,\s*undoableEvent\(.*?,\s*(?=async\b)', re.S).match(code, m.end())
+    own = function_body(code, (undoable or value).end()) if value else None
     if own and own[2]:
         blocks.append(own[:2])
     for called in sorted(set(re.findall(r'(?<![.\w])([A-Za-z_]\w*)\(', code[m.start():call_end]))):
@@ -455,7 +457,7 @@ def sent_to(plain, m, handlers=()):
         return 'the campaign but the sender'
     to = re.fullmatch(r'(?:io|getSocketInstance\(\))\.to\((.*)\)', on)
     if to:
-        return "one user's sockets" if 'userId' in to.group(1) else 'the campaign'
+        return 'one socket' if 'socketId' in to.group(1) else "one user's sockets" if 'userId' in to.group(1) else 'the campaign'
     return 'members the handler picks'
 
 

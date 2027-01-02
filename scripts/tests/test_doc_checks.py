@@ -189,6 +189,18 @@ class WebsocketEvents(unittest.TestCase):
         self.assertEqual(set(outbound), {'token:moved'})
         self.assertEqual(we.unreadable(), [])
 
+    def test_reads_who_may_send_through_undoable_event_and_an_emit_to_one_page(self):
+        we = self.events({'handlers/a.ts': '''
+            socket.on('a.set', undoableEvent(socket, (d) => ({ tokenId: d?.tokenId }), async (data) => {
+              if (socket.role !== 'GM') { return; }
+              getSocketInstance().to(page.socketId).emit('a.step', data);
+            }));
+            socket.on('a.ask', undoableEvent(socket, () => ({}), async (data) => { act(data); }));
+        '''})
+        inbound, outbound = we.collect()
+        self.assertEqual([we.who_may_send(inbound[name]) for name in ('a.set', 'a.ask')], ['GM only', 'Any member'])
+        self.assertIn('one socket', str(outbound['a.step']))
+
     def test_names_a_handler_or_emit_whose_event_it_cannot_read(self):
         we = self.events({'handlers/a.ts': '''
             socket.on(EVENT, () => {});

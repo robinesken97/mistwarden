@@ -1274,6 +1274,8 @@ With another `race`, or another class in the place of one at the same level, a p
 
 In a campaign, a 5E save with `rest` also closes the character's open rest card of that kind and says in the chat who rested. `restOffer`, the `offerId` of that card (`rest.offer`, sent to the character's player after the GM's `time.pass` with `rest`), makes the save count only while the card is open: once it is closed nothing is written and the answer is **410**, with `code: "REST_TAKEN"` where that card's rest was saved already, also before a restart of the server, else `"REST_NOT_OFFERED"`. It needs `data`, `rest` and `updatedAt`. With a long rest, `healHitPoints: true` has the server fill the hit points, a form's too, to the maximum it works out, in the same save, where the campaign's long rest restores them; not for a player whose character is at 0.
 
+A 5E save that spends the spell slot of a cast may name the cast's combat event in `castEventId`, so that taking the event back gives the slot back too. With `X-Socket-Id` (the page's socket) a save of hit points, conditions or XP alone is a step of the table's Undo (`undo.step`, WebSocket guide), and so are changes through the token routes.
+
 **Request:**
 ```json
 {

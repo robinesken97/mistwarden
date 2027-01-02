@@ -246,6 +246,17 @@ On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a deskto
 - With a mouse, point at a cell to see its name and its key, such as **Draw (D)** (all keys are in [Keyboard Shortcuts](#keyboard-shortcuts)). On a touch screen, press and hold a cell for its name. On your first three visits a hint says "Press and hold for names.".
 - A token's card, with its picture, name, **HP** and conditions, sits at the map's bottom left while it is selected or hovered. Your own character's token opens its **Sheet** instead, with the same picture at its top: the sheet's portrait, or without one the picture the map shows. Tap it to see it whole.
 
+### Taking something back
+
+The arrow at the left of the symbols in the top bar takes back the last thing **you** did at the table, and so does `Ctrl + Z` (`Cmd + Z` on a Mac). Right-click the arrow, or press and hold it, for the last ten things, newest first, and press the one you mean. A message says what came of it, and its **Redo** does it again.
+
+- **What it takes back:** a token moved, added, deleted, hidden or shown, hit points, conditions and XP set by hand, effects given or ended, and for the DM also the initiative order, a turn passed on and attacks and casts once they are applied, with the caster's spell slot where the sheet spent it.
+- **A move taken back** gives the movement of your turn back and sets off nothing. What the fog showed on the way stays shown.
+- **Only your own.** What somebody else did is theirs to take back. Where something has changed since, nothing is overwritten and the message says so, such as "Goblin has been moved since."
+- **What stays:** rolls, messages, a rest, time that has passed, imports, and whatever the other players have already seen. What a turn set off as it was passed on stays too.
+- While a tool with an **Undo** of its own is up, such as **Draw**, the arrow and the key take back its steps first. In a text field the key belongs to the text.
+- The list holds your last 30 things and starts anew when you load the page again or open another campaign.
+
 ### On a phone
 
 On a phone, on a tablet held upright and in a browser window narrower than 1,024 pixels, the map fills the screen under the same top bar, and the same tabs sit in a dock along the bottom (**Sheet** in a 5E campaign, **Party**, **Initiative**, **Dice**, **Notes**, **Handouts**, **Library**), folded to their row. Tap a tab and its panel rises over the map. Tap the tab again, or the panel's **Fold panel** button (an arrow down, on a phone a cross), to fold it. The bar at the top of the panel sets its height: drag it up or down, all the way down to fold the panel, or tap it to switch between the two heights. Your device remembers how you left it. A number on **Dice** counts the messages that came in while it was folded.
@@ -1043,6 +1054,8 @@ On the map, once you've clicked it. Press `?` on the map, or press the keyboard 
 | Turn **Spell area** on or off | `A` |
 | Ping the next spot you click, or put **Ping** away | `P` |
 | Open **Draw**, or put it away | `D` |
+| Undo the last thing you did at the table, such as a token moved | `Ctrl + Z` |
+| Do again what you took back | `Ctrl + Y` `Ctrl + Shift + Z` |
 | Undo your last drawing or erasing, while **Draw** is up | `Ctrl + Z` |
 | Redo a drawing or an erasing, while **Draw** is up | `Ctrl + Y` `Ctrl + Shift + Z` |
 | Turn the **Laser pointer** on or off | `L` |
