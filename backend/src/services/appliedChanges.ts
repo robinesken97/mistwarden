@@ -18,16 +18,22 @@ import { isDeepStrictEqual } from 'util';
 import { prisma } from '../config/database';
 import { watchWrites, type Queryable, type Sql } from '../config/writeWatch';
 import { toJson } from '../utils/prisma-json';
-import { change as changePools, differences, type Difference, type HpChange, type HpLink, type Pools } from '../utils/takeBack';
+import { absorbs } from '../utils/rules/effects/buffers';
+import { readEffects } from '../utils/rules/effects/model';
+import { poolRemaining, readFeaturePool } from '../utils/rules/fifthEdition';
+import { change as changePools, differences, type Difference, type HpChange, type HpLink, type Pools, type Saves, type WardLeft } from '../utils/takeBack';
+import type { PendingConcentrationSave } from '../utils/concentrationSaves';
 import type { CombatEvent } from '../utils/rules/effects/combatEvent';
 import { getState } from '../websocket/initiativeState';
+import { wardOf } from './pointWards';
 
 type Plain = Record<string, unknown>;
-export type ChangeKind = 'sheet' | 'token' | 'effect' | 'area' | 'hitPoints' | 'reaction';
+export type ChangeKind = 'sheet' | 'token' | 'effect' | 'area' | 'hitPoints' | 'reaction' | 'ward';
 /**
  * AppliedChange.change, by its kind: the differences of a sheet, a token or an effect that went on (`kept`: those an undo left alone); a whole
  * token, effect or area that came (`was` null) or went (`is` null), an effect with the fight's round then; a link of the hit points' chain,
- * of a sheet or a token; the turn a reaction belongs to.
+ * of a sheet or a token; the turn a reaction belongs to. A `ward` is the row of one that damage used up: no change to take back by itself, as the chain
+ * says what is left of a ward, but what it is made of again.
  */
 export type Change =
   | { differences: Difference[]; kept?: Difference[] }
@@ -35,7 +41,8 @@ export type Change =
   | (HpLink & { of: 'sheet' | 'token' })
   | { turnsBegun: number };
 
-interface Recording { campaignId: string; eventId: string; targets: ReadonlyArray<{ tokenId: string; characterId?: string }>; on?: string; spent?: true; whole: { over?: true; did?: { rowId: string } & { change: HpChange } } }
+interface Recording { campaignId: string; eventId: string; targets: ReadonlyArray<{ tokenId: string; characterId?: string }>; on?: string; spent?: true; whole: { over?: true; did?: Said; /** The wards whose rows the chain looks after: those of the last hit. */ wards?: ReadonlySet<string> } }
+interface Said { rowId: string; change: Extract<HpChange, { amount: number }>; /** The effects that are wards, as they stood before; null where wards do not count. */ wards: WardLeft[] | null; saves: boolean }
 const recordings = new AsyncLocalStorage<Recording>();
 
 /** Do the work of applying `event`, keeping what it changes. */
@@ -75,10 +82,13 @@ export function landsOn<T>(tokenId: string, work: () => Promise<T>): Promise<T> 
   return now ? recordings.run({ ...now, on: tokenId }, work) : work();
 }
 
-/** Said right before the hit points of this sheet or token are written: what is done to them, all of it, also what goes past 0 or the maximum. */
-export function noteHitPoints(rowId: string, change: HpChange): void {
+/**
+ * Said right before the hit points of this sheet or token are written: what is done to them, all of it, also what a ward takes and what goes past 0 or the
+ * maximum (`max`, the one in force). `wards`: as the damage found them, null where it meets none; `saves`: the app counts its death saves.
+ */
+export function noteHitPoints(rowId: string, change: Said['change'], { wards = null, saves = false }: { wards?: WardLeft[] | null; saves?: boolean } = {}): void {
   const now = recordings.getStore();
-  if (now && !now.whole.over) now.whole.did = { rowId, change };
+  if (now && !now.whole.over) now.whole.did = { rowId, change, wards, saves };
 }
 
 // ── Each statement ──
@@ -107,11 +117,12 @@ async function look(db: Queryable, write: Sql, campaignId: string): Promise<Seen
 
 async function keep(db: Queryable, write: Sql, { table, rows: was }: Seen, now: Recording): Promise<void> {
   const is = (await look(db, write, now.campaignId))!.rows;
-  const didTo = (id: string): HpChange | undefined => {
+  const didTo = (id: string): Said | undefined => {
     const { did } = now.whole;
     if (did?.rowId !== id) return undefined;
     delete now.whole.did;
-    return did.change;
+    now.whole.wards = new Set(did.wards?.map((w) => w.id));
+    return did;
   };
   const store = (kind: ChangeKind, rowId: string, change: Change, of: { characterId?: unknown; tokenId?: unknown }, mapId: string | null = null) => ask(db,
     `INSERT INTO "AppliedChange" ("campaignId", "eventId", "targetId", "kind", "rowId", "mapId", "change", "spent") VALUES ($1, $2, NULLIF($3, ''), $4, $5, NULLIF($6, ''), $7::jsonb, $8::boolean)`,
@@ -121,9 +132,11 @@ async function keep(db: Queryable, write: Sql, { table, rows: was }: Seen, now: 
     for (const [id, { value }] of is) {
       const [before, after] = [was.get(id)?.value, value] as Array<{ system: string | null; data: Plain } | undefined>;
       if (!before || !after) continue;
-      const pools = linkOf(sheetPools(before.system, before.data), sheetPools(after.system, after.data), didTo(id), formMax(before.data));
-      if (pools) await store('hitPoints', id, { of: 'sheet', ...pools }, { characterId: id });
-      const rest = differences(before.data, after.data, sheetPools(before.system, before.data) ? NOT_OF_A_SHEET : CONDITIONS);
+      const link = linkOf(sheetPools(before.system, before.data), sheetPools(after.system, after.data), didTo(id), before.data, after.data);
+      if (!link?.before.wards) delete now.whole.wards;
+      if (link) await store('hitPoints', id, { of: 'sheet', ...link, ...owedOf(before.data, after.data) }, { characterId: id });
+      const rest = differences(before.data, after.data, sheetPools(before.system, before.data) ? NOT_OF_A_SHEET : CONDITIONS)
+        .filter((d) => !(link && isSaveOwed(d)) && !(link?.before.saves && d.path[0] === 'deathSaves') && !(link?.before.wards && isPoolOfWard(before.data, d)));
       if (rest.length > 0) await store('sheet', id, { differences: rest }, { characterId: id });
     }
     return;
@@ -135,10 +148,12 @@ async function keep(db: Queryable, write: Sql, { table, rows: was }: Seen, now: 
         const [a, b] = [before.get(id), after.get(id)];
         const of = { tokenId: id, characterId: (a ?? b)!.characterId };
         if (!a || !b) { await store('token', id, { was: a ?? null, is: b ?? null }, of, mapId); continue; }
-        const pools = !!a.turned === !!b.turned ? linkOf(tokenPools(a), tokenPools(b), didTo(id)) : null;
-        if (pools) await store('hitPoints', id, { of: 'token', ...pools }, of, mapId);
+        const link = !!a.turned === !!b.turned ? linkOf(tokenPools(a), tokenPools(b), didTo(id)) : null;
+        if (link && !link.before.wards) delete now.whole.wards;
+        if (link) await store('hitPoints', id, { of: 'token', ...link, ...owedOf(a, b) }, of, mapId);
         const rest = differences(a, b, !!a.turned === !!b.turned && tokenPools(a) ? NOT_OF_A_TOKEN : CONDITIONS);
-        if (rest.length > 0) await store('token', id, { differences: rest }, of, mapId);
+        const kept = rest.filter((d) => !(link && isSaveOwed(d)));
+        if (kept.length > 0) await store('token', id, { differences: kept }, of, mapId);
       }
     }
     return;
@@ -152,11 +167,18 @@ async function keep(db: Queryable, write: Sql, { table, rows: was }: Seen, now: 
     const mapId = typeof row.mapId === 'string' ? row.mapId : null;
     if (b && !b.mine) continue;
     if (a && !b && !(deletes && goesBy(write, id))) continue;
-    const whole = { was: (a?.value ?? null) as Plain | null, is: (b?.value ?? null) as Plain | null };
-    if (!a || !b) await store(kind, id, { ...whole, ...(getState(now.campaignId).active && { round: getState(now.campaignId).round }) }, of, mapId);
-    else {
+    const fight = getState(now.campaignId);
+    const whole = { was: (a?.value ?? null) as Plain | null, is: (b?.value ?? null) as Plain | null, ...(fight.active && { round: fight.round }) };
+    // What a hit took of a ward is in the hit's own link; of one it used up the row is kept, to be made of again.
+    const byHit = kind === 'effect' && now.whole.wards?.has(id) === true;
+    if (byHit && !b) await store('ward', id, whole, of);
+    else if (!a || !b) {
+      await store(kind, id, whole, of, mapId);
+      const counts = kind === 'effect' ? effectLink(id, row, !b) : null;
+      if (counts) await store('hitPoints', String(row.targetCharacterId ?? row.targetTokenId), { of: row.targetCharacterId ? 'sheet' : 'token', ...counts }, of);
+    } else {
       // The conditions a row set come and go with the row (services/effectConditions.ts).
-      const rest = differences(a.value, b.value, new Set(['setConditions']));
+      const rest = differences(a.value, b.value, new Set(['setConditions', ...(byHit ? ['effect.absorbed'] : [])]));
       if (rest.length > 0) await store(kind, id, { differences: rest }, of, mapId);
     }
   }
@@ -176,7 +198,7 @@ export function sheetPools(system: string | null, sheet: unknown): Pools | null 
   const hp = (sheet as { hp?: Plain } | null)?.hp;
   const current = num(hp?.current);
   if ((system !== 'FIFTH_EDITION' && system !== 'FANTASY_D20') || !hp || current === null) return null;
-  return { current, temp: Math.max(0, num(hp.temporary) ?? 0), form: num((hp.form as Plain | undefined)?.current) };
+  return { current, temp: Math.max(0, num(hp.temporary) ?? 0), form: num((hp.form as Plain | undefined)?.current), max: null, wards: null, saves: null };
 }
 const formMax = (sheet: unknown) => num(((sheet as { hp?: Plain } | null)?.hp?.form as Plain | undefined)?.maximum) ?? undefined;
 
@@ -184,20 +206,72 @@ const formMax = (sheet: unknown) => num(((sheet as { hp?: Plain } | null)?.hp?.f
 export function tokenPools(token: unknown): Pools | null {
   const hp = (token as { hp?: Plain | null } | null)?.hp;
   const current = num(hp?.current);
-  return current === null ? null : { current, temp: Math.max(0, num(hp!.temp) ?? 0), form: null };
+  return current === null ? null : { current, temp: Math.max(0, num(hp!.temp) ?? 0), form: null, max: num(hp!.max), wards: null, saves: null };
 }
 
-function linkOf(before: Pools | null, after: Pools | null, said: HpChange | undefined, formMaximum?: number): HpLink | null {
+/** The pools of a sheet's features that damage meets as wards (rules/effects/buffers.ts), each as `pool:` and the feature's name. */
+export function poolWards(sheet: unknown): WardLeft[] {
+  const features = (sheet as { featuresAndTraits?: unknown } | null)?.featuresAndTraits;
+  return (Array.isArray(features) ? features as Plain[] : []).flatMap((entry) => {
+    const pool = entry && absorbs(entry) ? readFeaturePool(entry.pool) : undefined;
+    if (!pool) return [];
+    const left = poolRemaining(pool, sheet);
+    return [{ id: `pool:${String(entry.name)}`, left, max: left + pool.used, stays: true as const }];
+  });
+}
+const isPoolOfWard = (sheet: unknown, { path }: Difference): boolean => path[0] === 'featuresAndTraits' && path[2] === 'pool' && path[3] === 'used'
+  && typeof path[1] === 'object' && poolWards(sheet).some((w) => w.id.slice('pool:'.length) === (path[1] as { named: string }).named || (sheet as { featuresAndTraits: Plain[] }).featuresAndTraits[(path[1] as { at: number }).at]?.name === w.id.slice('pool:'.length));
+
+/** A concentration save that came with damage: the chain's (utils/takeBack.ts savesOwed). Those that went at 0 hit points are a difference as any. */
+const isSaveOwed = (d: Difference): boolean => d.path.at(-1) === 'pendingSaves' && d.path.at(-2) === 'concentration' && 'came' in d && d.gone.length === 0;
+/** What the save noted last says besides its numbers, where this change noted one. */
+function owedOf(before: unknown, after: unknown): Pick<HpLink, 'owed'> {
+  const savesOn = (holder: unknown) => { const h = holder as { concentration?: { pendingSaves?: unknown }; creatureState?: { concentration?: { pendingSaves?: unknown } } } | null | undefined; const list = (h?.concentration ?? h?.creatureState?.concentration)?.pendingSaves; return Array.isArray(list) ? list as PendingConcentrationSave[] : []; };
+  const [was, is] = [savesOn(before), savesOn(after)];
+  const last = is.at(-1);
+  return is.length > was.length && last ? { owed: { ...(last.hidden && { hidden: true as const }), ...(last.disadvantage && { disadvantage: true as const }) } } : {};
+}
+
+/** The counters of a sheet's death saves. */
+export const savesOf = (sheet: unknown): Saves => {
+  const { successes, failures } = ((sheet as { deathSaves?: Plain } | null)?.deathSaves ?? {}) as Plain;
+  return { successes: num(successes) ?? 0, failures: num(failures) ?? 0 };
+};
+
+/**
+ * What an effect that came, or went, is to the hit points of its creature: a ward, a higher maximum; null for neither.
+ * shortcut: a maximum by a formula is not counted; work it out from the sheet once an effect of the tables has one.
+ */
+export function effectLink(id: string, row: Plain, gone: boolean): HpLink | null {
+  const effect = row.pending === true ? undefined : readEffects([row.effect])?.[0];
+  if (!effect || effect.off) return null;
+  const ward = wardOf({ id, effect: row.effect, createdAt: String(row.createdAt) }) ?? undefined;
+  // A token's maximum is its own number, whatever effects say.
+  const max = !row.targetCharacterId ? 0 : effect.modifiers.reduce((sum, m) => sum + (m.kind === 'bonus' && m.target === 'hpMax' && typeof m.amount === 'number' ? m.amount : 0), 0);
+  return ward || max ? { before: null, after: null, did: { effect: id, ...(ward && { ward }), ...(max && { max }), ...(gone && { gone: true as const }) } } : null;
+}
+
+type Known = HpLink & { before: Pools; after: Pools };
+const numbers = ({ current, temp, form }: Pools) => ({ current, temp, form });
+
+function linkOf(before: Pools | null, after: Pools | null, said: Said | undefined, sheetBefore?: unknown, sheetAfter?: unknown): Known | null {
   if (!before || !after) return null;
+  const formMaximum = formMax(sheetBefore);
+  if (said) {
+    const max = said.change.max ?? before.max;
+    const did: HpChange = { ...said.change, ...(formMaximum !== undefined && { formMax: formMaximum }) };
+    const start: Pools = { ...before, current: max === null ? before.current : Math.min(before.current, max), max, wards: said.wards && [...said.wards, ...poolWards(sheetBefore)], saves: said.saves ? savesOf(sheetBefore) : null };
+    const end = changePools(start, did);
+    // What was said and what happened must be the same thing, or playing it again would not be.
+    if (isDeepStrictEqual(numbers(end), numbers(after))) {
+      const counted = !said.saves || isDeepStrictEqual(end.saves, savesOf(sheetAfter));
+      return { before: counted ? start : { ...start, saves: null }, after: counted ? end : { ...end, saves: null }, did };
+    }
+  } else if (isDeepStrictEqual(before, after)) return null;
   const all = (p: Pools) => p.current + p.temp + (p.form ?? 0);
-  // A hit that changed nothing because nothing was left is a link too: it counts once an earlier one is taken back.
-  if (!said && isDeepStrictEqual(before, after)) return null;
-  const did: HpChange = said ? { ...said, ...('amount' in said && formMaximum !== undefined && { formMax: formMaximum }) }
-    : after.current === before.current && after.form === before.form && after.temp > before.temp ? { grant: after.temp }
-      : { amount: all(after) - all(before), max: Math.max(before.current, after.current), ...(formMaximum !== undefined && { formMax: formMaximum }) };
-  // What was said and what happened must be the same thing, or playing it again would not be.
-  const fits = changePools(before, did);
-  return { before, after, did: isDeepStrictEqual(fits, after) ? did : { amount: all(after) - all(before), max: Math.max(before.current, after.current) } };
+  const did: HpChange = after.current === before.current && after.form === before.form && after.temp > before.temp ? { grant: after.temp }
+    : { amount: all(after) - all(before), max: Math.max(before.current, after.current), ...(formMaximum !== undefined && { formMax: formMaximum }) };
+  return { before, after, did };
 }
 
 // ── With the event ──

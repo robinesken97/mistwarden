@@ -20,28 +20,30 @@
 import { Prisma, type ActiveEffect, type AppliedChange, type Character } from '@prisma/client';
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
+import type { PendingConcentrationSave } from '../utils/concentrationSaves';
 import { withMapsLocked } from '../utils/mapTokens';
 import { holdOwnerCreates } from '../utils/ownerLimit';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { readEffects } from '../utils/rules/effects/model';
-import { deathSavesMode } from '../utils/rules/hitPoints';
+import { deathSavesMode, effectiveMaxHitPoints } from '../utils/rules/hitPoints';
 import type { CombatEvent, CombatLeftAsIs, CombatTarget } from '../utils/rules/effects/combatEvent';
-import { replay, turnBack, type Difference, type HpLink, type Pools } from '../utils/takeBack';
+import { replay, savesOwed, turnBack, type Difference, type HpLink, type Link, type Pools, type WardLeft } from '../utils/takeBack';
 import type { CombatUndo } from '../validators/combatEvent';
 import type { ChangedOnly } from '../websocket/changedOnly';
 import { getState } from '../websocket/initiativeState';
 import type { Token } from '../websocket/shared';
 import { bestEffort, emitCharacterUpdated } from '../websocket/utils';
-import { sheetPools, tokenPools, type Change } from './appliedChanges';
+import { effectLink, poolWards, savesOf, sheetPools, tokenPools, type Change } from './appliedChanges';
 import { syncZones } from './areaZones';
 import { settleHitPoints } from './bindingConditions';
 import { oneAtATime, readEvent, sendCombatEvent, type CombatMember, type CombatOutcomeOf } from './combatEvents';
 import { afterMaps, clearEffectConditions, setEffectConditions, type EndedRow } from './effectConditions';
 import { changesSize } from './effectSize';
-import { endRows, resendEffects, startAuras } from './effects';
+import { endRows, inForce, resendEffects, sameSpellRows, startAuras } from './effects';
 import { resendInitiativeState } from './initiative';
 import { resendAreas } from './mapAreas';
-import { emitHitPoints } from './sheetHp';
+import { rowTime, wardOf } from './pointWards';
+import { emitHitPoints, hpMaxBonuses } from './sheetHp';
 import { changeEconomy } from './turnEconomy';
 import { viewsBefore } from './turnUndead';
 
@@ -52,6 +54,8 @@ type Whole = { was: Plain | null; is: Plain | null; round?: number };
 
 const refuse = (error: string) => ({ ok: false as const, error });
 const NOTHING = 'Nothing of that can be taken back';
+/** A link of the chain as it is stored, without whose it is. */
+const linkOf = (change: unknown): HpLink => { const { of: _of, ...link } = change as HpLink & { of: string }; return link; };
 /** How long what an event changed is kept. */
 const KEPT_MS = 24 * 3600_000;
 
@@ -164,11 +168,17 @@ class Turn {
     return this;
   }
 
-  /** The sheets and tokens first: whether a concentration is back says what becomes of the effects it held. */
+  /**
+   * The sheets and tokens first: whether a concentration is back says what becomes of the effects it held. The hit points last, as the maximum is what
+   * the effects that stand then make it; how they stood is read before any of it.
+   */
   private async turn(tx: Tx, changes: readonly AppliedChange[]): Promise<void> {
+    const numbers = changes.filter((c) => c.kind === 'hitPoints');
+    const stood = new Map<string, Pools | null>();
+    for (const c of numbers) if (!stood.has(c.rowId)) stood.set(c.rowId, await this.pools(tx, c));
     for (const c of changes.filter((c) => c.kind === 'sheet' || c.kind === 'token')) await this.values(tx, c);
-    await this.hitPoints(tx, changes.filter((c) => c.kind === 'hitPoints'));
     for (const c of changes.filter((c) => c.kind === 'effect' || c.kind === 'area')) await this.row(tx, c);
+    await this.hitPoints(tx, numbers, stood);
     for (const c of changes.filter((c) => c.kind === 'reaction')) {
       this.reactions.push({ tokenId: c.rowId, turnsBegun: (c.change as unknown as { turnsBegun: number }).turnsBegun });
       await this.store(tx, c, c.change as unknown as Change);
@@ -270,48 +280,120 @@ class Turn {
 
   // ── Hit points ──
 
-  private async hitPoints(tx: Tx, changes: readonly AppliedChange[]): Promise<void> {
+  /** The effects in force that are wards on this creature, the oldest first. */
+  private wardRows = async (tx: Tx, of: 'sheet' | 'token', id: string) => (await tx.activeEffect.findMany({ where: { ...inForce(this.campaignId), ...(of === 'sheet' ? { targetCharacterId: id } : { targetTokenId: id }) }, orderBy: { createdAt: 'asc' } }))
+    .flatMap((row) => { const ward = wardOf(row); return ward ? [{ row, ward }] : []; });
+
+  /** The maximum of a sheet as the effects that stand make it (Aid, exhaustion). */
+  private async maximumOf(tx: Tx, { row, data }: { row: Character; data: Plain }): Promise<number | null> {
+    const stored = (data.hp as Plain | undefined)?.maximum;
+    if (typeof stored !== 'number') return null;
+    return effectiveMaxHitPoints(stored, (await hpMaxBonuses(tx, this.campaignId, [{ id: row.id, gameSystem: row.gameSystem, data }])).get(row.id)?.all ?? 0);
+  }
+
+  /** Everything the chain of this creature counts, as it stands. */
+  private async pools(tx: Tx, c: AppliedChange): Promise<Pools | null> {
+    const { of } = c.change as unknown as { of: 'sheet' | 'token' };
+    const sheet = of === 'sheet' ? this.sheets.get(c.rowId) : undefined;
+    const pools = sheet ? sheetPools(sheet.row.gameSystem, sheet.data) : of === 'token' ? tokenPools(this.tokenNow(c.rowId)?.token) : null;
+    if (!pools) return null;
+    const wards = (await this.wardRows(tx, of, c.rowId)).map((w) => w.ward);
+    if (!sheet) return { ...pools, wards };
+    const { automation } = await tx.campaign.findUniqueOrThrow({ where: { id: this.campaignId }, select: { automation: true } });
+    return { ...pools, max: await this.maximumOf(tx, sheet), wards: [...wards, ...poolWards(sheet.data)], saves: sheet.row.gameSystem === 'FIFTH_EDITION' && deathSavesMode(automation) === 'auto' ? savesOf(sheet.data) : null };
+  }
+
+  private async hitPoints(tx: Tx, changes: readonly AppliedChange[], stood: ReadonlyMap<string, Pools | null>): Promise<void> {
     for (const rowId of new Set(changes.map((c) => c.rowId))) {
       const turned = changes.filter((c) => c.rowId === rowId);
-      const of = (turned[0].change as unknown as { of: 'sheet' | 'token' }).of;
+      const { of } = turned[0].change as unknown as { of: 'sheet' | 'token' };
       const sheet = of === 'sheet' ? this.sheets.get(rowId) : undefined;
       const found = of === 'token' ? this.tokenNow(rowId) : null;
-      const live = sheet ? sheetPools(sheet.row.gameSystem, sheet.data) : found && tokenPools(found.token);
-      if (!live) {
+      const live = stood.get(rowId);
+      if (!live || (!sheet && !found)) {
         this.say(turned[0], `${this.nameOfRow(turned[0])} is no longer there.`);
         for (const c of turned) await this.store(tx, c, c.change as unknown as Change);
         continue;
       }
       // Of every event on this creature, under its lock: an older one may have been applied meanwhile.
-      const rows = await tx.appliedChange.findMany({ where: { campaignId: this.campaignId, kind: 'hitPoints', rowId, id: { gte: Math.min(...turned.map((c) => c.id)) } }, orderBy: { id: 'asc' } });
-      const links = rows.map(({ id, undone, change }) => ({ ...(change as unknown as HpLink), id, undone }));
-      const before = sheet && this.formCameBack(sheet.data, live, links.at(-1)!);
-      const { now, links: played, elsewhere } = replay(links, new Set(turned.map((c) => c.id)), before ?? live);
-      const wanted = this.withinMaximum(now, found?.token);
+      const rows = await tx.appliedChange.findMany({ where: { campaignId: this.campaignId, kind: 'hitPoints', rowId }, orderBy: { id: 'asc' } });
+      const links = rows.map(({ id, undone, change }) => ({ ...linkOf(change), id, undone }));
+      const { now, links: played, elsewhere } = replay(links, new Set(turned.map((c) => c.id)), live);
+      // Nobody stands above the maximum there is now: after a full rest, or once an Aid is over, there is nothing to ask.
+      const max = sheet ? await this.maximumOf(tx, sheet) : found!.token.hp!.max;
+      const capped = (pools: Pools): Pools => (max === null ? pools : { ...pools, current: Math.min(pools.current, max) });
+      const wanted = capped(now);
       if (elsewhere && !this.again && !this.changedToo) {
-        const [nowIs, backIs] = [inPlay(live), inPlay(wanted)];
+        const [nowIs, backIs] = [inPlay(capped(live)), inPlay(wanted)];
         if (nowIs !== backIs) {
           this.leave(turned[0], { what: `${this.nameOfRow(turned[0])}: hit points`, now: nowIs, back: backIs });
           continue;
         }
       }
-      for (const { id, undone, before, after, did } of played) await this.store(tx, { id }, { of, before, after, did }, undone);
+      const token = found && { ...found.token };
+      this.savesOwed(turned[0], sheet?.data ?? (token?.creatureState as Plain | undefined), links.slice(-played.length), played);
+      for (const { id, undone, ...link } of played) await this.store(tx, { id }, { of, ...link }, undone);
+      if ((live.form ?? live.current) <= 0 && (wanted.form ?? wanted.current) > 0) await this.fellByAnother(tx, turned[0], sheet?.data ?? (token?.creatureState as Plain | undefined));
       if (sheet) await this.intoSheet(tx, sheet.data, wanted, turned[0]);
       else if (found) {
-        this.tokens.get(found.mapId)![found.at] = { ...found.token, hp: { ...found.token.hp!, current: wanted.current, temp: wanted.temp } };
+        this.tokens.get(found.mapId)![found.at] = { ...token!, hp: { ...found.token.hp!, current: wanted.current, temp: wanted.temp } };
         this.touchedMaps.add(found.mapId);
       }
+      await this.wards(tx, of, turned[0], wanted.wards, links);
     }
   }
 
-  /** The form that ended with the last link and was just put back on the sheet is not one somebody else gave it: the chain still counts it as gone. And the other way round. */
-  private formCameBack(sheet: Plain, live: Pools, last: HpLink): Pools {
-    const form = (sheet.hp as Plain | undefined)?.form;
-    return (live.form === null) !== (last.after.form === null) && (this.again ? !form : !!form) ? { ...live, form: last.after.form } : live;
+  /** Another hit, which stands, brought it to 0 and would not have without this one: the concentration that ended then is that hit's to give back, so the DM is told. */
+  private async fellByAnother(tx: Tx, c: AppliedChange, holder: Plain | undefined): Promise<void> {
+    if (this.again || holder?.concentration) return;
+    const others = await tx.appliedChange.findMany({ where: { campaignId: this.campaignId, rowId: c.rowId, kind: { in: ['sheet', 'token'] }, undone: false, eventId: { not: this.event.id } }, orderBy: { id: 'desc' } });
+    const ended = others.flatMap(({ change }) => (change as unknown as Partial<Differing>).differences ?? []).find((d) => d.path.at(-1) === 'concentration' && !('gone' in d) && !!d.was && !d.is);
+    const spell = ended && !('gone' in ended) ? (ended.was as { spell?: unknown }).spell : undefined;
+    if (typeof spell === 'string') this.say(c, `${this.nameOfRow(c)} would not have dropped to 0 and still concentrate on ${spell}: set it again by hand.`);
   }
 
-  private withinMaximum(pools: Pools, token: Token | undefined): Pools {
-    return token?.hp ? { ...pools, current: Math.min(pools.current, Math.max(token.hp.max, token.hp.current)) } : pools;
+  /** The concentration saves its hits owe, by what of them reaches it now. `holder`: the sheet, or the token's state (changed in place). */
+  private savesOwed(c: AppliedChange, holder: Plain | undefined, were: readonly Link[], are: readonly Link[]): void {
+    const held = holder?.concentration as (Plain & { pendingSaves?: PendingConcentrationSave[] }) | null | undefined;
+    if (!held || typeof held.spell !== 'string') {
+      if (!this.again && are.some((l, i) => l.undone && !were[i].undone && l.owed)) this.say(c, `${this.nameOfRow(c)} lost its concentration since: set it again by hand.`);
+      return;
+    }
+    const saves = savesOwed(held.pendingSaves ?? [], were, are);
+    if (saves.length > 0 || held.pendingSaves) holder!.concentration = { ...held, pendingSaves: saves };
+  }
+
+  /** The wards of a creature, each with what the chain leaves of it: a row that hits used up is made again, one they use up now ends. */
+  private async wards(tx: Tx, of: 'sheet' | 'token', c: AppliedChange, wanted: readonly WardLeft[] | null, links: readonly HpLink[]): Promise<void> {
+    if (!wanted) return;
+    const data = of === 'sheet' ? this.sheets.get(c.rowId)?.data : undefined;
+    for (const { id, left } of data ? poolWards(data) : []) {
+      const back = wanted.find((w) => w.id === id);
+      const entry = (data!.featuresAndTraits as Plain[]).find((f) => `pool:${String(f.name)}` === id)!;
+      if (back && back.left !== left) entry.pool = { ...(entry.pool as Plain), used: Math.max(0, (Number((entry.pool as Plain).used) || 0) + left - back.left) };
+    }
+    const standing = await this.wardRows(tx, of, c.rowId);
+    const rowsWanted = wanted.filter((w) => !w.id.startsWith('pool:'));
+    for (const { id, left, max, stays } of rowsWanted.filter((w) => w.left > 0 || w.stays)) {
+      const row = standing.find((s) => s.ward.id === id)?.row;
+      const made = row ? null : await tx.appliedChange.findFirst({ where: { campaignId: this.campaignId, kind: 'ward', rowId: id }, orderBy: { id: 'desc' } });
+      if (!row && !made) continue;
+      const { was, round } = made ? made.change as unknown as Whole : { was: null, round: undefined };
+      const source = row ? (JSON.parse(JSON.stringify(row)) as Plain) : this.stillRuns(c, was!, round, 'effect');
+      if (!source || (left <= 0 && !stays)) continue;
+      const { absorbed: _old, ...effect } = source.effect as Plain;
+      const next = { ...source, effect: { ...effect, ...(max > left && { absorbed: max - left }) } };
+      if (row) await this.rewrite(tx, { kind: 'effect', rowId: id }, next, [{ path: ['effect'] }]);
+      else if (await this.hasPlace(tx, { kind: 'effect' }, next)) { await this.write(tx, { kind: 'effect', rowId: id }, { ...next, setConditions: [] }); this.back.push(id); }
+      this.effects = true;
+    }
+    const ofChain = new Set(links.flatMap((l) => [...(l.before?.wards ?? []), ...(l.after?.wards ?? [])].map((w) => w.id).concat('effect' in l.did && l.did.ward ? [l.did.ward.id] : [])));
+    for (const { row, ward } of standing.filter((s) => ofChain.has(s.ward.id) && !rowsWanted.some((w) => w.id === s.ward.id))) {
+      const fight = getState(this.campaignId);
+      await tx.appliedChange.create({ data: { campaignId: this.campaignId, eventId: this.event.id, targetId: c.targetId, kind: 'ward', rowId: ward.id, change: toJson({ was: row, is: null, ...(fight.active && { round: fight.round }) }) } });
+      await endRows(tx, { id: ward.id, campaignId: this.campaignId }, this.ended);
+      this.effects = true;
+    }
   }
 
   private async intoSheet(tx: Tx, data: Plain, pools: Pools, c: AppliedChange): Promise<void> {
@@ -322,6 +404,7 @@ class Turn {
     if (!formIs && pools.form !== null) this.say(c, `${this.nameOfRow(c)}: the form that ended is not back. Start it again by hand.`);
     data.hp = { ...hp, current: pools.current, ...((pools.temp > 0 || hp.temporary !== undefined) && { temporary: pools.temp }), ...(formIs && { form: { ...formIs, current: pools.form ?? 1 } }) };
     if (pools.temp === 0) delete (data.hp as Plain).temporaryFrom;
+    if (pools.saves && (data.deathSaves || pools.saves.successes || pools.saves.failures)) data.deathSaves = { ...(data.deathSaves as object | undefined), ...pools.saves };
     // Above 0 hit points nobody is dying (SRD 5.1, Death Saving Throws): a save an other hit cost it there is not owed either.
     const saves = data.deathSaves as { successes?: number; failures?: number } | undefined;
     const { automation } = await tx.campaign.findUniqueOrThrow({ where: { id: this.campaignId }, select: { automation: true } });
@@ -338,12 +421,13 @@ class Turn {
     if ('differences' in change) {
       const root = live && (JSON.parse(JSON.stringify(live)) as Plain);
       if (root) {
-        turnBack(root, change.differences, this.again);
+        this.sayLeft(c, root, turnBack(root, change.differences, this.again));
         await this.rewrite(tx, c, root, change.differences);
-      }
+      } else if (!(await this.intoEnd(tx, c, change.differences))) this.say(c, `${this.labelOf(c, await this.asItWas(tx, c))} is over since: what this changed of it stays.`);
       return this.store(tx, c, change);
     }
     const wanted = this.again ? change.is : change.was;
+    if (live && !wanted && isEffect && !this.again && (await this.putOnByAnother(tx, c.rowId))) return this.say(c, `${this.labelOf(c, change.is)} stays: another cast put it on as well.`);
     if (live && !wanted) {
       // As it is now: that is what comes back with the next press.
       const now = JSON.parse(JSON.stringify(live)) as Plain;
@@ -352,11 +436,13 @@ class Turn {
       const fight = getState(this.campaignId);
       return this.store(tx, c, { ...(this.again ? { ...change, was: now } : { ...change, is: now }), ...(fight.active && { round: fight.round }) });
     }
-    if (!live && wanted) {
+    if (!live && wanted && (await this.standsNow(tx, c))) {
       if (!this.again && typeof wanted.concentrationOf === 'string' && this.lost.has(wanted.concentrationOf)) {
         // Not turned: it comes with the concentration, where the DM takes that back too.
         return this.say(c, `${this.labelOf(c, wanted)} hung on a concentration that is not back.`);
       }
+      // A later cast of it stands: it takes this one's place, as it would have, and gives it back with its own undo.
+      if (isEffect && this.again && (await this.replacedSince(tx, wanted))) return this.store(tx, c, change);
       const row = this.stillRuns(c, wanted, change.round);
       if (row && (await this.hasPlace(tx, c, row))) {
         await this.write(tx, c, isEffect ? { ...row, setConditions: [] } : row);
@@ -366,22 +452,79 @@ class Turn {
     return this.store(tx, c, change);
   }
 
+  /**
+   * Whether an effect or area is there by all that events did to it, with this change turned: put on by none of them or by one that stands, and ended
+   * by none that stands after that. Of two casts of a spell the later took the earlier one's place: with both taken back neither is there.
+   */
+  private async standsNow(tx: Tx, c: AppliedChange): Promise<boolean> {
+    const all = (await tx.appliedChange.findMany({ where: { campaignId: this.campaignId, rowId: c.rowId, kind: c.kind }, orderBy: { id: 'asc' } }))
+      .flatMap(({ id, undone, change }) => { const { was, is } = change as unknown as Partial<Whole>; return was === undefined ? [] : [{ came: !was, went: !is, undone: id === c.id ? !this.again : undone }]; });
+    return all.reduce((there, { came, went, undone }) => (undone ? there : came ? true : went ? false : there), !all.some((a) => a.came));
+  }
+
+  /** Put on again under a later cast of the same: that it ended with that one is written down with it. */
+  private async replacedSince(tx: Tx, row: Plain): Promise<boolean> {
+    const old = row as unknown as ActiveEffect;
+    const effect = readEffects([old.effect])?.[0];
+    if (!effect) return false;
+    const came = rowTime(old.createdAt);
+    const later = (await sameSpellRows(tx, this.campaignId, old, effect, [{ targetCharacterId: old.targetCharacterId, targetTokenId: old.targetTokenId }])).find((r) => r.id !== old.id && r.createdAt.getTime() > came);
+    if (!later) return false;
+    const by = (await tx.appliedChange.findMany({ where: { campaignId: this.campaignId, rowId: later.id, kind: 'effect' }, orderBy: { id: 'asc' } })).find((r) => (r.change as unknown as Partial<Whole>).was === null);
+    if (by) {
+      const of = { campaignId: this.campaignId, eventId: by.eventId, targetId: by.targetId };
+      const fight = getState(this.campaignId);
+      await tx.appliedChange.create({ data: { ...of, kind: 'effect', rowId: old.id, change: toJson({ was: row, is: null, ...(fight.active && { round: fight.round }) }) } });
+      const counts = effectLink(old.id, row, true);
+      if (counts) await tx.appliedChange.create({ data: { ...of, kind: 'hitPoints', rowId: String(old.targetCharacterId ?? old.targetTokenId), change: toJson({ of: old.targetCharacterId ? 'sheet' : 'token', ...counts }) } });
+    }
+    return true;
+  }
+
+  /** Whether a cast that stands found this effect on its target and added none of its own (services/effects.ts applyEffect, the same request again). */
+  private async putOnByAnother(tx: Tx, rowId: string): Promise<boolean> {
+    const events = await tx.combatEvent.findMany({ where: { campaignId: this.campaignId, id: { not: this.event.id }, createdAt: { gte: new Date(Date.now() - KEPT_MS) }, data: { path: ['stage'], equals: 'applied' } }, select: { data: true } });
+    return events.some(({ data }) => (data as unknown as CombatEvent).targets.some((t) => !t.takenBack && t.consequences?.some((q) => q.effectId === rowId)));
+  }
+
+  /** An effect or area that a later event ended: what it was then is put right, for when that end is taken back. False where no event ended it. */
+  private async intoEnd(tx: Tx, c: AppliedChange, list: readonly Difference[]): Promise<boolean> {
+    const end = (await tx.appliedChange.findMany({ where: { campaignId: this.campaignId, rowId: c.rowId, kind: { in: [c.kind, 'ward'] }, id: { gt: c.id }, undone: false }, orderBy: { id: 'desc' } }))
+      .find((e) => { const change = e.change as unknown as Partial<Whole>; return !!change.was && change.is === null; });
+    if (!end) return false;
+    const change = JSON.parse(JSON.stringify(end.change)) as Whole;
+    this.sayLeft(c, change.was!, turnBack(change.was!, list, this.again));
+    await tx.appliedChange.update({ where: { id: end.id }, data: { change: toJson(change) } });
+    return true;
+  }
+
+  /** An effect or area that is gone, as any record has it: for its name. */
+  private async asItWas(tx: Tx, c: AppliedChange): Promise<Plain | null> {
+    const all = await tx.appliedChange.findMany({ where: { campaignId: this.campaignId, rowId: c.rowId }, select: { change: true } });
+    return all.flatMap(({ change }) => { const { was, is } = change as unknown as Partial<Whole>; const row = was ?? is; return row ? [row] : []; })[0] ?? null;
+  }
+
+  /** What was left alone in an effect or area is told, never asked: another value stands there, and nothing says which of the two should. */
+  private sayLeft(c: AppliedChange, row: Plain, left: readonly Difference[]): void {
+    for (const d of left) this.say(c, `${this.labelOf(c, row)}: ${d.path.map((k) => (typeof k === 'string' ? k : k.named)).slice(-1).join(' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()} changed since and stays.`);
+  }
+
   /** The row as it would be now, fewer the rounds gone by; null where it would be over. */
-  private stillRuns(c: AppliedChange, row: Plain, round: number | undefined): Plain | null {
+  private stillRuns(c: AppliedChange, row: Plain, round: number | undefined, kind = c.kind): Plain | null {
     const fight = getState(this.campaignId);
     const gone = fight.active && round !== undefined ? Math.max(0, fight.round - round) : 0;
     if (typeof row.remainingRounds !== 'number' || gone === 0) return row;
     if (row.remainingRounds <= gone) {
-      this.say(c, `${this.labelOf(c, row)} would be over by now.`);
+      this.say(c, `${this.labelOf({ kind, change: null }, row)} would be over by now.`);
       return null;
     }
     return { ...row, remainingRounds: row.remainingRounds - gone };
   }
 
-  private labelOf = (c: AppliedChange, row: Plain): string =>
-    (c.kind === 'effect' ? readEffects([row.effect])?.[0]?.name ?? 'An effect' : typeof row.label === 'string' && row.label ? row.label : 'An area');
+  private labelOf = (c: Pick<AppliedChange, 'kind'> & { change: unknown }, row: Plain | null): string =>
+    (c.kind === 'area' ? (typeof row?.label === 'string' && row.label ? row.label : 'An area') : readEffects([row?.effect])?.[0]?.name ?? 'An effect');
 
-  private async hasPlace(tx: Tx, c: AppliedChange, row: Plain): Promise<boolean> {
+  private async hasPlace(tx: Tx, c: Pick<AppliedChange, 'kind'>, row: Plain): Promise<boolean> {
     if (c.kind === 'area') return (await tx.map.count({ where: { id: String(row.mapId), campaignId: this.campaignId } })) > 0;
     if (typeof row.targetCharacterId === 'string') return (await tx.character.count({ where: { id: row.targetCharacterId, campaignId: this.campaignId } })) > 0;
     return (await tx.map.findMany({ where: { campaignId: this.campaignId }, select: { tokens: true } })).some((m) => readTokens(m.tokens).some((t) => t.id === row.targetTokenId))
@@ -389,7 +532,7 @@ class Turn {
   }
 
   /** A row that stands, its changed columns alone and in its place: a writer that waits for it still finds it. */
-  private async rewrite(tx: Tx, c: AppliedChange, row: Plain, changed: readonly Difference[]): Promise<void> {
+  private async rewrite(tx: Tx, c: Pick<AppliedChange, 'kind' | 'rowId'>, row: Plain, changed: ReadonlyArray<Pick<Difference, 'path'>>): Promise<void> {
     const table = Prisma.raw(c.kind === 'effect' ? '"ActiveEffect"' : '"MapArea"');
     const columns = [...new Set(changed.map((d) => String(d.path[0])))].filter((name) => /^\w+$/.test(name));
     if (columns.length === 0) return;
@@ -399,7 +542,7 @@ class Turn {
   }
 
   /** A row that is gone, back. */
-  private async write(tx: Tx, c: AppliedChange, row: Plain): Promise<void> {
+  private async write(tx: Tx, c: Pick<AppliedChange, 'kind' | 'rowId'>, row: Plain): Promise<void> {
     const table = Prisma.raw(c.kind === 'effect' ? '"ActiveEffect"' : '"MapArea"');
     await tx.$executeRaw`INSERT INTO ${table} SELECT * FROM jsonb_populate_record(NULL::${table}, ${JSON.stringify(row)}::jsonb)`;
     if (c.kind === 'area') this.areasOf.add(String(row.mapId));

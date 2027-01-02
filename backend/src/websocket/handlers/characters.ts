@@ -746,7 +746,8 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
     if (applied.owedZeroSave) return { owedZeroSave: applied.owedZeroSave };
     const before = hpCurrentOf(read);
     const data = character.gameSystem === 'FIFTH_EDITION' ? withSaveOwed(read, applied, before, before === null ? null : toldHp(read, before, bonus), true, hindered) : applied.data;
-    noteHitPoints(characterId, { amount: met + (applied.buffered ?? 0), max: applied.hp.max, ...(applied.endured?.as === 'used' && { floor: 1 }) });
+    noteHitPoints(characterId, { amount: change, max: applied.hp.max, ...(applied.endured?.as === 'used' && { floor: 1 }), ...(critical && { critical }), ...(instantDeath && { instantDeath }), ...(knockOut && { knockOut }) },
+      { wards: buffers ? wards?.were ?? [] : null, saves: character.gameSystem === 'FIFTH_EDITION' && mode === 'auto' });
     const updated = await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } });
     if (wards) await writeWards(tx, wards, wardsEnded);
     const form = character.gameSystem === 'FIFTH_EDITION' ? formOf(read) : null;

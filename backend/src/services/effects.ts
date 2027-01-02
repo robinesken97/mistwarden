@@ -733,7 +733,7 @@ const isGiven = (effect: Effect): boolean => givenOnly(effect) || (effect.source
  * that runs too. None for an effect with no source named: nobody can say it is the same caster. An effect a feature gives takes
  * the place of that feature's from an earlier use, on every creature where only the last use holds.
  */
-async function sameSpellRows(
+export async function sameSpellRows(
   tx: Prisma.TransactionClient,
   campaignId: string,
   { sourceCharacterId, sourceTokenId }: Pick<ActiveEffect, 'sourceCharacterId' | 'sourceTokenId'>,

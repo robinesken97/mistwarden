@@ -479,7 +479,7 @@ describe('a result of several damage types', () => {
 describe('the DM\'s Undo of what was applied', () => {
   const on = (id: string, name: string, over: object = {}) => ({ creature: creature(id, name), outcome: 'fail', damage: { amount: 28, applied: true }, ...over });
   const applied = (targets: object[], over: Partial<CombatEventSent> = {}) => event({ stage: 'applied', undoable: true, targets: targets as CombatTargetSent[], ...over });
-  const open = () => userEvent.click(button('Fireball is applied'));
+  const open = () => userEvent.click(button('Undo Fireball'));
 
   it('waits behind one button, and takes back all of it, then puts it on again', async () => {
     store().eventArrived(applied([on('imp', 'Imp')]));
@@ -524,7 +524,14 @@ describe('the DM\'s Undo of what was applied', () => {
     await open();
     await userEvent.click(button('Done'));
     expect(screen.queryByRole('region')).toBeNull();
-    expect(screen.queryByRole('button', { name: /applied/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
+  });
+
+  it('says what a press does, also for several', () => {
+    store().eventArrived(applied([on('imp', 'Imp')]));
+    store().eventArrived(applied([on('imp', 'Imp')], { id: 'e2' }));
+    gm();
+    expect(button('Undo one of 2 results')).toBeInTheDocument();
   });
 
   it('stands beside the card that waits for the DM, and never in its place', () => {
@@ -532,6 +539,6 @@ describe('the DM\'s Undo of what was applied', () => {
     store().eventArrived(resolved());
     gm();
     expect(screen.getByRole('region', { name: 'Fireball, result' })).toBeInTheDocument();
-    expect(button('Fireball is applied')).toHaveAttribute('aria-expanded', 'false');
+    expect(button('Undo Fireball')).toHaveAttribute('aria-expanded', 'false');
   });
 });

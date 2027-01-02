@@ -113,7 +113,7 @@ export function GmCombatCards({ socket, automation }: Props) {
   const undo = (id: string) => ({ label: _label, ...how }: Undo) => void act(socket.undoCombatEvent(id, how));
   const undoing = applied.length > 0 && (
     <>
-      <TableNotice key="applied" data-combat-applied><Button variant="soft" className="w-full justify-between" aria-expanded={appliedOpen} onClick={() => setAppliedOpen(!appliedOpen)}>{applied.length === 1 ? `${eventTitle(applied[0])} is applied` : `${applied.length} results are applied`}<ChevronUp aria-hidden="true" className={cn('size-5 shrink-0 text-ink-secondary', appliedOpen && 'rotate-180')} /></Button></TableNotice>
+      <TableNotice key="applied" data-combat-applied><Button variant="soft" className="w-full justify-between" aria-expanded={appliedOpen} onClick={() => setAppliedOpen(!appliedOpen)}>{applied.length === 1 ? `Undo ${eventTitle(applied[0])}` : `Undo one of ${applied.length} results`}<ChevronUp aria-hidden="true" className={cn('size-5 shrink-0 text-ink-secondary', appliedOpen && 'rotate-180')} /></Button></TableNotice>
       {appliedOpen && applied.map((e) => (
         <TableNotice key={cardKey(e)} data-combat-card><ResultCard event={e} effectsMode={automation?.effects ?? 'suggest'} busy={busy} onApply={() => undefined} onDone={() => close(e.id)} onUndo={undo(e.id)} /></TableNotice>
       ))}

@@ -2,79 +2,202 @@
 /**
  * What the DM's Undo of an applied combat event (services/takeBack.ts) is worked out with. Pure.
  *
- * - Hit points are one chain a creature: each change of a recorded event stands in it with the hit points before and after and what was dealt or
- *   healed. Taking one out plays the later ones again without it, so the order does not matter and the limits at 0 and at the maximum hold: of two
- *   hits of 8 on 10 hit points the second took 2, and with the first taken back it takes its 8.
+ * - Hit points are one chain a creature: each change of a recorded event stands in it with what was dealt or healed and how things stood before and
+ *   after: the wards damage meets first, temporary hit points, a form's, the creature's own, their maximum and the death saves. Taking one out plays the
+ *   later ones again without it, so the order does not matter and the limits hold: of two hits of 8 on 10 hit points the second took 2, and with
+ *   the first taken back it takes its 8; of two on a ward of 10 the second went through for 6, and with the first taken back it does not.
  * - Everything else is a difference: the places that changed, with what stood there before and after. Taken back, a place gets its
  *   old value only where it still holds the new one. Counters (spent uses, death saves) go by the difference, and what was put into or taken
  *   out of a list is taken out or put back, whatever else is in it now.
  */
 
 import { isDeepStrictEqual } from 'util';
+import { concentrationSaveDc, type PendingConcentrationSave } from './concentrationSaves';
+import { killsOutright } from './rules/effects/relentless';
+import { deathSavesAfterHitPoints } from './rules/hitPoints';
 
 // ── Hit points ──
 
-/** The hit points a creature has in play; `form`: those of the form it is in, which damage meets before its own. */
-export interface Pools { current: number; temp: number; form: number | null }
-/** What was done to them. `floor`: a trait left it at this much instead of 0. `grant`: temporary hit points, kept where it had more. */
+/** A ward with points of its own that damage meets first: an effect's row, or (`pool:` before its name) a feature's pool. `stays`: it is there with none left. */
+export interface WardLeft { id: string; left: number; max: number; stays?: true; /** When an effect that is one came (ms): the oldest takes the damage first, a feature's pool after them. */ since?: number }
+export interface Saves { successes: number; failures: number }
+/**
+ * What damage and healing meet, in their order: the wards, temporary hit points, the hit points of a form, the creature's own. `max`: its own maximum
+ * with the effects in force. `saves`: its death saves, where the app counts them. Null: none, or not known at that change.
+ */
+export interface Pools { current: number; temp: number; form: number | null; max: number | null; wards: WardLeft[] | null; saves: Saves | null }
+/**
+ * What was done to them: an amount dealt (below 0) or healed, whole; temporary hit points granted, kept where it had more; an effect that came, or went
+ * (`gone`), with the ward it is and what it adds to the maximum. `floor`: a trait left it at this much instead of 0.
+ */
 export type HpChange =
-  | { amount: number; max: number; formMax?: number; floor?: number }
-  | { grant: number };
-export interface HpLink { before: Pools; after: Pools; did: HpChange }
+  | { amount: number; max?: number; formMax?: number; floor?: number; critical?: true; instantDeath?: true; knockOut?: true }
+  | { grant: number }
+  | { effect: string; ward?: WardLeft; max?: number; gone?: true };
+/** `before` and `after` are null for an effect, which says nothing of the numbers then. */
+export interface HpLink {
+  before: Pools | null;
+  after: Pools | null;
+  did: HpChange;
+  /** The concentration save the damage was noted with (utils/concentrationSaves.ts), without its numbers, which follow from the loss. */
+  owed?: Pick<PendingConcentrationSave, 'hidden' | 'disadvantage'>;
+  /** That save was rolled or answered before the damage was taken back: put on again, it is not asked for again. */
+  answered?: true;
+}
+export type Link = HpLink & { id: number; undone: boolean };
 
-const same = (a: Pools, b: Pools) => a.current === b.current && a.temp === b.temp && a.form === b.form;
+const within = (n: number, most: number) => Math.max(0, Math.min(most, n));
 
-/** `did` done to these hit points, as the change itself counts it (rules/hitPoints.ts applyHitPointChange, rules/transform.ts formDamage). */
-export function change(pools: Pools, did: HpChange): Pools {
-  if ('grant' in did) return { ...pools, temp: Math.max(pools.temp, did.grant) };
-  if (did.amount >= 0) {
-    return pools.form === null
-      ? { ...pools, current: Math.max(pools.current, Math.min(did.max, pools.current + did.amount)) }
-      : { ...pools, form: Math.max(pools.form, Math.min(did.formMax ?? pools.form, pools.form + did.amount)) };
-  }
-  const temp = Math.max(0, pools.temp + did.amount);
-  let left = -did.amount - (pools.temp - temp);
-  let form = pools.form;
-  if (form !== null && left > 0) {
-    const met = Math.min(form, left);
-    left -= met;
-    form = form - met > 0 ? form - met : null;
-  }
-  const lowest = did.floor !== undefined && pools.current > 0 ? Math.min(pools.current, did.floor) : 0;
-  return { current: Math.max(lowest, pools.current - left), temp, form };
+const inOrder = (wards: WardLeft[]): WardLeft[] => wards.sort((a, b) => (a.since ?? Infinity) - (b.since ?? Infinity) || 0);
+
+function withEffect(pools: Pools, { effect, ward, max, gone }: Extract<HpChange, { effect: string }>, back = false): Pools {
+  const comes = !gone !== back;
+  const others = pools.wards?.filter((w) => w.id !== effect) ?? null;
+  const highest = max && pools.max !== null ? pools.max + (comes ? max : -max) : pools.max;
+  return { ...pools, max: highest, current: highest === null ? pools.current : Math.min(pools.current, highest), wards: ward ? inOrder([...(others ?? []), ...(comes ? [ward] : [])]) : pools.wards };
 }
 
-/** `now` moved by what somebody else changed between `left` and `found`. */
+/** `did` done to these, as the change itself counts it (pointWards.ts, rules/hitPoints.ts applyHitPointChange, rules/transform.ts formDamage). */
+export function change(pools: Pools, did: HpChange): Pools {
+  if ('grant' in did) return { ...pools, temp: Math.max(pools.temp, did.grant) };
+  if ('effect' in did) return withEffect(pools, did);
+  const before = pools.current;
+  if (did.amount >= 0) {
+    if (pools.form !== null) return { ...pools, form: Math.max(pools.form, Math.min(did.formMax ?? pools.form, pools.form + did.amount)) };
+    const current = Math.max(before, Math.min(pools.max ?? did.max ?? before, before + did.amount));
+    return { ...pools, current, saves: pools.saves && before <= 0 && current > 0 ? { successes: 0, failures: 0 } : pools.saves };
+  }
+  let left = -did.amount;
+  const take = (from: number) => { const met = Math.min(Math.max(0, from), left); left -= met; return from - met; };
+  const wards = pools.wards?.map((w) => ({ ...w, left: take(w.left) })).filter((w) => w.left > 0 || w.stays) ?? null;
+  const temp = take(pools.temp);
+  const form = pools.form === null ? null : take(pools.form) || null;
+  const lowest = did.floor !== undefined && before > 0 ? Math.min(before, did.floor) : 0;
+  const current = Math.max(lowest, before - left);
+  return { ...pools, current, temp, form, wards, saves: pools.saves && savesAfter(pools.saves, { before, after: current, through: left, max: pools.max ?? did.max ?? 0 }, did) };
+}
+
+/** The death saves after damage, as websocket/handlers/characters.ts withDeathSaves stores them. */
+function savesAfter(saves: Saves, { before, after, through, max }: { before: number; after: number; through: number; max: number }, did: Extract<HpChange, { amount: number }>): Saves {
+  const knockedOut = did.knockOut === true && before > 0 && after <= 0;
+  if (did.instantDeath && !knockedOut && killsOutright({ before, after, damage: through, max }) && saves.failures < 3) return { successes: 0, failures: 3 };
+  if (did.instantDeath && knockedOut) return { successes: 3, failures: 0 };
+  return deathSavesAfterHitPoints({ before, after, damageThrough: through }, saves, 'auto', did.critical === true)?.proposed ?? saves;
+}
+
+/** `left` with what a later record knows better. */
+const known = (left: Pools, found: Pools): Pools => ({ ...found, max: found.max ?? left.max, wards: found.wards ?? left.wards, saves: found.saves ?? left.saves });
+
+/** `now` moved by what somebody else changed between `left` and `found`. Temporary hit points never add up: of some given since and its own it has the higher. */
 function moved(now: Pools, left: Pools, found: Pools): Pools {
   const by = (a: number, was: number, is: number) => Math.max(0, a + is - was);
+  const wards = !found.wards ? now.wards : !now.wards || !left.wards ? found.wards : inOrder([
+    ...now.wards.flatMap((w) => {
+      const [was, is] = [left.wards!.find((l) => l.id === w.id), found.wards!.find((f) => f.id === w.id)];
+      if (is) return [was ? { ...w, max: is.max, left: within(w.left + is.left - was.left, is.max) } : w];
+      // Gone without a change of the chain: it ended by itself. One the chain used up is not there to be found.
+      return was ? [] : [w];
+    }),
+    ...found.wards.filter((f) => !now.wards!.some((w) => w.id === f.id) && !left.wards!.some((l) => l.id === f.id)),
+  ]);
   return {
     current: by(now.current, left.current, found.current),
-    temp: by(now.temp, left.temp, found.temp),
-    form: found.form === null ? (left.form === null ? now.form : null) : now.form !== null && left.form !== null ? by(now.form, left.form, found.form) : found.form,
+    temp: found.temp > left.temp ? Math.max(now.temp, found.temp) : by(now.temp, left.temp, found.temp),
+    form: found.form === left.form ? now.form : found.form === null ? null : now.form !== null && left.form !== null ? by(now.form, left.form, found.form) : found.form,
+    max: found.max === null ? now.max : now.max === null || left.max === null ? found.max : by(now.max, left.max, found.max),
+    wards,
+    saves: !found.saves ? now.saves : !now.saves || !left.saves ? found.saves
+      : { successes: within(now.saves.successes + found.saves.successes - left.saves.successes, 3), failures: within(now.saves.failures + found.saves.failures - left.saves.failures, 3) },
   };
+}
+/** Whether somebody else's change is one the DM is asked about: the hit points, or temporary ones lost. */
+const differs = (left: Pools, found: Pools) => left.current !== found.current || left.form !== found.form || found.temp < left.temp;
+
+type Effected = Extract<HpChange, { effect: string }>;
+/** Which effects of the chain are there. One the chain never saw come was there from the start. */
+class Present {
+  private readonly there = new Map<string, boolean>();
+  constructor(links: readonly Link[]) { for (const { did } of links) if ('effect' in did && !did.gone) this.there.set(did.effect, false); }
+  has = (id: string): boolean => this.there.get(id) ?? true;
+  /** This change made: false where it changes nothing, as the end of an effect that is not there. */
+  turn({ effect, gone }: Effected): boolean {
+    if (this.has(effect) === !gone) return false;
+    this.there.set(effect, !gone);
+    return true;
+  }
 }
 
 /**
- * The chain from the first link that is turned on, as it stands with each link of `turned` on its other side. `links`: in the order they
- * were made; `undone`: taken back as things stand. `elsewhere`: the hit points were also changed by something that is not in the chain.
+ * The chain from the first link that is turned on, as it stands with each link of `turned` on its other side. `links`: all of the creature, in the order
+ * they were made; `undone`: taken back as things stand. `elsewhere`: the hit points were also changed by something that is not in the chain.
  */
-export function replay(links: ReadonlyArray<HpLink & { id: number; undone: boolean }>, turned: ReadonlySet<number>, live: Pools): { now: Pools; links: Array<HpLink & { id: number; undone: boolean }>; elsewhere: boolean } {
-  const first = links.findIndex((l) => turned.has(l.id));
-  const out: Array<HpLink & { id: number; undone: boolean }> = [];
+export function replay(links: readonly Link[], turned: ReadonlySet<number>, live: Pools): { now: Pools; links: Link[]; elsewhere: boolean } {
+  let first = links.findIndex((l) => turned.has(l.id));
+  const out: Link[] = [];
   if (first === -1) return { now: live, links: out, elsewhere: false };
-  let now = links[first].before;
-  let left = links[first].before;
+  // An effect says nothing of the numbers: how they stood as it came or went is what the change before it left.
+  if ('effect' in links[first].did) first = Math.max(links.slice(0, first).map((l) => !('effect' in l.did)).lastIndexOf(true), 0);
+  /** What it would be, and what it was; null until a link, or the creature as it stands, says so. */
+  let at: { now: Pools; left: Pools } | null = null;
+  const [nowHas, leftHad] = [new Present(links), new Present(links)];
+  const effects = new Map<string, Effected>();
+  for (const { did, undone } of links.slice(0, first)) if ('effect' in did && !undone) { nowHas.turn(did); leftHad.turn(did); }
   let elsewhere = false;
+  const reach = (found: Pools): { now: Pools; left: Pools } => {
+    if (!at) {
+      const other = [...effects.values()].filter(({ effect }) => nowHas.has(effect) !== leftHad.has(effect));
+      return { now: other.reduce((p, did) => withEffect(p, { ...did, gone: undefined }, !nowHas.has(did.effect)), found), left: found };
+    }
+    if (differs(at.left, found)) elsewhere = true;
+    return { now: moved(at.now, at.left, found), left: known(at.left, found) };
+  };
   for (const link of links.slice(first)) {
-    if (!same(left, link.before)) elsewhere = true;
-    const before = moved(now, left, link.before);
     const undone = turned.has(link.id) ? !link.undone : link.undone;
-    now = undone ? before : change(before, link.did);
-    left = link.after;
-    out.push({ ...link, before, after: now, undone });
+    const { did } = link;
+    if ('effect' in did) {
+      effects.set(did.effect, did);
+      const [counts, counted] = [!undone && nowHas.turn(did), !link.undone && leftHad.turn(did)];
+      if (at) at = { now: counts ? change(at.now, did) : at.now, left: counted ? change(at.left, did) : at.left };
+      out.push({ ...link, undone });
+      continue;
+    }
+    const { now: before, left } = reach(link.before!);
+    const after = undone ? before : change(before, did);
+    at = { now: after, left: known(left, link.after!) };
+    out.push({ ...link, before, after, undone });
   }
-  if (!same(left, live)) elsewhere = true;
-  return { now: moved(now, left, live), links: out, elsewhere };
+  return { now: reach(live).now, links: out, elsewhere };
+}
+
+/** The concentration save a change owes, as withConcentrationSave notes it: for what was lost in all, none where nothing is left. */
+function owes({ before, after, undone, owed }: Link): PendingConcentrationSave | null {
+  if (undone || !before || !after || (after.form ?? after.current) <= 0) return null;
+  const all = (p: Pools) => p.current + p.temp + (p.form ?? 0);
+  const damage = all(before) - all(after);
+  return damage > 0 ? { dc: concentrationSaveDc(damage), damage, ...owed } : null;
+}
+
+/**
+ * The saves owed once the chain was played again (`were`, `are`: the same links, before and after): each change's own goes, comes or counts the damage
+ * that reaches the creature now. One that is not there any more was answered, and stays so (`answered` is set on the link).
+ */
+export function savesOwed(saves: readonly PendingConcentrationSave[], were: readonly Link[], are: readonly Link[]): PendingConcentrationSave[] {
+  const list = [...saves];
+  let at = list.length;
+  for (let i = are.length - 1; i >= 0; i--) {
+    const [was, is] = [owes(were[i]), owes(are[i])];
+    const found = was ? list.slice(0, at).map((s) => s.total === undefined && s.damage === was.damage && s.dc === was.dc).lastIndexOf(true) : -1;
+    if (was && found === -1) {
+      if (!is) are[i].answered = true;
+      continue;
+    }
+    if (found !== -1) at = found;
+    if (was && !is) list.splice(found, 1);
+    else if (was && is) list[found] = { ...list[found], dc: is.dc, damage: is.damage };
+    else if (is && are[i].answered) delete are[i].answered;
+    else if (is) list.splice(at, 0, is);
+  }
+  return list;
 }
 
 // ── Everything else ──
@@ -114,7 +237,9 @@ export function differences(was: unknown, is: unknown, skip: ReadonlySet<string>
 }
 
 /** Places that count something, where a change goes by its difference. */
-const COUNTS = new Set(['used', 'spent', 'remaining', 'left', 'successes', 'failures', 'timesUsed']);
+const COUNTS = new Set(['used', 'spent', 'remaining', 'left', 'successes', 'failures', 'timesUsed', 'absorbed', 'expended', 'exhaustionLevel']);
+/** A count that is not there is none yet. */
+const count = (v: unknown): number | null => (v === undefined ? 0 : typeof v === 'number' ? v : null);
 const inList = (list: readonly unknown[], { at, named }: { at: number; named: string }): number => (nameOf(list[at]) === named && at < list.length ? at : named ? list.findIndex((v) => nameOf(v) === named) : -1);
 
 /**
@@ -143,8 +268,9 @@ export function turnBack(root: Plain, list: readonly Difference[], again = false
       continue;
     }
     const [from, to] = again ? [d.was, d.is] : [d.is, d.was];
+    const [n, f, t] = [now, from, to].map(count);
     if (!isDeepStrictEqual(now, from) && !whatever) {
-      if (COUNTS.has(last) && typeof now === 'number' && typeof from === 'number' && typeof to === 'number') at[last] = Math.max(0, now + to - from);
+      if (COUNTS.has(last) && n !== null && f !== null && t !== null) at[last] = Math.max(0, n + t - f);
       else left.push(d);
     } else if (to === undefined) delete at[last];
     else at[last] = to;

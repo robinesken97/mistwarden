@@ -214,7 +214,7 @@ export async function damageToken(
     tokens[index] = hurt;
     const atZero = droppedToZero(hp.current, next.current) ? await throughForm(tx, campaignId, { tokenId }, map, tokens, (own) => formEndedAtZero(own, tokenId, map)) : null;
     const now = { ...map, tokens: atZero?.tokens ?? tokens };
-    if (!broken) noteHitPoints(tokenId, { amount: -met, max: hp.max, ...(kept && { floor: 1 }) });
+    if (!broken) noteHitPoints(tokenId, { amount: -amount, max: hp.max, ...(kept && { floor: 1 }) }, { wards: wards?.were ?? null });
     await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(now.tokens) } });
     // A DM-only effect among the sources is never told to the table.
     const hidden = secretSources(held, token.hiddenConditions);

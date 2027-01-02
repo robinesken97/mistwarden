@@ -1,9 +1,9 @@
 // Added for Mistwarden on 2027-01-02.
-import { change, differences, replay, turnBack, type HpLink, type Pools } from '../takeBack';
+import { change, differences, replay, turnBack, type HpChange, type Link, type Pools } from '../takeBack';
 
-const at = (current: number, temp = 0, form: number | null = null): Pools => ({ current, temp, form });
+const at = (current: number, temp = 0, form: number | null = null): Pools => ({ current, temp, form, max: 30, wards: null, saves: null });
 /** The chain of these changes made one after the other. */
-function chain(start: Pools, ...did: HpLink['did'][]): Array<HpLink & { id: number; undone: boolean }> {
+function chain(start: Pools, ...did: HpChange[]): Link[] {
   let now = start;
   return did.map((d, i) => { const before = now; now = change(before, d); return { id: i + 1, undone: false, before, after: now, did: d }; });
 }
@@ -49,6 +49,91 @@ describe('hit points taken back', () => {
   it('says where something else changed them, and keeps that change', () => {
     const links = chain(at(20), hit(8));
     expect(replay(links, new Set([1]), at(15))).toMatchObject({ now: at(23), elsewhere: true });
+  });
+});
+
+describe('what damage meets before the hit points', () => {
+  const ward = (left: number, more: object = {}) => ({ id: 'w', left, max: left, ...more });
+  const warded = (left: number, more?: object): Pools => ({ ...at(15), wards: [ward(left, more)] });
+
+  it.each([[1, 2], [2, 1]])('a ward two hits used up, %i first', (first, second) => {
+    const links = chain(warded(10), hit(8), hit(8));
+    expect(links[1].after).toMatchObject({ current: 9, wards: [] });
+    const one = replay(links, new Set([first]), links[1].after!);
+    expect(one.now).toMatchObject({ current: 15, wards: [{ left: 2 }] });
+    const rest = [...links.slice(0, 2 - one.links.length), ...one.links];
+    expect(replay(rest, new Set([second]), one.now).now).toMatchObject({ current: 15, wards: [{ left: 10 }] });
+  });
+
+  it('a ward its caster never put on: what it took goes through', () => {
+    const on: HpChange = { effect: 'w', ward: ward(10) };
+    const up = change(at(15), on);
+    const struck: Link = { id: 2, undone: false, before: up, after: change(up, hit(8)), did: hit(8) };
+    const { now } = replay([{ id: 1, undone: false, before: null, after: null, did: on }, struck], new Set([1]), struck.after!);
+    expect(now).toMatchObject({ current: 7, wards: [] });
+  });
+
+  it('a ward that stays is there with none left, and one that ended by itself does not come back', () => {
+    const links = chain(warded(5, { stays: true }), hit(8));
+    expect(links[0].after!.wards).toEqual([ward(0, { max: 5, stays: true })]);
+    const some = chain(warded(10), hit(4));
+    expect(replay(some, new Set([1]), { ...at(15), wards: [] })).toMatchObject({ now: { current: 15, wards: [] }, elsewhere: false });
+  });
+
+  it('death saves count again as if the first hit had not felled it', () => {
+    const start = { ...at(10), saves: { successes: 0, failures: 0 } };
+    const links = chain(start, hit(12), hit(11), { ...hit(3), critical: true });
+    expect(links[2].after).toMatchObject({ current: 0, saves: { failures: 3 } });
+    expect(replay(links, new Set([1]), links[2].after!).now).toMatchObject({ current: 0, saves: { failures: 2 } });
+  });
+
+  it('temporary hit points given since: the higher, and nothing to ask', () => {
+    const links = chain(at(20, 5), hit(7));
+    expect(replay(links, new Set([1]), at(18, 8))).toMatchObject({ now: { current: 20, temp: 8 }, elsewhere: false });
+    expect(replay(links, new Set([1]), at(18, 3))).toMatchObject({ now: { current: 20, temp: 5 }, elsewhere: false });
+  });
+});
+
+describe('any hits, healing and effects with undos in any order', () => {
+  /** A generator of its own, so that a failure names the seed that makes it again. */
+  const dice = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
+
+  it('end as if what stands taken back had never been', () => {
+    for (let seed = 1; seed <= 4000; seed++) {
+      const roll = dice(seed);
+      const upTo = (n: number) => Math.floor(roll() * n);
+      const start: Pools = { current: 1 + upTo(30), temp: upTo(6), form: upTo(4) === 0 ? 1 + upTo(15) : null, max: 30, wards: [], saves: { successes: 0, failures: 0 } };
+      let live = start;
+      let links: Link[] = [];
+      for (let step = 0; step < 14; step++) {
+        if (links.length > 0 && upTo(3) === 0) {
+          // One event's changes go together, as an Aid heals and raises the maximum.
+          const turned = new Set(links.filter(() => upTo(links.length) === 0).map((l) => l.id));
+          const done = replay(links, turned, live);
+          if (turned.size > 0) expect({ seed, step, elsewhere: done.elsewhere }).toEqual({ seed, step, elsewhere: false });
+          links = [...links.slice(0, links.length - done.links.length), ...done.links];
+          live = done.now;
+          const there = new Set<string>();
+          const never = links.reduce((p, { undone, did }) => {
+            if (undone || ('effect' in did && did.gone && !there.has(did.effect))) return p;
+            if ('effect' in did) { if (did.gone) there.delete(did.effect); else there.add(did.effect); }
+            return change(p, did);
+          }, start);
+          expect({ seed, step, ...live }).toEqual({ seed, step, ...never });
+          continue;
+        }
+        const kind = upTo(7);
+        const raised = live.max! > 30 ? links.find((l) => 'effect' in l.did && l.did.max && !l.did.gone && !l.undone && !links.some((g) => 'effect' in g.did && g.did.gone && !g.undone && g.did.effect === (l.did as { effect: string }).effect)) : undefined;
+        const did: HpChange = kind < 3 ? { amount: -1 - upTo(14), max: 30, ...(upTo(4) === 0 && { critical: true as const }), ...(seed % 2 === 0 && { instantDeath: true as const }) }
+          : kind === 3 ? { amount: 1 + upTo(14), max: 30, formMax: 15 }
+            : kind === 4 ? { grant: 1 + upTo(10) }
+              : kind === 6 ? (raised ? { ...raised.did as Extract<HpChange, { effect: string }>, gone: true } : { amount: -1, max: 30 })
+                : upTo(2) === 0 ? { effect: `e${step}`, max: 5 } : { effect: `e${step}`, ward: { id: `e${step}`, since: step, left: 12, max: 12, ...(upTo(2) === 0 && { stays: true as const }) } };
+        const after = change(live, did);
+        links.push({ id: step, undone: false, did, ...('effect' in did ? { before: null, after: null } : { before: live, after }) });
+        live = after;
+      }
+    }
   });
 });
 
