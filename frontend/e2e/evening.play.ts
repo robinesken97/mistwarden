@@ -193,6 +193,11 @@ test.setTimeout(120_000);
 test.beforeAll(async ({ browser }) => {
   for (const name of ['gm', ...PLAYERS] as Name[]) await sit(browser, name);
 });
+/** What everyone saw when a step failed. */
+test.afterEach(async ({}, info) => {
+  if (info.status === info.expectedStatus) return;
+  for (const [name, page] of Object.entries(pages)) await page.screenshot({ path: info.outputPath(`${name}.png`) }).catch(() => undefined);
+});
 test.afterAll(async () => { for (const page of Object.values(pages)) await page.context().close(); });
 
 test('an empty server: the first administrator, a campaign, the invitation link', async () => {
