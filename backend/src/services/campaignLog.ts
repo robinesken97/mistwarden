@@ -16,7 +16,7 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import type { CombatEventSent } from '../utils/rules/effects/combatEvent';
-import { eventsSince, historyFrom, messagesSince, messagesVisibleTo, rollsSince, rollAsSentTo, rollFactsSentTo, rollsVisibleTo, withoutAudience } from '../utils/logVisibility';
+import { eventsSince, historyFrom, messagesSince, messagesVisibleTo, rollAudience, rollsSince, rollAsSentTo, rollFactsSentTo, rollsVisibleTo, withoutAudience } from '../utils/logVisibility';
 import { encodeMessageCursor } from '../utils/messageCursor';
 import { gmLineFor } from '../websocket/utils';
 import { freeCastRolls, pastCombatEvents } from './combatEvents';
@@ -81,6 +81,8 @@ export async function rollsAsSent(campaignId: string, rolls: readonly RollRow[],
       timestamp: roll.rolledAt.toISOString(),
       // The token's own name behind a placeholder is the GM's alone.
       ...(isGM ? { realName: roll.realName } : {}),
+      // Kept from some members alone: no roll of the GM's own.
+      ...(isGM && roll.secret && rollAudience(roll.breakdown).sentTo.length > 0 ? { toMembers: true as const } : {}),
       ...(roll.combatEventId ? { combatEventId: roll.combatEventId } : {}),
       ...rollFactsSentTo(roll, reader.userId, isGM),
     };

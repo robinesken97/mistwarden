@@ -14,6 +14,7 @@ import type { DamageType } from '@/utils/rules/effects/model';
 import type { HitPart } from '@/utils/rules/effects/res';
 import type { RollTerm as BonusTerm } from '@/utils/rules/effects/rollTerms';
 import { ABILITY_KEYS, ABILITY_LABELS, findSkill, type AbilityKey } from '@/utils/rules/fifthEdition';
+import { isHiddenRoll } from '@/utils/secretRolls';
 import { SRD_SPELL_KINDS, spellKey } from '@/utils/spellKinds';
 import type { LogCaption, LogDie, LogEntry, LogMiddle, LogNote, LogPart, LogResult, LogRing, LogRollLine, LogRow, LogSource, LogSymbol, LogTerm } from './model';
 
@@ -281,7 +282,7 @@ export function rollEntry(key: string, roll: DiceRolledEvent, damage?: DiceRolle
   const of = subject(kind, what, roll);
   const typed = typedNote(roll.purpose);
   const row = { key, ...of, ...(typed && { second: [...of.second, { kind: 'text' as const, text: typed }] }), states: [], tint: null };
-  const entry = { key, at: roll.timestamp, who: null, dmOnly: roll.secret === true || damage?.secret === true, joined: false, status: null, head: null };
+  const entry = { key, at: roll.timestamp, who: null, dmOnly: isHiddenRoll(roll) || (!!damage && isHiddenRoll(damage)), joined: false, status: null, head: null };
 
   if (autoFailed(roll.purpose)) {
     const reasons = (reason ?? '').split(',').map((r) => r.trim()).filter(Boolean);

@@ -5,7 +5,8 @@
  *
  * An administrator stores tables under a source (custom:<tag>), all of the
  * source in one request that replaces the ones before it; the app ships none.
- * Every DM reads and rolls them and copies one into a campaign. A campaign's
+ * Every DM reads and rolls them and copies one into a campaign, but in a
+ * practice campaign those of a DM only source (tablesShown). A campaign's
  * row may name a library table by source and key; a library table names
  * library tables only. The reference is no foreign key: it stays while the
  * table is gone, and a roll says that it is missing.
@@ -29,7 +30,7 @@ import logger from '../utils/logger';
 import { campaignEffectsMode } from './effects';
 import { ImportSourceFields, importSource, type ImportOutcome } from './creatureImport';
 import { campaignItems } from './itemLinks';
-import { campaignLibrary, forgetEmptySource, recordLibrarySource, SERVER } from './librarySources';
+import { campaignLibrary, dmOnlyRule, forgetEmptySource, recordLibrarySource, type LibraryReader } from './librarySources';
 import {
   libraryRefs, MAX_TABLE_DEPTH, prepareRows, refKey, rollFrom, tableIds, totalRange, type StoredTable, type TableResult, type TableRow,
 } from './randomTables';
@@ -110,27 +111,39 @@ const heading = (t: Pick<LibraryTable, 'source' | 'key' | 'name' | 'die'>) => {
   return { source: t.source, key: t.key, name: t.name, die: t.die, ...(range.ok && { min: range.min, max: range.max }) };
 };
 
-/** The tables of the sources the campaign lists, without their rows. */
-export async function listLibraryTables(campaignId: string) {
-  const { off } = await campaignLibrary(campaignId, SERVER);
+/**
+ * Whether this DM may know of a source's tables: not of a DM only source's in a practice campaign, which everybody may have
+ * (services/librarySources.ts). A table has no mark of its own.
+ */
+async function tablesShown(campaignId: string, reader: LibraryReader): Promise<(source: string) => boolean> {
+  const rule = await dmOnlyRule(campaignId, reader);
+  return (source) => rule.sees || !rule.is({ id: '', campaignId: null, source, dmOnly: null });
+}
+
+/** The tables of the sources the campaign lists and this DM may know of, without their rows. */
+export async function listLibraryTables(campaignId: string, reader: LibraryReader) {
+  const [{ off }, shown] = await Promise.all([campaignLibrary(campaignId, reader), tablesShown(campaignId, reader)]);
   const tables = await prisma.libraryTable.findMany({
     where: { source: { notIn: off } }, select: { source: true, key: true, name: true, die: true }, orderBy: [{ source: 'asc' }, { name: 'asc' }, { key: 'asc' }],
   });
-  return tables.map(heading);
+  return tables.filter((t) => shown(t.source)).map(heading);
 }
 
-/** One table by its reference, whether the campaign lists its source or not; null for none. */
-export const libraryTable = (ref: LibraryRef) => prisma.libraryTable.findUnique({ where: { source_key: refOf(ref) } });
+/** One table by its reference, whether the campaign lists its source or not; null for none, and for one this DM may not know of. */
+export async function libraryTable(campaignId: string, reader: LibraryReader, ref: LibraryRef): Promise<LibraryTable | null> {
+  const shown = await tablesShown(campaignId, reader);
+  return shown(ref.source) ? prisma.libraryTable.findUnique({ where: { source_key: refOf(ref) } }) : null;
+}
 export const libraryTableView = (t: LibraryTable) => ({ ...heading(t), rows: t.rows });
 
-/** The library tables a roll from `start` can come to, by refKey: read step by step, one deeper than a roll goes, so that a table past the limit is refused and not said to be missing. */
-async function reachable(start: StoredTable, own: ReadonlyMap<string, StoredTable>): Promise<Map<string, StoredTable>> {
+/** The library tables a roll from `start` can come to, by refKey: read step by step, one deeper than a roll goes, so that a table past the limit is refused and not said to be missing. One that is not `shown` is as one that is gone. */
+async function reachable(start: StoredTable, own: ReadonlyMap<string, StoredTable>, shown: (source: string) => boolean): Promise<Map<string, StoredTable>> {
   const library = new Map<string, StoredTable>(start.library ? [[refKey(start.library), start]] : []);
   const seen = new Set<StoredTable>([start]);
   let next = [start];
   for (let depth = 1; depth <= MAX_TABLE_DEPTH && next.length > 0; depth++) {
     const rows = next.flatMap((t) => t.rows);
-    const found = (await findLibraryTables(libraryRefs(rows).filter((ref) => !library.has(refKey(ref))))).map(storedLibrary);
+    const found = (await findLibraryTables(libraryRefs(rows).filter((ref) => shown(ref.source) && !library.has(refKey(ref))))).map(storedLibrary);
     for (const t of found) library.set(refKey(t.library!), t);
     next = [...found, ...tableIds(rows).flatMap((id) => own.get(id) ?? [])].filter((t) => !seen.has(t));
     next.forEach((t) => seen.add(t));
@@ -201,7 +214,8 @@ export async function rollForGm(campaignId: string, userId: string, start: Store
 const doneOnce = answeredOnce<{ ok: boolean; roll: Awaited<ReturnType<typeof rollNow>> }>(null);
 
 async function rollNow(campaignId: string, userId: string, start: StoredTable, own: ReadonlyMap<string, StoredTable>, share: boolean, targets?: ApplyResult['targets']): Promise<TableResult & { rollId: string; applied?: AppliedTo[]; applyError?: string; shared: boolean; shareError?: string }> {
-  const rolled = await withLinks(campaignId, userId, rollFrom(start, own, await reachable(start, own)));
+  const shown = await tablesShown(campaignId, { userId, isGm: true });
+  const rolled = await withLinks(campaignId, userId, rollFrom(start, own, await reachable(start, own, shown)));
   const result = { rollId: randomUUID(), ...rolled, ...(targets && (await appliedAtOnce(campaignId, userId, rolled, targets))) };
   if (!share) return { ...result, shared: false };
   const content = result.steps.map((step) => step.result).join('\n').slice(0, MAX_CHAT_MESSAGE_LENGTH);

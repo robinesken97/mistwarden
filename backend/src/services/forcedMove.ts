@@ -68,6 +68,7 @@ import { frameOf } from './areaZones';
 import { broadcastMapData, type Token } from '../websocket/shared';
 import { bestEffort, sendSystemMessage } from '../websocket/utils';
 import { mayName, nameKept, seenBy, type Seen } from './effects';
+import { sheetReadByAll } from './sheetHp';
 import type { NamedTo } from './dice';
 import type { RollAudience } from '../utils/logVisibility';
 import type { ForcedMoveRequest } from '../validators/movement';
@@ -220,6 +221,21 @@ export async function playersSeeing(campaignId: string, tokenId: string): Promis
 /** The roll's audience for these players (utils/logVisibility.ts RollAudience), none where no player is sent the creature. One its name is hidden from reads no name, as one sent its shape. */
 export function sightAudience(sight: { full: string[]; unnamed: string[]; shape: string[] }): RollAudience | undefined {
   return sight.full.length + sight.shape.length > 0 ? { sentTo: [...sight.full, ...sight.shape], shapeOnly: [...sight.shape, ...sight.unnamed] } : undefined;
+}
+
+/**
+ * Who reads dice the server rolls for a creature by a feature or a reaction of its own (moments.ts rolled, combatEvents.ts rollReaction): everybody
+ * where every player is sent the creature, else the GMs, who rolls and who is sent it. `named`: whether the roll may say which feature it is, which one sent
+ * only a shape is not told. A character with no token has nothing to be sent: its roll is open, and named where every member reads its sheet.
+ */
+export async function ownDiceReaders(campaignId: string, token: Token): Promise<{ secret: boolean; audience?: RollAudience; named: boolean }> {
+  if (!token.id) {
+    const character = token.characterId ? await prisma.character.findFirst({ where: { id: token.characterId, campaignId } }) : null;
+    return { secret: false, named: !character || (await sheetReadByAll(campaignId, character)) };
+  }
+  if (token.visible === false) return { secret: true, named: true };
+  const sight = await playersSeeing(campaignId, token.id);
+  return sight.every ? { secret: false, named: true } : { secret: true, audience: sightAudience(sight), named: sight.shape.length === 0 };
 }
 
 /** Who may read the name on a roll everybody is sent and that itself names only the creature's sheet (a character's save); undefined where its name is hidden from nobody. */

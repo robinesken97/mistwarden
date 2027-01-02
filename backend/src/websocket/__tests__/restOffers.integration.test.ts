@@ -245,6 +245,8 @@ describe('who gets a card', () => {
     try {
       const rested = await another('Rested', { longRest: { minutes: 0 } });
       const mira = await another('Mira');
+      // Both can be made within one millisecond, and then neither was played last.
+      await prisma.character.update({ where: { id: rested }, data: { updatedAt: new Date(Date.now() - 1000) } });
       expect(await pass({ minutes: 60 })).toMatchObject({ ok: true });
       expect(((await prisma.character.findUniqueOrThrow({ where: { id: rested } })).data as Body).longRest).toMatchObject({ minutes: 60 });
       expect(await pass({ rest: 'short' })).toMatchObject({ ok: true });
