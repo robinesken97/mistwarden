@@ -68,11 +68,11 @@ function SavePrompt({ prompt, socket, atTable, onRefused }: { prompt: CombatSave
     setBusy(true);
     const done = await socket.answerSave(a);
     setBusy(false);
-    if (done.ok) useCombatEvents.getState().promptAnswered(a.eventId, a.tokenId);
+    if (done.ok) useCombatEvents.getState().promptAnswered(a.eventId, a.tokenId, prompt.at);
     else {
       onRefused?.(done.error);
       // Refused for good (the creature is gone, or the save was answered elsewhere): no event comes to close it, and it would stay in front of the next prompt.
-      if (/answered already|not yours to answer/.test(done.error)) useCombatEvents.getState().promptAnswered(a.eventId, a.tokenId);
+      if (/answered already|not yours to answer/.test(done.error)) useCombatEvents.getState().promptAnswered(a.eventId, a.tokenId, prompt.at);
     }
   };
   return <SavePromptCard prompt={prompt} event={event} token={token} bonusOf={save.bonus} diceOf={save.dice} atTable={atTable} realDice={!!characterId && realDice} busy={busy} onAnswer={(a) => void answer(a)} />;
@@ -84,7 +84,7 @@ export function CombatSavePrompts({ socket, automation, onRefused }: Props & { o
   const prompt = Object.values(useCombatEvents((s) => s.prompts))[0];
   if (!prompt) return null;
   return (
-    <TableNotice key={promptKey(prompt.eventId, prompt.tokenId)} data-save-prompt><SavePrompt prompt={prompt} socket={socket} atTable={automation?.dice === 'table'} onRefused={onRefused} /></TableNotice>
+    <TableNotice key={`${promptKey(prompt.eventId, prompt.tokenId)}:${prompt.at ?? ''}`} data-save-prompt><SavePrompt prompt={prompt} socket={socket} atTable={automation?.dice === 'table'} onRefused={onRefused} /></TableNotice>
   );
 }
 
@@ -134,7 +134,8 @@ export function GmCombatCards({ socket, automation }: Props) {
         : waiting.includes(event) ? <WaitingHitCard event={event} busy={busy} onLater={putAway} onResolve={() => void act(socket.resolveCombatEvent(event.id))} />
         : (
           <SavesCard event={event} busy={busy} onLater={putAway} onResolve={() => void act(socket.resolveCombatEvent(event.id))}
-            onRoll={(tokenId) => void act(socket.answerSave({ eventId: event.id, tokenId, choice: 'roll' }))} />
+            onRoll={(tokenId) => void act(socket.answerSave({ eventId: event.id, tokenId, choice: 'roll' }))}
+            onPass={(tokenId) => void act(socket.answerSave({ eventId: event.id, tokenId, choice: 'pass' }))} />
         )}
     </TableNotice></>
   );

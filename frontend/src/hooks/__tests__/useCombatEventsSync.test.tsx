@@ -41,6 +41,7 @@ const client = {
   }).map(([method, event]) => [method, (cb: (data: never) => void) => handlers.set(event, cb)])),
   on: vi.fn((event: string, cb: (data: never) => void) => handlers.set(event, cb)),
   off: vi.fn((event: string) => handlers.delete(event)),
+  emitDiceHand: vi.fn(),
   emitReactionsRequestState: vi.fn(() => {
     server.requests += 1;
     // As handlers/economy.ts: the open cards, then the open prompts, then the open events.

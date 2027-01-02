@@ -152,6 +152,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed
 
+- **Use** at a legendary action counts it and starts the attack or save it stands for. Called off or refused, the action comes back.
+- A household signs in at once: up to ten more people of one internet address wait a moment for their turn, where the third was refused. Wrong passwords count as before, for the address and for the account.
 - On a hex map the edge of the fog follows the hexes instead of cutting them into squares.
 - **Edit** on a 5E sheet opens the creator's window: the species, classes, background and abilities the character has, each ability score with its base and its bonuses, and every field of the sheet under **All fields**. Only the DM corrects a bonus of a character in a campaign. **Level up** and **Remove level** are in its **Class** step, and the sheet's own page opens it in place. Closing a window with unsaved changes asks the same question everywhere, with **Keep editing** first.
 - The tabs of the character sheet, the Library, Scenes, Notes, campaign settings, administration, the stat block and the DM tools look calmer: no dark band, the open tab has a line in the accent colour under it. On the character's own wide page the count of effects stands beside the word, no longer on it.
@@ -191,6 +193,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- With **Roll real dice** on, or in a campaign on **Hybrid**, the app no longer rolls a player's saves without asking: the one in a creature's hit, in an area or beside a creature with an aura, at a turn's start or end, against a ward, at 0 hit points, in extreme weather, on a march, between adventures and against a sentient item. The player types the number, and what the save decides waits for it. The DM can have the app roll it, or let it pass.
+- A creature that comes back from another plane no longer lands on an invisible player character whose token names neither its player nor its side. Where two creatures stand on one place after a return, the DM is told which.
 - A character sheet whose species and class only just fit beside the head's buttons no longer trembles: the head measured itself again in every frame, which also cost battery.
 - A menu that opens upwards near the lower edge of the screen no longer covers the row or button it belongs to, in the Party and on the character sheet.
 - Words in tabs and buttons keep at least 8 px to the edge of their own field: **Handouts** in the table's tab column and the open tab on a phone, the filters of Handouts and Notes, **Choose** and **Change** on a phone's character sheet, and the buttons beside the hit points.

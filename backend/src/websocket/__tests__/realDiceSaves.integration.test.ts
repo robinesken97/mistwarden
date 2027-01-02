@@ -14,8 +14,11 @@ import { clearState, setState } from '../initiativeState';
 import { clearOffers } from '../../services/reactions';
 import { clearRollRequests } from '../../services/rollRequests';
 import { onAreaTurn, syncZones } from '../../services/areaZones';
+import { throwsRealDice } from '../../services/realDice';
 import { passSceneTime } from '../../services/sceneSaves';
 import { applyTravel } from '../../services/travelDay';
+import { applyDowntime } from '../../services/downtime';
+import { contestMind, controlOwner, setLore } from '../../services/itemLore';
 import { changeCharacterHitPoints } from '../handlers/characters';
 import { getSocketInstance } from '../utils';
 import type { CombatEvent, CombatSavePrompt } from '../../utils/rules/effects/combatEvent';
@@ -331,5 +334,61 @@ describe('every other save the app rolled', () => {
     await answer(await asked(/Constitution Save \(Forced march\)/), 2);
     await until(async () => (await heroNow()).exhaustionLevel === 1, 'the level');
     expect((await applyTravel(campaignId, ids.gm, day))!.characters.map((c) => c.status)).toEqual(['already-applied', 'already-applied']);
+  });
+
+  it('the days between adventures: each check and the save are asked, and the DM is told what came of them', async () => {
+    await realDice(true);
+    const downtime = (activity: object) => applyDowntime(campaignId, ids.gm, { downtimeId: randomUUID(), days: 5, characters: [{ characterId: heroId, lifestyle: 'none', activity }] } as unknown as Parameters<typeof applyDowntime>[2]);
+    const sent = await downtime({ kind: 'work', checks: [{ skill: 'athletics', dc: 15 }, { skill: 'insight', dc: 15 }], costCp: 0, daysNeeded: 5, gainCp: 1200, complication: 0 });
+    expect(sent.characters[0]).toMatchObject({ status: 'applied', asked: true });
+    expect(sent.characters[0]).not.toHaveProperty('ventured');
+    expect(await answer(await asked(/Athletics/), 18)).toMatchObject({ ok: true, total: 18 });
+    await answer(await asked(/Insight/), 4);
+    const line = await until(() => lines().find((t) => t.startsWith('Hero: Strength (Athletics)') || /Athletics.*18, passed/.test(t)), 'the line');
+    expect(line).toMatch(/18, passed.*4, failed/);
+    expect(lines('alice').some((t) => /passed/.test(t))).toBe(false);
+  });
+
+  it('a sentient item: the owner is asked for the check and the save, and the DM is told', async () => {
+    await realDice(true);
+    await sheet({ inventory: [{ name: 'Ford sword', quantity: 1 }] });
+    const kept = await setLore(campaignId, heroId, { inventoryIndex: 0, expectedName: 'Ford sword', mind: { scores: { int: 12, wis: 10, cha: 16 }, voice: 'speech', senses: { hearing: 60 }, languages: ['Common'], purpose: 'Guard the ford' } }) as { body: { lore: { id: string } } };
+    const secretId = kept.body.lore.id;
+    // Its owner does not know of the mind: nothing may tell them, so the app rolls.
+    expect((await contestMind(campaignId, heroId, { secretId })).body).toMatchObject({ rolled: true });
+    expect(asks()).toEqual([]);
+    const rowsNow = ((await prisma.character.findUniqueOrThrow({ where: { id: heroId } })).data as { inventory: object[] }).inventory;
+    await sheet({ inventory: rowsNow.map((r) => ({ ...r, mind: { voice: 'speech' } })) });
+    expect((await contestMind(campaignId, heroId, { secretId })).body).toMatchObject({ rolled: false, asked: true });
+    await answer(await asked(/Charisma Check/), 2);
+    await until(() => lines().some((t) => /Hero 2: /.test(t)), 'who wins');
+    expect((await controlOwner(campaignId, heroId, { secretId })).body).toMatchObject({ rolled: false, asked: true });
+    await answer(await asked(/Charisma Save/), 1);
+    await until(() => lines().some((t) => /is charmed for/.test(t)), 'the charm');
+    expect(await rows()).toBe(1);
+  });
+
+  it('a save the player must not know of is rolled by the app, and nobody is asked', async () => {
+    await realDice(true);
+    const held = await ask('effect.apply', { targets: [{ tokenId: 'hero' }], effect: saveEnds, hidden: true });
+    expect(held).toMatchObject({ ok: true });
+    fight('hero');
+    await ask('initiative.next', {});
+    await until(async () => (await saveRolls()).length === 1, 'the roll');
+    expect(asks()).toEqual([]);
+  });
+
+  it('counts only for a character its sender plays, and ends with the connection', async () => {
+    await realDice(true, 'bob', heroId);
+    await hold(saveEnds);
+    fight('hero');
+    await ask('initiative.next', {});
+    await until(async () => (await saveRolls()).length === 1, 'the roll');
+    await realDice(false, 'bob', heroId);
+    const other = await server.connectAndAuth(await server.loginAs(ids.alice), campaignId);
+    await other.timeout(5000).emitWithAck('dice.hand', { characterIds: [heroId] });
+    expect(await throwsRealDice(campaignId, { targetCharacterId: heroId })).toBe(true);
+    other.disconnect();
+    await until(async () => !(await throwsRealDice(campaignId, { targetCharacterId: heroId })), 'the switch to go');
   });
 });

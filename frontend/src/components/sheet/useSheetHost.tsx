@@ -236,6 +236,7 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
       socket: canRoll ? own.socket : null,
       onRoll: canRoll ? own.roll : undefined,
     }),
+    ...(canRoll && !isGmViewer && campaign?.automation?.dice === 'table' && { askSaves: asked.total }),
     ...(realDice && canRoll && {
       askTotal: asked.total,
       askTyped: asked.typedRoll,

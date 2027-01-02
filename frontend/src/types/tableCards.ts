@@ -85,6 +85,8 @@ export interface CheckState {
   /** A group check's, once it has ended; a saving throw has none. */
   verdict: 'success' | 'failure' | null;
   purpose?: CheckPurpose;
+  /** The app asks for it, as the player rolls real dice: what it decides waits for the answer. */
+  byApp?: true;
 }
 
 /** `check.answer`. `bonus` is the DM's alone, for a creature whose bonus the server cannot read. */

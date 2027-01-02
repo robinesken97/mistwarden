@@ -117,7 +117,7 @@ src/
 │   │                      unless it is given another key, such as the account
 │   ├── authLimiters.ts    The per-account sign-in limit and the signed-in password-check limit
 │   ├── emailChangeLimiter.ts  How many times an hour an account may try to change its own email address
-│   ├── hashingPerAddress.ts  At most two requests that hash a password running at once from one address
+│   ├── hashingPerAddress.ts  At most two requests that hash a password running at once from one address; further sign-ins wait
 │   ├── invitationEmailLimiter.ts  How many invitation emails a GM may have the instance send
 │   ├── inviteLinkLimiter.ts  Invitation links that do not work, per address, and the one answer they get
 │   ├── leftNotesDownloadLimiter.ts  How often a user may download all their notes of a campaign, left or not
