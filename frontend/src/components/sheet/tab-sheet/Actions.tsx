@@ -18,6 +18,7 @@ import Button from '@/components/ui/Button';
 import { Hint } from '@/components/ui/Block';
 import { Input } from '@/components/ui/Input';
 import TotalField from '@/components/ui/TotalField';
+import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import ActionIcon from '@/components/ui/ActionIcon';
 import Tooltip from '@/components/ui/Tooltip';
 import { escapeWords, holdSymbol, useEscape } from '@/components/character/useEscape';
@@ -34,7 +35,7 @@ import { useEffectsOfToken, useGameStore } from '@/stores/gameStore';
 import { chooseTargets } from '@/stores/targetStore';
 import { tableRulesOf } from '@/utils/rules/tableRules';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
-import type { RollMode } from '@/utils/rollModes';
+import { applyRollMode, type RollMode } from '@/utils/rollModes';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -44,7 +45,8 @@ import type { TurnEconomy } from '@/types/economy';
 import type { BonusAction } from '@/utils/bonusMoves';
 import { activeUntil, OPTIONAL_ROWS, TURN_ROWS, type TurnRowKey } from '@/utils/turnActions';
 import { cn } from '@/utils/cn';
-import { typedTotal, TOTAL_HINT, TOTAL_WRONG } from '@/utils/typedTotal';
+import { typedTotal, TOTAL_WRONG } from '@/utils/typedTotal';
+import { d20Floor, totalHint } from '@/components/sheet/askedRoll';
 import SheetRow, { SheetRowButton } from '../SheetRow';
 import type { TabProps } from '../types';
 import { useHiding } from './hiding';
@@ -80,6 +82,8 @@ export function StandardActionParts({ dim }: { dim?: boolean }) {
 interface ActionSaid {
   text: ReactNode;
   value?: { symbol: ReactNode; word: string; figure: string; strong?: boolean };
+  /** How real dice are thrown for it, as the server rules the same roll: the two dice it is thrown with, a d20 that counts as more. */
+  throws?: { mode?: 'advantage' | 'disadvantage'; floor?: number };
 }
 type Said = Partial<Record<TurnRowKey, ActionSaid>>;
 
@@ -108,10 +112,15 @@ function useActionSaid(core: SheetCore): Said {
   });
   const total = (skill: string) => formatModifier(fifthEditionSkillBreakdown(core.data, skill, core.mods.rolled).total).replace('-', '\u2212');
   const { skills } = skillViews(core);
+  const ruled = applyRollMode('1d20', '', 'normal', 'FIFTH_EDITION', {
+    kind: 'check', ability: 'wisdom', skill: 'perception', conditions: core.mods.conditions, exhaustion: core.data.exhaustionLevel,
+    automation: campaign?.campaign?.automation, rules: campaign?.campaign?.rules, sheet: core.data, effects: core.mods.rolled, heavyLoad: core.heavy,
+  }).mode;
+  const throws = { ...(ruled !== 'normal' && { mode: ruled }), floor: d20Floor(core.data, { kind: 'check', ability: 'wis', skill: 'perception' }, core.mods.rolled) };
   return Object.fromEntries(rows.map(({ symbol, line, skill, feet }): [unknown, ActionSaid] => {
     // Two skills can do it and the row shows one: the opened text says both.
     const text = ruleWords(line, symbol === 'search' ? { Perception: total('perception'), Investigation: total('investigation') } : {});
-    if (skill) return [symbol, { text, value: { symbol: nameSymbol(skill, { what: 'skill', size: 18 }), word: skill[0]!.toUpperCase() + skill.slice(1), figure: total(skill), strong: ['proficient', 'expertise'].includes(skills.find((s) => s.key === skill)?.mark ?? '') } }];
+    if (skill) return [symbol, { text, ...(symbol === 'search' && { throws }), value: { symbol: nameSymbol(skill, { what: 'skill', size: 18 }), word: skill[0]!.toUpperCase() + skill.slice(1), figure: total(skill), strong: ['proficient', 'expertise'].includes(skills.find((s) => s.key === skill)?.mark ?? '') } }];
     return [symbol, { text, ...(feet && { value: { symbol: <Footprints aria-hidden="true" strokeWidth={1.6} className="size-4.5" />, word: 'Speed', figure: `${feet[0]} ft` } }) }];
   }));
 }
@@ -126,7 +135,7 @@ function ActionValue({ symbol, word, figure, strong }: NonNullable<ActionSaid['v
   );
 }
 /** The same in a second line, beside a button. */
-const inLine = (value: ActionSaid['value']) => value && <span className="inline-flex items-center gap-1.5">{value.symbol}<span className={TRIM}>{value.word} {value.figure}</span></span>;
+const inLine = (value: ActionSaid['value']) => value && <><span className={cn('mr-1 inline-block [&>*]:block', ICON_ON_CAPS_18)}>{value.symbol}</span>{value.word} {value.figure}</>;
 
 const opening = (key: TurnRowKey, said: ActionSaid | undefined, openRow: TabProps['openRow']) => ({
   details: said && { text: <span className="block text-pretty">{said.text}</span> }, open: openRow.key === `action:${key}`, onToggle: () => openRow.toggle(`action:${key}`),
@@ -461,7 +470,7 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand, s
             <SheetRow symbol={<ActionIcon name={actionIcon(key)} size={20} />} title={name} dim={dim} {...(openRow && opening(key, rules?.[key], openRow))}
               parts={[until ? <span className="text-brand-ink">{until}</span> : key === 'hide' ? hideLine(hiding.total, inLine(rules?.hide?.value)) : key === 'search' && searched !== null ? searchLine : byHand && (key === 'grapple' || key === 'shove') ? byHand : inLine(rules?.[key]?.value) ?? meta]}
               trailing={key === 'search' && typesSearch && !actionGone ? <span className="flex items-center gap-2"><span className="w-18"><TotalField label="Total of Search" value={searchText} onChange={setSearchText} onEnter={() => void search()} invalid={searchTotal === null} /></span>{button(key, name)}</span> : button(key, name)} />
-            {key === 'search' && typesSearch && !actionGone && <Hint className="pb-3 pl-13">{searchTotal === null ? TOTAL_WRONG : TOTAL_HINT}</Hint>}
+            {key === 'search' && typesSearch && !actionGone && <Hint className="pb-3 pl-13">{searchTotal === null ? TOTAL_WRONG : totalHint(rules?.search?.throws?.mode, { floor: rules?.search?.throws?.floor, byHand: tableDice || !!byHand, noBonus: !rules?.search?.value })}</Hint>}
             {asking === 'ready' && key === 'ready' && (
               <form className="flex flex-col gap-3 pb-3 pl-13" onSubmit={(e) => { e.preventDefault(); if (trigger.trim()) use('ready', { trigger: trigger.trim(), ...(spell && { spell }) }); }}>
                 <span className="flex gap-3">
