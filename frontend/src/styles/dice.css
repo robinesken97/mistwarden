@@ -14,15 +14,9 @@
   height: 100%;
 }
 
-.dice-css {
-  perspective: 800px;
-  perspective-origin: 50% 50%;
-}
-
+.dice-css-table,
 .dice-css-die {
   position: absolute;
-  top: 0;
-  left: 0;
   width: 0;
   height: 0;
   transform-style: preserve-3d;
@@ -31,22 +25,29 @@
 
 .dice-css-face {
   position: absolute;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-weight: 700;
+  font-weight: 800;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
 }
 
-.dice-css-shadow {
+.dice-css-number {
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 84px;
-  height: 84px;
-  margin: -42px 0 0 -42px;
+  line-height: 1;
+  text-box: trim-both cap alphabetic;
+  text-decoration-thickness: 0.08em;
+  text-underline-offset: 0.1em;
+}
+
+.dice-css-shadow,
+.dice-css-glow {
+  position: absolute;
+  width: 100px;
+  height: 100px;
+  margin: -50px 0 0 -50px;
   border-radius: 50%;
-  background: rgb(0 0 0 / 0.35);
-  filter: blur(4px);
+  background: radial-gradient(closest-side, rgb(0 0 0 / 0.7), rgb(0 0 0 / 0.4) 45%, transparent);
+}
+
+.dice-css-glow {
+  background: radial-gradient(closest-side, rgb(255 196 92), rgb(255 196 92 / 0.45) 45%, transparent);
 }

@@ -2649,7 +2649,7 @@ To clear spirit-layer tokens off your own screen, switch **Spirit tokens** off o
 
 Set the mood with a tint, music and weather. They are in two places:
 
-- **Atmosphere**, a card under the top bar: press the symbol and word of the time of day at the right end of the title card. It has the **Moods**, the **Time of day**, **Pass time** and the **Weather of this scene**. The map beside it stays as it is, so you see each change at once. On a phone held upright it rises from the bottom to the top bar. Drag it down a little to see the map above it, further to close it. A press beside the card, **Escape** or **×** closes it.
+- **Atmosphere**, a card under the top bar: press the symbol and word of the time of day at the right end of the title card. It has the **Moods**, the **Time of day**, **Pass time** and the **Weather of this scene**. The map beside it stays as it is, so you see each change at once. On a wide screen it stands beside the tabs, over an open panel, which is back when the card closes, and a press on a tab opens that tab instead. On a phone held upright it rises from the bottom to the top bar. Drag it down a little to see the map above it, further to close it. A press beside the card, **Escape** or **×** closes it.
 - **Music**, the pill with the music note in the top bar, which names the track playing (on a phone **⋯ › Music**). While no track plays it is the note alone. It has the **Now playing** card, **Up next** and the playlists.
 
 *Screenshot pending — Atmosphere card and Music panel.*
@@ -2711,6 +2711,7 @@ Under **Weather of this scene**, in the **Atmosphere** card:
 - **Direction**: where it blows to, such as **To the south-east** (**To SE** where the row is half as wide). North is the top of the map.
 - **Density**: **Low**, **Mid** or **High**.
 - **Sheltered areas**: no weather falls inside them, such as in a house or a cave. A press on the row puts the card away and takes up their tool on the map: drag a sheltered area, which snaps to whole squares, and tap one to remove it. **From walls** adds one for every room the walls close in (below). **Clear all** removes every one and asks once more. **Esc** or **×** puts the tool away.
+- **It rains into 3 rooms.** stands in that row when rain, a storm, snow or ash falls on a scene that has closed rooms and no sheltered area. **Keep them dry** does what **From walls** does, in one press, and **Undo** takes it back. It is offered once per scene and device: after **Let it rain in**, or once the card was closed without an answer, the row is as before. Not for walls that close in the whole map as one room.
 
 **Sheltered areas from walls.** On a map with walls, **From walls** marks the inside of every building in one press. A room counts when walls, windows and doors close it in on every side. Small gaps between hand-drawn walls, up to about a third of a square, do not matter. A real opening without a door leaves the room open, and so does the map's edge. Areas made this way go by half squares and never reach past a wall, so beside a wall off the grid a strip of up to half a square may stay wet inside. Pillars, closed shapes of less than about two squares that stand free in a room, belong to the room.
 
