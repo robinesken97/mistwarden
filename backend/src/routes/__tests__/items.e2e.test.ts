@@ -365,18 +365,23 @@ describe("gear a book prints as the SRD does", () => {
     const [srdTorch, bookTorch] = [await gear('Pine torch', 'srd', text), await gear('Pine Torch', `custom:${tag}`)];
     const [srdLamp, bookLamp] = [await gear('Clay lamp', 'srd', text), await gear('Clay lamp', `custom:${tag}`, { ...text, subtype: 'Lights' })];
     const [srdKept, keptBook] = [await gear('Tin bell', 'srd', text), await gear('Tin bell', `custom:${tag}`, { ...text, subtype: 'Bells', dmOnly: true })];
+    // Two books and no SRD row; and the SRD's shorter text against a book's longer one.
+    const [thin, full] = [await gear('Glass float', `custom:${tag}`), await gear('Glass float', `custom:${tag}-b`, { weightLb: 1 })];
+    const [srdHook, bookHook] = [await gear('Bent hook', 'srd', text), await gear('Bent hook', `custom:${tag}`, { ...text, description: 'It burns, and it holds.' })];
+    const [srdNail, bookNail] = [await gear('Long nail', 'srd', { ...text, description: 'It burns, and it holds.' }), await gear('Long nail', `custom:${tag}`, text)];
     const own = await prisma.itemTemplate.create({ data: { name: `Pine torch ${run}`, campaignId, kind: 'gear' } });
 
     for (const who of [dm, user]) {
       const { items } = (await who.agent.get(`/api/campaigns/${campaignId}/items`)).body as { items: Array<{ id: string; sameAs?: string }> };
       const sameAs = (id: string) => items.find((i) => i.id === id)?.sameAs ?? null;
       expect([srdTorch, bookTorch, srdLamp, bookLamp, srdKept, own].map((i) => sameAs(i.id))).toEqual([null, srdTorch.id, bookLamp.id, null, null, null]);
+      expect([thin, full, srdHook, bookHook, srdNail, bookNail].map((i) => sameAs(i.id))).toEqual([full.id, null, bookHook.id, null, null, srdNail.id]);
       expect(items.some((i) => i.id === keptBook.id)).toBe(who === dm);
       expect((await who.agent.get(`/api/campaigns/${campaignId}/items/${bookTorch.id}`)).status).toBe(200);
     }
     const server = (await user.agent.get('/api/items')).body.items as Array<{ id: string; sameAs?: string }>;
     expect(server.find((i) => i.id === srdLamp.id)?.sameAs).toBe(bookLamp.id);
-    await prisma.itemTemplate.deleteMany({ where: { id: { in: [srdTorch, bookTorch, srdLamp, bookLamp, srdKept, keptBook].map((i) => i.id) } } });
+    await prisma.itemTemplate.deleteMany({ where: { id: { in: [srdTorch, bookTorch, srdLamp, bookLamp, srdKept, keptBook, thin, full, srdHook, bookHook, srdNail, bookNail].map((i) => i.id) } } });
   });
 });
 

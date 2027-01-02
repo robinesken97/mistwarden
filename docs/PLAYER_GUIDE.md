@@ -678,7 +678,7 @@ If your DM marked your character **surprised** when the fight started, you can't
 
 **Lights.** Open a torch, candle, lamp or hooded lantern in your Inventory and press **Light**: your token on the map gives light, and **Put out** ends it. A hooded lantern also has **Hood down** (dim light for 5 feet) and **Hood up**. Where your DM lets time pass in the app, the row says how long it still burns, a card tells you ten minutes before it goes out, and a torch or candle that has burned out is taken off your list.
 
-**Packs.** Open an equipment pack, such as an explorer's pack, in your sheet's **Inventory** tab and press **Unpack**. Each thing in it becomes an item of its own, and what you carry already gets more.
+**Packs.** Open an equipment pack, such as an explorer's pack, in your sheet's **Inventory** tab and press **Unpack**. Each thing in it becomes an item of its own, and what you carry already gets more. **Undo** in the message puts the pack back together.
 
 **Gear on others.** Open a healer's kit in your sheet's **Inventory** tab, press **Use on** and press the creature on the map. **Without target** opens a list instead. An antitoxin works the same way, but only for your own characters. **Coat a weapon** puts an injury poison, such as basic poison or Serpent Venom, on a weapon or ammunition you carry. When you then hit a target with it, the creature makes its save and the poison does its work by itself. Basic poison lasts a minute. Any other is gone with the hit that delivers it, and coated ammunition is gone once it is shot. Mistwarden counts the use. To find out what an item is, choose **Ask DM** in its **...**.
 

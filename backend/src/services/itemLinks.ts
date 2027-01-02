@@ -152,28 +152,32 @@ export async function campaignItems(campaignId: string | null, reader: ItemReade
 const PLAIN_GEAR = new Set(['gear', 'tool']);
 
 /**
- * The rows with `sameAs` on a piece of gear or a tool that another entry of its name stands for: of the SRD's row and one of
- * a book or the server's own, the fuller one is listed (its price, weight, group, effects and text), the SRD's only where it
- * says more. A campaign's own row and one the players do not see stand for none and give way to none, and so does a book
- * of the edition the campaign does not prefer. The row is sent all the same: a sheet's link to it still finds it.
+ * The rows with `sameAs` on a piece of gear or a tool that another entry of its name stands for, by that one's id. Of the
+ * server's rows of a name, the SRD's, a book's or its own, the fullest is listed: the one with more of price, weight, group,
+ * effects and text, then the one with the longer text, then a book's before the SRD's. A campaign's own row and one the
+ * players do not see stand for none and give way to none, and so does a book of the edition the campaign does not prefer.
+ * The others are sent all the same: a sheet's link to one still finds it.
  */
 async function oneGearPerName(rows: ListedItem[], prefers: (row: ListedItem) => boolean = () => true): Promise<Array<ListedItem & { sameAs?: string }>> {
-  const plain = rows.filter((r) => r.campaignId === null && PLAIN_GEAR.has(r.kind) && !r.hidden && !r.dmOnly && prefers(r));
-  const srd = new Map(plain.filter((r) => r.source === 'srd').map((r) => [nameKey(r), r]));
-  const pairs = plain.filter((r) => r.source !== 'srd' && srd.has(nameKey(r)));
-  if (pairs.length === 0) return rows;
-  const told = new Set((await prisma.itemTemplate.findMany({
-    where: { id: { in: pairs.flatMap((r) => [r.id, srd.get(nameKey(r))!.id]) }, NOT: { description: '' } }, select: { id: true },
-  })).map((r) => r.id));
-  const fullness = (r: ListedItem) => [r.costCp !== null, r.weightLb !== null, r.subtype, r.effects, told.has(r.id)].filter(Boolean).length;
-  const sameAs = new Map<string, string>();
   const byName = new Map<string, ListedItem[]>();
-  for (const r of pairs) byName.set(nameKey(r), [...(byName.get(nameKey(r)) ?? []), r]);
-  for (const [name, books] of byName) {
-    const own = srd.get(name)!;
-    const best = books.reduce((a, b) => (fullness(b) > fullness(a) ? b : a));
-    if (fullness(best) >= fullness(own)) sameAs.set(own.id, best.id);
-    else for (const r of books) sameAs.set(r.id, own.id);
+  for (const r of rows) {
+    if (r.campaignId !== null || !PLAIN_GEAR.has(r.kind) || r.hidden || r.dmOnly || !prefers(r)) continue;
+    byName.set(nameKey(r), [...(byName.get(nameKey(r)) ?? []), r]);
+  }
+  const groups = [...byName.values()].filter((group) => group.length > 1);
+  if (groups.length === 0) return rows;
+  const ids = groups.flat().map((r) => r.id);
+  const texts = await prisma.$queryRaw<Array<{ id: string; length: number }>>`SELECT id, length(trim(description))::int AS length FROM "ItemTemplate" WHERE id = ANY(${ids})`;
+  const textOf = new Map(texts.map((t) => [t.id, t.length]));
+  const rank = (r: ListedItem): number[] => {
+    const text = textOf.get(r.id) ?? 0;
+    return [[r.costCp !== null, r.weightLb !== null, r.subtype, r.effects, text > 0].filter(Boolean).length, text, r.source === 'srd' ? 0 : 1];
+  };
+  const fuller = (a: number[], b: number[]) => a.map((n, i) => n - b[i]).find((d) => d !== 0) ?? 0;
+  const sameAs = new Map<string, string>();
+  for (const group of groups) {
+    const best = group.reduce((a, b) => (fuller(rank(b), rank(a)) > 0 ? b : a));
+    for (const r of group) if (r !== best) sameAs.set(r.id, best.id);
   }
   return rows.map((r) => (sameAs.has(r.id) ? { ...r, sameAs: sameAs.get(r.id)! } : r));
 }

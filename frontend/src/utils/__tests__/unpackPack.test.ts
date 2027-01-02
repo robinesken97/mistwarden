@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import type { FifthEditionInventoryItem } from '@/types/game-systems';
 import type { ItemSummary } from '@/types/items';
 import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
-import { unpackPack } from '../unpackPack';
+import { PACK_CHANGED, packedAgain, unpackPack } from '../unpackPack';
 
 const item = (id: string, name: string, weightLb: number, over: Partial<ItemSummary> = {}): ItemSummary => ({
   ...EMPTY_STRUCTURE, id, name, source: 'srd', gameSystem: null, campaignId: null, kind: 'gear', subtype: null, rarity: null, requiresAttunement: false,
@@ -32,9 +32,42 @@ describe('a pack taken apart', () => {
     expect(rows).toContain('1 Hempen Rope (50 ft) #r');
   });
 
+  it('takes the exact name before another of the same word, and never a hidden one', () => {
+    const torches = [item('a', 'Torch, pine', 1), item('t', 'Torch', 1), item('e', 'Torch (everburning)', 1)];
+    expect(brief(unpackPack([{ name: "Explorer's pack" }], 0, torches))).toContain('10 Torch #t');
+    expect(brief(unpackPack([{ name: "Explorer's pack" }], 0, [torches[2], item('h', 'Torch', 1, { hidden: true })]))).toContain('10 Torch');
+  });
+
+  it('leaves its contents in the chest it was kept in', () => {
+    const chest = [{ name: 'Chest' }, { name: "Explorer's pack", containedIn: 'Chest' }];
+    expect(brief(unpackPack(chest, 1, [])).slice(0, 3)).toEqual(['1 Chest', '1 Backpack in Chest', '1 Bedroll in Chest']);
+    const kept = brief(unpackPack(chest, 1, [], true));
+    expect(kept.slice(1, 3)).toEqual(['1 Backpack in Chest', '1 Bedroll in Backpack']);
+    expect(kept).toContain('1 Rope, hempen (50 feet) in Chest');
+    expect(brief(unpackPack([{ name: "Diplomat's pack", containedIn: 'Chest' }], 0, []))[0]).toBe('1 Chest');
+  });
+
   it('changes nothing on a row that is no pack, or of which none is left', () => {
     const rows = [{ name: 'Backpack' }, { name: "Priest's pack", quantity: 0 }];
     expect(unpackPack(rows, 0, LIBRARY)).toBe(rows);
     expect(unpackPack(rows, 1, LIBRARY)).toBe(rows);
+  });
+});
+
+describe('unpacking taken back', () => {
+  const before = [{ name: 'Dagger' }, { name: "Explorer's pack" }, { name: 'Torch', quantity: 2 }];
+  const after = unpackPack(before, 1, []);
+
+  it('gives the pack back, and keeps what else changed on a row', () => {
+    expect(packedAgain(after, before, after)).toEqual(before);
+    const now = after.map((row) => (row.name === 'Dagger' ? { ...row, equipped: true } : row.name === 'Torch' ? { ...row, quantity: 11 } : row));
+    expect(packedAgain(now, before, after)).toEqual([{ name: 'Dagger', equipped: true }, before[1], { name: 'Torch', quantity: 1 }]);
+    const two = [{ name: "Explorer's pack", quantity: 2 }];
+    expect(packedAgain(unpackPack(two, 0, []), two, unpackPack(two, 0, []))).toEqual(two);
+  });
+
+  it('refuses where a thing is gone or used, or a row came since', () => {
+    const used = after.map((row) => (row.name === 'Rations (1 day)' ? { ...row, quantity: 9 } : row));
+    for (const now of [after.slice(0, -1), used, [...after, { name: 'Shield' }]]) expect(() => packedAgain(now, before, after)).toThrow(PACK_CHANGED);
   });
 });

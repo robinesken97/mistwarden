@@ -23043,9 +23043,9 @@ components:
           type: string
           format: uuid
           description: >-
-            On gear or a tool whose name both the SRD and a book have: the id
-            of the entry that says more and stands for this one. Absent on
-            every other row. Sent by the lists.
+            On gear or a tool of the server whose name another of its entries
+            has too: the id of the one that says more and stands for this one.
+            Absent on every other row. Sent by the lists.
     ItemTemplate:
       allOf:
         - $ref: '#/components/schemas/ItemSummary'

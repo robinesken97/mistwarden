@@ -20,7 +20,7 @@ import { LibraryChangedNotice, WithLinkedItems } from '@/components/character-sh
 import ChargeSpend, { SpendAsk } from '@/components/character-sheets/fifth-edition/components/ChargeSpend';
 import { itemAreaAoE, makesArea } from '@/utils/itemAreas';
 import { campaignItemsQuery, useCampaignSpellsQuery } from '@/hooks/queries';
-import { unpackPack } from '@/utils/unpackPack';
+import { packedAgain, unpackPack } from '@/utils/unpackPack';
 import { UsePips } from '@/components/character-sheets/fifth-edition/components/FeatureUses';
 import { wholeNumber } from '@/components/character-sheets/fifth-edition/components/LivePanels';
 import { CAP, OUT_OF_USE } from '@/components/character-sheets/fifth-edition/sheetStyle';
@@ -298,6 +298,10 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
   const toast = useOptionalToast();
   const campaignId = props.character.campaignId ?? null;
   const client = useContext(QueryClientContext);
+  const [unpacking, setUnpacking] = useState(false);
+  // Undo in a message is pressed later: on the sheet as it is then.
+  const liveNow = useRef(live);
+  useEffect(() => { liveNow.current = live; });
   const firearms = tableRulesOf(props.rollRules?.rules).firearms;
   const selected = useGameStore((s) => s.selectedTokenId);
   const showWeight = props.trackEncumbrance ?? true;
@@ -479,6 +483,27 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
   };
 
   /** Everything a press does with the row, the first ones as its buttons. The DM's come first: they are what the DM opened it for. */
+  const unpack = async (index: number, name: string) => {
+    const shownName = itemDisplayName(name);
+    let [before, after]: InventoryItem[][] = [[], []];
+    setUnpacking(true);
+    try {
+      // What is in it comes from the library; one that cannot be read leaves the names.
+      const library = (await client?.fetchQuery(campaignItemsQuery(campaignId)).catch(() => null)) ?? [];
+      const done = await live?.addItems?.((stored) => {
+        // The list may have moved since: the pack is found again by its name.
+        const at = stored[index]?.name === name ? index : stored.findIndex((r) => r.name === name);
+        before = stored;
+        after = at < 0 ? stored : unpackPack(stored, at, library, containers);
+        return after;
+      });
+      if (!done || after === before) return;
+      toast?.(`${shownName} is unpacked.`, 'success', undefined, { label: 'Undo', onClick: () => void liveNow.current?.addItems?.((stored) => packedAgain(stored, before, after)) });
+    } finally {
+      setUnpacking(false);
+    }
+  };
+
   const actsOf = (index: number): RowAct[] => {
     if (!live) return [];
     const row = inventory[index];
@@ -565,16 +590,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     if (quantity >= 1 && scrollSpellOf(row) && table) {
       acts.push({ id: 'read', word: 'Read', label: `Read ${name}`, loading: items!.busy === `read ${index}`, disabled: !!items!.busy, run: () => table.read(index, name) });
     }
-    if (quantity >= 1 && !row.curse && live.addItems && packContentsOf(name)) acts.push({ id: 'unpack', word: 'Unpack', label: `Unpack ${shownName}`, run: () => void (async () => {
-      // What is in it comes from the library; one that cannot be read leaves the names.
-      const library = (await client?.fetchQuery(campaignItemsQuery(campaignId)).catch(() => null)) ?? [];
-      // The list may have moved since: the pack is found again by its name.
-      const done = await live.addItems!((stored) => {
-        const at = stored[index]?.name === name ? index : stored.findIndex((r) => r.name === name);
-        return at < 0 ? stored : unpackPack(stored, at, library, containers);
-      });
-      if (done) toast?.(`${shownName} is unpacked.`, 'success');
-    })() });
+    if (quantity >= 1 && !row.curse && live.addItems && packContentsOf(name)) acts.push({ id: 'unpack', word: 'Unpack', label: `Unpack ${shownName}`, disabled: unpacking, loading: unpacking, run: () => void unpack(index, name) });
     if (ammo) acts.push({ id: 'spend', word: 'Spend', label: `Spend one of ${name}`, disabled: quantity < 1, run: () => items!.fire(index, name) });
     if (ammo && table) acts.push({ id: 'recover', word: 'Recover', label: `Recover ${name}`, loading: items!.busy === 'recover' && !!spent, disabled: !spent || !!table.noSearch || !!items!.busy, run: () => table.recover() });
     if (arms && reloadSize(row) !== null) acts.push({ id: 'reload', word: 'Reload', label: `Reload ${shownName}`, disabled: !shotsFired(row) || kit!.gear.busy, run: () => void kit!.gear.use(index, name, { fire: 'reload' }, shownName) });

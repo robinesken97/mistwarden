@@ -144,8 +144,11 @@ describe('Inventory tab', () => {
     open('Torch');
     expect(screen.queryByRole('button', { name: 'Unpack Torch' })).toBeNull();
     open("Explorer's pack");
-    fireEvent.click(screen.getByRole('button', { name: "Unpack Explorer's pack" }));
+    const unpack = () => screen.getByRole('button', { name: "Unpack Explorer's pack" });
+    fireEvent.click(unpack());
+    expect(unpack()).toBeDisabled();
     await waitFor(() => expect(now.map((row) => [row.name, row.quantity ?? 1]).slice(0, 3)).toEqual([['Rope', 1], ['Backpack', 1], ['Torch', 12]]));
+    await waitFor(() => expect(unpack()).toBeEnabled());
     items.mockRestore();
   });
 
