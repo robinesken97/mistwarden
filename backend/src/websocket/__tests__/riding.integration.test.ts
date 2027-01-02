@@ -285,6 +285,35 @@ describe('in another game system', () => {
   });
 });
 
+describe('the height of a pair', () => {
+  const flying = { statBlock: { creatureType: 'Large beast', speed: '30 ft., fly 60 ft.', abilities: { int: 2 } } };
+  const heights = async () => [(await tokenOf('hero')).elevation ?? 0, (await tokenOf('horse')).elevation ?? 0];
+
+  it('a player who only rides a led mount takes it up by its own speed, as along the ground', async () => {
+    await stage([horse(5, { controlledBy: null, ...flying }), riding()], 'hero');
+    expect((await put('alice', 'hero', { elevation: 40 })).status).toBe(200);
+    expect([await heights(), economy('horse')?.movementFt]).toEqual([[40, 40], 40]);
+    expect((await put('alice', 'hero', { elevation: 70 })).status).toBe(409);
+    expect(await heights()).toEqual([40, 40]);
+  });
+
+  it('not one that acts alone, unless they control it', async () => {
+    await stage([horse(5, { controlledBy: null, ...flying }), riding({ mountActs: 'alone' })], 'hero');
+    expect([(await put('alice', 'hero', { elevation: 20 })).status, await heights()]).toEqual([403, [0, 0]]);
+    expect((await put('gm', 'hero', { elevation: 20 })).status).toBe(200);
+    await stage([horse(5, flying), riding({ mountActs: 'alone' })], 'hero');
+    expect([(await put('alice', 'hero', { elevation: 20 })).status, await heights()]).toEqual([200, [20, 20]]);
+  });
+
+  it('in another game system each token has its own', async () => {
+    await system('FANTASY_D20');
+    await stage([horse(5, { controlledBy: null, ...flying }), hero(5, { mountedOn: 'horse' })], null);
+    expect([(await put('alice', 'hero', { elevation: 20 })).status, await heights()]).toEqual([200, [20, 0]]);
+    await stage([horse(5, { elevation: 30 }), hero(4)], null);
+    expect([(await put('gm', 'hero', { mountedOn: 'horse' })).status, await heights()]).toEqual([200, [0, 30]]);
+  });
+});
+
 describe('staying in the saddle', () => {
   const push = (tokenId = 'horse') => ask('gm', 'token.push', { mapId, tokenId, from: { x: 0, y: 300 }, feet: 10, direction: 'away' });
   const prompt = () => all<CombatSavePrompt>('alice', 'combat.save.prompt')[0];

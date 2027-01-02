@@ -6,7 +6,7 @@
  * - A flyer that cannot stay up is noticed by services/falls.ts; any other fall the DM begins (`token.fall`, GM only). A mount
  *   takes its riders with it.
  * - `automation.effects` decides: `auto` lands it, `suggest` tells the DM with a button (`effect.hook` with `fall`), `manual` only says
- *   it. One the DM begins by hand lands in every mode. Where the campaign rolls its dice at the table, a player's creature
+ *   it, as it is in any game system but 5E. One the DM begins by hand lands in every mode. Where the campaign rolls its dice at the table, a player's creature
  *   waits for the DM in `auto` too, who types the total; the app rolls for every other.
  * - Before the damage, in a fight and unless `automation.reactions` is `manual`, whoever has a reaction to a fall is asked
  *   (model.ts ReactionHook `falls`): Slow Fall, Feather Fall. All that fall at once are one batch, so one Feather Fall holds up to five of
@@ -119,11 +119,12 @@ const lineOf = async (fall: Falling, token: Token, height: number): Promise<stri
 
 /** Creatures fall: ask who can react, then land them or leave them to the DM, by the campaign's setting. Answers the falls it began. */
 export async function beginFalls(io: Server, campaignId: string, from: readonly FallFrom[], byHand?: { typed?: { total: number } }): Promise<string[]> {
-  const mode = await campaignEffectsMode(campaignId);
+  const rides = await ridesByRules(campaignId);
+  // The rule is 5E's: in any other game system a fall is only said, unless the DM begins it.
+  const mode = rides ? await campaignEffectsMode(campaignId) : 'manual';
   const placed = await placedTokens(campaignId);
   const batch = randomUUID();
   const begun: Falling[] = [];
-  const rides = await ridesByRules(campaignId);
   for (const { tokenId, feet: height, reason } of from) {
     const at = placed.find(({ token }) => token.id === tokenId);
     if (!at) continue;

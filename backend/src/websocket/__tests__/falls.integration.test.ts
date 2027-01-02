@@ -164,6 +164,19 @@ describe('a flyer that cannot stay up', () => {
     expect(await tokenOf('harpy')).toMatchObject({ elevation: 40, hp: { current: 200 } });
   });
 
+  it('in another game system only says it, whatever the setting, and the DM can still let it fall', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { gameSystem: 'FANTASY_D20' } });
+    try {
+      await stage([harpy(), ally('rider', 2, { elevation: 40, mountedOn: 'harpy' })]);
+      await knock('harpy');
+      expect(lines('gm')).toEqual([{ effect: 'Falling', tokenId: 'harpy', text: 'harpy falls 40 ft: it is prone.' }]);
+      expect(await Promise.all(['harpy', 'rider'].map(tokenOf))).toMatchObject([{ elevation: 40, hp: { current: 200 } }, { elevation: 40, hp: { current: 200 }, mountedOn: 'harpy' }]);
+      expect(await ask('gm', 'token.fall', { mapId, tokenId: 'harpy', typed: { total: 9 } })).toMatchObject({ ok: true, taken: 9 });
+    } finally {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { gameSystem: 'FIFTH_EDITION' } });
+    }
+  });
+
   it('a creature killed in the air comes down', async () => {
     await stage([harpy({ hp: { current: 5, max: 200, temp: 0 } })]);
     expect(await ask('gm', 'token.damage', { mapId, tokenId: 'harpy', parts: [{ amount: 5 }] })).toMatchObject({ ok: true });
@@ -203,6 +216,25 @@ describe('a mount that falls with its rider', () => {
     expect([asked(), (await tokenOf('rider')).mountedOn ?? null, (await tokenOf('rider')).elevation]).toEqual([[[], []], null, 0]);
   });
 
+  it('taken back after the rider walked off, or the mount is gone, it is not on it again, and the DM is told', async () => {
+    const change = async (how: (list: Awaited<ReturnType<typeof tokenOf>>[]) => object[]) => {
+      const list = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens);
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(how(list)) } });
+    };
+    for (const since of [
+      (list: Awaited<ReturnType<typeof tokenOf>>[]) => list.map((t) => (t.id === 'rider' ? { ...t, position: { x: 9, y: 1 } } : t)),
+      (list: Awaited<ReturnType<typeof tokenOf>>[]) => list.filter((t) => t.id !== 'harpy'),
+    ]) {
+      clearFalls();
+      forgetFlyers(campaignId);
+      await stage(pair());
+      await stop();
+      await change(since);
+      expect(await ask('gm', 'token.fall', { undo: lines('gm').find((l) => l.tokenId === 'rider' && l.fall?.undo)!.fall!.undo })).toMatchObject({ ok: true });
+      expect([(await tokenOf('rider')).mountedOn ?? null, lines('gm').at(-1)!.text]).toEqual([null, expect.stringMatching(/rider is not on its mount again: the two are apart now\./)]);
+    }
+  });
+
   it('a rider held up alone parts from its mount and lands on its feet', async () => {
     await stage([harpy(), ilse({ position: { x: 2, y: 1 }, elevation: 40, mountedOn: 'harpy' })]);
     await stop();
@@ -233,7 +265,7 @@ describe('by hand', () => {
     expect(await ask('gm', 'token.fall', { mapId, tokenId: 'harpy' })).toMatchObject({ ok: false });
     expect(await ask('gm', 'token.fall', { mapId, tokenId: 'harpy', feet: 30, typed: { total: 19 } })).toMatchObject({ ok: false, error: '3d6 shows 3 to 18' });
     expect(await ask('gm', 'token.fall', { mapId, tokenId: 'harpy', feet: 30, typed: { total: 11 } })).toMatchObject({ ok: true, taken: 11, prone: true });
-    expect((await prisma.diceRoll.findFirst({ where: { campaignId, purpose: { contains: '(typed)' } } }))?.purpose).toBe('Falling damage (bludgeoning, 30 ft) (typed)');
+    expect((await prisma.diceRoll.findFirst({ where: { campaignId, purpose: { contains: '(typed)' } }, orderBy: { rolledAt: 'desc' } }))?.purpose).toBe('Falling damage (bludgeoning, 30 ft) (typed)');
   });
 
   it('deals at most 20d6, nothing under 10 feet, and nothing leaves it standing', async () => {

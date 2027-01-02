@@ -45,7 +45,7 @@ import { remapCells, remapFog } from '../utils/remapFog';
 import { remapMemory, sentMemory, storedMemory, type SentMemory } from '../utils/exploredMemory';
 import { partRaster } from '../utils/exploredParts';
 import { withMapsLocked, writeThenSend, clampTokenPosition, regridTokens, roundTokenPosition, mayPlaceFreely, isOnSnapStep, snapTokenPositions, tokensSnap, rescaleTokenAround } from '../utils/mapTokens';
-import { coupledIds, moveCoupled, untangleMounts, uncouple, mountRefusal, mount, actsByNature } from '../utils/mounts';
+import { coupledIds, moveCoupled, untangleMounts, uncouple, mountRefusal, mount, actsByNature, riderLeading } from '../utils/mounts';
 import type { WallSegment, FogState, LightSource, SkippedWall, WallsAdded } from '../types/walls';
 import { parseUVTT } from '../services/uvttParser';
 import { buildUVTT } from '../services/uvttExporter';
@@ -3019,7 +3019,10 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
         }
         const refusal = mountRefusal(next, next[index], mountToken);
         if (refusal) return { status: 400, error: 'Validation Error', message: refusal };
+        const was = next[index].elevation;
         next = mount(next, tokenId, mountId, acts);
+        // Two tokens at one height is how 5E rides; anywhere else each keeps its own.
+        if (!fifth) next = next.map((t) => (t.id === tokenId ? { ...t, elevation: was } : t));
       } else if (mountId === null) {
         // In a fight it comes to stand beside the mount; outside one it is moved off by hand.
         const mounted = fights && !requested && current.mountedOn ? next.find((t) => t.id === current.mountedOn) : undefined;
@@ -3041,8 +3044,14 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       // puts the rider on its square, whatever position came with it.
       if (requested && !mountId) next = moveCoupled(next, tokenId, requested, fresh).tokens;
 
-      // A mount and its riders are at one height.
-      if (changes.elevation !== undefined) {
+      // A mount and its riders are at one height (5E). Who controls only the rider takes a mount up that the rider leads, for the feet a
+      // move along the ground costs it (reserveMove below), and none that acts by itself. The answer names no mount: it may be hidden.
+      const mountNow = next.find((t) => t.id === tokenId)!.mountedOn;
+      const under = fifth && changes.elevation !== undefined && mountNow ? next.find((t) => t.id === mountNow) : undefined;
+      if (under && !isGM && !canControlToken(membership.role, under, userId) && riderLeading(next, under.id)?.id !== tokenId) {
+        return { status: 403, error: 'Forbidden', message: 'You cannot change its height now' };
+      }
+      if (fifth && changes.elevation !== undefined) {
         const together = new Set(coupledIds(next, tokenId));
         next = next.map((t) => (together.has(t.id) ? { ...t, elevation: changes.elevation } : t));
       }
