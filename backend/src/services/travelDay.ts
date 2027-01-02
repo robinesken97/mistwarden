@@ -42,7 +42,10 @@ import { afterMaps } from './effectConditions';
 import { passControlTime } from './effectControl';
 import { campaignEffectsMode } from './effects';
 import { passLongRests } from './longRest';
+import type { RestKind } from '../utils/rules/tableRules';
 import { passCalendar } from './calendar';
+import { endNight } from './nightWatch';
+import { setPace } from './travelPace';
 import { passSceneTime } from './sceneSaves';
 import { checkEncounters } from './timePassing';
 import { emitHitPoints, exhaustionRuleFor, hpMaxBonuses, withinMaximum } from './sheetHp';
@@ -272,17 +275,21 @@ export async function sayMiles(campaignId: string, miles: number, pace: TravelPa
   await sendSystemMessage(campaignId, `The group travels ${miles} ${miles === 1 ? 'mile' : 'miles'} ${manner}.`);
 }
 
-/** Minutes of travel pass for the effects, the scene, the long rests and the control. The calendar and the encounters are the caller's. */
-export async function passHours(campaignId: string, userId: string, minutes: number, rest?: 'long'): Promise<void> {
-  await passTime(getSocketInstance(), campaignId, rest ? { rest } : { minutes });
+/** Minutes pass for the effects, the scene, the long rests and the control, `rest` where they are a rest's; how many effects ended. `part`: of a broken night (services/nightWatch.ts), as passTime has it. The calendar and the encounters are the caller's. */
+export async function passHours(campaignId: string, userId: string, minutes: number, rest?: RestKind, part?: { over: boolean }): Promise<number> {
+  const ended = await passTime(getSocketInstance(), campaignId, rest ? { rest } : { minutes }, part && { minutes, ...part });
   await passSceneTime(campaignId, minutes);
-  await passLongRests(campaignId, userId, (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } }))?.rules, minutes, rest === 'long');
+  await passLongRests(campaignId, userId, (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } }))?.rules, minutes, rest === 'long' && part?.over !== false);
   await passControlTime(campaignId, minutes);
+  return ended;
 }
 
 /** What follows the first store of a day: its hours pass, its miles are said. True where the time passed. */
 async function afterStore(campaignId: string, userId: string, request: { passTime?: boolean; announce?: boolean } & Route, miles: number | null, pace?: TravelPace): Promise<boolean> {
   const { hours = 0, by } = request;
+  await endNight(campaignId);
+  // What the pace does in the scene it leads to (services/travelPace.ts). A day without an hour of travel has none.
+  if (pace && request.hours !== 0) await setPace(campaignId, by === 'ship' ? null : pace);
   if (request.announce && pace && miles) await sayMiles(campaignId, miles, pace, by);
   const minutes = Math.round(hours * 60);
   if (!request.passTime || minutes < 1) return false;

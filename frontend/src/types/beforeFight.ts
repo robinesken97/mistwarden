@@ -1,0 +1,38 @@
+// Added for Mistwarden on 2027-01-02.
+/**
+ * What happened before a fight and counts in it, as the server sends and answers it (backend services/nightWatch.ts and services/travelPace.ts; the
+ * rules in backend/docs/WEBSOCKET_DOCUMENTATION.md, "The night watch" and "The travel pace"). `rest.night` and `travel.pace` are the DM's alone.
+ */
+
+import type { TravelPace } from '../utils/rules/worldRules';
+
+type Refused = { ok: false; error: string };
+interface Named { characterId: string; name: string }
+
+/** A long rest an encounter broke off. */
+export interface NightView {
+  restMinutes: number;
+  restedMinutes: number;
+  /** Minutes of fights and of time let pass since. At 60 the rest is over. */
+  brokenMinutes: number;
+  awake: Named[];
+  asleep: Named[];
+}
+/** `rest.night`: `night` null where no rest waits. `canWatch`: whom a `watch` may name now; `hidden`: the players are not sent its token. */
+export interface RestNightEvent { night: NightView | null; canWatch: Array<Named & { hidden?: true }> }
+
+/** `time.pass` for a night with a watch: character ids in turns of equal length, `[]` where everybody sleeps. `anyway` as for any long rest. */
+export interface WatchedRestEvent { rest: 'long'; watch: string[][]; anyway?: true }
+/** `time.pass` for the rest that waits; `watch` changes its turns. */
+export interface ResumedRestEvent { rest: 'long'; resume: true; watch?: string[][] }
+/** `night`: broken off, and no card was offered. `offered`: the rest was finished. `anyway`: ask once more. */
+export type WatchedRestAck = { ok: true; ended: number; night?: NightView; offered?: number } | (Refused & { anyway?: true });
+
+/** `rest.wake`: one sleeper, or for the DM without a name all. `tokenId`: the creature beside it that does it with its action; a player always names one. */
+export interface RestWakeEvent { characterId?: string; tokenId?: string }
+export type RestWakeAck = { ok: true; woken: string[]; warning?: string } | Refused;
+
+/** `travel.pace`: null once none counts. */
+export interface TravelPaceEvent { pace: { pace: TravelPace; passivePerceptionModifier: number; canUseStealth: boolean } | null }
+/** `travel.pace.clear`, sent with `{}`; `cleared` false: none was kept. */
+export type TravelPaceClearAck = { ok: true; cleared: boolean } | Refused;

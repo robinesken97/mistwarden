@@ -24,11 +24,11 @@ export function foretoldRollsOf(data: unknown): number[] {
   return Array.isArray(list) ? list.filter((n): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 20) : [];
 }
 
-/** The character as a reader other than its owner and the GM is sent it: a sheet without its foretold d20s. */
+/** The character as a reader other than its owner and the GM is sent it: a sheet without its foretold d20s and the dice rolled ahead (aheadDice.ts). */
 export function sheetHidingForetold<C extends { userId?: string; data: Prisma.JsonValue }>(character: C, readerId: string): C {
   const data = character.data;
-  if (playsSheet(readerId, character as unknown as { id: string; userId: string }) || !data || typeof data !== 'object' || Array.isArray(data) || !('foretoldRolls' in data)) return character;
-  const { foretoldRolls: _hidden, ...rest } = data as Record<string, Prisma.JsonValue>;
+  if (playsSheet(readerId, character as unknown as { id: string; userId: string }) || !data || typeof data !== 'object' || Array.isArray(data) || !('foretoldRolls' in data || 'aheadDice' in data)) return character;
+  const { foretoldRolls: _hidden, aheadDice: _ahead, ...rest } = data as Record<string, Prisma.JsonValue>;
   return { ...character, data: rest as Prisma.JsonValue };
 }
 

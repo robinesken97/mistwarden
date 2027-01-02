@@ -127,6 +127,11 @@ const ROWS: EventRow[] = [
   { event: 'character.die.grant', may: OWN, payload: () => ({ fromCharacterId: heroId, featureIndex: 0, featureName: 'Bardic Inspiration', toCharacterId: allyId }) },
   { event: 'feature.heal', may: OWN, payload: () => ({ requestId: randomUUID(), characterId: heroId, featureIndex: 1, featureName: 'Second Wind' }) },
   { event: 'feature.chance', may: OWN, payload: () => ({ requestId: randomUUID(), characterId: heroId, featureIndex: 2, featureName: 'Divine Intervention' }) },
+  { event: 'feature.use', may: OWN, payload: async () => {
+    const trade = { name: 'Test Trade', description: '', uses, effects: [{ name: 'Test Trade', source: { kind: 'feature', name: 'Test Trade' }, modifiers: [{ kind: 'slotTrade', slot: { costs: [1] } }] }] };
+    await heroSheet({ featuresAndTraits: [trade] });
+    return { requestId: randomUUID(), characterId: heroId, featureIndex: 0, featureName: 'Test Trade', do: 'trade', way: 'slot', level: 1 };
+  } },
   { event: 'concentration.roll', may: OWN, unanswered: true, payload: async () => { await heroSheet(OWING); return { characterId: heroId }; } },
   { event: 'concentration.dismiss', may: OWN, unanswered: true, payload: async () => { await heroSheet(OWING); return { characterId: heroId }; } },
   { event: 'deathSave.roll', may: OWN, unanswered: true, payload: async () => { await heroSheet(DOWN); return { characterId: heroId, result: 12 }; } },
@@ -134,6 +139,7 @@ const ROWS: EventRow[] = [
   { event: 'deathSave.accept', may: OWN, unanswered: true, payload: async () => ({ characterId: heroId, proposalId: await proposal() }) },
   { event: 'deathSave.dismiss', may: OWN, unanswered: true, payload: async () => ({ characterId: heroId, proposalId: await proposal() }) },
   { event: 'deathSave.turn', may: OWN, takenIn: 'fortuneSave.integration.test.ts', payload: async () => { await heroSheet(DOWN); return { characterId: heroId }; } },
+  { event: 'rest.wake', may: OWN, takenIn: 'beforeFight.integration.test.ts', payload: async () => ({ characterId: heroId }) },
   { event: 'rest.decline', may: ['player'], payload: async () => {
     await offerRests(getSocketInstance(), campaignId, 'short');
     return { offerId: (await openRestOffers(campaignId, 'PLAYER', ids.player))[0].offerId };

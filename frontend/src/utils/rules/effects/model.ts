@@ -29,7 +29,7 @@
 
 import type { FeatureAttack } from './attacks';
 import type { BonusActionMove, BonusAttackBy, BonusAttackHook, WeaponProperty } from './bonusAttacks';
-import type { AbilityKey, DamageRider, FeatureCost, FeatureRecharge, LevelFormula, RerollRule } from '../fifthEdition';
+import type { AbilityKey, DamageRider, FeatureCost, FeatureRecharge, LevelFormula, RerollRollKind, RerollRule } from '../fifthEdition';
 import type { CreatureSize } from '../targetContext';
 
 export type { AbilityKey };
@@ -148,8 +148,12 @@ export type TempHitPointModifier =
    * `stays`: only without `on`: the points outlast the effect that gave them.
    */
   | { kind: 'tempHp'; amount?: Formula; dice?: DiceFormula; on?: FeatureTempHpOn; when?: StateTag[]; stays?: true }
-  /** The feature's own `pool` takes damage first, before temporary hit points and hit points (Arcane Ward); the pool's maximum, spending and recharge are the feature's. */
-  | { kind: 'absorb' };
+  /**
+   * The feature's own `pool` takes damage first, before temporary hit points and hit points; the pool's maximum, spending and recharge are the feature's.
+   * With `points`, of an effect put on a creature: a ward of that many, worked out on its source's sheet as it is put on (services/pointWards.ts). It is over
+   * with its last point, or with `stays` waits at 0 for its refill: a trigger's `refill`, or the rest `refills` names.
+   */
+  | { kind: 'absorb'; points?: Formula; stays?: true; refills?: 'short' | 'long' };
 export const TEMP_HP_KINDS: ReadonlyArray<TempHitPointModifier['kind']> = ['tempHp', 'absorb'];
 /** When a feature's own temporary hit points come (featureTempHp.ts). */
 export const FEATURE_TEMP_HP_ON = ['rest', 'longRest', 'rageStart', 'turnStart', 'reckless'] as const;
@@ -401,7 +405,24 @@ export type Modifier =
    * On an item: who can use what it does beside being a weapon or armor (itemGate.ts). One of these `classes`, of at least `level` in it, or a
    * character of that level where no class is named; `attuned`: and attuned to it, for a spell cast from it too. Every one on the item must hold.
    */
-  | { kind: 'itemGate'; classes?: string[]; level?: number; attuned?: true };
+  | { kind: 'itemGate'; classes?: string[]; level?: number; attuned?: true }
+  /** Points or uses traded for a spell slot, or a slot for them, as its holder asks (services/featureUse.ts). */
+  | ({ kind: 'slotTrade' } & SlotTrade)
+  /** A use whose price its holder chooses, and what it does grows with it (services/featureUse.ts). */
+  | ({ kind: 'chosenCost' } & ChosenCost)
+  /** A use that lets an ally act at once (services/featureUse.ts). */
+  | ({ kind: 'allyActs' } & AllyActs)
+  /** Dice rolled ahead of time and used later (utils/aheadDice.ts, services/featureUse.ts). */
+  | ({ kind: 'rollAhead' } & RollAhead)
+  /** An item its holder's use makes (services/madeItems.ts). */
+  | ({ kind: 'makesItem' } & MakesItem)
+  /** An aura or an area its holder's use places at a point of the map (services/placedAuras.ts). */
+  | ({ kind: 'placesArea' } & PlacesArea)
+  /**
+   * A use tells its holder's player what one creature within `feet` is immune, resistant and vulnerable to (services/shownDefenses.ts). It costs `cost`, else one of the
+   * feature's own uses where it counts them.
+   */
+  | { kind: 'showsDefenses'; feet: number; cost?: FeatureCost; action?: 'action' | 'bonus' };
 /**
  * What a `knack` does:
  * - `neverSurprised`: no suggestion names its holder as surprised while it is conscious (services/stealth.ts suggestSurprise);
@@ -507,7 +528,7 @@ export interface AuraGrants {
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
 export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType });
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'cover', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'reach', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'creatureType', 'size', 'situation', 'grantMore', 'actSurprised', 'knack', 'teleport', 'turning', 'summonBuff', 'itemGate'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'cover', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'reach', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'creatureType', 'size', 'situation', 'grantMore', 'actSurprised', 'knack', 'teleport', 'turning', 'summonBuff', 'itemGate', 'slotTrade', 'chosenCost', 'allyActs', 'rollAhead', 'makesItem', 'showsDefenses', 'placesArea'];
 
 /**
  * A spell modifier, by what it does:
@@ -619,6 +640,104 @@ export interface FeatureTeleport {
   surge?: true;
   after?: { modifiers: Modifier[]; level?: number; once?: OnceRoll[]; turnEnd?: true };
 }
+
+/**
+ * A trade with the spell slots. `from`: the feature whose pool, else whose uses, is traded, the holder of this one where absent.
+ * `slot`: what a slot of 1st level costs, of 2nd and so on, so the last is the highest there is; it is a new one that a long rest
+ * takes away again (up to 5th level), or with `spent` one already spent that comes back. `points`: what a slot gives, `each` whatever its level or
+ * `perLevel`, and none above `highest`. Where the feature counts uses of its own and is not what is traded, every trade takes one: its limit a rest.
+ */
+export interface SlotTrade {
+  from?: string | string[];
+  slot?: { costs: number[]; spent?: true };
+  points?: { each?: number; perLevel?: number; highest?: number };
+  action?: 'action' | 'bonus';
+}
+
+/**
+ * A use for `least` (1 where absent) to `most` points or uses of `from`, the holder of this one where absent. `does` is what the least gives, and `each`
+ * what every `per` (1) more add: so many `dice`, so much to its `amount`, so many `rounds`. It falls on its user, or with `to` on one creature
+ * within `feet` (5 for a touch), which makes the `save`. It happens, is asked or is said as `automation.effects` is.
+ */
+export interface ChosenCost {
+  from?: string | string[];
+  least?: number;
+  most: Formula;
+  per?: number;
+  to?: 'one';
+  feet?: number;
+  action?: 'action' | 'bonus';
+  does: { heal: Formula | DiceFormula } | { tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType } | { modifiers: Modifier[] };
+  save?: Trigger['save'];
+  duration?: EffectDuration;
+  each: { dice?: number; amount?: number; rounds?: number };
+}
+
+/**
+ * A use on one ally within `feet`, whose player is asked by a card, in a fight: it may make one attack at once, or `move`, `half` its speed alone and with
+ * `safe` without provoking opportunity attacks. `reaction`: it takes the ally's reaction. The use costs `cost`, else one of the feature's own uses where it counts them.
+ */
+export interface AllyActs {
+  does: Array<(typeof ALLY_ACTS)[number]>;
+  feet: number;
+  reaction?: true;
+  half?: true;
+  safe?: true;
+  cost?: FeatureCost;
+  action?: 'action' | 'bonus';
+}
+export const ALLY_ACTS = ['attack', 'move'] as const;
+
+/**
+ * So many dice rolled ahead: a use of the feature rolls them anew, in place of those left, and its recharge is how often. Each is used once, on a roll of
+ * the kinds `on` (any where absent), at most `perTurn` in one turn of a fight: what it shows is added to the roll, taken off it, or stands for the d20 of a plain d20 test (`replace`, d20s alone).
+ */
+export interface RollAhead {
+  count: Formula;
+  sides: DiceFormula['sides'];
+  does: 'add' | 'subtract' | 'replace';
+  on?: RerollRollKind[];
+  perTurn?: number;
+}
+/** The most of them a sheet holds. */
+export const AHEAD_DICE_MAX = 20;
+
+/**
+ * An item made and put in the inventory: the Item Library's of that name where there is one, with what else is written here in place of its own fields.
+ * `atMost` of the feature exist at once, and one more is refused, or with `oldestGoes` the oldest is gone. `lasts`: gone once that is over, else it stays.
+ */
+export interface MakesItem {
+  item: {
+    name: string; quantity?: number; notes?: string; kind?: (typeof MADE_KINDS)[number]; damage?: string; properties?: string[]; bonus?: number; value?: number; weight?: number;
+    useRoll?: string; useRollType?: DamageType; heals?: true; consumable?: true;
+  };
+  atMost: Formula;
+  oldestGoes?: true;
+  lasts?: { rounds: number } | { until: 'short' | 'long' | 'dawn' };
+  cost?: FeatureCost;
+  action?: 'action' | 'bonus';
+}
+export const MADE_KINDS = ['weapon', 'armor', 'shield', 'gear', 'tool', 'wondrous', 'potion', 'ring', 'rod', 'scroll', 'staff', 'wand'] as const;
+
+/**
+ * A sphere of `feet` about a point within `range` of its holder, for as long as it `lasts`; one of a feature at a time. An aura with `grants` for whom it
+ * `reach`es, by its holder's side, or a `zone`: what it does to all in it, `damage` as they enter and start their turn there (`turnEnd`: as they end it), half on
+ * the `save`. `move`: its holder moves it so far, for a bonus action or an action of its turn. Of the grants, those that hang on where the holder stands are not for it (PLACED_NEVER).
+ */
+export interface PlacesArea {
+  feet: number;
+  range: number;
+  lasts: { rounds: number } | { until: 'short' | 'long' };
+  grants?: AuraGrants;
+  reach?: AuraReach;
+  zone?: { effect?: (typeof PLACED_ZONES)[number]; damage?: DiceFormula; type?: DamageType; save?: { ability: AbilityKey; dc: Formula | 'spellDC'; class?: string }; turnEnd?: true };
+  move?: { feet: number; cost: 'bonus' | 'action' };
+  cost?: FeatureCost;
+  action?: 'action' | 'bonus';
+}
+export const PLACED_ZONES = ['slowed', 'difficult', 'heavilyObscured', 'light', 'dimLight'] as const;
+/** The grants only an aura about its holder can give. */
+export const PLACED_NEVER = ['healPrompt', 'attackedAdvantage', 'attackOthersDisadvantage', 'save', 'onlyIf', 'spares'] as const satisfies ReadonlyArray<keyof AuraGrants>;
 
 /** The shapes a feature's save reaches over; `one`: a single creature within `feet`. */
 export const SAVE_ATTACK_SHAPES = ['cone', 'line', 'sphere', 'one'] as const;
@@ -938,7 +1057,8 @@ export interface Trigger {
    * `push`: the creature is pushed that many feet straight away from the holder (services/forcedMove.ts). `healDealt`, of a hit alone: the holder
    * regains what the hit dealt a creature, or half of it, after its defenses, and nothing for an object; with `type` only what it dealt of that damage type.
    */
-  action: HookAction | { damage: Formula | DiceFormula; type?: undefined } | { modifiers: Modifier[] } | { push: number } | { healDealt: 'all' | 'half'; type?: DamageType };
+  /** `refill`: the ward of that feature regains so many points, or with `perSpellLevel` so many for each level of the spell just cast. */
+  action: HookAction | { refill: string; amount?: Formula; perSpellLevel?: number } | { damage: Formula | DiceFormula; type?: undefined } | { modifiers: Modifier[] } | { push: number } | { healDealt: 'all' | 'half'; type?: DamageType };
   when?: StateTag[];
   save?: { ability: AbilityKey; dc: Formula | 'sourceSpellDC'; half?: true };
   duration?: EffectDuration;
@@ -1050,6 +1170,10 @@ export interface Effect {
   userTempHp?: number;
   /** Instances only, set by the server alone and sent to the DM only: the conditions it gives that a `conditionImmunity` with `suspends` holds back for now, out of `modifiers` meanwhile. */
   suspended?: Array<Extract<Modifier, { kind: 'condition' }>>;
+  /** Instances only, set by the server alone and never sent: of the effect that counts the time of an aura or area placed at a point (PlacesArea), what the aura gives and to whom, and how it is moved. */
+  placed?: { move?: PlacesArea['move']; aura?: { modifiers: Modifier[]; hooks: TurnHook[]; harmful?: true; reach?: AuraReach; side: 'party' | 'hostile' | 'neutral' | null } };
+  /** Instances only, set by the server alone: what an `absorb` with `points` has taken. Sent with its points to who plays the creature or gave it, and to the DM. */
+  absorbed?: number;
   /** Instances only, set by the server alone and never sent: the footprint each token of the creature had before effects changed its size, and the one they gave it (services/effectSize.ts). */
   sized?: Array<{ tokenId: string; was: { width: number; height: number }; set: { width: number; height: number } }>;
   /** Definitions: the state this feature can switch on (states.ts stateEffect). */
@@ -1077,10 +1201,24 @@ export interface SpellUpcast {
   rounds?: Array<{ from: number; rounds: number }>;
 }
 
+/** An effect's ward with points of its own (`absorb`), or undefined. */
+export const pointWard = (effect: Pick<Effect, 'modifiers' | 'off'> | undefined): (Extract<Modifier, { kind: 'absorb' }> & { points: Formula }) | undefined =>
+  (effect?.off ? undefined : effect?.modifiers.find((m): m is Extract<Modifier, { kind: 'absorb' }> & { points: Formula } => m.kind === 'absorb' && m.points !== undefined));
+/** What is left of it; the server writes its points as a number. */
+export const pointsLeft = (effect: Pick<Effect, 'modifiers' | 'off' | 'absorbed'>): number => {
+  const points = pointWard(effect)?.points;
+  return typeof points === 'number' ? Math.max(0, points - (effect.absorbed ?? 0)) : 0;
+};
+
 export const EFFECTS_PER_SOURCE_MAX = 10;
 export const MODIFIERS_PER_EFFECT_MAX = 20;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+
+/** How the id of an effect's source begins where the effect counts the time of a placed area (services/placedAuras.ts) or a made item (services/madeItems.ts): the server alone writes one. */
+export const PLACED_SOURCE = 'named:placed:';
+export const MADE_SOURCE = 'named:made:';
+export const reservedSource = (id: unknown): boolean => typeof id === 'string' && (id.startsWith(PLACED_SOURCE) || id.startsWith(MADE_SOURCE));
 
 /**
  * Effects as stored on a sheet, or undefined for none: each a named object

@@ -253,6 +253,8 @@ export interface FifthEditionInventoryItem {
   useRollPerCharge?: string;
   /** The damage type `useRoll` rolls (force for Magic Missile). */
   useRollType?: DamageType;
+  /** The feature that made it, its own id, who made it and when; the server writes it (backend services/madeItems.ts). */
+  madeBy?: { feature: string; id: string; maker: string; at: number };
   /** Using it uses one up (utils/sheetMechanics.ts consumeItem). */
   consumable?: boolean;
   /** What its `useRoll` rolls is healing: using it adds the roll to the hit points at once (the mark is the player's consent). A potion without it offers the roll as Heal n. */
@@ -531,6 +533,8 @@ export interface FifthEditionCharacterData extends SheetChrome {
   downtime?: { applied?: string[]; passed?: string[]; stood?: string[]; projects?: Array<{ kind: 'training' | 'crafting' | 'magicItem' | 'level'; name: string; days: number; of: number }> };
   /** The unused d20 results of a feature that foretells them (`FeatureEntry.foretold`); the owner and the GM read them (utils/foretold.ts). */
   foretoldRolls?: number[];
+  /** Dice a feature rolled ahead of time and has not used (rules/effects/model.ts RollAhead), with what each shows; the owner and the GM read them, and the server rolls and spends them. */
+  aheadDice?: Array<{ id: string; sides: number; value: number; feature: string }>;
   /** Dice other characters' features granted this one (`FeatureEntry.grant`), each spent by a roll; the server adds and spends them. */
   grantedDice?: GrantedDie[];
   /** The options picked for a feature's choice (rules/effects/choices.ts), each also written as a feature entry; the server checks a pick. */
@@ -597,11 +601,16 @@ export interface FifthEditionCharacterData extends SheetChrome {
   classes?: FifthEditionClassLevel[];
   /** What each level-up through the assistant changed, oldest first (utils/levelUp.ts). */
   levelUps?: LevelUpEntry[];
+  /** What was picked of what the species, class, background and features offered, and the gear they gave (utils/originPicks.ts). Absent on an older sheet. */
+  originPicks?: OriginPick[];
   /** The spell concentrated on; null or absent for none (Mistwarden, 2026-12-11). */
   concentration?: FifthEditionConcentration | null;
   /** Effects on the character for a while: a spell, a potion, a feature. */
   activeEffects?: FifthEditionActiveEffect[];
 }
+
+/** The names taken for one offer ("class:rogue:skills"). */
+export interface OriginPick { id: string; names: string[] }
 
 export interface FifthEditionConcentration {
   spell: string;

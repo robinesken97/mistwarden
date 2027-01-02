@@ -425,6 +425,13 @@ describe('taking back', () => {
     expect((await undo()).status).toBe(200);
     expect(JSON.parse(await everything())).toEqual(before);
   });
+  it('keeps the pace for the scene the walk leads to, and forgets it with the walk', async () => {
+    const pace = async () => (await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { beforeFight: true } })).beforeFight;
+    await walk(east(24), { pace: 'fast' });
+    expect(await pace()).toMatchObject({ pace: { pace: 'fast' } });
+    expect((await undo()).status).toBe(200);
+    expect(await pace()).toBeNull();
+  });
   it('takes the night before it back too', async () => {
     await walk(winding(120));
     await effect({ remainingRounds: null, effect: { name: 'Ward', duration: { until: 'long' }, modifiers: [] } });

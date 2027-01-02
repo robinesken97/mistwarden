@@ -53,12 +53,16 @@ import {
   characterForReader, clearGmNotes, hasGmNotes, isGmOf, sheetKeepingGmNotes, sheetWithoutGmNotes,
 } from '../utils/gmNotes';
 import { sheetKeepingDowntime, sheetKeepingTravelFields } from '../utils/travelFields';
+import { sheetKeepingAhead } from '../utils/aheadDice';
 import { keepLasting } from '../utils/lastingChanges';
 import { keepScoreParts } from '../utils/scoreParts';
+import { changesOrigin, classReplaced, withOriginBonuses } from '../utils/originBonuses';
+import { characterOptions } from './campaignCharacterOptions';
 import { lastingChanges } from '../utils/rules/effects/lasting';
 import { sayClosed } from '../services/lastingChanges';
 import { forgetLevelTraining } from '../services/levelTraining';
 import { tellSecondLongRest } from '../services/longRest';
+import { endNight, wakeOnDamage } from '../services/nightWatch';
 import { cardState, closeForRest, restTaken, storeForRest, type HeldOffer } from '../services/restOffers';
 import { campaignConcentrationMode } from '../websocket/handlers/characters';
 import { resendInitiative } from '../websocket/handlers/initiative';
@@ -368,7 +372,7 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
       // wrote, or the one the request carries, as a character file exported
       // from 1.7.0 does (legacy/sheetConversion.ts).
       // A form is the server's to write (services/transform.ts): a created or imported sheet brings none along.
-      sheetData = droppedForm(validationResult.data);
+      sheetData = sheetKeepingAhead(droppedForm(validationResult.data), null);
       if (finalGameSystem === 'FIFTH_EDITION') {
         sheetData = await withEffectsOnSave(null, sheetData, () => mappingRowsFor(campaignId ?? null, libraryReaderOf(req, membershipToJoin?.role === 'GM'), async () => []));
         // Before anything is worked out from the sheet: it names no DM only entry's book its maker may not see.
@@ -895,7 +899,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       const stored = migrateLegacySheetFields(sheetSystem, sheetAsRead(sheetSystem, character.data)) as Record<string, unknown> | null;
       const sheetName = sheetNameFor(sheetSystem, sheetData as Record<string, unknown>);
       const renames = sheetName !== sheetNameFor(sheetSystem, stored) && sheetName !== character.name.trim();
-      if (renames || (sheetPortrait(sheetData) || null) !== (sheetPortrait(stored) || null) || changesLevels(stored, sheetData)) return ownersAlone();
+      if (renames || (sheetPortrait(sheetData) || null) !== (sheetPortrait(stored) || null) || changesLevels(stored, sheetData) || changesOrigin(stored, sheetData)) return ownersAlone();
     }
 
     // Build update data
@@ -1071,10 +1075,14 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     const restores = healHitPoints === true && rest === 'long' && settlesHitPoints && character.campaignId !== null && (isGm || (currentHpInPlay(hpOf(character.data)) ?? 1) > 0)
       && longRestHeals(tableRulesOf((await prisma.campaign.findUnique({ where: { id: character.campaignId }, select: { rules: true } }))?.rules).longRestHealing);
     let scoreBonusesKept: string[] = [];
+    // Another species or class brings other bonuses: what a player may have of them is the library's to say (utils/originBonuses.ts).
+    const originRows = settlesHitPoints && !isGm && character.campaignId !== null && (changesOrigin(character.data, sheetData) || classReplaced(character.data, sheetData))
+      // As the player may read it: a DM only species or class is none they can choose. The class the character has is there all the same.
+      ? { species: (await characterOptions(character.campaignId, { userId, isGm: false }, false)).species, classes: (await listClasses(character.campaignId, { userId, isGm: false }, false, character.data)).classes } : null;
     const holdHitPoints = async (tx: Prisma.TransactionClient, storedData: Prisma.JsonValue) => {
       if (!settlesHitPoints) return;
       // What the ability scores are made of (utils/scoreParts.ts): a player in a campaign changes the base, the DM the bonuses too.
-      const scores = keepScoreParts(storedData, sheetData, isGm || character.campaignId === null);
+      const scores = keepScoreParts(originRows ? withOriginBonuses(storedData, sheetData, originRows) : storedData, sheetData, isGm || character.campaignId === null);
       sheetData = scores.sheet;
       scoreBonusesKept = scores.putBack;
       // Only the DM gives or removes a lasting change (utils/lastingChanges.ts); in no campaign all of the sheet is its owner's.
@@ -1106,7 +1114,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // does not have.
     const sheetToStore = (storedData: Prisma.JsonValue) => {
       // The form stored now: one that started or ended since the read above is not put back.
-      const kept = sheetSystem === 'FIFTH_EDITION' ? withStoredForm(storedData, sheetData) : sheetData;
+      // Dice rolled ahead of time are the server's too (utils/aheadDice.ts), and over with a long rest.
+      const kept = sheetSystem === 'FIFTH_EDITION' ? sheetKeepingAhead(withStoredForm(storedData, sheetData), storedData, rest) : sheetData;
       const form = restores ? formOf(storedData) : null;
       const formed = form ? { ...(kept as object), hp: { ...(hpOf(kept) as object), form: { ...form, current: form.maximum } } } : kept;
       // Hit points the save did not name came with the form read above: where that form is over, its end wrote newer ones.
@@ -1275,6 +1284,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     if (rests) {
       closeForRest(rests.campaignId, id, rests.kind, restCard);
       await restTaken(rests.campaignId, updatedCharacter, rests.kind, restCard);
+      // A long rest of a player's character: the night that waited is over. Not by a card: a broken night sends none, so it is an earlier one's.
+      if (rests.kind === 'long' && restOffer === undefined && updatedCharacter.npc !== true) await endNight(rests.campaignId);
     }
 
     // A second long rest within 24 hours is told to the DM (services/longRest.ts); of one the DM passed, they were asked.
@@ -1303,7 +1314,11 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
 
     // Hit points a save lowered are damage (services/idleTurn.ts).
     if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && updatedCharacter.campaignId) {
-      if (hitPointsFell(character.data, updatedCharacter.data)) stirred(updatedCharacter.campaignId, { characterId: id });
+      if (hitPointsFell(character.data, updatedCharacter.data)) {
+        stirred(updatedCharacter.campaignId, { characterId: id });
+        // Awake (services/nightWatch.ts), and the answer holds the sheet as it is then.
+        if (await wakeOnDamage(updatedCharacter.campaignId, id)) updatedCharacter = await prisma.character.findUniqueOrThrow({ where: { id }, include: withCampaign });
+      }
     }
 
     // To 0 hit points, or up from it: unconscious or awake (services/bindingConditions.ts), and the answer holds the sheet as it is then.
@@ -2244,9 +2259,9 @@ router.post('/:id/copy', authenticated, async (req: AuthenticatedRequest, res: R
     // Nor what 0 hit points set by themselves: the row that would take it off again stays with the original.
     const stored = originalCharacter.campaignId ? await sheetOffAtZero(prisma, originalCharacter.campaignId, id, readJsonObject(sheet)) : readJsonObject(sheet);
     // A copy is in no form and under no effect: the form's row, its tokens and its hit points belong to the character copied.
-    const copiedSheet = droppedForm(originalCharacter.gameSystem && stored
+    const copiedSheet = sheetKeepingAhead(droppedForm(originalCharacter.gameSystem && stored
       ? applyIdentityToSheet(originalCharacter.gameSystem, sheetOffEffects(originalCharacter.gameSystem, stored), name, '')
-      : sheet);
+      : sheet), null);
     const copiedCharacter = await prisma.$transaction(async (tx) => {
       await roomForCharacter(tx, userId);
       return tx.character.create({

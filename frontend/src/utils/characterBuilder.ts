@@ -34,7 +34,8 @@ import { listEntry } from '@/utils/proficiencies';
 import { addFeaturesWithUses } from '@/utils/featureUses';
 import type { FeatureEntry } from '@/utils/featureEntries';
 import { mappedEntry, type FeatureOrigin, type MappingRow } from '@/utils/rules/effects';
-import { withScoreBonus, type ScoreBonus, type ScorePartsField } from '@/utils/rules/scoreParts';
+import { CUSTOM_ORIGIN, withScoreBonus, type ScoreBonus, type ScorePartsField } from '@/utils/rules/scoreParts';
+import { lessonId, originId, withPickRecords } from '@/utils/originPicks';
 import { applyGrants, classToolSource, grantOffers, grantSources, type GrantOffer, type GrantPicks, boxHas, twiceSource } from '@/utils/profGrants';
 import { ASI_FEATURE, addSpells, learnOffers, offerFromList, offersOf, rowSpellAbility, type AlwaysSpellSource, type LearnOffer, averageHitDie, featureText, levelUp, raisedScore, type Ability, type ClassProgression, type LevelUpChoices, type LibraryClass, type LibrarySubclass } from '@/utils/levelUp';
 
@@ -270,7 +271,7 @@ function startingParts(state: BuilderState, numbers: SpeciesNumbers, feats: Feat
     scores[a] += amount;
   };
   const species = speciesBonus(state, numbers);
-  for (const a of ABILITIES) add(a, species[a], { kind: 'race', source: state.species?.subspecies || state.species?.name || 'Own choice', what: 'Ability Score Increase' });
+  for (const a of ABILITIES) add(a, species[a], state.customOrigin ? { kind: 'own', source: CUSTOM_ORIGIN, what: 'Ability Score Increase' } : { kind: 'race', source: state.species?.subspecies || state.species?.name || 'Own choice', what: 'Ability Score Increase' });
   for (const e of state.abilityExtras) if (e.ability) add(e.ability, e.value, { kind: 'own', source: e.source.trim() || 'Own choice' });
   for (const f of [...chosenSpeciesFeats(state, numbers), ...chosenExtraFeats(state)]) {
     for (const [a, n] of Object.entries(featBonus(f, feats) ?? {}) as Array<[Ability, number]>) add(a, raisedScore(scores[a], n) - scores[a], { kind: 'feat', source: f.name.trim(), what: 'Feat' });
@@ -504,7 +505,7 @@ export function startingItems(state: BuilderState, cls: LibraryClass | undefined
  * its attack stands there too. Any other name, a magic armor included, is left
  * as it is.
  */
-function withWornGear(rows: FifthEditionInventoryItem[]): FifthEditionInventoryItem[] {
+export function withWornGear(rows: FifthEditionInventoryItem[]): FifthEditionInventoryItem[] {
   const read = rows.map((row) => ({ row, armor: row.armor ?? srdArmorByName(row.name) }));
   const best = (shield: boolean) => read.filter((r) => r.armor && (r.armor.kind === 'shield') === shield)
     .reduce<(typeof read)[number] | null>((top, r) => (top === null || r.armor!.base > top.armor!.base ? r : top), null);
@@ -765,6 +766,31 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
   }
   const offers = grantOffers(sheet, sources, state.grantPicks, carried);
   sheet = applyGrants(sheet, sources, state.grantPicks, carried);
+  // What was picked, which no row of the library tells later (originPicks.ts).
+  const gear = (from: BuilderItem[]) => from.map((i) => `${i.quantity} ${i.name}`);
+  const ownLanguages = numbers.languageChoices ?? 0;
+  const records = withPickRecords(sheet.originPicks, [
+    ...(state.species ? [
+      { id: originId('species', state.species.name, 'origin'), names: [state.species.name, state.species.subspecies ?? ''] },
+      { id: originId('species', state.species.name, 'skills'), names: state.speciesSkills },
+      { id: originId('species', state.species.name, 'languages'), names: state.languages.slice(0, ownLanguages) },
+      { id: originId('species', state.species.name, 'feats'), names: chosenSpeciesFeats(state, numbers).map((f) => f.name) },
+    ] : []),
+    ...(state.background ? [
+      { id: originId('background', state.background.name, 'origin'), names: [state.background.name] },
+      { id: originId('background', state.background.name, 'skills'), names: backgroundSkillPicks(state, numbers, background) },
+      { id: originId('background', state.background.name, 'languages'), names: state.languages.slice(ownLanguages) },
+      { id: originId('background', state.background.name, 'gear'), names: takesWealth(state, prog) ? [] : gear(startingItems(state, undefined, background, ctx.items)) },
+    ] : []),
+    ...(state.cls ? [
+      { id: originId('class', state.cls.name, 'origin'), names: [state.cls.name] },
+      { id: originId('class', state.cls.name, 'skills'), names: state.classSkills },
+      { id: originId('class', state.cls.name, 'gear'), names: gear(startingItems(state, ctx.cls, undefined, ctx.items)) },
+    ] : []),
+    ...offers.map((o) => ({ id: o.id, names: o.chosen })),
+    ...lessons.map((l) => ({ id: lessonId(l.key), names: lessonSpells(l, state).map((s) => s.name) })),
+  ]);
+  if (records.length > 0) sheet.originPicks = records;
   if (prog && ctx.cls) sheet = withPrepared(sheet, ctx.cls.name, state.spells, ctx.edition);
   sheet.passivePerception = 10 + (sheet.skills as unknown as Record<string, { bonus: number }>).perception.bonus;
   // Without effects: the stored total is read back as the Dexterity modifier plus the other bonus.

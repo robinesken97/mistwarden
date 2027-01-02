@@ -1,0 +1,585 @@
+// Added for Mistwarden on 2027-01-02.
+/**
+ * What happened before a fight and counts in it, over the socket: who is on watch in a long rest (services/nightWatch.ts), the pace of
+ * the last travel (services/travelPace.ts), and hostile creatures that come into sight while a fight runs (services/encounters.ts).
+ * Two players sit at the table: what the DM is told of any of it reaches neither. So does roleLeakSweep.integration.test.ts.
+ *
+ * Requires PostgreSQL at DATABASE_URL.
+ */
+
+import { randomUUID } from 'crypto';
+import type { Prisma } from '@prisma/client';
+import request from 'supertest';
+import type { Socket as ClientSocket } from 'socket.io-client';
+import { prisma } from '../../config/database';
+import { cleanupCampaigns, cleanupUsers, createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
+import { createTestApp } from '../../__tests__/helpers/test-app';
+import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { clearEncounters, lookForEncounters, type EncounterNear, type EncounterSpotted, type EncounterStarted } from '../../services/encounters';
+import { addCombatants, endCombat, removeCombatant, startCombat } from '../../services/initiative';
+import { passTime } from '../../services/effectClock';
+import { ASLEEP } from '../../services/nightWatch';
+import { offerRests } from '../../services/restOffers';
+import { clearStealth } from '../../services/stealth';
+import * as timePassing from '../../services/timePassing';
+import { applyTravel } from '../../services/travelDay';
+import { backgroundWork } from '../../utils/backgroundWork';
+import { toJson } from '../../utils/prisma-json';
+import { clearState, getState, setState } from '../initiativeState';
+import { changeCharacterHitPoints } from '../handlers/characters';
+
+jest.setTimeout(30000);
+
+interface Named { characterId: string; name: string }
+interface NightView { restMinutes: number; restedMinutes: number; brokenMinutes: number; awake: Named[]; asleep: Named[] }
+type Answer = Record<string, unknown> & { ok: boolean; error?: string; night?: NightView; offered?: number } & Partial<EncounterStarted>;
+
+const runId = randomUUID().slice(0, 8);
+const app = createTestApp();
+let server: WsTestServer;
+let gmId: string, playerId: string, otherId: string, campaignId: string, mapId: string, roadId: string, brannId: string, israId: string;
+let gm: ClientSocket, player: ClientSocket, other: ClientSocket;
+const heard = new Map<ClientSocket, Array<[string, unknown]>>();
+
+const call = (socket: ClientSocket, event: string, payload: unknown = {}) => socket.timeout(15000).emitWithAck(event, payload) as Promise<Answer>;
+const of = <T>(socket: ClientSocket, event: string) => heard.get(socket)!.filter(([e]) => e === event).map(([, p]) => p as T);
+const lines = (socket = gm) => of<{ text: string }>(socket, 'effect.hook').map((l) => l.text);
+const dm = () => ({ campaignId, userId: gmId, role: 'GM' });
+/** Everything sent before this has come: an answer follows what the same socket was sent. */
+const settled = async () => {
+  await backgroundWork.finished();
+  await Promise.all([gm, player, other].map((s) => call(s, 'encounter.dismiss', { encounterId: 'none' })));
+};
+/** An event without an answer has done its work. */
+async function until(holds: () => boolean) {
+  const end = Date.now() + 5000;
+  while (!holds() && Date.now() < end) await new Promise((resolve) => setTimeout(resolve, 10));
+}
+const SECRET = /^(encounter|rest\.(night|offer)|travel|effect\.hook|stealth|dice)/;
+/** Neither player was sent a word of what the DM was told. */
+const quiet = async () => { await settled(); for (const s of [player, other]) expect(heard.get(s)!.filter(([e]) => SECRET.test(e))).toEqual([]); };
+
+const tok = (id: string, x: number, extra: Record<string, unknown> = {}) => ({
+  id, name: id, imageUrl: '', position: { x, y: 5 }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0,
+  conditions: [], metadata: {}, visible: true, controlledBy: null, characterId: null, type: 'npc', disposition: 'hostile', ...extra,
+});
+const brann = (x = 2) => tok('brann', x, { controlledBy: playerId, characterId: brannId, type: 'player', disposition: null });
+const isra = (x = 3) => tok('isra', x, { controlledBy: otherId, characterId: israId, type: 'player', disposition: null });
+const goblin = (id = 'goblin', x = 6, extra: object = {}) => tok(id, x, { hp: { current: 7, max: 7, temp: 0 }, statBlock: { senses: 'passive Perception 9', abilities: { dexterity: 14, dex: 14 }, skills: { stealth: 6 } }, ...extra });
+const DOOR = randomUUID();
+const door = (type: string) => toJson([{ id: DOOR, x1: 500, y1: 0, x2: 500, y2: 500, type }]);
+// Passive Perception 14.
+const data = (name: string) => ({
+  characterName: name, race: 'Human', class: 'Fighter', level: 1, armorClass: 12, proficiencyBonus: 2, hp: { current: 10, maximum: 10, temporary: 0 }, deathSaves: { successes: 0, failures: 0 }, conditions: [],
+  stats: Object.fromEntries(['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'].map((a) => [a, a === 'wisdom' ? { score: 18, modifier: 4 } : { score: 10, modifier: 0 }])),
+});
+const set = (change: Prisma.MapUpdateInput) => prisma.map.update({ where: { id: mapId }, data: change });
+const place = (...list: object[]) => set({ tokens: toJson(list) });
+const campaign = (change: Prisma.CampaignUncheckedUpdateInput) => prisma.campaign.update({ where: { id: campaignId }, data: change });
+const conditions = async (id: string) => ((await prisma.character.findUniqueOrThrow({ where: { id } })).data as { conditions?: string[] }).conditions ?? [];
+const asleepOnSheet = async (id: string) => (await conditions(id)).includes('unconscious');
+/** A user's own session over HTTP. */
+async function signedIn(userId: string) {
+  const agent = request.agent(app);
+  await agent.post('/api/auth/login').send({ email: (await prisma.user.findUniqueOrThrow({ where: { id: userId } })).email, password: TEST_PASSWORD }).expect(200);
+  return agent;
+}
+const kept = async () => (await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { beforeFight: true } })).beforeFight as { night?: { asleep: string[]; broken: number }; pace?: object } | null;
+async function look(): Promise<EncounterSpotted | undefined> {
+  const before = of(gm, 'encounter.spotted').length;
+  await lookForEncounters(server.io, mapId);
+  await settled();
+  return of<EncounterSpotted>(gm, 'encounter.spotted').slice(before).at(-1);
+}
+async function fight(...tokenIds: string[]): Promise<void> {
+  await addCombatants(server.io, dm(), { tokenIds, mapId });
+  await startCombat(server.io, dm());
+  await settled();
+}
+
+beforeAll(async () => {
+  [gmId, playerId, otherId] = (await Promise.all(['gm', 'p', 'q'].map((n) => createTestUser({ email: `before-${n}-${runId}@test.mistwarden.local`, displayName: `Before ${n}` })))).map((u) => u.id);
+  campaignId = (await prisma.campaign.create({ data: { name: `Before ${runId}`, ownerId: gmId, vibeSettings: {}, gameSystem: 'FIFTH_EDITION', status: 'ACTIVE' } })).id;
+  const character = async (userId: string, name: string) => (await prisma.character.create({ data: { userId, campaignId, name, gameSystem: 'FIFTH_EDITION', npc: false, data: toJson(data(name)) } })).id;
+  [brannId, israId] = [await character(playerId, 'Brann'), await character(otherId, 'Isra')];
+  await prisma.campaignMembership.createMany({ data: [
+    { userId: gmId, campaignId, role: 'GM', characterIds: [] },
+    { userId: playerId, campaignId, role: 'PLAYER', characterIds: [brannId] },
+    { userId: otherId, campaignId, role: 'PLAYER', characterIds: [israId] },
+  ] });
+  const map = async (name: string) => (await prisma.map.create({ data: { campaignId, name, imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 10, gridSize: 50, annotations: [], tokens: toJson([]) } })).id;
+  [mapId, roadId] = [await map('Camp'), await map('Road')];
+  server = await createWsTestServer();
+  for (const [userId, keep] of [[gmId, (s: ClientSocket) => { gm = s; }], [playerId, (s: ClientSocket) => { player = s; }], [otherId, (s: ClientSocket) => { other = s; }]] as const) {
+    const socket = await server.connectAndAuth(await server.loginAs(userId), campaignId);
+    heard.set(socket, []);
+    socket.onAny((event, payload) => { heard.get(socket)!.push([event, payload]); });
+    keep(socket);
+  }
+});
+
+beforeEach(async () => {
+  await settled();
+  clearState(campaignId);
+  clearStealth(campaignId);
+  clearEncounters(campaignId);
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.campaignTable.deleteMany({ where: { campaignId } });
+  for (const [id, name] of [[brannId, 'Brann'], [israId, 'Isra']]) await prisma.character.update({ where: { id }, data: { data: toJson(data(name)) } });
+  await prisma.$executeRaw`UPDATE "Campaign" SET "beforeFight" = NULL WHERE id = ${campaignId}`.catch(() => undefined);
+  await campaign({ currentMapId: mapId, rules: {}, automation: {}, calendar: { day: 1, minute: 0 } });
+  await set({ tokens: toJson([brann(), isra()]), lightingEnabled: true, globalIllumination: true, wallSegments: toJson([]), fogEnabled: false });
+  await settled();
+  for (const list of heard.values()) list.length = 0;
+});
+
+afterAll(async () => {
+  for (const s of [gm, player, other]) s?.disconnect();
+  await server?.close();
+  clearState(campaignId);
+  clearEncounters(campaignId);
+  await backgroundWork.finished();
+  await campaign({ currentMapId: null });
+  await prisma.character.deleteMany({ where: { campaignId } });
+  await cleanupCampaigns([campaignId]);
+  await cleanupUsers([gmId, playerId, otherId]);
+});
+
+describe('the night watch', () => {
+  const table = (text: string) => prisma.campaignTable.create({ data: { campaignId, name: 'Random encounters', die: 'd6', rows: toJson([{ from: 1, to: 6, text }]) } });
+  const rest = (more: object = {}) => call(gm, 'time.pass', { rest: 'long', ...more });
+  const names = (list: Named[] | undefined) => list?.map((c) => c.name);
+  const minutesPassed = async () => { const { calendar } = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } }); const { day, minute } = calendar as { day: number; minute: number }; return (day - 1) * 1440 + minute; };
+  /** A night broken off by wolves, with only these on watch. */
+  const broken = async (...watch: string[]) => { await table('Wolves'); const answer = await rest({ watch: watch.length ? [watch] : [] }); expect(answer).toMatchObject({ ok: true, night: expect.anything() }); return answer.night!; };
+
+  it('stops the rest as an encounter comes up, and says who is awake, to the DM alone', async () => {
+    const night = await broken(brannId);
+    expect(night).toMatchObject({ restMinutes: 480, brokenMinutes: 0 });
+    expect(night.restedMinutes).toBeLessThan(240);
+    expect([names(night.awake), names(night.asleep)]).toEqual([['Brann'], ['Isra']]);
+    expect(lines().filter((l) => l.startsWith('Random encounters'))).toEqual([expect.stringMatching(/Wolves.*Awake: Brann\. Asleep: Isra\./)]);
+    expect(of(gm, 'rest.night').at(-1)).toMatchObject({ night });
+    expect(await minutesPassed()).toBe(night.restedMinutes);
+    expect(await asleepOnSheet(israId)).toBe(false);
+    await quiet();
+  });
+
+  it('has everybody asleep with nobody on watch', async () => {
+    const night = await broken();
+    expect([names(night.awake), names(night.asleep)]).toEqual([[], ['Brann', 'Isra']]);
+    expect(lines().join()).toContain('Nobody is on watch');
+  });
+
+  it('goes by turns of equal length', async () => {
+    await table('No encounter');
+    await rest({ watch: [[brannId], [israId]] });
+    const told = lines().filter((l) => l.startsWith('Random encounters'));
+    // The first check falls into the first half of the night, the second into the second.
+    expect(told).toEqual([expect.stringContaining('Awake: Brann. Asleep: Isra.'), expect.stringContaining('Awake: Isra. Asleep: Brann.')]);
+  });
+
+  it('lets the whole night pass where nothing comes up, and as before without a watch', async () => {
+    await table('No encounter');
+    expect(await rest({ watch: [] })).toMatchObject({ ok: true, offered: 2 });
+    expect(await minutesPassed()).toBe(480);
+    await prisma.campaignTable.deleteMany({ where: { campaignId } });
+    await table('Wolves');
+    heard.get(gm)!.length = 0;
+    const answer = await rest({ anyway: true });
+    expect(answer).toMatchObject({ ok: true, offered: 2 });
+    expect(answer).not.toHaveProperty('night');
+    expect(lines().filter((l) => l.startsWith('Random encounters'))).toEqual([expect.stringMatching(/^Random encounters: 1\. \d: Wolves · 2\. \d: Wolves$/)]);
+  });
+
+  it('refuses a watch of somebody who does not rest there, and a rest to go on with where none waits', async () => {
+    expect(await rest({ watch: [[randomUUID()]] })).toMatchObject({ ok: false });
+    expect(await rest({ resume: true })).toMatchObject({ ok: false });
+    expect(await call(player, 'time.pass', { rest: 'long', watch: [] })).toMatchObject({ ok: false });
+  });
+
+  it('counts a sleeper as unaware for surprise, and not who is on watch', async () => {
+    await broken(brannId);
+    await place(brann(), isra(), goblin());
+    const told = await look();
+    expect(told!.pairs.map((p) => [p.character.tokenId, p.characterSees])).toEqual([['brann', true], ['isra', false]]);
+    expect(told!.surprise.surprised).toEqual(['isra']);
+    expect(told!.surpriseWhy.find((w) => w.tokenId === 'isra')).toMatchObject({ surprised: true, reason: 'unaware' });
+  });
+
+  it('puts the sleepers to sleep as the fight starts, and wakes one that takes damage', async () => {
+    await broken(brannId);
+    await place(brann(), isra(), goblin());
+    await fight('brann', 'isra', 'goblin');
+    expect([await asleepOnSheet(brannId), await asleepOnSheet(israId)]).toEqual([false, true]);
+    await changeCharacterHitPoints(server.io, campaignId, israId, -3);
+    expect(await asleepOnSheet(israId)).toBe(false);
+    expect(await prisma.activeEffect.count({ where: { campaignId } })).toBe(0);
+  });
+
+  it('leaves one whom the damage brings to 0 hit points unconscious, until it is healed', async () => {
+    await broken();
+    await fight('brann', 'isra');
+    await changeCharacterHitPoints(server.io, campaignId, israId, -10);
+    expect(await asleepOnSheet(israId)).toBe(true);
+    await changeCharacterHitPoints(server.io, campaignId, israId, 5);
+    expect(await asleepOnSheet(israId)).toBe(false);
+  });
+
+  it('wakes one by another creature\'s action, next to it', async () => {
+    await broken(brannId);
+    const wake = (socket: ClientSocket, tokenId?: string) => call(socket, 'rest.wake', { characterId: israId, ...(tokenId && { tokenId }) });
+    // Before the fight a player is not told who sleeps.
+    expect(await wake(player, 'brann')).toEqual({ ok: false, error: 'That creature is not asleep' });
+    await place(brann(8), isra(), goblin('goblin', 12));
+    await fight('brann', 'isra', 'goblin');
+    expect(await wake(player, 'brann')).toMatchObject({ ok: false, error: expect.stringContaining('5 feet') });
+    await place(brann(), isra(), goblin('goblin', 12));
+    expect(await wake(player)).toMatchObject({ ok: false });
+    expect(await wake(player, 'goblin')).toMatchObject({ ok: false });
+    expect(await wake(other, 'isra')).toMatchObject({ ok: false });
+    expect(await asleepOnSheet(israId)).toBe(true);
+    expect(await wake(player, 'brann')).toMatchObject({ ok: true });
+    expect(await asleepOnSheet(israId)).toBe(false);
+    expect(getState(campaignId).combatants.find((c) => c.tokenId === 'brann')?.economy?.action).toBe(true);
+    expect(await wake(player, 'brann')).toEqual({ ok: false, error: 'That creature is not asleep' });
+  });
+
+  it('wakes one or all by the DM\'s word, without an action', async () => {
+    await broken();
+    expect(await call(gm, 'rest.wake', { characterId: israId })).toEqual({ ok: true, woken: [israId] });
+    expect(names(of<{ night: NightView }>(gm, 'rest.night').at(-1)!.night.asleep)).toEqual(['Brann']);
+    await fight('brann', 'isra');
+    expect([await asleepOnSheet(brannId), await asleepOnSheet(israId)]).toEqual([true, false]);
+    expect(await call(gm, 'rest.wake', {})).toEqual({ ok: true, woken: [brannId] });
+    expect(await asleepOnSheet(brannId)).toBe(false);
+  });
+
+  it('still names who sleeps in the fight as asleep, until they wake', async () => {
+    await broken(brannId);
+    await fight('brann', 'isra');
+    const told = async () => { const before = of(gm, 'rest.night').length; gm.emit('initiative.request_state'); await until(() => of(gm, 'rest.night').length > before); return names(of<{ night: NightView }>(gm, 'rest.night').at(-1)!.night.asleep); };
+    expect(await told()).toEqual(['Isra']);
+    await changeCharacterHitPoints(server.io, campaignId, israId, -1);
+    await settled();
+    expect(names(of<{ night: NightView }>(gm, 'rest.night').at(-1)!.night.asleep)).toEqual([]);
+  });
+
+  it('goes on after a shorter fight, for what was left of it', async () => {
+    const night = await broken(brannId);
+    await fight('brann', 'isra');
+    setState(campaignId, { ...getState(campaignId), round: 30 });
+    expect(await rest({ resume: true })).toMatchObject({ ok: false });
+    await endCombat(server.io, dm());
+    expect(await asleepOnSheet(israId)).toBe(false);
+    await settled();
+    expect(of<{ night: NightView }>(gm, 'rest.night').at(-1)!.night).toMatchObject({ restedMinutes: night.restedMinutes, brokenMinutes: 3, asleep: [] });
+    await prisma.campaignTable.deleteMany({ where: { campaignId } });
+    expect(await rest({ resume: true })).toMatchObject({ ok: true, offered: 2 });
+    expect(await minutesPassed()).toBe(480);
+    expect(of(gm, 'rest.night').at(-1)).toMatchObject({ night: null });
+  });
+
+  it.each([
+    ['a fight of an hour', async () => { await fight('brann', 'isra'); setState(campaignId, { ...getState(campaignId), round: 600 }); await endCombat(server.io, dm()); }],
+    ['an hour the DM lets pass', async () => { await call(gm, 'time.pass', { minutes: 30 }); await call(gm, 'time.pass', { minutes: 30 }); }],
+  ])('has to begin anew after %s', async (_what, strain) => {
+    await broken(brannId);
+    await strain();
+    await settled();
+    expect(of(gm, 'rest.night').at(-1)).toMatchObject({ night: null });
+    expect(lines().join()).toContain('begin anew');
+    expect(await rest({ resume: true })).toMatchObject({ ok: false });
+  });
+
+  it('is over with a stored day of travel that lets no time pass, and with a long rest on a sheet', async () => {
+    await broken(brannId);
+    await campaign({ automation: { effects: 'auto' } });
+    await applyTravel(campaignId, gmId, { dayId: randomUUID(), characterIds: [brannId], pace: 'normal', hours: 4, perCharacter: { pounds: 1, gallons: 1 } } as never);
+    expect((await kept())?.night).toBeUndefined();
+    await prisma.campaignTable.deleteMany({ where: { campaignId } });
+    await broken(brannId);
+    const sheet = await signedIn(otherId);
+    const { character } = (await sheet.get(`/api/characters/${israId}`)).body;
+    const saved = await sheet.put(`/api/characters/${israId}`).send({ data: character.data, rest: 'long' });
+    expect([saved.status, (await kept())?.night]).toEqual([200, undefined]);
+  });
+
+  it('goes on waiting where a player takes the card of an earlier night', async () => {
+    await offerRests(server.io, campaignId, 'long');
+    await until(() => of(other, 'rest.offer').length > 0);
+    const { offerId } = of<{ offerId: string }>(other, 'rest.offer')[0];
+    await broken(brannId);
+    const sheet = await signedIn(otherId);
+    const { character } = (await sheet.get(`/api/characters/${israId}`)).body;
+    await sheet.put(`/api/characters/${israId}`).send({ data: character.data, rest: 'long', restOffer: offerId, updatedAt: character.updatedAt }).expect(200);
+    expect((await kept())?.night).toMatchObject({ asleep: [israId] });
+  });
+
+  it('has everybody awake once time passes outside a fight, and the rest still waiting', async () => {
+    await broken(brannId);
+    await call(gm, 'time.pass', { minutes: 10 });
+    expect((await kept())?.night).toMatchObject({ asleep: [], broken: 10 });
+    await fight('brann', 'isra');
+    expect(await asleepOnSheet(israId)).toBe(false);
+  });
+
+  it('is not begun a second time by the same request, unless the DM says so', async () => {
+    const night = await broken(brannId);
+    const again = await rest({ watch: [[brannId]] });
+    expect(again).toEqual({ ok: false, anyway: true, error: expect.any(String) });
+    expect(await minutesPassed()).toBe(night.restedMinutes);
+    expect(await rest({ watch: [[brannId]], anyway: true })).toMatchObject({ ok: true, night: expect.anything() });
+  });
+
+  it('puts the sleepers down in a fight that started while the night was worked out', async () => {
+    await addCombatants(server.io, dm(), { tokenIds: ['brann', 'isra'], mapId });
+    const real = timePassing.rollCheck;
+    const roll = jest.spyOn(timePassing, 'rollCheck').mockImplementationOnce(async (...args) => { await startCombat(server.io, dm()); return real(...args); });
+    await broken(brannId).finally(() => roll.mockRestore());
+    expect([await asleepOnSheet(brannId), await asleepOnSheet(israId)]).toEqual([false, true]);
+  });
+
+  it('wakes a sleeper whose hit points are typed or saved lower', async () => {
+    await broken();
+    await fight('brann', 'isra');
+    await call(gm, 'character.hp.update', { characterId: israId, current: 6 });
+    expect([await asleepOnSheet(brannId), await asleepOnSheet(israId)]).toEqual([true, false]);
+    const sheet = await signedIn(playerId);
+    const { character } = (await sheet.get(`/api/characters/${brannId}`)).body;
+    const saved = await sheet.put(`/api/characters/${brannId}`).send({ data: { ...character.data, hp: { current: 4, maximum: 10, temporary: 0 } } });
+    expect(saved.status).toBe(200);
+    expect(await asleepOnSheet(brannId)).toBe(false);
+    expect(JSON.stringify(saved.body.character?.data?.conditions ?? [])).not.toMatch(/unconscious/i);
+  });
+
+  it('counts the rounds once where two DMs end the fight together', async () => {
+    await broken(brannId);
+    await fight('brann', 'isra');
+    setState(campaignId, { ...getState(campaignId), round: 30 });
+    await Promise.all([endCombat(server.io, dm()), endCombat(server.io, dm())]);
+    expect((await kept())?.night?.broken).toBe(3);
+  });
+
+  it('wakes the sleepers as the last combatant\'s token is deleted', async () => {
+    await broken();
+    await place(brann(), isra());
+    await fight('isra');
+    expect(await asleepOnSheet(israId)).toBe(true);
+    await (await signedIn(gmId)).delete(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/isra`).expect(200);
+    await settled();
+    expect(await asleepOnSheet(israId)).toBe(false);
+  });
+
+  it('leaves nobody asleep whose campaign is deleted', async () => {
+    const gone = (await prisma.campaign.create({ data: { name: `Gone ${runId}`, ownerId: gmId, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } })).id;
+    await prisma.campaignMembership.create({ data: { userId: gmId, campaignId: gone, role: 'GM', characterIds: [] } });
+    const { id } = await prisma.character.create({ data: { userId: playerId, campaignId: gone, name: 'Nod', gameSystem: 'FIFTH_EDITION', npc: false, data: toJson({ ...data('Nod'), conditions: ['prone', 'unconscious'] }) } });
+    await prisma.activeEffect.create({ data: { campaignId: gone, targetCharacterId: id, effect: toJson(ASLEEP), setConditions: ['unconscious'] } });
+    await (await signedIn(gmId)).delete(`/api/campaigns/${gone}`).expect(200);
+    const after = await conditions(id);
+    await prisma.character.delete({ where: { id } });
+    expect(after).toEqual(['prone']);
+  });
+
+  it('names who can stand watch before any rest, one the players do not see marked for the DM', async () => {
+    await place(brann(), { ...isra(), visible: false });
+    for (const s of [gm, player, other]) s.emit('initiative.request_state');
+    await until(() => of(gm, 'rest.night').length > 0);
+    await quiet();
+    expect(of(gm, 'rest.night')).toEqual([{ night: null, canWatch: [{ characterId: brannId, name: 'Brann' }, { characterId: israId, name: 'Isra', hidden: true }] }]);
+  });
+
+  it('sets no condition where the campaign keeps effects by hand, and tells the DM', async () => {
+    await campaign({ automation: { effects: 'manual' } });
+    await broken(brannId);
+    await place(brann(), isra(), goblin());
+    expect((await look())!.surprise.surprised).toEqual(['isra']);
+    await fight('brann', 'isra', 'goblin');
+    expect(await asleepOnSheet(israId)).toBe(false);
+    expect(lines().join()).toContain('Isra is asleep');
+  });
+
+  it('sends the night again to a DM\'s page that comes back, and to no player\'s', async () => {
+    const night = await broken(brannId);
+    for (const list of heard.values()) list.length = 0;
+    for (const s of [gm, player, other]) s.emit('initiative.request_state');
+    await until(() => of(gm, 'rest.night').length > 0);
+    await quiet();
+    expect(of(gm, 'rest.night')).toMatchObject([{ night }]);
+  });
+});
+
+describe('the pace of the last travel', () => {
+  const travel = (pace: string, more: object = {}) => applyTravel(campaignId, gmId, { dayId: randomUUID(), characterIds: [brannId, israId], pace, hours: 4, perCharacter: { pounds: 1, gallons: 1 }, ...more } as never);
+  const hide = (tokenId: string, total: number) => call(gm, 'stealth.roll', { tokenId, typed: { total } });
+  type Hidden = { tokenId: string; pace?: string; opponents: Array<{ tokenId: string; passive: number; notices: boolean; reasons?: string[] }> };
+  const compare = async () => (await call(gm, 'stealth.compare')).hidden as Hidden[];
+  const toMap = async (id: string) => {
+    await (await signedIn(gmId)).put(`/api/campaigns/${campaignId}/maps/${id}/set-current`).expect(200);
+  };
+  const paces = () => of<{ pace: { pace: string } | null }>(gm, 'travel.pace').map((p) => p.pace?.pace ?? null);
+  beforeEach(async () => { await campaign({ automation: { effects: 'auto' } }); await place(brann(), isra(), goblin()); });
+
+  it('takes 5 off every passive Perception of the party at a fast pace, by name', async () => {
+    await hide('goblin', 12);
+    expect((await compare())[0].opponents.find((o) => o.tokenId === 'brann')).toMatchObject({ passive: 14, notices: true });
+    await travel('fast');
+    expect((await compare())[0].opponents.find((o) => o.tokenId === 'brann')).toMatchObject({ passive: 9, notices: false, reasons: ['Fast pace (-5)'] });
+    const told = await look();
+    expect(told!.pairs.every((p) => !p.characterSees)).toBe(true);
+    expect(told!.surprise).toMatchObject({ surprised: ['brann', 'isra'], reasons: ['Fast pace (-5)'] });
+    expect(of(gm, 'travel.pace')).toEqual([{ pace: { pace: 'fast', passivePerceptionModifier: -5, canUseStealth: false } }]);
+    for (const s of [player, other]) expect(heard.get(s)!.filter(([e]) => /^(travel|encounter|effect\.hook)/.test(e))).toEqual([]);
+  });
+
+  it('counts for traps and secret doors, and not for the creatures of the place', async () => {
+    const secret = randomUUID();
+    await set({ wallSegments: toJson([{ id: secret, x1: 500, y1: 0, x2: 500, y2: 500, type: 'door-closed', secret: true, findDc: 12 }]) });
+    await travel('fast');
+    expect((await call(gm, 'door.notice', { mapId, wallId: secret })).characters).toEqual([
+      expect.objectContaining({ tokenId: 'brann', passive: 9, notices: false, reasons: ['Fast pace (-5)'] }), expect.objectContaining({ tokenId: 'isra', passive: 9 }),
+    ]);
+    await call(gm, 'travel.pace.clear');
+    await travel('slow');
+    await hide('brann', 8);
+    expect((await compare())[0].opponents).toEqual([expect.objectContaining({ tokenId: 'goblin', passive: 9 })]);
+  });
+
+  it.each([['fast', false], ['normal', false], ['slow', true]])('at a %s pace the party sneaks: %s', async (pace, sneaks) => {
+    await travel(pace);
+    for (const id of ['brann', 'isra']) await hide(id, 20);
+    const told = await look();
+    expect(told!.pairs.some((p) => p.creatureSees)).toBe(!sneaks);
+    expect(told!.surprise.surprised).toEqual(sneaks ? ['goblin'] : []);
+    const hidden = await compare();
+    expect(hidden.map((h) => [h.tokenId, h.pace, h.opponents[0].notices])).toEqual(['brann', 'isra'].map((id) => [id, sneaks ? undefined : pace, !sneaks]));
+    expect(lines().filter((l) => l.includes('does not sneak'))).toHaveLength(sneaks ? 0 : 2);
+    if (sneaks) return;
+    // Nothing is lost: with the pace cleared the totals count.
+    expect(await call(gm, 'travel.pace.clear')).toEqual({ ok: true, cleared: true });
+    clearEncounters(campaignId);
+    expect((await look())!.surprise.surprised).toEqual(['goblin']);
+  });
+
+  it('is kept on the scene the travel led to, and goes with the next one', async () => {
+    await travel('fast');
+    await toMap(roadId);
+    await toMap(roadId);
+    expect(paces()).toEqual(['fast']);
+    await toMap(mapId);
+    await settled();
+    expect(paces()).toEqual(['fast', null]);
+  });
+
+  it('goes with a rest, by sea, and by the DM\'s word, and a slower day takes its place', async () => {
+    await travel('fast');
+    await call(gm, 'time.pass', { rest: 'short' });
+    await travel('fast');
+    await travel('slow');
+    await travel('normal', { by: 'ship', vessel: 'sailingShip' });
+    await settled();
+    expect(paces()).toEqual(['fast', null, 'fast', 'slow', null]);
+    expect(await call(gm, 'travel.pace.clear')).toEqual({ ok: true, cleared: false });
+    expect(await call(player, 'travel.pace.clear')).toMatchObject({ ok: false });
+  });
+
+  it('goes as a fight starts, once surprise is judged, and with the days between adventures', async () => {
+    await travel('fast');
+    await hide('goblin', 12);
+    expect((await look())!.surprise.surprised).toEqual(['brann', 'isra']);
+    await fight('brann', 'isra', 'goblin');
+    await endCombat(server.io, dm());
+    expect((await kept())?.pace).toBeUndefined();
+    await travel('fast');
+    // As downtime lets its days pass.
+    await passTime(server.io, campaignId, { rest: 'long' });
+    expect((await kept())?.pace).toBeUndefined();
+  });
+
+  it('does not count while a fight runs, nor where the campaign keeps these rules by hand', async () => {
+    await travel('fast');
+    await hide('goblin', 12);
+    await campaign({ automation: { conditionsOnRolls: 'manual', standardActions: 'manual' } });
+    expect((await compare())[0].opponents[0]).toMatchObject({ passive: 14 });
+    await campaign({ automation: { effects: 'auto' } });
+    await fight('brann', 'isra', 'goblin');
+    expect((await compare())[0].opponents[0]).toMatchObject({ passive: 14 });
+  });
+
+  it('is sent again to a DM\'s page that comes back, and to no player\'s', async () => {
+    await travel('slow');
+    await settled();
+    for (const list of heard.values()) list.length = 0;
+    for (const s of [gm, player, other]) s.emit('initiative.request_state');
+    await until(() => paces().length > 0);
+    await quiet();
+    expect(paces()).toEqual(['slow']);
+  });
+});
+
+describe('a second group during a running fight', () => {
+  const open = () => set({ wallSegments: door('door-open') });
+  beforeEach(async () => {
+    await set({ wallSegments: door('door-closed') });
+    await place(brann(), isra(), goblin(), goblin('left out', 7), goblin('second', 12, { visible: false }), goblin('third', 13));
+    await fight('brann', 'isra', 'goblin');
+    await look();
+    for (const list of heard.values()) list.length = 0;
+  });
+
+  it('is told as it comes into sight, without those left out as the fight began, to the DM alone', async () => {
+    expect(await look()).toBeUndefined();
+    await open();
+    const told = await look();
+    expect(told).toMatchObject({ mapId, duringFight: true });
+    expect([...new Set(told!.pairs.map((p) => p.creature.tokenId))]).toEqual(['second', 'third']);
+    expect(told!.pairs[0].creature.hidden).toBe(true);
+    expect(told!.surpriseWhy.map((w) => w.tokenId)).toEqual(['second', 'third']);
+    expect(await look()).toBeUndefined();
+    await quiet();
+  });
+
+  it('is not told of one the DM takes out of the order while it stands in sight', async () => {
+    await look();
+    await removeCombatant(server.io, dm(), { tokenId: 'goblin' });
+    expect(await look()).toBeUndefined();
+  });
+
+  it('has no hint before, and nothing where the notice is off', async () => {
+    await look();
+    expect(of<EncounterNear>(gm, 'encounter.near')).toEqual([]);
+    await campaign({ automation: { encounters: 'off' } });
+    await open();
+    expect(await look()).toBeUndefined();
+  });
+
+  it('suggests surprise for the newcomers alone, against all who fight', async () => {
+    for (const tokenId of ['brann', 'isra']) await call(gm, 'stealth.roll', { tokenId, typed: { total: 20 } });
+    await open();
+    expect((await look())!.surprise).toMatchObject({ surprised: ['second', 'third'], unknown: [] });
+  });
+
+  it('joins in one step with its initiative, and nobody who fights already is marked', async () => {
+    await open();
+    const { encounterId } = (await look())!;
+    const answer = await call(gm, 'encounter.join', { mapId, tokenIds: ['goblin', 'second', 'third'], surprised: ['goblin', 'third'], show: ['third'] });
+    expect(answer).toMatchObject({ ok: true, added: ['second', 'third'], surprised: ['third'], failed: [{ step: 'add', tokenIds: ['goblin'] }] });
+    expect(answer.rolls!.flatMap((r) => r.tokenIds).sort()).toEqual(['second', 'third']);
+    const { active, combatants } = getState(campaignId);
+    expect(active).toBe(true);
+    expect(combatants.filter((c) => c.surprised).map((c) => c.tokenId)).toEqual(['third']);
+    expect(combatants.filter((c) => c.tokenId === 'second' || c.tokenId === 'third').every((c) => c.initiative !== null)).toBe(true);
+    await settled();
+    expect(of(gm, 'encounter.closed')).toEqual([{ encounterId, reason: 'joined' }]);
+    // The hidden one stays the DM's.
+    for (const s of [player, other]) expect(JSON.stringify(heard.get(s))).not.toContain('second');
+  });
+
+  it('is refused to a player, outside a fight, and for who fights already', async () => {
+    expect(await call(player, 'encounter.join', { mapId, tokenIds: ['second'] })).toEqual({ ok: false, error: 'Only the DM can do that with an encounter' });
+    expect(await call(gm, 'encounter.join', { mapId, tokenIds: ['goblin'] })).toMatchObject({ ok: false });
+    await endCombat(server.io, dm());
+    expect(await call(gm, 'encounter.join', { mapId, tokenIds: ['second'] })).toMatchObject({ ok: false });
+  });
+});

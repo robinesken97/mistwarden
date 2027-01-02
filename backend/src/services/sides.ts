@@ -44,6 +44,14 @@ export async function sidesOf(campaignId: string, tokens: readonly Token[], db: 
   }));
 }
 
+/** Of these tokens, the party's characters: a player's, or a creature a player controls. A creature that is only friendly is none. */
+export async function partyCharacters(campaignId: string, tokens: readonly Token[]): Promise<Set<string>> {
+  const creatures = tokens.filter((t) => t.type !== 'object');
+  // Without its disposition a token is the party's only as a character's or a player's.
+  const [sides, own] = await Promise.all([sidesOf(campaignId, creatures), sidesOf(campaignId, creatures.map((t) => ({ ...t, disposition: undefined })))]);
+  return new Set(creatures.filter((t) => sides.get(t.id) === 'party' && own.get(t.id) === 'party').map((t) => t.id));
+}
+
 /** The sides that who is sent a token hangs on: those of invisible creatures whose token does not say it. Mostly none, and nothing is read. */
 export async function sidesForSight(campaignId: () => Promise<string | undefined>, tokens: readonly Token[]): Promise<Map<string, Side>> {
   const asked = tokens.filter((t) => isInvisibleToken(t) && sideKnown(t) === null);

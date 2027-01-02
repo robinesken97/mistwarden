@@ -56,7 +56,8 @@ import { noteDeathSave, turnDeathSave } from '../../services/fortuneSave';
 import { campaignEffectsMode, inForce, termsReadBy } from '../../services/effects';
 import { endConcentrationOf, keepByFeature } from '../../services/concentration';
 import { concentrationMode } from '../../services/creatureConcentration';
-import { secretSources } from '../../services/effectConditions';
+import { secretSources, type EndedRow } from '../../services/effectConditions';
+import { afterWards, readWards, writeWards } from '../../services/pointWards';
 import { fellUnconscious, settleHitPoints } from '../../services/bindingConditions';
 import { tellDeath } from '../../services/deathNotice';
 import { deathSaveRoller, rollRowSave, saveRoller } from '../../services/effectClock';
@@ -64,6 +65,7 @@ import { typedExpression, typedWords } from '../../services/typedRolls';
 import type { TypedRoll } from '../../validators/typedRoll';
 import { promptCharacterHit } from '../../services/eventPrompts';
 import { controlSavesOnDamage } from '../../services/effectControl';
+import { wakeOnDamage } from '../../services/nightWatch';
 import { hitPointsFell, stirred } from '../../services/idleTurn';
 import { slotClaim, takeClaim } from '../../services/combatCosts';
 import { featureUser } from '../../services/featureHeal';
@@ -724,6 +726,7 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
   const buffers = delta < 0 && (await campaignBuffersMode(campaignId, character.gameSystem));
   const attacker = delta < 0 ? await characterModifiers(campaignId, attackerCharacterId) : [];
   const hindered = hindersConcentration(attacker);
+  const wardsEnded: EndedRow[] = [];
   const outcome = await withZeroHpSave(io, campaignId, characterId, (rolled) => prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
     const fresh = await tx.character.findUnique({ where: { id: characterId }, select: { data: true } });
@@ -735,12 +738,15 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
     // Healing gives a dead character nothing (sheetIsDead); reviving it is the GM's, by the hit points themselves.
     const dead = delta > 0 && character.gameSystem === 'FIFTH_EDITION' && sheetIsDead(read);
     const change = hitBy ? 0 - hitBy.amount : dead ? 0 : delta;
-    const applied = applyHpDelta(character.gameSystem, read, change, mode, critical, buffers, bonus.all, instantDeath, knockOut, { ...(await zeroSaveMods(tx, campaignId, characterId, character.gameSystem, read, change, noDamage)), taken: -change, types: types ?? typesOf(hit), rolled });
+    const wards = buffers ? await readWards(tx, campaignId, { characterId }, -change) : null;
+    const met = change + (wards?.absorbed ?? 0);
+    const applied = applyHpDelta(character.gameSystem, read, met, mode, critical, buffers, bonus.all, instantDeath, knockOut, { ...(await zeroSaveMods(tx, campaignId, characterId, character.gameSystem, read, met, noDamage)), taken: -met, types: types ?? typesOf(hit), rolled });
     if ('error' in applied) return { gone: true as const };
     if (applied.owedZeroSave) return { owedZeroSave: applied.owedZeroSave };
     const before = hpCurrentOf(read);
     const data = character.gameSystem === 'FIFTH_EDITION' ? withSaveOwed(read, applied, before, before === null ? null : toldHp(read, before, bonus), true, hindered) : applied.data;
     const updated = await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } });
+    if (wards) await writeWards(tx, wards, wardsEnded);
     const form = character.gameSystem === 'FIFTH_EDITION' ? formOf(read) : null;
     const stood = before ?? applied.hp.max;
     const inForm = Math.max(0, (applied.hp.form?.current ?? 0) - (form?.current ?? 0));
@@ -748,11 +754,12 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
     const toldChange = toldHp(read, applied.hp.current, bonus) - toldHp(read, stood, bonus);
     // Damage without the hit points lost above the maximum they know. At 0 whole: they see everything gone, as after any blow larger than what was left.
     const unseen = applied.hp.current > 0 ? stood - applied.hp.current + toldChange : 0;
-    await within?.(tx, { taken: -change, gained, told: change < 0 ? Math.max(0, -change - unseen) : Math.max(0, toldChange) + inForm, keptBy: applied.endured?.as === 'used' ? applied.endured.by : null, killed: applied.killed === true, warded: applied.buffered ?? 0 });
-    return { ...applied, updated, gained, owesSave: revived || data !== applied.data || applied.buffered !== undefined || applied.endured?.as === 'used', taken: 0 - change, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false, before, stoodSheet: read, dead, revived };
+    await within?.(tx, { taken: -change, gained, told: change < 0 ? Math.max(0, -change - unseen) : Math.max(0, toldChange) + inForm, keptBy: applied.endured?.as === 'used' ? applied.endured.by : null, killed: applied.killed === true, warded: (applied.buffered ?? 0) + (wards?.absorbed ?? 0) });
+    return { ...applied, wards, updated, gained, owesSave: revived || data !== applied.data || applied.buffered !== undefined || applied.endured?.as === 'used', taken: 0 - change, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false, before, stoodSheet: read, dead, revived };
   }));
   if ('gone' in outcome) return false;
   if (outcome.taken > 0) stirred(campaignId, { characterId });
+  if (outcome.wards) await afterWards(io, campaignId, outcome.wards, wardsEnded);
   await sendHpUpdated(io, campaignId, character.userId, characterId, {
     ...(outcome.deathSave && { deathSaves: outcome.data.deathSaves, deathSave: { ...outcome.deathSave, mode } }),
   }, outcome.secret ? null : outcome.defense, droppedToZero(outcome.before, outcome.hp.current) && !outcome.hp.form);
@@ -1006,6 +1013,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       // Read and written under the row's lock, afresh. Reading before the
       // lock and writing the whole sheet back undid any save that landed in
       // between; a save arriving now waits for this one instead.
+      const wardsEnded: EndedRow[] = [];
       const outcome = await withZeroHpSave(io, socket.campaignId, characterId, (rolled) => prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
         const fresh = await tx.character.findUnique({ where: { id: characterId }, select: { data: true } });
@@ -1024,7 +1032,9 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         if (!isGm && character.gameSystem === 'FIFTH_EDITION' && delta > (setting ? currentHpInPlay((read as CharacterHpData).hp) ?? Infinity : 0) && sheetIsDead(read)) return { error: DEAD_NOT_HEALED } as const;
         // A player who types the number they were sent changes nothing: the stored one stays, as for a saved sheet.
         const target = !isGm && stoodAt !== null && !formOf(read) && delta === toldHp(read, stoodAt, bonus) ? stoodAt : delta;
-        const applied = setting ? applyHpSet(character.gameSystem, read, target, mode, bonus.all) : applyHpDelta(character.gameSystem, read, change, mode, crit, buffers, bonus.all, instantDeath, false, { ...(await zeroSaveMods(tx, socket.campaignId!, characterId, character.gameSystem, read, change)), taken: -change, types: typesOf(hit), rolled });
+        const wards = buffers && !setting ? await readWards(tx, socket.campaignId!, { characterId }, -change) : null;
+        const met = change + (wards?.absorbed ?? 0);
+        const applied = setting ? applyHpSet(character.gameSystem, read, target, mode, bonus.all) : applyHpDelta(character.gameSystem, read, met, mode, crit, buffers, bonus.all, instantDeath, false, { ...(await zeroSaveMods(tx, socket.campaignId!, characterId, character.gameSystem, read, met)), taken: -met, types: typesOf(hit), rolled });
         if ('error' in applied) return applied;
         if (applied.owedZeroSave) return { owedZeroSave: applied.owedZeroSave };
         // Damage while concentrating owes a Constitution save, noted on the sheet for its prompt.
@@ -1032,11 +1042,12 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         const shown = stoodAt !== null && (isGm || setting || applied.hp.current <= 0) ? toldHp(read, stoodAt, bonus) : null;
         const data = character.gameSystem === 'FIFTH_EDITION' ? withSaveOwed(read, applied, stoodAt, shown, isGm, hindered) : applied.data;
         const updated = await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } });
+        if (wards) await writeWards(tx, wards, wardsEnded);
         // The current hit points as who healed is told them: the GM the stored ones, a player no more than they know of.
         const known = (current: number) => (isGm ? current : toldHp(read, current, bonus));
         const stood = extractCharacterHp(character.gameSystem, read as Record<string, unknown>);
         const room = stood && hpInPlay({ ...applied.hp, current: known(applied.hp.current) }).current - hpInPlay({ ...stood, current: known(stood.current) }).current;
-        return { ...applied, data, updated, owesSave: data !== applied.data || applied.buffered !== undefined || applied.endured?.as === 'used', defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false, taken: setting ? 0 : -change, before: stoodAt, stoodSheet: read, room, crit };
+        return { ...applied, wards, data, updated, owesSave: data !== applied.data || applied.buffered !== undefined || applied.endured?.as === 'used', defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false, taken: setting ? 0 : -change, before: stoodAt, stoodSheet: read, room, crit };
       }));
       if ('error' in outcome) {
         socket.emit('error', { message: outcome.error });
@@ -1044,7 +1055,8 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       }
       taken = true;
       // Before anybody is told, so a turn ended on the answer finds it (services/idleTurn.ts).
-      if (outcome.taken > 0 || (setting && (!!outcome.formEnded || hitPointsFell(outcome.stoodSheet, outcome.data)))) stirred(socket.campaignId, { characterId });
+      const fell = setting && (!!outcome.formEnded || hitPointsFell(outcome.stoodSheet, outcome.data));
+      if (outcome.taken > 0 || fell) stirred(socket.campaignId, { characterId });
       if (attackerCharacterId) stirred(socket.campaignId, { characterId: attackerCharacterId });
       // Not where the sheet stores no current hit points: it stood at a full nobody counted.
       if (!setting && delta > 0 && outcome.room !== null && outcome.before !== null) regained = Math.max(0, outcome.room);
@@ -1053,6 +1065,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       // did to a 5E character's death saves (stored, proposed or only said).
       // A proposal itself goes to the owner and the GM alone (sendProposals).
       const campaignId = socket.campaignId;
+      if (outcome.wards) await afterWards(io, campaignId, outcome.wards, wardsEnded);
       await sendHpUpdated(io, campaignId, character.userId, characterId, {
         ...(outcome.deathSave && { deathSaves: outcome.data.deathSaves, deathSave: { ...outcome.deathSave, mode } }),
       }, outcome.secret ? null : outcome.defense, droppedToZero(outcome.before, outcome.hp.current) && !outcome.hp.form);
@@ -1072,6 +1085,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       if (outcome.outright) await say(io, campaignId, character, 'Instant death', DIES_OUTRIGHT, true);
       // Damage owes the save of an effect whose control ends on it (services/effectControl.ts).
       if (outcome.taken > 0) await controlSavesOnDamage(campaignId, { characterId }, io);
+      else if (fell) await wakeOnDamage(campaignId, characterId);
       if (attackerCharacterId && character.gameSystem === 'FIFTH_EDITION' && droppedToZero(outcome.before, outcome.hp.current)) {
         await onReducedToZero(io, campaignId, attackerCharacterId, killedCharacter(character));
       }

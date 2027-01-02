@@ -50,6 +50,8 @@ import { resendSheetHp, sheetHpReaders, sheetControlChanged } from './sheetHp';
 import { endTurnedOnDamage } from './turnUndead';
 // A cycle (summons.ts reaches this file), used at call time only.
 import { summonAfterDamage } from './summons';
+// A cycle (nightWatch.ts reaches this file), used at call time only.
+import { wakeOnDamage } from './nightWatch';
 
 /** The control part of a row, as stored. `held` once the tokens were handed over. */
 export interface EffectControl {
@@ -285,6 +287,7 @@ export async function controlSavesOnDamage(campaignId: string, target: { charact
   await bestEffort('effects.control.damage', async () => {
     const server = io ?? getSocketInstance();
     await endTurnedOnDamage(server, campaignId, target, changed);
+    if ('characterId' in target) await wakeOnDamage(campaignId, target.characterId);
     const rows = await prisma.activeEffect.findMany({
       where: { ...inForce(campaignId), control: { not: Prisma.DbNull }, ...('characterId' in target ? { targetCharacterId: target.characterId } : { targetTokenId: target.tokenId }) },
     });

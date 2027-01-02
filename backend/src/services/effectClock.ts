@@ -41,6 +41,8 @@
 
 import { passPotions } from './potions';
 import { dueSaves, passBurning, passWaking } from './timePassing';
+import { strainNight } from './nightWatch';
+import { clearPace } from './travelPace';
 import { sheetPlayers, standInOf, tokenPlayers } from '../utils/standIns';
 import type { Server } from 'socket.io';
 import type { ActiveEffect, Prisma } from '@prisma/client';
@@ -66,6 +68,9 @@ import type { TypedRoll } from '../validators/typedRoll';
 import { typedExpression, typedWords } from './typedRolls';
 import { spendRefusal } from '../utils/featureSpend';
 import { keptD20 } from '../utils/rules/combatResolve';
+import { endAheadDice } from './aheadRest';
+import { restWards } from './pointWards';
+import { forgetTakenRests } from './restOffers';
 import { clearEffectConditions, ENDED_ROW_SELECT, type EndedRow } from './effectConditions';
 import { formulaValue } from '../utils/rules/effects/formula';
 import { tempHpStays, tempHpValue } from '../utils/rules/effects/tempHp';
@@ -1104,13 +1109,16 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
  * effects `until: short`, a long rest those too of `long` and `dawn`, the
  * characters' lasting changes that end with either (lastingChanges.ts), and
  * every one a concentration holds (a long rest ends concentration, as the
- * sheet's own rest does). Answers how many ended; the state is sent.
+ * sheet's own rest does). Answers how many ended; the state is sent. `part`: of a rest broken off in the night
+ * (services/nightWatch.ts) these minutes alone pass, and only its last part (`over`) ends what a rest ends. Any other time that passes wears such a night down.
  */
-export async function passTime(io: Server, campaignId: string, input: TimePass): Promise<number> {
-  const rest = 'rest' in input ? input.rest : null;
-  const minutes = rest
+export async function passTime(io: Server, campaignId: string, input: TimePass, part?: { minutes: number; over: boolean }): Promise<number> {
+  const rest = 'rest' in input && part?.over !== false ? input.rest : null;
+  const minutes = part ? part.minutes : rest
     ? restMinutes(tableRulesOf((await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } }))?.rules).restVariant, rest)
     : (input as { minutes: number }).minutes;
+  // A rest a sheet took before these minutes is no longer the one the DM passes next (services/restOffers.ts).
+  if (!rest) forgetTakenRests(campaignId);
   const withConditions: EndedRow[] = [];
   let breathless: ActiveEffect[] = [];
   let over: ActiveEffect[] = [];
@@ -1134,9 +1142,11 @@ export async function passTime(io: Server, campaignId: string, input: TimePass):
     breathless = await tx.activeEffect.findMany({ where: { ...inForce(campaignId), remainingRounds: { lte: 0 }, effect: { path: ['suffocating'], equals: true } } });
     let count = await endRows(tx, { ...inForce(campaignId), remainingRounds: { lte: 0 } }, withConditions);
     if (byRest.length) count += await endRows(tx, { ...inForce(campaignId), OR: byRest }, withConditions);
+    if (rest) await restWards(tx, campaignId, rest);
     return count;
   });
   ended += await passLasting(io, campaignId, { minutes, rest, byHand });
+  if (rest === 'long') await endAheadDice(campaignId, byHand);
   await sendEffectsState(io, campaignId);
   // No end hook: what it would put on (Haste's lethargy, until after the next turn) is over by the time passed.
   await clearEffectConditions(withConditions, { endHooks: false, spellOver: rest === 'long' });
@@ -1153,5 +1163,8 @@ export async function passTime(io: Server, campaignId: string, input: TimePass):
   await passWaking(io, campaignId, minutes);
   // The saves diseases and poisons ask for by the day or the long rest: said to the DM.
   await dueSaves(campaignId, { minutes, longRest: rest === 'long' });
+  // Another rest ends the night that waits, and the travel before it.
+  if (!part) await strainNight(campaignId, rest ? null : minutes);
+  if (rest) await clearPace(campaignId);
   return ended;
 }
