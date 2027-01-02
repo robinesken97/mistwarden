@@ -37,6 +37,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useTableSwitch } from '@/hooks/useTableSwitch';
 import { SIDEWAYS_QUERY } from '@/constants/layout';
 import Button from '@/components/ui/Button';
+import { cardMotion, useMotionRef } from '@/components/ui/slideAway';
 import { cn } from '@/utils/cn';
 import { dialogOpened, nextOpening } from '@/components/campaign/compact/sheetHistory';
 import { apiErrorMessage } from '@/utils/errors';
@@ -126,6 +127,8 @@ export default function PreparingBanner() {
     wasPreparing.current = isPreparing;
   }, [isPreparing, viewedName, tableName, tableWords]);
 
+  const banner = useMotionRef(cardMotion.above, floatingBanner);
+
   // The banner has no room for a message of its own.
   const { error: switchError, clearError } = tableSwitch;
   useEffect(() => {
@@ -139,7 +142,7 @@ export default function PreparingBanner() {
   if (travelMap) return (
     <>
       {live}
-      <div ref={floatingBanner} role="region" aria-label="On the way" data-table-card="" className={cn('flex items-center gap-x-4 pl-4 pr-2 py-2 text-sm text-ink', TABLE_CARD, 'absolute right-[max(0.5rem,env(safe-area-inset-right))] top-17 z-[31] max-w-[calc(100%-1rem)]')}>
+      <div ref={banner} role="region" aria-label="On the way" data-table-card="" className={cn('flex items-center gap-x-4 pl-4 pr-2 py-2 text-sm text-ink', TABLE_CARD, 'absolute right-[max(0.5rem,env(safe-area-inset-right))] top-17 z-[31] max-w-[calc(100%-1rem)]')}>
         <div className="min-w-0 space-y-1 leading-5 [overflow-wrap:anywhere]">
           <p>On the way through <b className="font-semibold">{travelMap.name}</b>.</p>
           {unseen > 0 && <p className="text-ink-muted">{unseen === 1 ? '1 creature is' : `${unseen} creatures are`} hidden. Select {unseen === 1 ? 'it' : 'them'} on the map, then press Reveal to Players.</p>}
@@ -181,7 +184,7 @@ export default function PreparingBanner() {
       <div
         role="region"
         aria-label="Preparing a scene"
-        ref={floatingBanner}
+        ref={banner}
         data-table-card=""
         style={{ left: coverLeft + 8 }}
         // 60 px tall on touch, 56 with a mouse: 8 + the buttons + 8, its 1 px border inside.

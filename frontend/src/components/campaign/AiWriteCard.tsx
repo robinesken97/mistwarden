@@ -11,7 +11,7 @@
 // again (after opening a note in Notes, say).
 // ============================================
 
-import { useState, type ReactNode, type Ref, type RefObject } from 'react';
+import { useRef, useState, type ReactNode, type Ref, type RefObject } from 'react';
 import { create } from 'zustand';
 import { WandSparkles, X, type LucideIcon } from 'lucide-react';
 import api from '@/services/api';
@@ -30,6 +30,7 @@ import { RowGroup } from '@/components/ui/Row';
 import TitleTile from '@/components/ui/TitleTile';
 import '@/styles/note-markdown.css';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
+import { useSlideAway } from '@/components/ui/slideAway';
 import { CAP } from './panelList';
 
 export type AiKind = 'npc' | 'read-aloud' | 'note';
@@ -79,6 +80,8 @@ export default function AiWriteCard({ open, onClose, campaignId, phone, root, bu
   const openNote = useOpenNote((s) => s.note);
   // A phone's sheet closes itself (Escape, its handle, Back).
   useDismiss(open && !phone, root, onClose, button);
+  const card = useRef<HTMLDivElement>(null);
+  const held = useSlideAway(card, open, 'translateY(-0.75rem)', '');
   const chosen = KINDS.find((k) => k.value === kind)!;
 
   const generate = async () => {
@@ -180,7 +183,7 @@ export default function AiWriteCard({ open, onClose, campaignId, phone, root, bu
     );
   }
   return (
-    <BarCard open={open} title="AI writing help" icon={WandSparkles} onClose={onClose} className="right-0 w-[25rem]">{body}</BarCard>
+    <BarCard ref={card} open={held} inert={!open} title="AI writing help" icon={WandSparkles} onClose={onClose} className="right-0 w-[25rem]">{body}</BarCard>
   );
 }
 

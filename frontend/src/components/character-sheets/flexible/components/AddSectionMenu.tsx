@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { SectionTemplate } from '../../../../types/flexible-character-sheet';
 import { getCommonTemplates, getBlankTemplates } from '../utils/section-templates';
+import { menuMotion, useMotionRef } from '@/components/ui/slideAway';
 
 interface AddSectionMenuProps {
   onSelect: (template: SectionTemplate) => void;
@@ -37,6 +38,7 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
 
 export const AddSectionMenu: React.FC<AddSectionMenuProps> = ({ onSelect, onClose }) => {
   const menuRef = useRef<HTMLDivElement>(null);
+  const moved = useMotionRef(menuMotion, menuRef);
 
   // Close menu when clicking outside
   useEffect(() => {
@@ -77,7 +79,7 @@ export const AddSectionMenu: React.FC<AddSectionMenuProps> = ({ onSelect, onClos
 
   return (
     <div
-      ref={menuRef}
+      ref={moved}
       className="absolute z-50 mt-2 w-full max-w-md bg-paper border border-float-edge rounded-lg shadow-lg max-h-96 overflow-y-auto"
     >
       <div className="p-2">

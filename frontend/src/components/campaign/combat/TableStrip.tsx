@@ -11,6 +11,7 @@ import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
 import { PromptHead, type PromptAction } from '@/components/ui/PromptCard';
 import { RowText } from '@/components/ui/Row';
+import { cardMotion, useMotionRef } from '@/components/ui/slideAway';
 import { TABLE_CARD } from '@/constants/layout';
 import { isPhoneLayout, useTableLayout } from '@/contexts/LayoutContext';
 import { useTableChrome } from '@/stores/tableChromeStore';
@@ -51,6 +52,7 @@ export default function TableStrip({ title, icon, lead, shorter = false, said, n
   // A phone's open panel would cut it: then it is the one line its card is too.
   const folded = useTableChrome((st) => st.sheetUp) && phone;
   const self = useRef<HTMLElement>(null);
+  const moved = useMotionRef(cardMotion.above, self);
   // Three lines at most, the lead's with them: names that wrap are counted, then words that do not fit give way to shorter ones. Measured anew for other words or another width.
   const [room, setRoom] = useState(0);
   const key = [room, cover.left, cover.right, rail, phone, said, notes[0]].join('|');
@@ -78,7 +80,7 @@ export default function TableStrip({ title, icon, lead, shorter = false, said, n
   const crowded = phone && actions.length > 2;
   const button = cn('min-h-10 pointer-coarse:min-h-11 py-0! rounded-xl! text-sm', crowded ? 'px-2!' : 'px-4!');
   return (
-    <section ref={self} data-table-card="" aria-label={title} style={{ top: cover.top + above + 8, left: cover.left + 8, right: cover.right + rail + (rail ? 16 : 8) }}
+    <section ref={moved} data-table-card="" aria-label={title} style={{ top: cover.top + above + 8, left: cover.left + 8, right: cover.right + rail + (rail ? 16 : 8) }}
       className={cn(TABLE_CARD, 'absolute z-[31] mx-auto p-4 text-pretty', !folded && 'flex w-fit flex-wrap items-center gap-4')}>
       {folded ? <PromptHead icon={icon} title={title} lead={lead(false)} name={title} folded onOpen={onOpen} /> : <>
         <div className="min-w-0 flex-1">
