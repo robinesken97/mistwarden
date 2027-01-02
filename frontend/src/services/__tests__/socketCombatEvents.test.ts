@@ -106,6 +106,13 @@ describe('the combat event methods', () => {
     ]);
   });
 
+
+  it('sends combat.undo as the fixture has it', async () => {
+    await client.undoCombatEvent('event-1');
+    await client.undoCombatEvent('event-1', { targetTokenId: 'orc', changedToo: true });
+    await client.undoCombatEvent('event-1', { again: true });
+    expect(current().asked).toEqual(payloads['combat.undo'].map((data) => ({ event: 'combat.undo', data })));
+  });
   it('sends an event card\'s pick with reaction.resolve, and nothing more for a plain answer', async () => {
     await client.resolveReaction('card-1', 'use', { option: 'shield', slotLevel: 1 });
     await client.resolveReaction('card-1', 'skip');
