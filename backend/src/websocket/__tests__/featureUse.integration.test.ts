@@ -12,7 +12,7 @@ import { prisma } from '../../config/database';
 import { cleanupUsers, createTestUser } from '../../__tests__/helpers/db';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { getBlankCharacterTemplate } from '../../validators/game-systems';
-import { toJson } from '../../utils/prisma-json';
+import { readTokens, toJson } from '../../utils/prisma-json';
 import { effectSchema } from '../../validators/effects';
 import type { Effect, Modifier } from '../../utils/rules/effects/model';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
@@ -81,6 +81,8 @@ beforeAll(async () => {
   await prisma.campaignMembership.createMany({ data: [{ userId: gmId, campaignId, role: 'GM', characterIds: [] }, { userId: playerId, campaignId, role: 'PLAYER', characterIds: [heroId] }, { userId: otherId, campaignId, role: 'PLAYER', characterIds: [allyId] }] });
   mapId = (await prisma.map.create({ data: { campaignId, name: 'Yard', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 30, height: 10, gridSize: 50, fogEnabled: false, annotations: [], tokens: [] } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+  const spell = (title: string, level: number) => ({ campaignId, name: title, level, school: 'Evocation', classes: ['Wizard'], castingTime: '1 action', range: '60 feet', source: 'custom' });
+  await prisma.spellTemplate.createMany({ data: [spell('Test Spark', 0), spell('Test Gleam', 1)] });
   server = await createWsTestServer();
   gm = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
   player = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
@@ -113,6 +115,7 @@ afterAll(async () => {
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
   await prisma.map.deleteMany({ where: { campaignId } });
   await prisma.character.deleteMany({ where: { campaignId } });
+  await prisma.spellTemplate.deleteMany({ where: { campaignId } });
   await prisma.campaign.delete({ where: { id: campaignId } });
   await cleanupUsers([gmId, playerId, otherId]);
 });
@@ -326,5 +329,98 @@ describe('an ally attacks or moves at once', () => {
     await automation({});
     expect(await order()).toMatchObject({ ok: true });
     expect(offers.other).toHaveLength(0);
+  });
+});
+
+describe('a ward with hit points of its own', () => {
+  const name = 'Test Aegis';
+  const aegis = (absorb: Extra = {}, features: unknown[] = []) => store([feature(name, [{ kind: 'heal', to: 'one', feet: 30, gives: { modifiers: [{ kind: 'absorb', points: { ability: 'int', min: 1 }, ...absorb }], duration: { until: 'long' }, single: true } } as Modifier], uses(3)), ...features]);
+  const ward = (target: Extra, socket = player) => call(socket, 'feature.heal', { requestId: randomUUID(), characterId: heroId, featureIndex: 0, featureName: name, targets: [target] });
+  const hit = (tokenId: string, amount: number) => call(gm, 'token.damage', { mapId, tokenId, parts: [{ amount, type: 'fire' }] });
+  const hurt = (characterId: string, amount: number) => call(gm, 'character.hp.update', { characterId, delta: -amount });
+  const tokenHp = async (id: string) => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === id)?.hp?.current;
+  const left = async () => (await rows()).map((r) => (r.effect as unknown as Effect).absorbed ?? 0);
+  const friend = foe('friend', 4, { disposition: 'friendly' });
+
+  it('takes the damage of another creature first, and is gone with its last point', async () => {
+    await aegis();
+    await place(friend);
+    expect(await ward({ tokenId: 'friend' })).toMatchObject({ ok: true });
+    expect((await rows())[0].effect).toMatchObject({ modifiers: [{ kind: 'absorb', points: 3 }] });
+    await hit('friend', 2);
+    expect([await tokenHp('friend'), await left()]).toEqual([30, [2]]);
+    await hit('friend', 5);
+    expect([await tokenHp('friend'), await rows()]).toEqual([26, []]);
+  });
+
+  it('does the same for a character, before its temporary hit points, and leaves other creatures alone', async () => {
+    await aegis();
+    await prisma.character.update({ where: { id: allyId }, data: { data: toJson(sheet('Oda', [], { hp: { current: 20, maximum: 40, temporary: 4 } })) } });
+    await ward({ characterId: allyId });
+    await hit('orc', 2);
+    expect([await tokenHp('orc'), await left()]).toEqual([28, [0]]);
+    await hurt(allyId, 5);
+    expect([(await read(allyId)).hp, await rows()]).toMatchObject([{ current: 20, temporary: 2 }, []]);
+  });
+
+  it('takes nothing where effects are kept by hand', async () => {
+    await aegis();
+    await place(friend);
+    await ward({ tokenId: 'friend' });
+    await automation({ effects: 'manual' });
+    await hit('friend', 2);
+    expect([await tokenHp('friend'), await left()]).toEqual([28, [0]]);
+  });
+
+  it('stays at 0 points and is refilled by the spells its rule names, no others, never above its points', async () => {
+    const refill = feature('Test Mending', [], {}, { trigger: { on: 'castSpell', spell: { least: 1 }, action: { refill: name, perSpellLevel: 2 } } });
+    await aegis({ stays: true }, [refill]);
+    await place(friend);
+    await ward({ tokenId: 'friend' });
+    await hit('friend', 4);
+    expect([await tokenHp('friend'), await left()]).toEqual([29, [3]]);
+    const cast = (slotLevel: number, spell: string) => call(player, 'combat.request', { kind: 'cast', mapId, actorTokenId: 'hero', targetTokenIds: [], spell: { name: spell, ...(slotLevel > 0 && { slotLevel }) } });
+    await cast(0, 'Test Spark');
+    await cast(1, 'Test Gleam');
+    await eventually(left, ([n]) => n === 1);
+    await cast(1, 'Test Gleam');
+    await eventually(left, ([n]) => n === 0);
+  });
+
+  it('refills the pool of a feature that is its holder\'s own ward', async () => {
+    await store([feature('Test Shell', [{ kind: 'absorb' }], pool(6, 5)), feature('Test Mending', [], uses(1), { trigger: { on: 'used', used: 'Test Rest', action: { refill: 'Test Shell', amount: 4 } } }), feature('Test Rest', [{ kind: 'chosenCost', most: 1, does: { tempHp: 1 }, each: { amount: 1 } } as Modifier], uses(2))]);
+    await use({ do: 'spend', points: 1 }, 'Test Rest', 2);
+    await eventually(() => spentOf(0), (n) => n === 1);
+  });
+
+  it('comes back with the rest it names, and not with a shorter one', async () => {
+    await aegis({ stays: true, refills: 'long' });
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await place(friend);
+    await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'friend', effect: toJson({ name, source: { kind: 'feature', name }, modifiers: [{ kind: 'absorb', points: 3, stays: true, refills: 'long' }], absorbed: 3 }) } });
+    await call(gm, 'time.pass', { rest: 'short' });
+    expect(await left()).toEqual([3]);
+    await call(gm, 'time.pass', { rest: 'long' });
+    await eventually(left, ([n]) => n === 0);
+  });
+
+  it('counts two hits at once one after the other', async () => {
+    await aegis({ stays: true });
+    await place(friend);
+    await ward({ tokenId: 'friend' });
+    await Promise.all([hit('friend', 2), hit('friend', 2)]);
+    expect([await tokenHp('friend'), await left()]).toEqual([29, [3]]);
+  });
+
+  it('tells its points to who plays the creature or gave it, and to the DM, and to no other player', async () => {
+    await aegis({ stays: true });
+    await place(friend);
+    await ward({ tokenId: 'friend' });
+    sent.other.length = 0;
+    sent.player.length = 0;
+    await hit('friend', 2);
+    await eventually(() => sent.player, (all) => all.some((s) => s.includes('effects.state') && s.includes('"absorbed":2')));
+    await eventually(() => sent.other, (all) => all.some((s) => s.includes('effects.state')));
+    expect(sent.other.some((s) => s.includes('absorbed') || s.includes('"points"'))).toBe(false);
   });
 });

@@ -148,8 +148,12 @@ export type TempHitPointModifier =
    * `stays`: only without `on`: the points outlast the effect that gave them.
    */
   | { kind: 'tempHp'; amount?: Formula; dice?: DiceFormula; on?: FeatureTempHpOn; when?: StateTag[]; stays?: true }
-  /** The feature's own `pool` takes damage first, before temporary hit points and hit points (Arcane Ward); the pool's maximum, spending and recharge are the feature's. */
-  | { kind: 'absorb' };
+  /**
+   * The feature's own `pool` takes damage first, before temporary hit points and hit points (Arcane Ward); the pool's maximum, spending and recharge are the feature's.
+   * With `points`, of an effect put on a creature: a ward of that many, worked out on its source's sheet as it is put on (services/pointWards.ts). It is over
+   * with its last point, or with `stays` waits at 0 for its refill: a trigger's `refill`, or the rest `refills` names.
+   */
+  | { kind: 'absorb'; points?: Formula; stays?: true; refills?: 'short' | 'long' };
 export const TEMP_HP_KINDS: ReadonlyArray<TempHitPointModifier['kind']> = ['tempHp', 'absorb'];
 /** When a feature's own temporary hit points come (featureTempHp.ts). */
 export const FEATURE_TEMP_HP_ON = ['rest', 'longRest', 'rageStart', 'turnStart', 'reckless'] as const;
@@ -991,7 +995,8 @@ export interface Trigger {
    * `push`: the creature is pushed that many feet straight away from the holder (services/forcedMove.ts). `healDealt`, of a hit alone: the holder
    * regains what the hit dealt a creature, or half of it, after its defenses, and nothing for an object; with `type` only what it dealt of that damage type.
    */
-  action: HookAction | { damage: Formula | DiceFormula; type?: undefined } | { modifiers: Modifier[] } | { push: number } | { healDealt: 'all' | 'half'; type?: DamageType };
+  /** `refill`: the ward of that feature regains so many points, or with `perSpellLevel` so many for each level of the spell just cast. */
+  action: HookAction | { refill: string; amount?: Formula; perSpellLevel?: number } | { damage: Formula | DiceFormula; type?: undefined } | { modifiers: Modifier[] } | { push: number } | { healDealt: 'all' | 'half'; type?: DamageType };
   when?: StateTag[];
   save?: { ability: AbilityKey; dc: Formula | 'sourceSpellDC'; half?: true };
   duration?: EffectDuration;
@@ -1103,6 +1108,8 @@ export interface Effect {
   userTempHp?: number;
   /** Instances only, set by the server alone and sent to the DM only: the conditions it gives that a `conditionImmunity` with `suspends` holds back for now, out of `modifiers` meanwhile. */
   suspended?: Array<Extract<Modifier, { kind: 'condition' }>>;
+  /** Instances only, set by the server alone: what an `absorb` with `points` has taken. Sent with its points to who plays the creature or gave it, and to the DM. */
+  absorbed?: number;
   /** Instances only, set by the server alone and never sent: the footprint each token of the creature had before effects changed its size, and the one they gave it (services/effectSize.ts). */
   sized?: Array<{ tokenId: string; was: { width: number; height: number }; set: { width: number; height: number } }>;
   /** Definitions: the state this feature can switch on (states.ts stateEffect). */
@@ -1129,6 +1136,15 @@ export interface SpellUpcast {
   amount?: number;
   rounds?: Array<{ from: number; rounds: number }>;
 }
+
+/** An effect's ward with points of its own (`absorb`), or undefined. */
+export const pointWard = (effect: Pick<Effect, 'modifiers' | 'off'> | undefined): (Extract<Modifier, { kind: 'absorb' }> & { points: Formula }) | undefined =>
+  (effect?.off ? undefined : effect?.modifiers.find((m): m is Extract<Modifier, { kind: 'absorb' }> & { points: Formula } => m.kind === 'absorb' && m.points !== undefined));
+/** What is left of it; the server writes its points as a number. */
+export const pointsLeft = (effect: Pick<Effect, 'modifiers' | 'off' | 'absorbed'>): number => {
+  const points = pointWard(effect)?.points;
+  return typeof points === 'number' ? Math.max(0, points - (effect.absorbed ?? 0)) : 0;
+};
 
 export const EFFECTS_PER_SOURCE_MAX = 10;
 export const MODIFIERS_PER_EFFECT_MAX = 20;

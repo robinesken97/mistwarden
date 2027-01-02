@@ -70,6 +70,8 @@ export interface PlannedFollowUp {
   lasting?: PlannedLasting;
   /** Hit points it gives the attacker, `temp`orary ones or healing: a number or dice, or what the hit dealt (model.ts Trigger `healDealt`). */
   gains?: { expression: string; temp?: true } | { dealt: 'all' | 'half'; type?: DamageType };
+  /** The ward of this feature of the holder's regains so many points (model.ts Trigger `refill`). */
+  refill?: { ward: string; points: number };
   /** The condition a save failed by 5 or more adds to `effect`. */
   failedBy5?: EffectCondition;
   /** It is a coat on the weapon whose hits are counted (services/weaponStates.ts takeCoats). */
@@ -300,6 +302,10 @@ export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unk
     if ('healDealt' in a) {
       const plan = { ...base, ...save, gains: { dealt: a.healDealt, ...(a.type && { type: a.type }) } };
       return { ...plan, does: wordsOf(plan), notes: [] };
+    }
+    if ('refill' in a) {
+      const points = Math.max(0, formulaValue(a.amount ?? 0, sheet));
+      return { ...base, refill: { ward: a.refill, points }, does: cut(`refills ${a.refill} by ${points}`), notes: [] };
     }
     if ('heal' in a || 'tempHp' in a) {
       const plan = { ...base, ...save, gains: 'heal' in a ? { expression: diceText(a.heal, sheet) } : { expression: diceText(a.tempHp, sheet), temp: true as const } };

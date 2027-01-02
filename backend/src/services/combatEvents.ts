@@ -2559,7 +2559,7 @@ async function dealDamage(io: Server, campaignId: string, event: CombatEvent, in
     if (keptBy) t.byTraits = [...(t.byTraits ?? []), keptBy];
     if (!rule) return;
     // shortcut: a knock-out is known only from a `down` already proposed; a blow that becomes a drop only while it waits reads `killed`.
-    const zero = keptBy ? null : outright ? 'killed' : zeroOf(before, amount, rule, t.consequences?.some((c) => c.kind === 'down') === true);
+    const zero = keptBy ? null : outright ? 'killed' : zeroOf(before, amount - warded, rule, t.consequences?.some((c) => c.kind === 'down') === true);
     // A creature just killed takes no condition: what was proposed while it was well is dropped.
     const rest: CombatConsequence[] = (t.consequences ?? []).filter((c) => !isZero(c) && !(zero === 'killed' && putsOn(c)));
     if (zero) rest.unshift({ kind: zero, status: 'applied' });
@@ -2577,7 +2577,7 @@ async function dealDamage(io: Server, campaignId: string, event: CombatEvent, in
     // The parts before the defenses: damageToken acts them itself.
     const parts = (damage.parts ?? []).filter((p) => !wasSpared(event, p)).map((p) => ({ amount: p.from, type: p.type ?? null }));
     const ofHit = event.against?.kind === 'ac' && event.actor && token ? await wardedByMark(campaignId, tokens, event.actor.tokenId, token) : [];
-    await damageToken(io, campaignId, { ofHit, mapId: creature.mapId, tokenId: creature.tokenId, parts, traits: event.damage?.traits ?? spellTraits(!!event.spell), attacker: await attackerOf(campaignId, event, tokens), attackerCharacterId: credited, critical: target.critical === true, knockOut: target.consequences?.some((c) => c.kind === 'down') === true }, undefined, (tx, amount, keptBy) => dealt(tx, amount, amount, keptBy));
+    await damageToken(io, campaignId, { ofHit, mapId: creature.mapId, tokenId: creature.tokenId, parts, traits: event.damage?.traits ?? spellTraits(!!event.spell), attacker: await attackerOf(campaignId, event, tokens), attackerCharacterId: credited, critical: target.critical === true, knockOut: target.consequences?.some((c) => c.kind === 'down') === true }, undefined, (tx, amount, keptBy, warded) => dealt(tx, amount, amount, keptBy, false, warded));
   }
   if (target.oil) await sendEffectsState(io, campaignId);
 }

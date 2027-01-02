@@ -66,6 +66,7 @@ import type { TypedRoll } from '../validators/typedRoll';
 import { typedExpression, typedWords } from './typedRolls';
 import { spendRefusal } from '../utils/featureSpend';
 import { keptD20 } from '../utils/rules/combatResolve';
+import { restWards } from './pointWards';
 import { clearEffectConditions, ENDED_ROW_SELECT, type EndedRow } from './effectConditions';
 import { formulaValue } from '../utils/rules/effects/formula';
 import { tempHpStays, tempHpValue } from '../utils/rules/effects/tempHp';
@@ -1134,6 +1135,7 @@ export async function passTime(io: Server, campaignId: string, input: TimePass):
     breathless = await tx.activeEffect.findMany({ where: { ...inForce(campaignId), remainingRounds: { lte: 0 }, effect: { path: ['suffocating'], equals: true } } });
     let count = await endRows(tx, { ...inForce(campaignId), remainingRounds: { lte: 0 } }, withConditions);
     if (byRest.length) count += await endRows(tx, { ...inForce(campaignId), OR: byRest }, withConditions);
+    if (rest) await restWards(tx, campaignId, rest);
     return count;
   });
   ended += await passLasting(io, campaignId, { minutes, rest, byHand });

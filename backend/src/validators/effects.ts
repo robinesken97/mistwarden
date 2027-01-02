@@ -287,7 +287,9 @@ const modifierUnion = z.discriminatedUnion('kind', [
     .refine((m) => m.amount !== undefined || m.dice !== undefined, { message: 'Temporary hit points are an amount, dice, or both' })
     // Given as an effect is put on, they are given once: no state is asked then.
     .refine((m) => !m.when || m.on !== undefined, { path: ['when'], message: 'Only temporary hit points given on a rest, a rage or a turn (on) can wait for a state' }),
-  z.object({ kind: z.literal('absorb') }).strict(),
+  z.object({ kind: z.literal('absorb'), points: formulaSchema.optional(), stays: z.literal(true).optional(), refills: z.enum(['short', 'long']).optional() }).strict()
+    .refine((m) => m.points !== undefined || (!m.stays && !m.refills), { path: ['points'], message: 'A feature\'s own pool has its own recharge' })
+    .refine((m) => !m.refills || !!m.stays, { path: ['refills'], message: 'What is over with its last point is not refilled' }),
   // A feature's attack (effects/attacks.ts FeatureAttack): its die's sides may follow a class table, so both are formulas.
   z.object({
     kind: z.literal('attack'),
@@ -619,7 +621,8 @@ const trigger = z.object({
   foe: z.literal(true).optional(),
   runUp: whole(5, 120).optional(),
   second: whole(5, 60).optional(),
-  action: z.union([hookAction, z.object({ damage: z.union([formulaSchema, diceFormula]) }).strict(), z.object({ modifiers: z.array(modifierSchema).max(MODIFIERS_PER_EFFECT_MAX) }).strict(), z.object({ push: whole(5, 100) }).strict(), z.object({ healDealt: z.enum(['all', 'half']), type: damageType.optional() }).strict()]),
+  action: z.union([hookAction, z.object({ damage: z.union([formulaSchema, diceFormula]) }).strict(), z.object({ modifiers: z.array(modifierSchema).max(MODIFIERS_PER_EFFECT_MAX) }).strict(), z.object({ push: whole(5, 100) }).strict(), z.object({ healDealt: z.enum(['all', 'half']), type: damageType.optional() }).strict(),
+    z.object({ refill: shortText.trim().min(1).max(100), amount: formulaSchema.optional(), perSpellLevel: whole(1, 10).optional() }).strict()]),
   when: stateWhen,
   save: z.object({ ability: abilityKey, dc: z.union([formulaSchema, z.literal('sourceSpellDC')]), half: z.literal(true).optional() }).strict().optional(),
   duration: duration.optional(),
@@ -647,6 +650,7 @@ const trigger = z.object({
   coats: z.object({ minutes: whole(1, 1440).optional(), pieces: whole(1, 20) }).strict().optional(),
   uses: whole(1, 20).optional(),
 }).refine((t) => !(t.critical || t.dealing || t.oncePerTurn || t.ownTurn || t.firstRound) || isMoment(t.on) || !('damage' in t.action) || !!t.save || !!t.cost, { error: 'critical, dealing, oncePerTurn, ownTurn and firstRound do not go with damage of the attack\'s own' })
+  .refine((t) => !('refill' in t.action) || (isMoment(t.on) && !t.foesWithin && !t.save && (t.action.amount === undefined) !== (t.action.perSpellLevel === undefined) && (!t.action.perSpellLevel || t.on === 'castSpell')), { path: ['action'], error: 'A ward is refilled at a moment, by a number, or after a cast by the level of its spell' })
   .refine((t) => !('healDealt' in t.action) || t.on === 'hit', { path: ['action'], error: 'Only a hit deals damage to heal by' })
   .refine((t) => !t.die || ('damage' in t.action && typeof t.action.damage === 'object' && 'sides' in t.action.damage), { path: ['die'], error: 'die goes with damage dice' })
   .refine((t) => !t.also || ('damage' in t.action && !!t.save), { path: ['also'], error: 'also goes with damage behind a save' })

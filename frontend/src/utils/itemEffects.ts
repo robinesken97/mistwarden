@@ -391,6 +391,7 @@ export function modifierTitle(m: Modifier): string | null {
       const more = [m.each.dice && `${m.each.dice} more ${m.each.dice === 1 ? 'die' : 'dice'}`, m.each.amount && `${m.each.amount} more`, m.each.rounds && `${m.each.rounds} more ${m.each.rounds === 1 ? 'round' : 'rounds'}`].filter(Boolean).join(' and ');
       return does && `${does}, ${more} for each ${m.per ? `${m.per} points` : 'point'} more`;
     }
+    case 'absorb': return m.points === undefined ? 'Takes damage before you do' : `A ward that takes ${formulaText(m.points) ?? 'some'} damage first`;
     case 'allyActs': return `An ally may ${m.does.map((d) => (d === 'attack' ? 'attack' : `move${m.half ? ' half its speed' : ''}`)).join(' or ')} at once`;
     case 'teleport': return m.who === 'other' ? `Teleport a willing creature ${m.feet} ft` : `Teleport ${m.feet} ft${m.who === 'swap' ? ' or swap places' : ''}`;
     default: return null;
@@ -514,6 +515,7 @@ export function modifierLine(m: Modifier): string {
     m.kind === 'grantMore' && `for who gets your ${m.of} die`,
     m.kind === 'turn' && m.hook.do === 'heal' && `as your turn starts${m.hook.atMostHalf ? ', with half of your hit points or fewer' : ''}`,
     m.kind === 'spellMod' && m.mod.do === 'range' && 'if it is higher',
+    m.kind === 'absorb' && m.stays && `waits at 0 for its refill${m.refills ? ` or a ${m.refills} rest` : ''}`,
     ...(m.kind === 'reaction' ? reactionLine(m.reaction) : []),
   ].filter(Boolean).join(', ');
 }
@@ -530,6 +532,7 @@ function spellWords({ least, most, schools, list }: SpellMatch): string {
 export function triggerTitle(t: Trigger): string | null {
   const a = t.action;
   const does = 'heal' in a ? `Regain ${amountOf(a.heal)} hit points` : 'tempHp' in a ? `${amountOf(a.tempHp)} temporary hit points` : 'damage' in a ? `${capital(amountOf(a.damage))} ${a.type ? `${a.type} ` : ''}damage`
+    : 'refill' in a ? `${a.refill} regains ${a.perSpellLevel ? `${a.perSpellLevel} points for each level of the spell` : `${amountOf(a.amount ?? 0)} points`}`
     : 'push' in a ? `Pushed ${a.push} ft` : 'prompt' in a ? a.prompt
       : 'modifiers' in a ? a.modifiers.map((m) => (m.kind === 'condition' ? capital(m.condition) : modifierTitle(m))).filter(Boolean).join(', ') || null : null;
   return does && t.save ? `${SHORT(t.save.ability)} save or ${low(does)}` : does;

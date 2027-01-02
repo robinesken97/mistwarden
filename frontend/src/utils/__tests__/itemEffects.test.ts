@@ -101,6 +101,8 @@ describe('in words', () => {
     [{ kind: 'chosenCost', from: 'Test Pool', most: 3, to: 'one', feet: 30, does: { damage: { count: 1, sides: 6 }, type: 'fire' }, save: { ability: 'dex', dc: 13 }, each: { dice: 1 }, action: 'action' }, 'DEX save or 1d6 fire damage, 1 more die for each point more', 'Action, for 1 to 3 of Test Pool, one creature within 30 ft'],
     [{ kind: 'chosenCost', most: 4, least: 2, per: 2, does: { tempHp: 5 }, each: { amount: 5 } }, '5 temporary hit points, 5 more for each 2 points more', 'No action, for 2 to 4 of its own points or uses'],
     [{ kind: 'allyActs', does: ['attack', 'move'], feet: 30, reaction: true, half: true, safe: true, action: 'bonus' }, 'An ally may attack or move half its speed at once', 'Bonus action, within 30 ft, with its reaction, without opportunity attacks'],
+    [{ kind: 'absorb', points: 8, stays: true, refills: 'long' }, 'A ward that takes 8 damage first', 'While in use, waits at 0 for its refill or a long rest'],
+    [{ kind: 'absorb' }, 'Takes damage before you do', 'While in use'],
   ])('%j', (m, title, line) => { expect([modifierTitle(m), modifierLine(m)]).toEqual([title, line]); });
 
   it.each<[Trigger, string, string, string]>([
@@ -113,6 +115,7 @@ describe('in words', () => {
     [{ on: 'passes', action: { damage: 3, type: 'slashing' } }, '3 slashing damage', 'When you move by a foe within 5 ft on your turn', 'helps'],
     [{ on: 'hit', second: 5, action: { damage: { count: 1, sides: 4 }, type: 'lightning' } }, '1d4 lightning damage', 'When you hit, also on another foe within 5 ft of it', 'helps'],
     [{ on: 'hit', second: 5, uses: 1, save: { ability: 'con', dc: 11 }, action: { damage: { count: 1, sides: 4 }, type: 'poison' } }, 'CON save or 1d4 poison damage', 'A poison is gone from the weapon with the hit that delivers it, so it reaches no second creature', 'helps'],
+    [{ on: 'castSpell', spell: { least: 1, schools: ['abjuration'] }, action: { refill: 'Test Aegis', perSpellLevel: 2 } }, 'Test Aegis regains 2 points for each level of the spell', 'After you cast a spell of level 1 or higher, of abjuration', 'helps'],
     [{ on: 'used', used: 'dodge', action: { tempHp: 3 } }, '3 temporary hit points', 'When you use Dodge', 'helps'],
     [{ on: 'castSpell', action: { damage: 2, type: 'necrotic' } }, '2 necrotic damage', 'After you cast a spell', 'harms'],
   ])('a trigger at a moment: %j', (trigger, title, line, ring) => {

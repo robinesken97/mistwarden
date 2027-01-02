@@ -52,6 +52,7 @@ import { gmRoller, rollForMember } from './dice';
 import { tellGms } from './falls';
 import { say } from './featureTurn';
 import { placedTokens } from './fogCover';
+import { refillWard } from './pointWards';
 import { endOffer, isDown, offerOpen, offerReaction, reactionTimeoutMs, type EventCardClose } from './reactions';
 import { sidesOf } from './sides';
 import type { TokenMovedEvent } from './tokenMoved';
@@ -287,6 +288,13 @@ async function triggersOf(campaignId: string, token: Token, on: MomentFacts['on'
   return { sheet, all: of(held), open: () => of(held.filter((h) => !h.hidden)) };
 }
 
+/** A refill by the level of the spell just cast, as the number it comes to. */
+function byLevel(sourced: SourcedTrigger, { spell }: MomentFacts): SourcedTrigger {
+  const { action } = sourced.trigger;
+  if (!('refill' in action) || !action.perSpellLevel) return sourced;
+  return { ...sourced, trigger: { ...sourced.trigger, action: { refill: action.refill, amount: action.perSpellLevel * (spell?.level ?? 0) } } };
+}
+
 async function readyAt(campaignId: string, { token }: MomentHolder, facts: MomentFacts, about: MomentAbout): Promise<Ready[]> {
   const { sheet, all: has, open: shown } = await triggersOf(campaignId, token, facts.on);
   const all = momentTriggers(has, facts);
@@ -294,7 +302,7 @@ async function readyAt(campaignId: string, { token }: MomentHolder, facts: Momen
   const open = momentTriggers(shown(), facts).map((t) => JSON.stringify(t));
   const fight = getState(campaignId);
   return all.flatMap((sourced) => {
-    const plan = planOf(sourced, sheet, !fight.active || fight.currentTokenId === token.id);
+    const plan = planOf(byLevel(sourced, facts), sheet, !fight.active || fight.currentTokenId === token.id);
     const { foesWithin, on } = sourced.trigger;
     const onto: Onto = foesWithin ? { feet: foesWithin } : on === 'passes' && !plan?.gains && about.creature ? { tokenId: about.creature.tokenId } : undefined;
     return plan ? [{ plan, onto, hidden: !open.includes(JSON.stringify(sourced)) }] : [];
@@ -446,6 +454,11 @@ async function act(io: Server, campaignId: string, holder: MomentHolder, plan: P
     return;
   }
   if (plan.save) return byHand();
+  if (plan.refill) {
+    const back = token.characterId ? await refillWard(io, campaignId, token.characterId, plan.refill.ward, plan.refill.points) : null;
+    // Whole already: nothing to tell of.
+    return back === null ? byHand() : back > 0 ? tell(io, campaignId, holder, plan, `refills ${plan.refill.ward} by ${back}`) : undefined;
+  }
   const gains = given(plan);
   if (gains) {
     const parts = await rolled(io, campaignId, holder, [{ expression: gains.expression, type: null }], gains.temp ? 'custom' : 'heal', plan.name);
