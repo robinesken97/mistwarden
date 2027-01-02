@@ -47,7 +47,7 @@ import { resendInitiativeState } from '../../services/initiative';
 import { actingTurn, getState, markDeathSaveRolled, unmarkDeathSaveRolled } from '../initiativeState';
 import { rollForMember } from '../../services/dice';
 import { dropProposal, holdRoll, keepRoll, propose, sendProposals, openProposals, takeProposal, type DeathSaveStep } from '../../services/deathSaveProposals';
-import { saveTaken, type PendingConcentrationSave } from '../../utils/concentrationSaves';
+import { openSave, saveTaken, type PendingConcentrationSave } from '../../utils/concentrationSaves';
 import { ABILITY_LABELS, abilityTermOf, conditionsOnRollsMode, fifthEditionSaveBreakdown, formatModifier, isInspirationDie, rollModeFor, ruledTerms, wearsAdamantine, type RollModeReason } from '../../utils/rules/fifthEdition';
 import { keptD20 } from '../../utils/rules/combatResolve';
 import { grantDie, grantRefusal, grantSpellDie } from '../../utils/featureSpend';
@@ -848,14 +848,14 @@ type ConcentrationSheet = { concentration?: { spell?: string; startedAt?: string
  * null when there is none (a second tab, or the sheet and the table, asked
  * first).
  */
-async function takeConcentrationSave(characterId: string, { back, of, keep }: { back?: PendingConcentrationSave; of?: ConcentrationSheet['concentration']; keep?: boolean | 'offer' } = {}): Promise<{ save: PendingConcentrationSave; spell: string; sheet: ConcentrationSheet } | null> {
+async function takeConcentrationSave(characterId: string, { back, of, keep, knows }: { back?: PendingConcentrationSave; of?: ConcentrationSheet['concentration']; keep?: boolean | 'offer'; knows?: (save: PendingConcentrationSave) => boolean } = {}): Promise<{ save: PendingConcentrationSave; spell: string; sheet: ConcentrationSheet } | null> {
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
     const fresh = await tx.character.findUnique({ where: { id: characterId }, select: { data: true } });
     const sheet = fresh?.data as ConcentrationSheet | undefined;
     const held = sheet?.concentration;
     if (!sheet || !held?.spell || (of && (held.spell !== of.spell || held.startedAt !== of.startedAt))) return null;
-    const taken = saveTaken(held, back, keep);
+    const taken = saveTaken(held, back, keep, knows);
     if (!taken) return null;
     const next = { ...sheet, concentration: taken.held };
     await tx.character.update({ where: { id: characterId }, data: { data: toJson(next) } });
@@ -1904,7 +1904,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       }
       const character = await characterToChange(socket, socket.campaignId, characterId, 'You do not have permission to change this character\'s concentration');
       if (!character || character.gameSystem !== 'FIFTH_EDITION') return;
-      if (!(await takeConcentrationSave(characterId, { keep: data.offer === true ? 'offer' : true }))) return;
+      if (!(await takeConcentrationSave(characterId, { keep: data.offer === true ? 'offer' : true, ...(socket.role !== 'GM' && { knows: openSave }) }))) return;
       const updated = await prisma.character.findUniqueOrThrow({ where: { id: characterId } });
       await emitCharacterUpdated(socket.campaignId, updated, { characterId, userId: socket.userId, tokensChanged: false });
     } catch (error) {

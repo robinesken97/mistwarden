@@ -274,6 +274,21 @@ describe('concentration.roll', () => {
       expect((await stored()).concentration).toEqual({ spell: 'Bane' });
     });
 
+    it('stays the DM\'s where its player puts a later save aside', async () => {
+      const secret = { dc: 40, damage: 80, total: null } as unknown as Owed;
+      await setSheet(sheet(30, [secret, { dc: 10, damage: 4 }]));
+      const owner = await connect('owner');
+      const changed = waitForEvent(owner, 'character.updated');
+      owner.emit('concentration.dismiss', { characterId });
+      await changed;
+      expect((await stored()).concentration?.pendingSaves).toEqual([secret]);
+      const gm = await connect('gm');
+      const ended = waitForEvent(gm, 'character.updated');
+      gm.emit('concentration.dismiss', { characterId, offer: true });
+      await ended;
+      expect((await stored()).concentration?.pendingSaves).toEqual([]);
+    });
+
     it('spends no use of a feature that would keep it, which its player would see: the DM is told', async () => {
       await prisma.featureMapping.create({ data: { kind: 'class', owner: '*', name: `held mind ${runId}`, source: 'custom', mapping: { uses: { max: 1, recharge: 'long' }, keepsConcentration: {} } as never } });
       try {

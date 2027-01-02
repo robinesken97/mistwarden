@@ -3618,6 +3618,8 @@ describe('a secret door beside a plain wall', () => {
   let shut = {} as Record<Who, Array<[string, unknown]>>;
   /** What everyone hears while this runs, the barrier's own roll aside. */
   const during = async (run: () => Promise<unknown> | unknown) => {
+    // The report of the door goes beside the move and once alone: one that came after the last stretch was read counts too.
+    if (all.gm) all.gm.push(...heard.gm.filter((h) => h[0] === 'door.noticed' && !all.gm.includes(h)));
     for (const who of WHO) heard[who] = [];
     await run();
     await barrier();

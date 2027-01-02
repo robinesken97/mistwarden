@@ -130,12 +130,13 @@ export function withoutConcentration<T>(sheet: T): T {
 /**
  * A concentration with its oldest save owed taken off, or `back` put in front again; null where there is none. A failed
  * one offered (`total`) is never rolled again; `keep` (the dismiss) answers it before any owed one. `'offer'`: the answer
- * was to an offer, so it takes no owed save (a second answer at once finds nothing).
+ * was to an offer, so it takes no owed save (a second answer at once finds nothing). `knows`: the offers whoever answers was
+ * sent; another is no answer's to take.
  */
-export function saveTaken<C extends { pendingSaves?: PendingConcentrationSave[] }>(held: C, back?: PendingConcentrationSave, keep: boolean | 'offer' = false): { save: PendingConcentrationSave; held: C } | null {
+export function saveTaken<C extends { pendingSaves?: PendingConcentrationSave[] }>(held: C, back?: PendingConcentrationSave, keep: boolean | 'offer' = false, knows: (save: PendingConcentrationSave) => boolean = () => true): { save: PendingConcentrationSave; held: C } | null {
   const saves = held.pendingSaves ?? [];
   if (back) return { save: back, held: { ...held, pendingSaves: [back, ...saves] } };
-  const offered = keep ? saves.findIndex((s) => s.total !== undefined) : -1;
+  const offered = keep ? saves.findIndex((s) => s.total !== undefined && knows(s)) : -1;
   const at = offered >= 0 || keep === 'offer' ? offered : saves.findIndex((s) => s.total === undefined);
   return at < 0 ? null : { save: saves[at], held: { ...held, pendingSaves: saves.filter((_, i) => i !== at) } };
 }
