@@ -20,6 +20,7 @@
  */
 
 // Evaluated at call time only: effects/ reads helpers from this module in turn.
+import { plainRow } from './effects/antimagic';
 import { acFloor, baseCandidates, modifiedStat, speedFactor, grantedProficiencyTerms, sheetModifiers, sheetRollReasons, statTerms, type SourcedModifier } from './effects/evaluate';
 import { formulaValue, readFormula } from './effects/formula';
 import { baseFeatureName, srdMappingByName } from './effects/srdFeatures';
@@ -1433,11 +1434,11 @@ export function armorOfRow(row: Record<string, unknown>): WornArmor | null {
 }
 
 /** The armor rows in use: equipped, and attuned where the item asks for it. */
-function wornArmor(data: unknown): WornArmor[] {
+function wornArmor(data: unknown, plain = false): WornArmor[] {
   const inventory = recOf(data).inventory;
   if (!Array.isArray(inventory)) return [];
   return inventory.flatMap((raw) => {
-    const row = recOf(raw);
+    const row = plain ? plainRow(raw) : recOf(raw);
     const worn = row.equipped && !(row.requiresAttunement && !row.attuned) ? armorOfRow(row) : null;
     return worn ? [worn] : [];
   });
@@ -1911,7 +1912,8 @@ const withoutBonus = (name: string): string => itemDisplayName(name).replace(/,?
  * fighting style.
  */
 export function fifthEditionArmorClassBreakdown(data: unknown, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown {
-  const worn = wornArmor(data);
+  // Where no magic works, magic armor is the plain one (effects/antimagic.ts).
+  const worn = wornArmor(data, mods.some(({ modifier: m }) => m.kind === 'knack' && m.does === 'noMagic'));
   const body = bestWorn(worn, 'body');
   const shield = bestWorn(worn, 'shield');
   const dex = sheetAbilityModifier(data, 'dexterity');

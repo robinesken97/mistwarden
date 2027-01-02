@@ -15,7 +15,7 @@
  * Painted squares (difficult terrain) follow the same way: remapCells.
  */
 
-import { squareOrigin, type GridFrame } from './tokenCentre';
+import { cellAt, cellCentre, cellOnMap, isHexGrid, squareOrigin, type GridFrame } from './tokenCentre';
 import type { FogState } from '../types/walls';
 
 type FogFrame = Pick<GridFrame, 'width' | 'height' | 'gridSize' | 'gridOffsetX' | 'gridOffsetY'>;
@@ -54,11 +54,25 @@ export function remapFog(stored: unknown, from: FogFrame, to: FogFrame, kx: numb
 }
 
 /**
- * Painted squares of a square grid, counted from the bottom as token positions are, for the grid `to`: each new square
+ * Painted squares (hexes), counted from the bottom as token positions are, for the grid `to`: each new square
  * is painted where the old one under its centre was. Unlike fog, ground the old frame did not cover stays bare.
  */
-export function remapCells(cells: readonly { x: number; y: number }[], from: FogFrame, to: FogFrame, kx: number, ky: number): Array<{ x: number; y: number }> {
+export function remapCells(cells: readonly { x: number; y: number }[], from: GridFrame, to: GridFrame, kx: number, ky: number): Array<{ x: number; y: number }> {
   const painted = new Set(cells.map((c) => `${c.x},${c.y}`));
+  if (isHexGrid(from) || isHexGrid(to)) {
+    const found: Array<{ x: number; y: number }> = [];
+    // Hex lines lie closer than squares do: up to 2/√3 as many fit, and one more.
+    const most = (count: number) => Math.ceil((count * 2) / Math.sqrt(3)) + 1;
+    for (let y = 0; y < most(to.height); y++) {
+      for (let x = 0; x < most(to.width); x++) {
+        if (!cellOnMap({ x, y }, to)) continue;
+        const c = cellCentre({ x, y }, to);
+        const old = cellAt({ x: c.x / kx, y: c.y / ky }, from);
+        if (painted.has(`${old.x},${old.y}`)) found.push({ x, y });
+      }
+    }
+    return found;
+  }
   const a = squareOrigin(from);
   const b = squareOrigin(to);
   const next: Array<{ x: number; y: number }> = [];

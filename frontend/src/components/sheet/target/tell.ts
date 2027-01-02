@@ -10,7 +10,7 @@ import { chooseTargets, sendTargets, useTargets } from '@/stores/targetStore';
 import type { CombatCasting, CombatCastRequest } from '@/utils/rules/effects/combatEvent';
 import { secretOf, spellSent, type RequestContext } from '@/utils/combatRequests';
 import { sendPress, type PressSend } from './request';
-import { lastingSpellOf } from '@/utils/rules/effects/lasting';
+import { asksBearer } from '@/utils/rules/effects/lasting';
 
 export interface ToldCast extends Pick<PressSend, 'ask' | 'turn' | 'cast' | 'agreed' | 'after'> {
   ctx: Pick<RequestContext, 'mapId' | 'actorTokenId' | 'secret'>;
@@ -47,7 +47,7 @@ export async function tellCast({ ctx, source, spell, casting, said, dropped, ...
     const { choice: open, result } = useTargets.getState();
     return !open && !result;
   };
-  if (!lastingSpellOf(spell.name)) return untargeted();
+  if (!asksBearer(spell.name)) return untargeted();
   chooseTargets({ ...choice, reachFt: { near: 5 }, without: () => void untargeted(), need: { kind: 'one' } }, true);
   return false;
 }
