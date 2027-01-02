@@ -141,7 +141,7 @@ describe('what stands behind a name, and the lair', () => {
   });
 
   it('shows a player who is surprised only once the fight has started, the DM before', () => {
-    const order = (active: boolean) => ({ active, round: 1, currentTokenId: active ? 'g' : null, combatants: [{ ...entry, surprised: true }] });
+    const order = (active: boolean) => ({ active, round: 1, currentTokenId: active ? 'g' : null, combatants: [{ ...entry, surprised: true as const }] });
     useGameStore.getState().setCombatState(order(false));
     seat.role = 'PLAYER';
     act(() => useTargets.setState({ drawn: new Set(['g']) }));
