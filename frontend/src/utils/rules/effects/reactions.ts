@@ -20,7 +20,7 @@ import { collectSheetFeatures } from '../../featureEntries';
 import { namedLeft } from './dice';
 import { collectModifiers, type SourcedModifier } from './evaluate';
 import { formulaValue } from './formula';
-import { TURN_MOMENTS, type DiceFormula, type Effect, type ReactionHook, type ReactionMoment, type TurnMoment } from './model';
+import { FALL_MOMENT, TURN_MOMENTS, type DiceFormula, type Effect, type ReactionHook, type ReactionMoment, type TurnMoment } from './model';
 import { spellEffectFor, type SpellMappingRow } from './srdSpells';
 
 export const D20_PICKS = ['higher', 'lower'] as const;
@@ -54,11 +54,14 @@ export interface ReactionOption {
  * The spells that are a reaction and nothing else, by name (SRD 5.1):
  * - Counterspell, "1 reaction, which you take when you see a creature within 60 feet of you casting a spell";
  * - Hellish Rebuke, "in response to being damaged by a creature within 60 feet of you that you can see": a Dexterity save,
- *   2d10 fire damage, half on a success, 1d10 more for each slot level above 1st.
+ *   2d10 fire damage, half on a success, 1d10 more for each slot level above 1st;
+ * - Feather Fall, "1 reaction, which you take when you or a creature within 60 feet of you falls": up to five falling creatures
+ *   sink 60 feet a round and take no damage from the fall.
  */
 export const SPELL_REACTIONS: ReadonlyMap<string, ReactionHook> = new Map<string, ReactionHook>([
   ['counterspell', { on: 'castSpell', do: 'counter', level: 3, feet: 60, sees: true }],
   ['hellish rebuke', { on: 'damaged', do: 'save', ability: 'dex', dice: { count: 2, sides: 10 }, type: 'fire', perSlot: 1, half: true, feet: 60, sees: true }],
+  ['feather fall', { on: FALL_MOMENT, do: 'float', creatures: 5, feet: 60, sees: true }],
 ]);
 
 /** The key of the reaction that is the spell Shield (ReactionOption `key`). */
