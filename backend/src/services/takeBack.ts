@@ -25,6 +25,7 @@ import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import type { PendingConcentrationSave } from '../utils/concentrationSaves';
 import { withMapsLocked } from '../utils/mapTokens';
+import { untangleMounts } from '../utils/mounts';
 import { holdOwnerCreates } from '../utils/ownerLimit';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
@@ -151,6 +152,8 @@ class Turn {
   private readonly areasOf = new Set<string>();
   private readonly ended: EndedRow[] = [];
   private readonly back: string[] = [];
+  /** Who is on a mount again by this press, by token id. */
+  private readonly seated = new Map<string, AppliedChange>();
   private effects = false;
   private effectSizes = false;
   private readonly reactions: Array<{ tokenId: string; turnsBegun: number }> = [];
@@ -191,6 +194,7 @@ class Turn {
       await tx.$queryRaw`SELECT id FROM "MapArea" WHERE id = ANY(${ids('area')}) ORDER BY id FOR UPDATE`;
       await this.turn(tx, this.again ? turned : [...turned].reverse());
       for (const [id, { data }] of this.sheets) await tx.character.update({ where: { id }, data: { data: toJson(data) } });
+      this.unseat();
       for (const id of this.touchedMaps) await tx.map.update({ where: { id }, data: { tokens: toJson(this.tokens.get(id)!) } });
       this.mark();
       // Without `updatedAt`, which says when it was applied: what outlives "Clear history" goes by it.
@@ -273,6 +277,20 @@ class Turn {
     return this.store(tx, c, change);
   }
 
+  /** A rider and its mount that are not in one place any more, or a mount that is gone, are not put together again: a move would drag the two along apart. */
+  private unseat(): void {
+    for (const [mapId, list] of this.tokens) {
+      const whole = untangleMounts(list);
+      this.tokens.set(mapId, whole.map((t) => {
+        const c = this.seated.get(t.id);
+        const mounted = t.mountedOn ? whole.find((m) => m.id === t.mountedOn) : undefined;
+        if (!c || (mounted && mounted.position.x === t.position.x && mounted.position.y === t.position.y)) return t;
+        this.say(c, `${this.nameOfRow(c)} is not on its mount again: the two are apart now.`);
+        return { ...t, mountedOn: null };
+      }));
+    }
+  }
+
   // ── Values of a sheet or a token ──
 
   private async values(tx: Tx, c: AppliedChange): Promise<void> {
@@ -292,6 +310,7 @@ class Turn {
     const left = turnBack(root, withEarlier(own, earlier), this.again, this.changedToo);
     if (found) {
       this.tokens.get(found.mapId)![found.at] = root as unknown as Token;
+      if (root.mountedOn && root.mountedOn !== found.token.mountedOn) this.seated.set(c.rowId, c);
       this.touchedMaps.add(found.mapId);
     }
     const kept = this.again ? [] : left.filter((d) => this.judge(c, d, root));

@@ -6,7 +6,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { TokenLayer, TokenType, type Token } from '@/types';
-import { coupledIds, mountCandidates, ridersAfterMounts, keepCoupledOnMap, shiftFollowers } from '../mounts';
+import { coupledIds, mountActsAlone, mountCandidates, ridersAfterMounts, keepCoupledOnMap, shiftFollowers } from '../mounts';
 import { cellCentre, nearestHexOnMap } from '@/utils/tokenCentre';
 
 function token(id: string, extra: Partial<Token> = {}): Token {
@@ -81,5 +81,14 @@ describe('map/mounts', () => {
     };
     expect(step(beside.position, held.beside)).toEqual(step(pony.position, { x: 4, y: 5 }));
     expect(keepCoupledOnMap([pony, beside], pony, { x: 30, y: 4 }, grid)).toEqual(nearestHexOnMap({ x: 30, y: 4 }, grid));
+  });
+
+  it('says how a mount acts to who controls it, by its nature where nobody has said', () => {
+    const any = () => true;
+    expect(mountActsAlone([horse, rider], rider, any)).toBe(false);
+    expect(mountActsAlone([{ ...horse, characterId: 'c1' }, rider], rider, any)).toBe(true);
+    expect(mountActsAlone([{ ...horse, statBlock: { abilities: { int: 10 } } } as unknown as Token, rider], rider, any)).toBe(true);
+    expect(mountActsAlone([horse, rider], { ...rider, mountActs: 'alone' }, any)).toBe(true);
+    expect([mountActsAlone([horse, rider], rider, (t) => t.id !== 'horse'), mountActsAlone([wolf], wolf, any)]).toEqual([undefined, undefined]);
   });
 });

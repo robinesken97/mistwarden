@@ -135,6 +135,11 @@ export interface TurnEconomy {
   struck?: string[];
   /** The creatures a won overrun lets it move through this turn, by token id (services/movement.ts). To the DM and the token's controller alone, whose path is drawn through them. */
   passes?: string[];
+  /**
+   * It got on or off a mount this turn (services/riding.ts): the feet that took, and how it was before, to take it back. Once a
+   * turn. To the DM and the token's controller alone, who is told the feet.
+   */
+  rode?: { feet: number; from: string | null; at: { x: number; y: number }; to: { x: number; y: number } };
   /** The turn (`turnId`) in which its free opportunity attack on a marked creature was made: one a turn. Never sent. */
   markStruck?: string;
   /** The companion its bonus action commands, in which turn, and for which of its acts (services/companionTurn.ts). Never sent. */
@@ -215,7 +220,7 @@ export const economyOf = (entry: CombatantEntry): TurnEconomy => entry.economy ?
 function withoutTrigger(economy: TurnEconomy): TurnEconomy {
   const {
     readied: _readied, casting: _casting, weaponChanges: _weaponChanges, taken: _taken,
-    attacks: _attacks, bonusAttacks: _bonusAttacks, flurry: _flurry, hasteUsed: _hasteUsed, surged: _surged, surgeStep: _surgeStep, counted: _counted, events: _events, straight: _straight, struck: _struck, open: _open, passes: _passes, markStruck: _mark, commanded: _commanded, ...rest
+    attacks: _attacks, bonusAttacks: _bonusAttacks, flurry: _flurry, hasteUsed: _hasteUsed, surged: _surged, surgeStep: _surgeStep, counted: _counted, events: _events, straight: _straight, struck: _struck, open: _open, passes: _passes, markStruck: _mark, rode: _rode, commanded: _commanded, ...rest
   } = economy;
   return rest;
 }
@@ -225,6 +230,8 @@ export function toldEconomy(economy: TurnEconomy, { all, acting, at }: { all: bo
   const { events: _events, straight: _straight, struck: _struck, markStruck: _mark, commanded: _commanded, ...rest } = economy;
   // Which feature a bonus action was opened by is the DM's alone, always: it may have come of a creature the player is not sent. So is who was attacked.
   if (!all && rest.counted) rest.counted = rest.counted.map(({ unlocked: _unlocked, aim: _aim, ...act }) => act);
+  // The mount it got off may be one its player is not sent.
+  if (!all && rest.rode) rest.rode = { ...rest.rode, from: null };
   const open = acting ? openBonuses(economy, all, at) : [];
   return { ...rest, ...(open.length > 0 && { open }) };
 }
