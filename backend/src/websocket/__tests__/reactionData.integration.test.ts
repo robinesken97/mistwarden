@@ -2231,6 +2231,21 @@ describe('a failed save changed', () => {
     expect(offersTo('alice')).toEqual([]);
   });
 
+  it('is rolled again with the same dice where its total was typed: the new total is typed too, and asked for before anything is spent', async () => {
+    const again = { on: 'saveFailed', do: 'reroll', free: true, costs: 'Indomitable' };
+    await setSheet(aliceId, table(ward([reaction(again)], plain(), { effect: { name: 'Indomitable', source: { kind: 'feature', name: 'Indomitable' } }, entry: { name: 'Indomitable', uses: { max: 1, used: 0, recharge: 'long' } } })));
+    const used = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: aliceId } })).data as unknown as { featuresAndTraits: Array<{ uses: { used: number } }> }).featuresAndTraits[0].uses.used;
+    const id = await saveOf('alice', { choice: 'typed', total: 11 });
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(offersTo('alice')[0].options).toEqual([expect.objectContaining({ name: 'Indomitable', typed: true })]);
+    expect(await use('alice')).toEqual({ ok: false, error: 'Type the new total of that save' });
+    expect(await used()).toBe(0);
+    expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice: 'use', typed: { total: 15 } })).toEqual({ ok: true });
+    await settled(id);
+    expect(last('gm', id)!.targets[0]).toMatchObject({ outcome: 'success', roll: { total: 15 }, reactions: [{ name: 'Indomitable' }] });
+    expect(await used()).toBe(1);
+  });
+
   it('is rolled again for a creature near the holder where its d20 showed a 1', async () => {
     await setSheet(aliceId, ward([reaction({ on: 'allySaveFailed', do: 'reroll', natural1: true, feet: 30, sees: true })]));
     await setSheet(bobId, table(plain()));
