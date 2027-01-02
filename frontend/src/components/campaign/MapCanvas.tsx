@@ -295,6 +295,7 @@ import { boundsOf, openBeside, openRect, partFit } from './map/mapCover';
 import { ABOVE_PHONE_TABS_CLASS, CARD_COLUMN, TABLE_CARD } from '@/constants/layout';
 import { playedGameSystem } from '@/constants/game-systems';
 import { TITLE_FACE } from '@/components/ui/PanelHeader';
+import { cardMotion } from '@/components/ui/slideAway';
 import { playsSheet, useStandIns } from '@/utils/standIns';
 
 /**
@@ -7137,8 +7138,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {(noTokenNote || rulerNeedsToken) && !compact && (
         <div className="pointer-events-none absolute" style={mapCover}>
           <div className="absolute bottom-19 left-1/2 -translate-x-1/2 w-max max-w-[calc(100%-2rem)] flex flex-col items-center gap-2 pointer-events-none">
-            {noTokenNote && <div className={MAP_NOTE}>{noTokenNote}</div>}
-            {rulerNeedsToken && <div className={MAP_NOTE}>{RULER_NEEDS_TOKEN}</div>}
+            {noTokenNote && <div ref={cardMotion.below} className={MAP_NOTE}>{noTokenNote}</div>}
+            {rulerNeedsToken && <div ref={cardMotion.below} className={MAP_NOTE}>{RULER_NEEDS_TOKEN}</div>}
           </div>
         </div>
       )}
@@ -7265,8 +7266,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             )}
             <div ref={dockStaysRef} className="flex min-h-0 flex-col">
               <div className={`${DOCK_ROW} flex flex-col gap-2 pb-2`}>
-                {noTokenNote && <div className={`self-center ${MAP_NOTE}`}>{noTokenNote}</div>}
-                {rulerNeedsToken && <div className={`self-center ${MAP_NOTE}`}>{RULER_NEEDS_TOKEN}</div>}
+                {noTokenNote && <div ref={cardMotion.below} className={`self-center ${MAP_NOTE}`}>{noTokenNote}</div>}
+                {rulerNeedsToken && <div ref={cardMotion.below} className={`self-center ${MAP_NOTE}`}>{RULER_NEEDS_TOKEN}</div>}
               </div>
               {stripCard && (
                 <RailSlide key={stripCard} from="below" fresh={slide.fresh} leaving={!railCard}>{railCardOf(stripCard, true)}</RailSlide>

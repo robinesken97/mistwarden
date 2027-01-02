@@ -1,10 +1,11 @@
 // Added for Mistwarden on 2026-12-27.
 // ============================================
-// The table's side panels come and go as Unfold does: 180 ms ease-out, what they show is held until they are gone, a new
-// press mid-way turns round from where it stands, reduced motion: at once. Only transform and opacity move.
+// What appears on the screen comes and goes as Unfold does: ease-out, reduced motion: at once, and only transform and opacity
+// move. The table's side panels (useSlideAway) are held until they are gone, a new press mid-way turns round from where it
+// stands. Everything else is dropped by its parent, so a copy of it goes: windowMotion, cardMotion, menuMotion, hintMotion.
 // ============================================
 
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type Ref, type RefCallback, type RefObject } from 'react';
 import { still, UNFOLD_MS } from './Unfold';
 
 const TIMING = { duration: UNFOLD_MS, easing: 'ease-out' } as const;
@@ -74,6 +75,54 @@ export function useContentFade(ref: RefObject<HTMLElement | null>, key: string, 
   }, [ref, key, shown, place]);
 }
 
+/** What goes is a copy, inert and out of the way at once: React has dropped the real one, whoever closed it and however. */
+function leave(el: HTMLElement, home: HTMLElement[], go: (ghost: HTMLElement) => (Animation | undefined)[]) {
+  // Copied now: React has not yet taken out what portals put inside. A copy loses the scrolling and a canvas its picture, so those are noted too.
+  const ghost = el.cloneNode(true) as HTMLElement;
+  const parts = ghost.querySelectorAll<HTMLElement>('*');
+  const scrolled: [Element, number, number][] = [];
+  const drawn: [HTMLCanvasElement, HTMLCanvasElement][] = [];
+  el.querySelectorAll('*').forEach((was, i) => {
+    if (was.scrollTop || was.scrollLeft) scrolled.push([parts[i], was.scrollTop, was.scrollLeft]);
+    if (was instanceof HTMLCanvasElement && was.width && was.height) drawn.push([was, parts[i] as HTMLCanvasElement]);
+  });
+  const [top, left] = [el.scrollTop, el.scrollLeft];
+  // Its place among what comes in the same commit, where a menu that opens then stands over it.
+  const spot = document.createComment('');
+  el.before(spot);
+  // One that stood among others keeps its place on the window; what floats keeps its own.
+  const pin = !/fixed|absolute/.test(getComputedStyle(el).position) || home[0] !== el.parentElement ? el.getBoundingClientRect() : null;
+  queueMicrotask(() => {
+    // Still there: React only re-attached the ref (StrictMode).
+    if (el.isConnected) return spot.remove();
+    const place = home.find((h) => h.isConnected);
+    // The whole page went with it.
+    if (!place) return spot.remove();
+    ghost.setAttribute('inert', '');
+    ghost.setAttribute('aria-hidden', 'true');
+    ghost.setAttribute('data-window-leaving', '');
+    ghost.style.pointerEvents = 'none';
+    // Nobody finds or measures the copy for the real one, and its choices do not turn off those of a new one.
+    for (const part of [ghost, ...parts]) for (const name of ['id', 'name', 'aria-label', 'data-tour', 'data-table-card', 'data-stat-id']) part.removeAttribute(name);
+    ghost.querySelectorAll('iframe, video, audio').forEach((media) => media.removeAttribute('src'));
+    if (pin) Object.assign(ghost.style, { position: 'fixed', margin: '0', inset: 'auto', boxSizing: 'border-box', top: `${pin.top}px`, left: `${pin.left}px`, width: `${pin.width}px`, height: `${pin.height}px`, maxWidth: 'none', maxHeight: 'none' });
+    if (spot.parentNode === place) spot.replaceWith(ghost);
+    else { spot.remove(); place.append(ghost); }
+    // Entry animations of its parts would start over in the copy.
+    ghost.getAnimations?.({ subtree: true }).forEach((a) => a.cancel());
+    if (pin) {
+      // A moved or filtered parent holds what is fixed in it.
+      const at = ghost.getBoundingClientRect();
+      if (at.top !== pin.top || at.left !== pin.left) Object.assign(ghost.style, { top: `${2 * pin.top - at.top}px`, left: `${2 * pin.left - at.left}px` });
+    }
+    for (const [was, copy] of drawn) copy.getContext('2d')?.drawImage(was, 0, 0);
+    for (const [part, y, x] of [[ghost, top, left] as const, ...scrolled]) if (y || x) { part.scrollTop = y; part.scrollLeft = x; }
+    const run = go(ghost).find(Boolean);
+    if (run) run.onfinish = () => ghost.remove();
+    else ghost.remove();
+  });
+}
+
 const DOWN = 'translateY(0.75rem)';
 
 /**
@@ -92,23 +141,108 @@ export function windowMotion(layer: HTMLElement | null) {
     return [fade, rise];
   };
   for (const run of move(layer, false)) if (run) afterPaint(run);
-  return () => {
-    // Copied now: React has not yet taken out what portals put inside. A copy loses the scrolling, so that is noted too.
-    const ghost = layer.cloneNode(true) as HTMLElement;
-    const parts = ghost.querySelectorAll('*');
-    const scrolled = [...layer.querySelectorAll('*')].map((el, i) => [parts[i], el.scrollTop, el.scrollLeft] as const).filter(([, top, left]) => top || left);
+  return () => leave(layer, [document.body], (ghost) => move(ghost, true));
+}
+
+/** A callback ref that moves what it is given in, and what goes out; module constants, so a new draw never starts one again. */
+export type Motion = (el: HTMLElement | null) => (() => void) | undefined;
+
+interface Movement {
+  into: number;
+  out: number;
+  /** The transform it comes from and goes back to; none: it only fades. */
+  away?: string | ((el: HTMLElement) => string);
+  /** Long to draw: it starts once that frame is out. */
+  heavy?: boolean;
+  /** Where its copy may stand, the first that is still there; none: where it stood. */
+  home?: (el: HTMLElement) => (Element | null | undefined)[];
+  /** What it takes the place of, at once and without a movement: a copy beside it that still goes. */
+  swaps?: string;
+}
+
+/** `of` is asked as it comes and again as it goes: a hover card can have become a pressed one. */
+function motion(of: (el: HTMLElement) => Movement): Motion {
+  return (el) => {
+    if (!el?.animate || still()) return undefined;
+    // A `contents` box has nothing to move: what stands in it does.
+    const moving = (box: HTMLElement) => (box.classList.contains('contents') ? [...box.children] as HTMLElement[] : [box]);
+    const frame = (part: HTMLElement, { away }: Movement): Keyframe => {
+      // What dims the page behind a menu stays at the window's edges, a long menu's faded rows at its own.
+      const by = part.matches('.inset-0, .inset-x-0.top-0, [data-menu-fade]') ? undefined : typeof away === 'function' ? away(part) : away;
+      return { opacity: FAINT, ...(by && { transform: `${by} ${part.style.transform}`.trim() }) };
+    };
+    const runs: [HTMLElement, Animation][] = [];
+    let [gone, seen] = [false, false];
+    // Once everything that measures it in this draw has: its place, and the side it opens to, stand.
     queueMicrotask(() => {
-      // Still there: React only re-attached the ref (StrictMode).
-      if (layer.isConnected) return;
-      ghost.setAttribute('inert', '');
-      ghost.setAttribute('aria-hidden', 'true');
-      ghost.setAttribute('data-window-leaving', '');
-      ghost.style.pointerEvents = 'none';
-      document.body.append(ghost);
-      // Entry animations of its parts would start over in the copy.
-      ghost.getAnimations?.({ subtree: true }).forEach((a) => a.cancel());
-      for (const [part, top, left] of scrolled) { part.scrollTop = top; part.scrollLeft = left; }
-      move(ghost, true)[0]!.onfinish = () => ghost.remove();
+      if (gone || !el.isConnected) return;
+      seen = true;
+      const as = of(el);
+      const before = as.swaps && [...(el.parentElement?.children ?? [])].find((c) => c.hasAttribute('data-window-leaving') && c.matches(as.swaps!));
+      if (before) return before.remove();
+      for (const part of moving(el)) {
+        const run = part.animate([{ offset: 0, ...frame(part, as) }], { duration: as.into, easing: 'ease-out' });
+        if (as.heavy) afterPaint(run);
+        runs.push([part, run]);
+      }
     });
+    return () => {
+      gone = true;
+      // Never seen.
+      if (!seen || getComputedStyle(el).visibility === 'hidden') return;
+      const as = of(el);
+      // Closed while it still came in: it turns round from where it stands.
+      const now = moving(el).map((part) => {
+        if (!runs.some(([of, run]) => of === part && run.playState !== 'finished')) return {};
+        const { opacity, transform } = getComputedStyle(part);
+        return { opacity, transform };
+      });
+      runs.forEach(([, run]) => run.cancel());
+      const homes = (as.home?.(el) ?? [el.parentElement]).filter((h): h is HTMLElement => h instanceof HTMLElement);
+      leave(el, homes, (ghost) => moving(ghost).map((part, i) => part.animate([{ offset: 0, ...now[i] }, { offset: 1, ...frame(part, as) }], { duration: as.out, easing: 'ease-out', fill: 'forwards' })));
+    };
   };
+}
+
+const card = (away: string): Movement => ({ into: UNFOLD_MS, out: UNFOLD_MS, away, heavy: true, home: (el) => [el.parentElement, el.parentElement?.parentElement] });
+const HINT: Movement = { into: 90, out: 90 };
+const BELOW = card(DOWN);
+/** A card or banner, 12 px from the side it belongs to. */
+export const cardMotion = { above: motion(() => card('translateY(-0.75rem)')), below: motion(() => BELOW), right: motion(() => card('translateX(0.75rem)')) };
+const MENU_AWAY: Record<string, string> = { top: 'translateY(0.25rem)', left: 'translateX(0.25rem)', right: 'translateX(-0.25rem)' };
+/** A menu, select or popover, 4 px from its button (`data-side`, as anchorPanel.ts sets it: top, over it; else under it). There to press from the first frame. */
+export const menuMotion = motion(() => ({ into: 120, out: 90, away: (el) => MENU_AWAY[el.dataset.side ?? ''] ?? 'translateY(-0.25rem)' }));
+/** A tooltip: a fade alone. */
+export const hintMotion = motion(() => HINT);
+/** The token card in the map's corner: under a pointer it only fades, pressed it is a card from below; from token to token it stands. */
+export const tokenCardMotion = motion((el) => ({ ...('tokenHover' in el.dataset ? HINT : BELOW), swaps: '[data-token-hover], [data-token-card]' }));
+
+/** Whether `el` is scrolled out of the stack it stands in: outside it, its copy would show there. */
+function scrolledOut(el: HTMLElement) {
+  const [at, stack] = [el, el.closest('.overflow-y-auto')].map((box) => box?.getBoundingClientRect());
+  return !!at?.height && !!stack && (at.bottom <= stack.top || at.top >= stack.bottom);
+}
+/** A notice in the stack over the map. Its copy goes outside the stack, which at once stands as if it were gone. */
+export const noticeMotion = motion(() => ({ ...BELOW, heavy: false, home: (el) => (scrolledOut(el) ? [] : [el.closest('[data-notice-host]')]) }));
+
+/** `change` adds or takes one of `stack`'s children; the others glide to their new places instead of jumping there. */
+export function glide(stack: HTMLElement, change: () => void) {
+  const was = still() ? [] : ([...stack.children] as HTMLElement[]).filter((el) => el.animate).map((el) => [el, el.getBoundingClientRect().top] as const);
+  // One still on its way goes on from where it stands.
+  for (const [el] of was) for (const run of el.getAnimations()) if (run.id === 'glide') run.cancel();
+  change();
+  for (const [el, top] of was) {
+    const by = el.parentElement === stack ? Math.round(top - el.getBoundingClientRect().top) : 0;
+    if (by) el.animate([{ transform: `translateY(${by}px)` }, { transform: 'none' }], { ...TIMING, id: 'glide' });
+  }
+}
+
+/** One stable callback ref of a motion and the ref a component has already. */
+export function useMotionRef<T extends HTMLElement>(move: Motion | null, ref: Ref<T>): RefCallback<T> {
+  return useCallback((el: T | null) => {
+    const set = (value: T | null) => { if (typeof ref === 'function') return ref(value); if (ref) ref.current = value; return undefined; };
+    const undo = set(el);
+    const end = move?.(el);
+    return () => { end?.(); if (typeof undo === 'function') undo(); else set(null); };
+  }, [move, ref]);
 }

@@ -634,6 +634,28 @@ describe('what lies over the map', () => {
     expect(useTableChrome.getState().headerRoom?.left).toBe(478);
   });
 
+  it('does not count the copy of a cleared travel pace that still fades, also where the header is measured late', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    const late: (() => void)[] = [];
+    vi.stubGlobal('ResizeObserver', class { constructor(report: () => void) { late.push(report); } observe() {} unobserve() {} disconnect() {} });
+    HTMLElement.prototype.animate = () => ({ pause() {}, play() {}, cancel() {}, playState: 'running' }) as unknown as Animation;
+    try {
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        return this.textContent?.includes('passive Perception') && this.matches('section') ? new DOMRect(480, 8, 300, 52) : this.matches('header > :first-child') ? new DOMRect(8, 8, 470, 52) : new DOMRect(1200, 8, 200, 52);
+      });
+      state.role = 'GM';
+      renderTable({ layout: 'wide' });
+      await act(async () => useBeforeFight.setState({ pace: { pace: 'fast', passivePerceptionModifier: -5, canUseStealth: false } }));
+      await act(async () => useBeforeFight.setState({ pace: null }));
+      expect(document.querySelector('header > [data-window-leaving]')).not.toBeNull();
+      act(() => late.forEach((report) => report()));
+      expect(useTableChrome.getState().headerRoom).toEqual({ top: 8, left: 478, right: 1200 });
+    } finally {
+      delete (HTMLElement.prototype as Partial<HTMLElement>).animate;
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('is the cards on the iPad: the top cards, and the sheet or the tab card from the foot', () => {
     layOut();
     renderTable({ layout: 'tablet' });

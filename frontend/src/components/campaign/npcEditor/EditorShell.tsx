@@ -15,9 +15,13 @@ import { useCompactLayout } from '@/contexts/LayoutContext';
 import { useKeyboardInset } from '@/hooks/useKeyboardInset';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { cn } from '@/utils/cn';
+import { cardMotion, useMotionRef } from '@/components/ui/slideAway';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 
 export default function EditorShell({ name, head, onClose, children }: { name: string; head: ReactNode; onClose: () => void; children: ReactNode }) {
   const panel = useRef<HTMLElement>(null);
+  // As its classes lay it: a phone's sheet, from `sm` on the card at the right.
+  const moved = useMotionRef(useMediaQuery('(min-width: 640px)') ? cardMotion.right : cardMotion.below, panel);
   // The map's tools take one column or two, and the open side panel takes the left (tableChromeStore).
   const tools = useTableChrome((s) => s.rail);
   const covered = useTableChrome((s) => s.mapCover.left);
@@ -49,7 +53,7 @@ export default function EditorShell({ name, head, onClose, children }: { name: s
   const scroll = useScrollMore<HTMLDivElement>(undefined, 'y');
   return (
     <section
-      ref={panel}
+      ref={moved}
       role="dialog"
       aria-label={name}
       tabIndex={-1}

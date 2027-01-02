@@ -113,7 +113,7 @@ export default function ActionSheet({ open, title, items, onClose, subtitle, lea
   };
 
   return (
-    <FloatingLayer>
+    <FloatingLayer motion={null}>
       <SheetBackdrop open={open} onClose={onClose} />
       <div
         ref={rootRef}
