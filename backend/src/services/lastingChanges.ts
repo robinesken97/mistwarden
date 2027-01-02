@@ -149,6 +149,7 @@ async function end(io: Server, member: EffectMember, data: LastingEndRequest): P
   });
   if ('error' in outcome) return refuse(outcome.error);
   const { ended } = outcome.answer;
+  answered.acted({ ok: true, ended, hp: null });
   const hp = ended.length > 0 ? await sendSheet(io, member.campaignId, outcome.character, numbers) : (await hitPointsSent(member.campaignId, [outcome.character]))(data.characterId, true);
   if (ended.length > 0 || data.eventId) await sayClosed(member.campaignId, data.characterId, ended, data.eventId);
   return { ok: true, ended, hp };

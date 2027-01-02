@@ -3,7 +3,8 @@
 // The scene's lights and the GM's undo and redo of them, by the walls' history
 // (hooks/useWallHistory): an edit of this page is a step; a change from
 // elsewhere is carried into every step, so undo never takes it back. Undo and
-// redo send the whole list, as Clear all does.
+// redo send the lights the step is about, each by its own event, so a change
+// another DM makes at the same moment stands.
 // ============================================
 
 import { useCallback, useRef, type Dispatch, type SetStateAction } from 'react';
@@ -14,6 +15,24 @@ import type { ToolSocketSource } from './tools/types';
 
 /** Changes to the same field of one light within this long are one step: a slider's drag sends many. */
 const ONE_STEP_MS = 1500;
+
+/** A step about more lights than this (Clear all taken back on a full scene) sends the whole list: the server takes 40 edits a second from one DM (backend websocket/shared.ts). */
+const ONE_BY_ONE_MAX = 20;
+
+const same = (a: LightSource, b: LightSource) => a === b || ([...new Set([...Object.keys(a), ...Object.keys(b)])] as Array<keyof LightSource>).every((k) => a[k] === b[k]);
+
+/** What makes `after` of `before`, an event for each light. */
+function editsBetween(before: readonly LightSource[], after: readonly LightSource[]): Array<[string, Record<string, unknown>]> {
+  const was = new Map(before.map((l) => [l.id, l]));
+  const kept = new Set(after.map((l) => l.id));
+  return [
+    ...before.filter((l) => !kept.has(l.id)).map((l): [string, Record<string, unknown>] => ['light:remove', { lightId: l.id }]),
+    ...after.flatMap((light): Array<[string, Record<string, unknown>]> => {
+      const old = was.get(light.id);
+      return !old ? [['light:add', { light }]] : same(old, light) ? [] : [['light:update', { light }]];
+    }),
+  ];
+}
 
 interface UseLightEditsArgs {
   mapId: string | undefined;
@@ -70,7 +89,10 @@ export function useLightEdits({ mapId, socket, ownEdits }: UseLightEditsArgs) {
 
   const step = (lights: LightSource[] | null) => {
     lastChange.current = null;
-    if (lights) send('lights:replace', { lights });
+    if (!lights) return;
+    const edits = editsBetween(lightSources, lights);
+    if (edits.length > ONE_BY_ONE_MAX) send('lights:replace', { lights });
+    else for (const [event, data] of edits) send(event, data);
   };
 
   return {

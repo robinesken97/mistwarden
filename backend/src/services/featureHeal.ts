@@ -272,6 +272,8 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
     if (error instanceof NotSpent) return refuse(error.message);
     throw error;
   }
+  // What each creature got may still have to be read: without it, who was named.
+  once.acted({ ok: true, total, ...(left !== null && { points: { spent: chosen, left: Math.max(0, left - chosen) } }), healed: patients.flatMap((p) => p.named) });
   if ([...given.values()].some((g) => !g.reached)) warnings.push('Not every creature was healed');
   if (feature.temp) for (const patient of patients) await giveTemporary(io, campaignId, healer, entry.name, feature, patient, feature.points === undefined ? total + (feature.hitDice ? await hitDiceOf(patient) : 0) : patient.points);
 

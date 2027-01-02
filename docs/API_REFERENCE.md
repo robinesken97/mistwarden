@@ -638,7 +638,7 @@ same way: `ventured` holds `checks` (each with `total`, null where the DM rolls
 it, and `passed`), the `gainCp` added to the purse, and `complication` where one
 came of it, with the `text` of the campaign's table `Downtime complications`. With `passTime` the days pass for the campaign
 as `time.pass` does, ending with a long rest, in the request that is the first to
-store the `downtimeId`; `timePassed` says whether they did.
+store the `downtimeId`; `timePassed` says whether they did, to a repeat too (null where the days were applied before the server kept it).
 
 ### `POST /api/campaigns/:campaignId/encounter/rate`
 
@@ -1212,6 +1212,8 @@ the most one account can. Delete one you no longer need to make room."
   }
 }
 ```
+
+An optional `requestId` (1 to 100 characters) makes one character of a request sent more than once: the same again, from the same account, answers `200` with the character it made before, for as long as that exists.
 
 A 5E character may also send `choiceChanges`, the picks of the choices its features bring, each as the body of the sheet's choices route (`action`, `feature`, `option`): they are applied to the sheet with that route's rules, and one the rules refuse answers `400` with its reason.
 

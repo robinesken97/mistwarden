@@ -1330,6 +1330,8 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     if (!voice!.shown && !voice!.kept && !attacked) await bestEffort('stealth.spell', () => endHiding(campaignId, actor, 'spell'));
   };
   if (empty) {
+    // What it took of the turn and the sheet is not given back from here on.
+    once.acted({ ok: true, eventId: event.id, groupId: null, ...told, nobody: true });
     // Told to nobody, and offered as any other cast is: that no window opens would say that nobody was there.
     if (isCast) {
       event.kind = 'cast';
@@ -1352,6 +1354,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   const asked: Asked = { member, table, actor, seen: checked.seen, ...alsoNamesOf(event) };
   let stands = false;
   let waits = false;
+  const thrownAny = () => !!event.roll || !!event.heal || !!event.damage || event.targets.some((t) => t.roll);
   if (concentration) notBegun.add(event.id);
   try {
     const groupOf = event.groupId;
@@ -1375,12 +1378,14 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
       waits = await openAnnounced(io, campaignId, event, waiting, isCast ? 'castSpell' : 'allyAttacked');
       return waits ? { ok: true as const } : carryOut(io, asked, event, carried, actorSheet, mode, cast, at, { extendsEffect: ask?.extends === true });
     }).catch(async (err) => {
-      if (!spent) throw err;
+      // Its use or material is taken, or its dice lie: it stands, and is the DM's to finish.
+      if (!spent && !thrownAny()) throw err;
       await leaveToDm(io, campaignId, event, err);
       return { ok: true as const };
     });
     stands = answer.ok;
     if (!answer.ok) return answer;
+    once.acted({ ok: true, eventId: event.id, groupId: groupOf, ...told });
     if (actor) {
       wardsAnswered(campaignId, actor.id);
       // The caster's own Sanctuary is over (services/wards.ts).
@@ -1404,7 +1409,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   } finally {
     if (!stands) notBegun.delete(event.id);
     // So do the turn and the material: an attack or cast that failed with no die rolled took nothing.
-    if (!stands && !event.roll && !event.heal && !event.damage && !event.targets.some((t) => t.roll)) {
+    if (!stands && !thrownAny()) {
       if (counted.undo?.()) await resendInitiativeState(io, campaignId);
       if (spent) await bestEffort('combat.material', async () => {
         const back = await materials?.giveBack?.();

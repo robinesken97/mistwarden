@@ -12,6 +12,7 @@
 
 import { randomUUID } from 'crypto';
 import type { Socket as ClientSocket } from 'socket.io-client';
+import * as wsUtils from '../utils';
 import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { saveRoller, saveTags } from '../../services/effectClock';
@@ -360,6 +361,16 @@ describe('adventuring gear used (item.use)', () => {
     expect(await use(player, { targetTokenId: 'wolf', requestId: again })).toEqual(CANNOT);
     await write(friendId, dying);
     expect(await use(player, { targetTokenId: 'oswin', requestId: again })).toMatchObject({ ok: true, spent: true, left: 8 });
+  });
+
+  it('counts once though what follows its write fails, and the same again is told so', async () => {
+    const requestId = randomUUID();
+    const failing = jest.spyOn(wsUtils, 'emitCharacterUpdated').mockRejectedValueOnce(new Error('no connection'));
+    try {
+      const first = await use(player, { targetTokenId: 'oswin', requestId });
+      expect(first).toMatchObject({ ok: true, spent: true });
+      expect(await use(player, { targetTokenId: 'oswin', requestId })).toEqual({ ...first, repeated: true });
+    } finally { failing.mockRestore(); }
   });
 
   it('is used on any token the player is sent, an obscured one too, and on no other', async () => {

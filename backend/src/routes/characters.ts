@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import { Router, Response } from 'express';
 import { AuthenticatedRequest } from '../middleware/rbac';
 import { authenticated } from '../middleware/compose';
@@ -238,6 +239,13 @@ const CHARACTER_SUMMARY_SELECT = {
  * Character Management
  */
 
+/** The id of the character a `requestId` of this user makes, always the same one: the database then holds it once, over a restart too. */
+function createdId(userId: string, requestId: string): string {
+  const hex = createHash('sha256').update(JSON.stringify([userId, requestId])).digest('hex');
+  // In the form of a version 8 UUID (RFC 9562), as every other id.
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
 /**
  * POST /api/characters
  * Create a new character
@@ -254,7 +262,17 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
         message: parsed.error.issues[0]?.message ?? 'Invalid character data',
       });
     }
-    const { name, data, tokenImageUrl, gameSystem, campaignId, npc, choiceChanges } = parsed.data;
+    const { name, data, tokenImageUrl, gameSystem, campaignId, npc, choiceChanges, requestId } = parsed.data;
+
+    // Made before with this requestId: answered with that one, whatever else the request says.
+    const ownId = requestId ? createdId(userId, requestId) : undefined;
+    const madeBefore = async () => {
+      const character = ownId ? await prisma.character.findFirst({ where: { id: ownId, userId } }) : null;
+      if (!character) return null;
+      return { message: 'Character created already', character: { ...characterForReader(character, await isGmOf(userId, character.campaignId)), ...classesOf(character.gameSystem, character.data) } };
+    };
+    const before = await madeBefore();
+    if (before) return res.status(200).json(before);
 
     // Determine final gameSystem value
     let finalGameSystem = gameSystem;
@@ -424,6 +442,7 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
       await roomForCharacter(tx, userId);
       const created = await tx.character.create({
         data: {
+          ...(ownId && { id: ownId }),
           userId,
           name,
           data: toJson(sheetData),
@@ -439,7 +458,14 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
       if (campaignId && membershipToJoin) await addToMemberCharacters(tx, userId, campaignId, created.id);
 
       return created;
+    }).catch(async (error: unknown) => {
+      // Two of one requestId at once: the other one made it.
+      const other = await madeBefore();
+      if (!other) throw error;
+      res.status(200).json(other);
+      return null;
     });
+    if (!character) return;
 
     // The campaign's open pages bring the new character into their roster.
     if (campaignId) await announceCharacter(campaignId, 'character.assigned', character.id, userId);
