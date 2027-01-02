@@ -21,6 +21,7 @@ import path from 'path';
 import { randomUUID } from 'crypto';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
+import { backgroundWork } from '../../utils/backgroundWork';
 import { toJson } from '../../utils/prisma-json';
 import { withMapsLocked } from '../../utils/mapTokens';
 import { createWsTestServer, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
@@ -105,6 +106,8 @@ async function chase(side: 'flees' | 'follows' = 'flees', moved?: true): Promise
     distances: [side === 'flees' ? { flees: heroIn, follows: foeIn, feet: 60 } : { flees: foeIn, follows: heroIn, feet: 60 }], currentId: heroIn, turnId: chaseTurn, steps: [], tableId: null,
   };
   await prisma.campaign.update({ where: { id: campaignId }, data: { chase: toJson({ now, back: moved ? [{ chase: now, what: 'move', by: ids.player, did: [] }] : [] }) } });
+  // The map written before this test is looked at a moment later (services/chase.ts registerChaseHooks), which sends a chase put in place without a send.
+  await backgroundWork.finished();
 }
 
 interface EventRow {
