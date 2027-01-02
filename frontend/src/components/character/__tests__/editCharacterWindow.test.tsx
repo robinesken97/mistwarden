@@ -312,7 +312,7 @@ describe('the class and its level', () => {
   it('opens the window for another class, and for another background once the changes are saved', async () => {
     const { onChange } = open();
     step('Class');
-    fireEvent.click(await screen.findByRole('button', { name: 'Change class' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Change class or subclass' }));
     expect(onChange).toHaveBeenLastCalledWith('class', 'Wizard');
     expect(mocks.updateCharacter).not.toHaveBeenCalled();
     step('Background');
@@ -329,16 +329,16 @@ describe('the class and its level', () => {
     expect(await screen.findByRole('button', { name: 'Change race' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Change race' })).toHaveAccessibleDescription('Only the character\'s own player or the DM can change the race.');
     step('Class');
-    expect(await screen.findByRole('button', { name: 'Change class' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Change class or subclass' })).toBeDisabled();
   });
 
   it('changes an only class under its row on a phone, without opening it', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 639px)', addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     try {
       open(WIZARD, { step: 'class' });
-      expect(await screen.findAllByRole('button', { name: 'Change class' })).toHaveLength(1);
+      expect(await screen.findAllByRole('button', { name: 'Change class or subclass' })).toHaveLength(1);
       fireEvent.click(screen.getByRole('button', { name: /^Wizard/ }));
-      expect(screen.getAllByRole('button', { name: 'Change class' })).toHaveLength(1);
+      expect(screen.getAllByRole('button', { name: 'Change class or subclass' })).toHaveLength(1);
     } finally { vi.unstubAllGlobals(); }
   });
 

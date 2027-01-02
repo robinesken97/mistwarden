@@ -89,11 +89,12 @@ export const AllFieldsLink = ({ onClick }: { onClick: () => void }) => (
 const NOTE = cn(PROSE, 'mt-3 text-balance');
 
 /** Opens the window that trades it. For a stand-in it is off and says whose it is: the server refuses the change from them. */
-function ChangeButton({ word, of, onPress }: { word: string; of?: string; onPress?: () => void }) {
+function ChangeButton({ word, subclass, of, onPress }: { word: string; /** The class has one, which is changed there too. */ subclass?: boolean; of?: string; onPress?: () => void }) {
   const why = useId();
+  const label = `Change ${word}${subclass ? ' or subclass' : ''}`;
   return (
     <div>
-      <Button type="button" variant="soft" className="w-full" aria-label={of && `Change ${word} ${of}`} disabled={!onPress} aria-describedby={onPress ? undefined : why} onClick={onPress}>{`Change ${word}`}</Button>
+      <Button type="button" variant="soft" className="w-full" aria-label={of && `${label} ${of}`} disabled={!onPress} aria-describedby={onPress ? undefined : why} onClick={onPress}>{label}</Button>
       {!onPress && <p id={why} className={NOTE}>Only the character&apos;s own player or the DM can change the {word}{word === 'class' && ' and the level'}.</p>}
     </div>
   );
@@ -143,7 +144,7 @@ function ClassesStep({ form, host, onLevelUp, onChange, onUndo, onByHand }: { fo
   // On a phone an only class is changed right under its row, so it need not be opened first.
   const changeUnder = phone && classes.length === 1 && changes;
   const levelsEach = !!onLevelUp && split.complete && classes.length > 1;
-  const change = (name: string) => <ChangeButton word="class" of={classes.length > 1 ? name : undefined} onPress={onChange && (() => onChange(name))} />;
+  const change = (c: typeof classes[number]) => <ChangeButton word="class" subclass={!!c.subclass} of={classes.length > 1 ? c.name : undefined} onPress={onChange && (() => onChange(c.name))} />;
   const rowOf = (name: string): ClassListRow | undefined => pickedRow(library?.classes, { name });
   const row = shown && rowOf(shown.name);
   const detail = useQuery({ queryKey: ['campaign-class', form.campaignId ?? 'instance', row?.id], queryFn: () => api.getCampaignClass(form.campaignId, row!.id), enabled: !!client && !!row }, client ?? NO_CLIENT).data;
@@ -165,7 +166,7 @@ function ClassesStep({ form, host, onLevelUp, onChange, onUndo, onByHand }: { fo
               // On the opened row's lighter ground a button is ink at 10 %, as in the sheet's opened rows.
               <div className={cn('grid gap-2', inRow && '[&_button]:[--color-fill:color-mix(in_srgb,var(--color-ink)_10%,var(--color-fill-on))] [&_button]:[--color-hover:color-mix(in_srgb,var(--color-ink)_16%,var(--color-fill-on))]')}>
                 {levelsEach && <Button type="button" variant="soft" disabled={off} aria-describedby={off ? 'edit-levels' : undefined} onClick={() => onLevelUp?.(c.name)}>{`Level up ${c.name}`}</Button>}
-                {changes && !changeUnder && change(c.name)}
+                {changes && !changeUnder && change(c)}
               </div>
             )}
           </>
@@ -191,7 +192,7 @@ function ClassesStep({ form, host, onLevelUp, onChange, onUndo, onByHand }: { fo
           </ChoiceList>
         )}
       </RowGroup>
-      {changeUnder && <div className={underList}>{change(classes[0].name)}</div>}
+      {changeUnder && <div className={underList}>{change(classes[0])}</div>}
       {onLevelUp ? (
         <>
           <div className={cn('grid grid-cols-2 gap-2', changeUnder ? 'mt-2' : underList)}>
