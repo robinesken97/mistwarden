@@ -833,7 +833,7 @@ describe('an effect that one roll ends', () => {
 });
 
 describe('Multiattack Defense', () => {
-  const ranger = () => sheet('Ranger', 7, { classes: [{ name: 'Ranger', level: 7, subclass: 'Hunter' }], armorClass: 10, featuresAndTraits: [{ name: 'Multiattack Defense', description: '' }] });
+  const ranger = () => sheet('Ranger', 7, { classes: [{ name: 'Ranger', level: 7, subclass: 'Hunter' }], armorClass: 10, acMode: 'manual', featuresAndTraits: [{ name: 'Multiattack Defense', description: '' }] });
   const strike = async (actorTokenId = 'orc', more: Extra = {}) => {
     const { eventId } = await call(gm, 'combat.request', { kind: 'attack', mapId, actorTokenId, targetTokenId: 'hero', roll: { expression: '1d1+29' }, ...more });
     return (await eventually(() => events.filter((e) => e.id === eventId).at(-1), (e) => !!e?.targets[0]?.ac))!.targets[0];
@@ -871,7 +871,7 @@ describe('Multiattack Defense', () => {
 
   it('is not there without the feature', async () => {
     await automation({ attackDamage: 'manual' });
-    await begin(sheet('Ranger', 7, { armorClass: 10 }));
+    await begin(sheet('Ranger', 7, { armorClass: 10, acMode: 'manual' }));
     expect((await strike()).ac).toBe((await strike()).ac);
   });
 });

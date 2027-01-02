@@ -452,7 +452,7 @@ describe('a selection of several tokens', () => {
 describe('a grappler that moves', () => {
   const grapple = { id: 'grip', sourceTokenId: 'a', targetTokenId: 'b', remainingRounds: null, pending: false, concentration: false, canEnd: true, canAccept: false, effect: { name: 'Grappled', source: { kind: 'condition', name: 'Grapple' }, modifiers: [] } };
   const hold = () => act(() => { useGameStore.setState({ effects: [grapple] } as never); });
-  const takeAlong = () => screen.getByRole('button', { name: 'Take along' });
+  const takeAlong = () => screen.getByRole('menuitemcheckbox', { name: 'Take along' });
 
   it('takes the grappled creature along, until its menu says not to', () => {
     render(<MapCanvas />);
@@ -463,9 +463,9 @@ describe('a grappler that moves', () => {
     expect(sentOf('token.move.end')).toEqual([{ tokenId: 'a', mapId: 'map-a', x: 1, y: 19, drag: ['b'] }]);
 
     fireEvent.contextMenu(surface(), at(1, 19));
-    expect(takeAlong()).toHaveAttribute('aria-pressed', 'true');
+    expect(takeAlong()).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(takeAlong());
-    expect(takeAlong()).toHaveAttribute('aria-pressed', 'false');
+    expect(takeAlong()).toHaveAttribute('aria-checked', 'false');
     fireEvent.click(document.body);
     press('ArrowRight');
     expect(sentOf('token.move.end').slice(-1)[0]).toEqual({ tokenId: 'a', mapId: 'map-a', x: 2, y: 19 });

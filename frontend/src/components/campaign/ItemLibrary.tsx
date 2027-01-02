@@ -146,6 +146,8 @@ function ItemLibraryContent() {
     return items.filter((i) =>
       // The stored name or the shown one ("+2 Longsword", "Longsword +2").
       (!wanted || i.name.toLowerCase().includes(wanted) || itemDisplayName(i.name).toLowerCase().includes(wanted))
+      // One entry a name; a book's own is found under its source.
+      && (!i.sameAs || origins.length > 0)
       // The campaign's version of a server item keeps that item's source, as its open row says.
       && fromSources({ source: i.source, campaignId: i.baseItemId ? null : i.campaignId }, origins)
       && (!sources.includes('changed') || itemOrigin(i) === 'changed')

@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-25.
 // /dev/target-bar: the sheet's target bar in one state of "first the attack, then the target", reached by pressing the
-// Longsword (several, rays, area: a spell; open: an unrolled hit beside the next choice). ?state=idle|choice|again|sent|smite|kind|damage|result|dm|miss|refused|plain|several|rays|area|open &w=382&h=724
+// Longsword (several, rays, area: a spell; open: an unrolled hit beside the next choice). ?state=idle|choice|again|sent|smite|kind|damage|result|dm|miss|refused|plain|several|rays|darts|spare|area|open &w=382&h=724
 // form|forms|pick|formDm: Ilse's Polymorph took hold on the Bandit and its beast is to be chosen; a druid's Animal Shapes on two;
 // the list open; the DM has not applied it. &gm=1: the DM looks, and is sent the list's limit.
 // save|bless|blessed|scorch: the Spells tab's own Cast pressed on Disintegrate, Bless with two marks and with none, Scorching Ray.
@@ -100,12 +100,15 @@ const ALLY = token('ally', 'Mirelle', 1, { characterId: 'Mirelle', type: 'player
 const SPELLS: Record<string, [name: string, need: TargetNeed, marks: string[]]> = {
   several: ['Bless', { kind: 'several', max: 3 }, ['pc', 'bandit']],
   rays: ['Scorching Ray', { kind: 'rays', count: 3 }, ['bandit', 'bandit']],
+  darts: ['Magic Missile', { kind: 'rays', count: 3, darts: true }, ['bandit', 'bandit']],
+  spare: ['Fireball', { kind: 'several', max: 4, min: 0, of: ['bandit', 'ally'] }, ['ally']],
   area: ['Fireball', { kind: 'area', area: { shape: 'sphere', sizeFt: 20 } }, []],
   open: ['Bless', { kind: 'several', max: 3 }, []],
   refused: ['Chromatic Orb', { kind: 'one' }, []],
 };
 const castSample = ([name, need, marks]: (typeof SPELLS)[string]) => {
-  chooseTargets({ mapId: 'm', actorTokenId: 'pc', secret: false, source: { key: name, name, symbol: <SymbolGlyph src={spellSymbol({ name }).src!} />, sheet: PALADIN.id }, need, reachFt: null, self: true, without: () => {}, send: async () => ({ ok: true, eventIds: [] }) });
+  chooseTargets({ mapId: 'm', actorTokenId: 'pc', secret: false, source: { key: name, name, symbol: <SymbolGlyph src={spellSymbol({ name }).src!} />, sheet: PALADIN.id }, need, reachFt: null, self: true,
+    ...(STATE === 'spare' ? { without: null, words: { line: 'Choose up to 4 creatures to spare.', done: 'Spare', none: 'Spare nobody' } } : { without: () => {} }), send: async () => ({ ok: true, eventIds: [] }) });
   marks.forEach(pressTarget);
   if (STATE === 'refused') useTargets.setState({ refusal: { text: 'Chromatic Orb needs a diamond worth at least 50 gp.', anyway: true } });
 };
@@ -130,7 +133,7 @@ const TURNED = {
 } as unknown as CombatEventSent;
 
 api.getCharacter = async () => ({ character: SHOWN as typeof PALADIN });
-useGameStore.setState({ effects: TURNER ?? CASTER ? [] : EFFECTS, tokens: { pc: PC, bandit: BANDIT, ...(CASTER && { ally: ALLY }), ...(FORMS && { ally: ALLY, tamsin: TAMSIN }) }, tokenOrder: ['pc', 'bandit', ...(CASTER ? ['ally'] : []), ...(FORMS ? ['ally', 'tamsin'] : [])] });
+useGameStore.setState({ effects: TURNER ?? CASTER ? [] : EFFECTS, tokens: { pc: PC, bandit: BANDIT, ...((CASTER || STATE === 'spare') && { ally: ALLY }), ...(FORMS && { ally: ALLY, tamsin: TAMSIN }) }, tokenOrder: ['pc', 'bandit', ...(CASTER ? ['ally'] : []), ...(FORMS ? ['ally', 'tamsin'] : [])] });
 
 const press = (selector: string) => document.querySelector<HTMLElement>(selector)?.click();
 const later = (run: () => void, ms: number) => window.setTimeout(run, ms);

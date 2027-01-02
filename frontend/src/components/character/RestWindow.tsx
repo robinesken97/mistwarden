@@ -33,6 +33,8 @@ interface RestWindowProps {
   onConfirm: () => void;
   /** Spent slots a feature gives back with this rest (Arcane Recovery), for the player to choose; absent where none does. */
   recovery?: RestRecovery;
+  /** The Hit Dice, each spent at once as its button is pressed (a short rest). */
+  hitDice?: ReactNode;
   /** The choices this rest lets the character make again (Fiendish Resilience), each with the sheet's own picker. */
   choices?: ReactNode;
 }
@@ -91,7 +93,7 @@ function symbolOf(row: RestRow, sheet: FifthEditionCharacterData): ReactNode {
   }
 }
 
-export default function RestWindow({ kind, lead, rows, notes, sheet, problem, busy, onCancel, onConfirm, recovery, choices }: RestWindowProps) {
+export default function RestWindow({ kind, lead, rows, notes, sheet, problem, busy, onCancel, onConfirm, recovery, hitDice, choices }: RestWindowProps) {
   const title = kind === 'short' ? 'Short rest' : 'Long rest';
   const listed = (list: RestRow[]): ListRow[] => list.map((row) => ({
     id: row.id, symbol: symbolOf(row, sheet), tone: row.tone === 'plain' ? undefined : row.tone, title: row.title, parts: row.sub ? [row.sub] : undefined,
@@ -119,6 +121,7 @@ export default function RestWindow({ kind, lead, rows, notes, sheet, problem, bu
       <ListBody lead={lead} problem={problem}>
         <ListGroup name="Comes back" rows={listed(rows.back)} />
         <ListGroup name="Ends" rows={listed(rows.ends)} />
+        {hitDice}
         {recovery && <Recovery {...recovery} />}
         {choices}
         {!!notes.length && (

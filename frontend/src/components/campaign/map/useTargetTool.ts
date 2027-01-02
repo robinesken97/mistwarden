@@ -14,7 +14,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Token } from '@/types';
 import type { ContextMap } from '@/utils/rules/targetContext';
-import { cancelTargets, clearTargetResult, pressTarget, rollWithoutTarget, tableSeen, takesCreatures, useTargets, type TargetChoice } from '@/stores/targetStore';
+import { cancelTargets, clearTargetResult, pressTarget, rayWord, rollWithoutTarget, tableSeen, takesCreatures, useTargets, type TargetChoice } from '@/stores/targetStore';
 import { useGameStore } from '@/stores/gameStore';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { isAnyTrapOpen } from '@/hooks/useFocusTrap';
@@ -175,7 +175,7 @@ export function useTargetTool({
   const mark = cursor && look ? look.marks.get(cursor) : undefined;
   const rays = cursor ? look?.rays?.get(cursor) : undefined;
   /** For the live region: the creature the keys stand on, by the name this viewer may use. */
-  const said = at ? [tokenDisplayName(at), mark === 'dim' && 'out of reach', mark === 'picked' && (rays ? `${rays} ${rays === 1 ? 'ray' : 'rays'}` : 'chosen')].filter(Boolean).join(', ') : '';
+  const said = at ? [tokenDisplayName(at), mark === 'dim' && 'out of reach', mark === 'picked' && (rays ? `${rays} ${rayWord(choice!.need, rays)}` : 'chosen')].filter(Boolean).join(', ') : '';
 
   return { tool, key, drawnRef, said, takes, picked };
 }

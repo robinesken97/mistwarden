@@ -1,7 +1,7 @@
 /**
- * Seeds the Item Library with the SRD 5.1 weapons, armor and magic items from
- * Open5e, as spellSeed.ts does the spells, through the same pager. Each entry
- * is read as the Markdown import reads it (itemMarkdown.ts): a weapon or an
+ * Seeds the Item Library with the SRD 5.1 weapons, armor and magic items, and
+ * with its gear, packs and tools (srdGear.ts), from Open5e, as spellSeed.ts
+ * does the spells, through the same pager. Each entry is read as the Markdown import reads it (itemMarkdown.ts): a weapon or an
  * armor as a row of an equipment table, a magic item by its type line. So the
  * fields, the structured ones included (rules/effects/itemFields.ts), are the
  * ones an imported book would give.
@@ -14,6 +14,7 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { fetchOpen5eList, OPEN5E_ORIGIN, type SeedOptions } from './creatureSeed';
 import { readItemMarkdown } from './itemMarkdown';
+import { GEAR_SECTIONS, readSrdGear, type Open5eSection } from './srdGear';
 import { isItemFamily } from '../utils/rules/effects/itemVariants';
 import { UpdateItemSchema, type CreateItem } from '../validators/items';
 import logger from '../utils/logger';
@@ -197,6 +198,7 @@ export async function seedSrdItems(prisma: PrismaClient, options: SeedOptions = 
   const weapons = await fetchOpen5eList<Open5eWeapon>(firstPage('weapons'), 'weapons', options);
   const armor = await fetchOpen5eList<Open5eArmor>(firstPage('armor'), 'armor', options);
   const magicItems = await fetchOpen5eList<Open5eMagicItem>(firstPage('magicitems'), 'magic items', options);
+  const sections = await fetchOpen5eList<Open5eSection>(firstPage('sections'), 'sections', options);
 
   let rejected = 0;
   let skipped = 0;
@@ -219,6 +221,10 @@ export async function seedSrdItems(prisma: PrismaClient, options: SeedOptions = 
   read(armor, transformArmor);
   // After the list's own, which win by name should it ever carry them.
   read([...magicItems, ...MISSING_FAMILIES], transformMagicItem);
+  const gear = readSrdGear(sections.filter((s) => s?.document__slug === DOCUMENT));
+  const missing = Object.values(GEAR_SECTIONS).filter((slug) => !sections.some((s) => s?.slug === slug));
+  if (missing.length) logger.warn(`Open5e sent no SRD section ${missing.join(', ')}: its gear was left out`);
+  for (const item of gear) if (!ready.has(item.name)) ready.set(item.name, itemRow(item));
 
   return prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<ItemSeedResult> => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${ITEM_SEED_LOCK_KEY})`;
@@ -242,7 +248,7 @@ export async function seedSrdItems(prisma: PrismaClient, options: SeedOptions = 
     }
     if (toCreate.length > 0) await tx.itemTemplate.createMany({ data: toCreate });
     await recordLibrarySource(tx, 'srd', '2014', { builtIn: true });
-    const fetched = weapons.length + armor.length + magicItems.length;
+    const fetched = weapons.length + armor.length + magicItems.length + gear.length;
     return { fetched, created: toCreate.length, updated, unchanged, rejected, skipped };
   }, { timeout: SEED_WRITE_TIMEOUT_MS, maxWait: SEED_WRITE_TIMEOUT_MS });
 }

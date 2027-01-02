@@ -276,12 +276,12 @@ function tokenHeader(): string[] {
 
 function describeButton(button: HTMLButtonElement): string {
   const extra = Array.from(button.attributes).map((a) => a.name)
-    .filter((n) => !['class', 'title', 'disabled', 'type', 'aria-pressed', 'aria-expanded'].includes(n));
+    .filter((n) => !['class', 'title', 'disabled', 'type', 'role', 'aria-checked', 'aria-expanded', 'aria-haspopup'].includes(n));
   if (extra.length > 0) throw new Error(`"${button.textContent}" carries ${extra.join(', ')}`);
   const look = LOOKS[button.className];
   if (look === undefined) throw new Error(`"${button.textContent}" looks unlike any item: ${button.className}`);
   const [label, value] = Array.from(button.querySelectorAll(':scope > span')).map((s) => s.textContent);
-  const check = button.getAttribute('aria-pressed') === 'true' ? ' ✓' : '';
+  const check = button.getAttribute('aria-checked') === 'true' ? ' ✓' : '';
   const opened = button.getAttribute('aria-expanded');
   const arrow = opened === null ? '' : opened === 'true' ? ' ▾' : ' ▸';
   return `${label}${value ? ` (${value})` : ''}${check}${arrow}${look}${button.title ? ` [${button.title}]` : ''}${button.disabled ? ' [disabled]' : ''}`;
@@ -471,7 +471,7 @@ describe("the DM's token menu", () => {
     act(() => { useGameStore.getState().selectTokens(['tok-goblin', 'tok-hero']); });
     rightClick(2, 19);
     expect(useGameStore.getState()).toMatchObject({ selectedTokenIds: ['tok-goblin', 'tok-hero'], selectedTokenId: 'tok-hero' });
-    fireEvent.click(within(theMenu()).getByRole('button', { name: 'Roll initiative as group' }));
+    fireEvent.click(within(theMenu()).getByRole('menuitem', { name: 'Roll initiative as group' }));
     expect(sentOf('initiative.rollGroup')).toEqual([{ mapId: 'map-a', tokenIds: ['tok-goblin', 'tok-hero'] }]);
   });
 
