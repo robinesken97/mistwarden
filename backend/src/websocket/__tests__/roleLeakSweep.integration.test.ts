@@ -13181,21 +13181,21 @@ describe('a d20 rolled or typed again goes where the first one went', () => {
       for (const c of cards('gm').filter((o) => o.eventId === event && o.id !== card.id)) await ask('gm', 'reaction.resolve', { id: c.id, choice: 'skip' });
       await until(() => ['resolved', 'applied'].includes(last('gm', event)?.stage ?? '') && !!last('gm', event)!.targets[0].reactions?.[0]?.rollId, 'the event');
     };
-    for (const [saver, who, reactor] of [['dog', 'bob', 'bob'], ['bob', 'gm', HIDDEN_TOKEN]] as const) {
-      for (const choice of ['roll', 'typed'] as const) {
-        ready();
-        const event = (await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: 'orc', targetTokenIds: [saver], ability: 'dex', dc: 40, secret: false, spell: { name: 'Fireball', slotLevel: 3 } })).eventId!;
-        expect(await ask('bob', 'combat.save', { eventId: event, tokenId: saver, choice, ...(choice === 'typed' && { total: 3 }) })).toMatchObject({ ok: true });
-        await answer(who, event, reactor, choice === 'typed');
-        made[`${saver} ${choice}`] = { event, roll: secondRoll(event) };
-      }
-    }
-    // With dynamic lighting Carl and the spectator, who have no creature there, see nothing of the attack on Brannoc.
-    await place({ bob: { position: { x: 8, y: 1 } }, orc: { position: { x: 9, y: 1 } } }, { lightingEnabled: true });
-    ready();
-    // Never a 1, which would miss.
+    // Never a 20, which would save, nor a 1, which would miss.
     const dice = jest.spyOn(Math, 'random').mockReturnValue(0.5);
     try {
+      for (const [saver, who, reactor] of [['dog', 'bob', 'bob'], ['bob', 'gm', HIDDEN_TOKEN]] as const) {
+        for (const choice of ['roll', 'typed'] as const) {
+          ready();
+          const event = (await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: 'orc', targetTokenIds: [saver], ability: 'dex', dc: 40, secret: false, spell: { name: 'Fireball', slotLevel: 3 } })).eventId!;
+          expect(await ask('bob', 'combat.save', { eventId: event, tokenId: saver, choice, ...(choice === 'typed' && { total: 3 }) })).toMatchObject({ ok: true });
+          await answer(who, event, reactor, choice === 'typed');
+          made[`${saver} ${choice}`] = { event, roll: secondRoll(event) };
+        }
+      }
+      // With dynamic lighting Carl and the spectator, who have no creature there, see nothing of the attack on Brannoc.
+      await place({ bob: { position: { x: 8, y: 1 } }, orc: { position: { x: 9, y: 1 } } }, { lightingEnabled: true });
+      ready();
       const event = (await ask('gm', 'combat.request', attack('orc', 'bob', 40, { secret: false, roll: { expression: '1d20+30' } }))).eventId!;
       await answer('bob', event, 'bob', false);
       made.hit = { event, roll: secondRoll(event) };
