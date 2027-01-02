@@ -1,6 +1,8 @@
 // Added for Mistwarden on 2027-01-02.
 /** What the drafts of the builder's steps share: the step's task over both columns, the two columns, the help and its terms. */
 import { Fragment, type ReactNode } from 'react';
+import { TriangleAlert } from 'lucide-react';
+import Button from '@/components/ui/Button';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 import { useScrollMore } from '@/components/ui/ScrollCue';
 import { PROSE } from '@/components/character/builder/lists';
@@ -9,13 +11,14 @@ import { cn } from '@/utils/cn';
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 
 /** The step's task in words, what Skip does, and at the right how far it is and the suggestion. */
-export function Task({ title, children, end, warning }: { title: string; children: ReactNode; end?: ReactNode; /** What goes past the rules, in the sentences' place: nothing under it moves. */ warning?: ReactNode }) {
+export function Task({ title, children, end, warning, undo }: { title: string; children: ReactNode; end?: ReactNode; /** What goes past the rules, in the sentences' place: nothing under it moves. */ warning?: ReactNode; undo?: () => void }) {
   return (
     <div className="flex shrink-0 items-center gap-6 border-b border-hairline py-4 max-sm:flex-col max-sm:items-stretch max-sm:gap-4">
       <div className="min-w-0 flex-1">
         <h3 className={cn(CAP, CARD_TITLE_CLASS, 'leading-6')}>{title}</h3>
-        <p role={warning ? 'status' : undefined} className={cn(PROSE, 'mt-3 max-w-[60rem]', !!warning && 'text-warning-ink!')}>{warning || children}</p>
+        <p role={warning ? 'status' : undefined} className={cn(PROSE, 'mt-3 max-w-[60rem]', !!warning && 'text-warning-ink!')}>{warning ? <><TriangleAlert className="mr-1.5 inline-block size-4 -translate-y-px align-middle" aria-hidden="true" />{warning}</> : children}</p>
       </div>
+      {warning && undo && <Button type="button" variant="soft" onClick={undo}>Undo</Button>}
       {end && <div className="flex shrink-0 items-center gap-4 max-sm:justify-between">{end}</div>}
     </div>
   );

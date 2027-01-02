@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2027-01-02.
 /** Draft of the Spells step for a class with a fixed list: every spell of it is there by level, only the ring chooses, a press reads. */
 import { useState, type ReactNode } from 'react';
-import { BookOpenCheck, Check, Lock, Sparkles, TriangleAlert, WandSparkles } from 'lucide-react';
+import { BookOpenCheck, ChartNoAxesColumnIncreasing, Check, ChevronDown, Lock, Sparkles, Target, TriangleAlert, WandSparkles } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { BlockRows } from '@/components/ui/Block';
 import { Row, RowGroup } from '@/components/ui/Row';
@@ -31,6 +31,8 @@ const GROUPS = ['Cantrips', '1st level', '2nd level'];
 const SUGGESTED = ['Guidance', 'Sacred Flame', 'Thaumaturgy', 'Bless', 'Cure Wounds', 'Guiding Bolt', 'Healing Word', 'Aid', 'Spiritual Weapon'];
 /** ?over: one prepared spell too many. */
 const OVER = new URLSearchParams(window.location.search).has('over');
+/** ?read=Name: the spell that is open. */
+const READ = new URLSearchParams(window.location.search).get('read');
 const TIMES: Record<string, string> = { action: 'Action', bonus: 'Bonus action', reaction: 'Reaction', long: 'Longer' };
 
 const given = (s: SpellSummary) => GIVEN.includes(s.name);
@@ -38,17 +40,18 @@ const OFFERED = CLERIC_SPELLS.filter((s) => given(s) || s.classes?.includes('Cle
 const levelOf = (name: string) => OFFERED.find((s) => s.name === name)?.level ?? 0;
 const symbolOf = (s: SpellSummary) => <SpellSymbol row={{ spell: s, linked: s } as unknown as SpellsRow} />;
 const capital = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
+const meaning = (v: string) => `${[/V/.test(v) && 'V is your voice', /S/.test(v) && 'S is a gesture with a free hand', /M/.test(v) && 'M is a material or your focus'].filter(Boolean).join(', ')}.`;
 const STANDING = (s: SpellSummary) => (s.level === 0 ? 'Always known' : 'Always prepared');
 /** One line in a row: what is given says so in the school's place, a long casting time too. */
 const partsOf = (s: SpellSummary) => [given(s) ? STANDING(s) : markOf(s.castingTime) === 'long' ? s.castingTime : s.school && capital(s.school), s.range && rangeInBrief(s.range)].filter((p): p is string => !!p);
 
 /** The ring that chooses, or the lock of a spell nobody has to choose. */
 function Choose({ spell, on, onChange }: { spell: SpellSummary; on: boolean; onChange: () => void }) {
-  if (given(spell)) return <Tooltip content={`${DOMAIN} gives you ${spell.name}. It does not count.`}><span role="img" aria-label={STANDING(spell)} className="-my-0.5 grid size-11 place-items-center text-brand-ink"><Lock className="size-4.5" aria-hidden="true" /></span></Tooltip>;
+  if (given(spell)) return <Tooltip content={`${DOMAIN} gives you ${spell.name}. It does not count.`}><span role="img" aria-label={STANDING(spell)} className="-my-0.5 -mr-2.5 flex size-11 items-center justify-end pr-2.5 text-brand-ink"><Lock className="size-4.5" aria-hidden="true" /></span></Tooltip>;
   const word = spell.level === 0 ? 'Choose' : 'Prepare';
   return (
     <button type="button" role="checkbox" aria-checked={on} aria-label={`${word} ${spell.name}`} onClick={onChange}
-      className="group/ring -my-0.5 grid size-11 place-items-center rounded-lg outline-hidden focus-visible:outline-2 focus-visible:outline-brand">
+      className="group/ring -my-0.5 -mr-2.5 grid size-11 place-items-center rounded-lg outline-hidden focus-visible:outline-2 focus-visible:outline-brand">
       <span className={cn('grid size-6 place-items-center rounded-full border-[1.5px]', on ? 'border-accent bg-accent text-accent-text' : 'border-ink/40 group-hover/ring:border-brand-ink')}>{on && <Check className="size-3.5" strokeWidth={3} aria-hidden="true" />}</span>
     </button>
   );
@@ -56,7 +59,7 @@ function Choose({ spell, on, onChange }: { spell: SpellSummary; on: boolean; onC
 
 export default function SpellsDraft({ foot }: { foot: (words: ReactNode, warning?: boolean) => ReactNode }) {
   const [chosen, setChosen] = useState<readonly string[]>(OVER ? [...SUGGESTED, 'Sanctuary'] : CLERIC_STATE.spells.map((s) => s.name));
-  const [read, setRead] = useState<string | null>('Faerie Fire');
+  const [read, setRead] = useState<string | null>(READ);
   const [search, setSearch] = useState('');
   const [school, setSchool] = useState('');
   const [time, setTime] = useState('');
@@ -67,7 +70,10 @@ export default function SpellsDraft({ foot }: { foot: (words: ReactNode, warning
   const over = cantrips > KNOWN ? `${cantrips} of ${KNOWN} cantrips. A cleric of level 3 knows ${KNOWN}.` : prepared > PREPARES ? `${prepared} of ${PREPARES} prepared. A cleric of level 3 with Wisdom 16 prepares ${PREPARES}.` : '';
   const toggle = (s: SpellSummary) => setChosen((c) => (c.includes(s.name) ? c.filter((n) => n !== s.name) : [...c, s.name]));
   const shown = OFFERED.filter((s) => s.name.toLowerCase().includes(search.trim().toLowerCase()) && (!school || s.school === school) && (!time || (markOf(s.castingTime) ?? 'action') === time));
-  const spell = OFFERED.find((s) => s.name === read) ?? OFFERED[0];
+  const [help, setHelp] = useState<boolean | null>(null);
+  const wide = useMediaQuery('(width >= 140rem)');
+  const helpOpen = help ?? (wide || !read);
+  const spell = OFFERED.find((s) => s.name === read);
   const more = [cantrips < KNOWN && `${KNOWN - cantrips} cantrip${KNOWN - cantrips > 1 ? 's' : ''}`, prepared < PREPARES && `${PREPARES - prepared} spell${PREPARES - prepared > 1 ? 's' : ''}`].filter(Boolean).join(' and ');
 
   const row = (s: SpellSummary) => (
@@ -76,7 +82,7 @@ export default function SpellsDraft({ foot }: { foot: (words: ReactNode, warning
       details={{ facts: spellFacts(s), actions: <SpellText campaignId="cmp1" spell={s} /> }} open={phone && read === s.name} onToggle={() => setRead(phone && read === s.name ? null : s.name)}
       rowProps={{ className: !phone && read === s.name ? 'mx-[-0.5rem] rounded-xl bg-fill-on px-2 [&>:first-child]:border-t-transparent! [&+[data-row-item]>:first-child]:border-t-transparent!' : undefined }}
       trailing={<>
-        <span className={cn('w-23 text-center text-sm max-sm:hidden', given(s) ? 'font-semibold text-brand-ink' : 'text-ink-muted')}>{given(s) ? DOMAIN : 'Cleric'}</span>
+        <span className={cn('w-23 text-center text-sm max-sm:hidden', 'text-ink-muted')}>{given(s) ? DOMAIN : 'Cleric'}</span>
         <Choose spell={s} on={chosen.includes(s.name)} onChange={() => toggle(s)} />
       </>} />
   );
@@ -94,28 +100,31 @@ export default function SpellsDraft({ foot }: { foot: (words: ReactNode, warning
     );
   };
 
-  const on = chosen.includes(spell.name);
-  const verb = spell.level === 0 ? ['Choose', 'Chosen'] : ['Prepare', 'Prepared'];
+  const on = !!spell && chosen.includes(spell.name);
+  const verb = spell?.level === 0 ? ['Choose', 'Chosen'] : ['Prepare', 'Prepared'];
   const aside = !phone && (
     <div className="grid gap-x-12 min-[140rem]:grid-cols-2">
-      <RowGroup title="How it works" as="div">
-        <Terms rows={[
+      <RowGroup as="div" title={<button type="button" aria-expanded={helpOpen} onClick={() => setHelp(!helpOpen)} className="relative flex items-center gap-1.5 before:absolute before:-inset-3 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand">How it works<ChevronDown className={cn('size-4', helpOpen && 'rotate-180')} aria-hidden="true" /></button>}>
+        {helpOpen && <Terms rows={[
           ['Cantrip', <Sparkles key="i" />, 'A small spell you cast as often as you like.'],
-          ['Prepared', <BookOpenCheck key="i" />, 'Ready to cast. Choose again after each long rest.'],
+          ['Prepared', <BookOpenCheck key="i" />, 'Ready to cast today. Choose again after each long rest.'],
+          ['Always prepared', <Lock key="i" />, `Given by your ${DOMAIN}. Does not count.`],
+          ['Spell level', <ChartNoAxesColumnIncreasing key="i" />, 'How strong a spell is. It is not your character’s level.'],
           ['Slot', <SlotGem key="i" left />, 'Casting a spell uses one of its level or higher. A long rest brings them all back.'],
-          ['Ring colour', <span key="i" className="size-3 rounded-full border-[1.5px] border-danger-ink" />, 'Red harms, green heals or helps, grey does neither.'],
-        ]} />
+          ['Concentration', <Target key="i" />, 'Only one such spell at a time. Damage can end it.'],
+          ['Symbol colour', <span key="i" className="size-3 rounded-full border-[1.5px] border-ring-harm" />, 'Red harms, green heals or helps, grey does neither.'],
+        ]} />}
       </RowGroup>
-      <RowGroup title={spell.level === 0 ? 'Cantrip' : `${GROUPS[spell.level]} spell`} as="div">
+      {spell && <RowGroup className={cn(!helpOpen && '[&>.group-head]:[--sub-air:4px]')} title={spell.level === 0 ? 'Cantrip' : `${GROUPS[spell.level]} spell`} as="div">
         <Row lead={<span className={cn('grid size-10 place-items-center rounded-full border-[1.5px] [&>svg]:size-5', RING_TONE[ringOf(spell) ?? 'plain'])}>{symbolOf(spell)}</span>}
           title={spell.name} line={given(spell) ? `From ${DOMAIN}` : 'From the cleric list'}
           trailing={given(spell) ? <span className="flex items-center gap-1.5 text-sm font-semibold text-brand-ink"><Lock className="size-4" aria-hidden="true" />{STANDING(spell)}</span>
             : <Button type="button" variant={on ? 'soft' : 'soft-accent'} onClick={() => toggle(spell)}>{on ? verb[1] : verb[0]}</Button>} />
         <FactList ruled="closed" className="mt-1">
-          {spellFacts(spell).map((f) => <Fact key={f.label} icon={<span className={cn(FACT_ICON, '[&>svg]:size-3.5')}>{f.icon}</span>} label={f.label}>{f.value}</Fact>)}
+          {spellFacts(spell).map((f) => <Fact key={f.label} icon={<span className={cn(FACT_ICON, '[&>svg]:size-3.5')}>{f.icon}</span>} label={f.label}>{f.label === 'Components' ? <Tooltip content={meaning(String(f.value))}><button type="button" className="underline decoration-dotted underline-offset-4">{f.value}</button></Tooltip> : f.value}</Fact>)}
         </FactList>
         <div className="mt-4 max-w-[40rem]"><SpellText campaignId="cmp1" spell={spell} /></div>
-      </RowGroup>
+      </RowGroup>}
     </div>
   );
 
@@ -126,8 +135,8 @@ export default function SpellsDraft({ foot }: { foot: (words: ReactNode, warning
           <span className={cn('flex items-center gap-1.5 text-base font-semibold whitespace-nowrap', over ? 'text-warning-ink' : 'text-ink')}>{over && <TriangleAlert className="size-4.5" aria-hidden="true" />}Prepared <span className={over ? undefined : 'font-normal text-ink-muted'}>{prepared} of {PREPARES}</span></span>
           <Button type="button" variant="soft" onClick={() => setChosen(SUGGESTED)}><WandSparkles className="size-4.5" aria-hidden="true" />Suggest for a cleric</Button>
         </>}
-        warning={over && <>{over} Take one away, or keep it if your DM allows it. <button type="button" className="font-semibold text-ink underline underline-offset-4" onClick={() => setChosen((c) => c.slice(0, -1))}>Undo</button></>}>
-        You know every cleric spell. Press one to read it, press its ring at the right to choose it. Skip leaves the rest open, you can choose on the sheet.
+        warning={over && <>{over} Take one away, or keep it if your DM allows it.</>} undo={() => setChosen((c) => c.slice(0, -1))}>
+        Pick 3 cantrips. From all cleric spells of 1st and 2nd level, prepare 6 in total. Press a spell to read it, press the circle at the right to choose it.
       </Task>
       <Halves left={two ? '55rem' : 'minmax(0,1.3fr)'} aside={aside}>
         <div className="flex gap-4 max-sm:flex-col">

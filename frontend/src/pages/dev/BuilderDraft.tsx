@@ -13,10 +13,11 @@ import { createPortal } from 'react-dom';
 import { TriangleAlert } from 'lucide-react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import BuilderDev from './Builder';
+import AbilitiesDraft from './builderDraft/AbilitiesDraft';
 import SpellsDraft from './builderDraft/SpellsDraft';
 
 const step = Number(new URLSearchParams(window.location.search).get('step') ?? 0);
-const DRAFTS: Record<number, (props: { foot: (words: ReactNode, warning?: boolean) => ReactNode }) => ReactNode> = { 6: SpellsDraft };
+const DRAFTS: Record<number, (props: { foot: (words: ReactNode, warning?: boolean) => ReactNode }) => ReactNode> = { 3: AbilitiesDraft, 6: SpellsDraft };
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
 // The frame's own zoom from 1800 px on goes (brief 166): the root font grows from 1920 px by itself.
@@ -24,7 +25,7 @@ const STYLE = '[role=dialog] { zoom: 1 !important } [data-warned] > span:not([da
 
 /** What is still open, beside the footer's buttons: StepFrame has no place for it yet. */
 function Foot({ into, children }: { into: Element; children: ReactNode }) {
-  return createPortal(<p className="order-first mr-2 text-sm leading-5 text-ink-muted max-sm:hidden">{children}</p>, into);
+  return createPortal(<p className="order-first mr-1 flex items-center gap-4 text-sm leading-5 text-ink-muted after:h-7 after:w-px after:bg-hairline max-sm:hidden">{children}</p>, into);
 }
 
 /** The rail's mark of a step with a mistake in it: a warning in place of the check or the count. */
