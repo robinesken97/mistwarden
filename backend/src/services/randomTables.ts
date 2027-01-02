@@ -8,7 +8,7 @@
 import type { z } from 'zod';
 import type { DamageType } from '../utils/rules/effects/model';
 import { DiceParserError, parseDiceExpression, rollDice, type DiceRoll } from '../utils/dice-parser';
-import { MAX_RESULT_EFFECTS, MAX_ROW_BOUND, type Amount, type Coin, type LibraryRef, type RowGives, type TableEffect, type TableRowSchema } from '../validators/randomTables';
+import { MAX_RESULT_EFFECTS, MAX_ROW_BOUND, type Amount, type Coin, type Hindrance, type LibraryRef, type RowGives, type TableEffect, type TableRowSchema } from '../validators/randomTables';
 
 export interface TableRow {
   from: number;
@@ -259,6 +259,7 @@ export interface TableStep {
     damage?: RolledDamage[];
     healing?: number;
     effects?: TableEffect[];
+    hindrance?: Hindrance;
   };
 }
 
@@ -346,6 +347,7 @@ export function rollFrom(start: StoredTable, tables: ReadonlyMap<string, StoredT
         ...(gives.damage && { damage: gives.damage.map((d) => ({ amount: rollAmount(d.dice, random), type: d.type ?? null })) }),
         ...(gives.healing && { healing: gives.healing.reduce((sum, h) => sum + rollAmount(h.dice, random), 0) }),
         ...(gives.effects && { effects: gives.effects }),
+        ...(gives.hindrance && { hindrance: gives.hindrance }),
         ...(gives.rolls && { rolls: gives.rolls.map((r) => ({ ...r, count: rollAmount(r.count, random) })) }),
       };
       for (const c of step.given.coins ?? []) if (c.amount > 0) coins.set(c.coin, (coins.get(c.coin) ?? 0) + c.amount);

@@ -243,8 +243,12 @@ const equalIn = (list: readonly unknown[], item: unknown): number => list.filter
 
 /** What differs between two values; `skip`: places that are looked after elsewhere, as "hp.current". */
 export function differences(was: unknown, is: unknown, skip: ReadonlySet<string> = new Set(), path: Key[] = []): Difference[] {
-  // A creature's state is not there while it is empty.
-  if (path.at(-1) === 'creatureState' && (was === undefined) !== (is === undefined)) return differences(was ?? {}, is ?? {}, skip, path);
+  // A creature's state is not there while it is empty: a concentration that came or went with the whole of it is a difference of its own all the same.
+  if (path.at(-1) === 'creatureState' && (was === undefined) !== (is === undefined)) {
+    const { concentration, ...rest } = (was ?? is) as Plain;
+    const side = (v: unknown, value: unknown) => (v === undefined ? undefined : value);
+    if (concentration) return [...(Object.keys(rest).length > 0 ? differences(side(was, rest), side(is, rest), skip, path) : []), ...differences(side(was, concentration), side(is, concentration), skip, [...path, 'concentration'])];
+  }
   if (isDeepStrictEqual(was, is) || skip.has(path.filter((k) => typeof k === 'string').join('.'))) return [];
   if (!oneValue(path.at(-1), was, is)) {
     if (isPlain(was) && isPlain(is)) {
@@ -289,6 +293,34 @@ const COUNTS = new Set(['used', 'spent', 'remaining', 'left', 'successes', 'fail
 const count = (v: unknown): number | null => (v === undefined ? 0 : typeof v === 'number' ? v : null);
 const inList = (list: readonly unknown[], { at, named }: { at: number; named: string }): number => (nameOf(list[at]) === named && at < list.length ? at : named ? list.findIndex((v) => nameOf(v) === named) : -1);
 
+/** The counts of a creature's state by entry, each a place that counts something. */
+const COUNTED_BY_NAME = new Set(['dailyUsed', 'slotsUsed', 'spellsUsed']);
+/**
+ * A creature's state that came or went whole with the change, and has had more written in it since: what the change spent goes by its difference, and
+ * its entries out of `spent`. The damage types it took stay, as another hit may have dealt them too. Null where it holds anything else that differs.
+ */
+function stateTurned(now: unknown, from: unknown, to: unknown): Plain | null {
+  const [n, f, t] = [now, from, to].map((v) => (v === undefined || v === null ? {} : isPlain(v) ? v : null));
+  if (!n || !f || !t) return null;
+  const next: Plain = { ...n };
+  for (const key of new Set([...Object.keys(f), ...Object.keys(t)])) {
+    if (isDeepStrictEqual(f[key], t[key]) || key === 'damagedBy') continue;
+    if (COUNTED_BY_NAME.has(key)) {
+      const [has, was, will] = [n[key], f[key], t[key]].map((v) => (isPlain(v) ? v : {}));
+      const counts = Object.fromEntries([...new Set([has, was, will].flatMap((v) => Object.keys(v)))]
+        .map((name) => [name, Math.max(0, (count(has[name]) ?? 0) + (count(will[name]) ?? 0) - (count(was[name]) ?? 0))] as const).filter(([, c]) => c > 0));
+      if (Object.keys(counts).length > 0) next[key] = counts; else delete next[key];
+    } else if (key === 'spent') {
+      const [has, was, will] = [n[key], f[key], t[key]].map((v) => (Array.isArray(v) ? v as unknown[] : []));
+      const list = [...new Set([...has.filter((v) => will.includes(v) || !was.includes(v)), ...will.filter((v) => !was.includes(v))])];
+      if (list.length > 0) next[key] = list; else delete next[key];
+    } else if (isDeepStrictEqual(n[key], f[key])) {
+      if (t[key] === undefined) delete next[key]; else next[key] = t[key];
+    } else return null;
+  }
+  return next;
+}
+
 /**
  * `root` (changed in place) with `differences` taken back, or put on `again`. Gives back those that were left alone: another value stands there now.
  * With `whatever` every one is set.
@@ -319,11 +351,19 @@ export function turnBack(root: Plain, list: readonly Difference[], again = false
     const [n, f, t] = [now, from, to].map(count);
     // The same cast is the same concentration, whatever saves it owes by now.
     if (!isDeepStrictEqual(now, from) && !(last === 'concentration' && sameConcentration(now, from)) && !whatever) {
-      if (COUNTS.has(last) && n !== null && f !== null && t !== null) at[last] = Math.max(0, n + t - f);
-      else left.push(d);
+      const named = d.path[0] === 'creatureState' && typeof d.path[1] === 'string' && COUNTED_BY_NAME.has(d.path[1]);
+      const state = named || d.path[0] !== 'creatureState' || d.path.length > 1 ? null : stateTurned(now, from, to);
+      if (state) at[last] = Object.keys(state).length > 0 ? state : null;
+      else if (named && d.path.length === 2) {
+        const turned = stateTurned({ [last]: now }, { [last]: from }, { [last]: to })!;
+        if (turned[last]) at[last] = turned[last]; else delete at[last];
+      } else if ((named || COUNTS.has(last)) && n !== null && f !== null && t !== null) {
+        at[last] = Math.max(0, n + t - f);
+        if (named && at[last] === 0) delete at[last];
+      } else left.push(d);
     } else if (to === undefined) delete at[last];
     else at[last] = to;
   }
-  if (isPlain(root.creatureState) && Object.keys(root.creatureState).length === 0) delete root.creatureState;
+  if (isPlain(root.creatureState) && Object.keys(root.creatureState).length === 0 && list.some((d) => d.path[1] === 'concentration')) delete root.creatureState;
   return left;
 }

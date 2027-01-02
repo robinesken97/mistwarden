@@ -16,6 +16,7 @@ import { ackFrom, refuseRequest } from '../ack';
 import { getState } from '../initiativeState';
 import { withinCeiling } from '../shared';
 import { readCreature, updateConcentration, updateCreature } from '../../services/creatureCombat';
+import { offeredFacts, shareFact, TokenFactShareSchema, TokenFactsGetSchema } from '../../services/sharedFacts';
 import { TokenCreatureGetSchema, TokenCreatureUpdateSchema } from '../../validators/creatureCombat';
 
 export function registerCreatureCombatHandlers(io: Server, socket: AuthenticatedSocket): void {
@@ -80,6 +81,50 @@ export function registerCreatureCombatHandlers(io: Server, socket: Authenticated
     } catch (error) {
       logger.error('token.creature.update failed', { err: error });
       refuse('Failed to change the creature');
+    }
+  });
+
+  /**
+   * TOKEN.FACTS.GET — the GM asks which facts of a creature may be shared with the players. Takes `{ mapId, tokenId }`; answered
+   * `{ ok: true, facts: [{ fact, text, shared }] }` (services/sharedFacts.ts) or `{ ok: false, error }`.
+   */
+  socket.on('token.facts.get', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    const refuse = (message: string) => refuseRequest(socket, ack, message);
+    try {
+      if (!socket.campaignId) return refuse('Not authenticated to a campaign');
+      if (!withinCeiling(socket, 'token.facts.get', ack)) return;
+      if (socket.role !== 'GM') { refuse('Only the DM can see a stat block'); return; }
+      const parsed = TokenFactsGetSchema.safeParse(data);
+      if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'That is not a creature to show');
+      const outcome = await offeredFacts(socket.campaignId, parsed.data.mapId, parsed.data.tokenId);
+      if (!outcome.ok) return refuse(outcome.error);
+      ack?.(outcome);
+    } catch (error) {
+      logger.error('token.facts.get failed', { err: error });
+      refuse('Failed to read the creature');
+    }
+  });
+
+  /**
+   * TOKEN.FACT.SHARE — the GM shares one fact of a creature's stat block with the players, or takes it back. Takes
+   * `{ mapId, tokenId, fact, shared }`; answered as `token.facts.get` is. Whoever is sent the token whole finds the fact in its `facts`.
+   */
+  socket.on('token.fact.share', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    const refuse = (message: string) => refuseRequest(socket, ack, message);
+    try {
+      if (!socket.campaignId) return refuse('Not authenticated to a campaign');
+      if (!withinCeiling(socket, 'token.fact.share', ack)) return;
+      if (socket.role !== 'GM') { refuse('Only the DM can share a stat block'); return; }
+      const parsed = TokenFactShareSchema.safeParse(data);
+      if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'That is not a fact to share');
+      const outcome = await shareFact(io, socket.campaignId, parsed.data);
+      if (!outcome.ok) return refuse(outcome.error);
+      ack?.(outcome);
+    } catch (error) {
+      logger.error('token.fact.share failed', { err: error });
+      refuse('Failed to share that');
     }
   });
 }

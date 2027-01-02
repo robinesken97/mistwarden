@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 /**
  * What the passing days keep on a 5E sheet: of a day of travel (services/travelDay.ts) the days without food, how many of the
- * exhaustion levels come from hunger or thirst, and the id of the last day applied; when the last long rest ended
+ * exhaustion levels come from hunger or thirst, how many from a chase (services/chase.ts), and the id of the last day applied; when the last long rest ended
  * (services/longRest.ts); of the days between adventures (services/downtime.ts) the training, crafting and other work under way. They are the owner's and the DM's to
  * read, on a sheet every member reads too.
  */
@@ -10,15 +10,26 @@ import type { Prisma } from '@prisma/client';
 import { exhaustionLevel } from './rules/fifthEdition';
 import { playsSheet } from './standIns';
 
-const TRAVEL_FIELDS = ['daysWithoutFood', 'needsExhaustion', 'lastTravelDay', 'longRest', 'downtime'] as const;
+const TRAVEL_FIELDS = ['daysWithoutFood', 'needsExhaustion', 'chaseExhaustion', 'lastTravelDay', 'longRest', 'downtime'] as const;
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** The sheet with no more levels from hunger or thirst than it has: a level lowered by hand takes them down with it, so an old number does not come back. */
 export function withinExhaustion<T>(sheet: T): T {
-  if (!isPlainObject(sheet) || typeof sheet.needsExhaustion !== 'number') return sheet;
+  if (!isPlainObject(sheet)) return sheet;
   const level = exhaustionLevel(sheet.exhaustionLevel);
-  return sheet.needsExhaustion > level ? { ...sheet, needsExhaustion: level } : sheet;
+  const over = (['needsExhaustion', 'chaseExhaustion'] as const).filter((field) => typeof sheet[field] === 'number' && sheet[field] > level);
+  return over.length > 0 ? { ...sheet, ...Object.fromEntries(over.map((field) => [field, level])) } : sheet;
+}
+
+/** The sheet after a rest: the levels a chase brought are gone with it, by the campaign's `chaseExhaustionRest`. Read off the stored sheet, as the one sent may not know of them. */
+export function restedFromChase<T>(sent: T, stored: unknown, rest: 'short' | 'long' | undefined, from: 'short' | 'long'): T {
+  const levels = isPlainObject(stored) ? exhaustionLevel(stored.chaseExhaustion) : 0;
+  if (!rest || levels === 0 || (rest === 'short' && from === 'long') || !isPlainObject(sent)) return sent;
+  const level = exhaustionLevel(sent.exhaustionLevel);
+  // No rest takes off what came from hunger or thirst.
+  const kept = Math.min(level, exhaustionLevel(sent.needsExhaustion ?? (stored as Record<string, unknown>).needsExhaustion));
+  return { ...sent, exhaustionLevel: Math.max(kept, level - levels), chaseExhaustion: 0 };
 }
 
 /** What a save stores: each field it does not name stays as stored, and one it names is taken as sent; then withinExhaustion. */

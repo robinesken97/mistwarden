@@ -48,6 +48,7 @@ import { getState } from '../websocket/initiativeState';
 import { broadcastMapData, type Token } from '../websocket/shared';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import { aurasAfterShown } from './areaZones';
+import { chaseAfterTable } from './chase';
 import { addCombatants, askInitiative, FIGHT_RUNS, NO_FIGHT, resendInitiativeState, rollInitiativeGroup } from './initiative';
 import { playedTokens } from './initiativeAsks';
 import { resendSheetHp } from './sheetHp';
@@ -155,6 +156,8 @@ export async function closeStaleEncounter(io: Server, campaignId: string): Promi
 /** closeStaleEncounter for a route, which has no socket server in hand; the change it follows is saved whatever comes of it. */
 export async function afterEncounterSettings(campaignId: string): Promise<void> {
   await bestEffort('the encounter of before', () => closeStaleEncounter(getSocketInstance(), campaignId));
+  // A chase says who is in sight on the scene shown.
+  chaseAfterTable(campaignId);
 }
 
 /** The same without a word, for a campaign that is gone, or every one (a restore, tests). */
