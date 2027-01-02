@@ -62,14 +62,14 @@ const gmName = (c: CombatEventSent['targets'][number]['creature']) => { const ro
 
 /**
  * A card's lead line with the DC and ability flush right on it (Robin 18.12., 04; 19.12., B1): one cap top and one cap middle. A line too
- * short for words and pair puts the pair at the start of the next line; the pair itself never breaks. An ability alone stays at the right, the words wrap beside it.
+ * short for words and pair puts the pair at the start of the next line; the pair itself never breaks. An ability alone, and `beside` the pair too, stays at the right, the words wrap beside it.
  */
-export function LeadWithDc({ dc, ability, save = true, children }: { /** Null: not sent, the ability stands alone. */ dc: number | null; /** Null: a choice, which the card names itself. */ ability: AbilityKey | null; /** False: an ability check's DC. */ save?: boolean; children: ReactNode }) {
+export function LeadWithDc({ dc, ability, save = true, beside, children }: { /** Null: not sent, the ability stands alone. */ dc: number | null; /** Null: a choice, which the card names itself. */ ability: AbilityKey | null; /** False: an ability check's DC. */ save?: boolean; /** The pair keeps its place at the right at every width. */ beside?: boolean; children: ReactNode }) {
   const words = cn('text-ink-secondary', CAP);
   const alone = dc === null;
   const pair = !alone ? <DcPart save={save} dc={dc} ability={ability ? abilityOf(ability) : undefined} className={words} /> : ability && <span className="flex h-[.7em] shrink-0 items-center supports-[height:1cap]:h-[1cap]"><AbilityWord ability={abilityOf(ability)} className={words} /></span>;
   return (
-    <span className={cn('flex items-start justify-between gap-x-3 gap-y-3', !alone && 'flex-wrap')} data-dc-right="">
+    <span className={cn('flex items-start justify-between gap-x-3 gap-y-3', !alone && !beside && 'flex-wrap')} data-dc-right="">
       <span className={CAP}>{children}.</span>
       {pair}
     </span>
@@ -140,7 +140,7 @@ export function SavePromptCard({ prompt, event, token, bonusOf, diceOf, atTable,
       secondary={{ label: 'Let it fail', onClick: () => onAnswer({ eventId, tokenId, choice: 'fail' }), disabled: busy }}
       className={cn(PLACE, 'max-w-[28rem]')}
     >
-      <Hint>{total === null ? TOTAL_WRONG : totalHint(ability ? prompt.d20?.[ability]?.mode : undefined)}</Hint>
+      <Hint>{total === null ? TOTAL_WRONG : totalHint(ability ? prompt.d20?.[ability]?.mode : undefined, { byHand, noBonus: bonus === null })}</Hint>
       {abilities && (
         <ChoiceSegments label="Save with" value={choice} onChange={setPicked} disabled={busy} className={TRACK_SEG}
           options={known.map(([a, b]) => [a, withSymbol(abilityOf(a), b === null ? abilityCode(abilityOf(a)) : `${abilityCode(abilityOf(a))} ${formatModifier(b)}`, 'ability')] as const)} />
