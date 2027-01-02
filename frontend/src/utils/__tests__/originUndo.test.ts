@@ -252,9 +252,11 @@ describe('undo after a later save: what was changed since is named, and the shee
     const before = edited(played(build('Fighter', 5)), (s) => { s.hp.current = 30; });
     const { undone, now } = asked(before, toClass('Wizard', 5), (s) => {
       s.hp.current -= 4; s.hp.temporary = 7; s.conditions = ['Poisoned', 'Prone']; s.exhaustionLevel = 2; s.inspiration = 1; s.deathSaves = { successes: 1, failures: 0 };
+      s.experiencePoints = 6600; s.activeEffects = [{ id: 'e1', name: 'Bless' }]; s.grantedDice = [{ id: 'd1', die: 'd6', name: 'Bardic Inspiration' }]; s.concentration = { spell: 'Bless' };
     }, []);
-    const { conditions, exhaustionLevel, inspiration, deathSaves } = now;
-    expect(undone).toEqual({ ...before, conditions, exhaustionLevel, inspiration, deathSaves, hp: { ...before.hp, current: before.hp!.current - 4, temporary: 7 } });
+    const { conditions, exhaustionLevel, inspiration, deathSaves, experiencePoints, activeEffects, grantedDice, concentration } = now;
+    expect([experiencePoints, activeEffects?.length, grantedDice?.length, !!concentration]).toEqual([6600, 1, 1, true]);
+    expect(undone).toEqual({ ...before, conditions, exhaustionLevel, inspiration, deathSaves, experiencePoints, activeEffects, grantedDice, concentration, hp: { ...before.hp, current: before.hp!.current - 4, temporary: 7 } });
   });
   it.each([['as many lost', 20, 24, 12, 8], ['as many healed', 20, 12, 18, 26], ['never over the maximum', 38, 12, 24, 39], ['who is up stays up', 5, 24, 2, 1], ['who is at 0 is at 0', 30, 24, 0, 0], ['healed from 0', 0, 0, 6, 6]])('hit points: %s', (_what, was, after, is, then) => {
     const at = (current: number, maximum: number) => ({ hp: { current, maximum, temporary: 0 } }) as Sheet;
