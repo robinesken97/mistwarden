@@ -60,9 +60,8 @@ export interface SiegeLogEntry {
   turnId?: string;
   claimId?: string;
   shot?: true;
-  /** What firing did: its combat event, who had how many hit points, and the walls it hit as they were. */
+  /** What firing did: its combat event, which keeps what it changed (services/appliedChanges.ts), or for a strike without one the walls it hit as they were. */
   eventId?: string;
-  hits?: Array<{ tokenId: string; current: number; temp: number }>;
   walls?: Array<{ id: string; lost: number; before: unknown }>;
 }
 /** How many steps back a weapon remembers. */

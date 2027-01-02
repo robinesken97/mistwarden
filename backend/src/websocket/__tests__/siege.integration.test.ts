@@ -395,6 +395,107 @@ describe('a shot at an area', () => {
   });
 });
 
+describe('a shot and the Undo of its card', () => {
+  const back = (eventId: unknown, more: object = {}) => call('combat.undo', { mapId: undefined, eventId, ...more });
+  /** 12 damage at the brigand and, 20 ft off and not behind another, the wall piece; the door stands there too. */
+  const blast = async (more: Partial<SiegeShot> = {}) => {
+    await put('catapult', { done: 2 }, { damage: '12', save: { ability: 'dex', dc: 40, half: true }, area: { shape: 'sphere', sizeFt: 40 }, ...more });
+    await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([at(DOOR, 1700, 'door-closed', { structure: { substance: 'wood', hp: { current: 10, max: 10 } } }), at(WALL, 1350, 'wall', { structure: { substance: 'stone', hp: { current: 30, max: 30 } } })]) } });
+  };
+  const fire = () => step(2, { target: { tokenId: 'brigand' } });
+  const now = async () => [(await token('brigand')).hp?.current, (await wall(DOOR)).structure?.hp.current, (await wall(DOOR)).type, (await wall(WALL)).structure?.hp.current];
+  const WHOLE = [50, 10, 'door-closed', 30];
+  const HIT = [38, 0, 'door-open', 18];
+
+  it('the card mends creatures and walls; the step taken back after that gives nothing twice', async () => {
+    await blast();
+    const { id } = await applied(await fire());
+    await until(async () => (await wall(WALL)).structure?.hp.current === 18, 'the walls');
+    expect(await now()).toEqual(HIT);
+    expect(await back(id)).toMatchObject({ ok: true });
+    expect(await now()).toEqual(WHOLE);
+    // Hurt by something else since: that stands.
+    expect(await call('wall.damage', { wallId: WALL, parts: [{ amount: 5, type: 'force' }] })).toMatchObject({ ok: true });
+    expect(await undo()).toEqual({ ok: true, done: 2 });
+    expect(await now()).toEqual([50, 10, 'door-closed', 25]);
+    expect((await token('engine')).siege?.done).toBe(2);
+  });
+
+  it('the step taken back first leaves the card nothing but to apply it again', async () => {
+    await blast();
+    const { id } = await applied(await fire());
+    await until(async () => (await wall(WALL)).structure?.hp.current === 18, 'the walls');
+    expect(await undo()).toEqual({ ok: true, done: 2 });
+    expect(await now()).toEqual(WHOLE);
+    expect(await back(id)).toEqual({ ok: false, error: 'That is taken back already' });
+    expect(await back(id, { again: true })).toMatchObject({ ok: true });
+    expect(await now()).toEqual(HIT);
+    expect(await wall(DOOR)).toMatchObject({ broken: true });
+    expect(await back(id)).toMatchObject({ ok: true });
+    expect(await now()).toEqual(WHOLE);
+  });
+
+  it('one that did nothing but hit a wall can be taken back on its card', async () => {
+    await blast({ type: 'fire' });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(readTokens((await mapRow()).tokens).filter((t) => t.id !== 'chest').map((t) => (t.id === 'brigand' ? { ...t, statBlock: { ...statBlock, damageImmunities: 'fire' } } : t))) } });
+    const { id } = await applied(await fire());
+    await until(() => events.some((e) => e.id === id && e.undoable), 'the card that can be taken back');
+    expect(await now()).toEqual([50, ...HIT.slice(1)]);
+    expect(await back(id)).toMatchObject({ ok: true });
+    expect(await now()).toEqual(WHOLE);
+  });
+
+  it('a wall hit that waits for the DM goes with the card, and a shot that waits lands on neither', async () => {
+    await automation({ playerResults: 'wait' });
+    await blast();
+    const shot = await fire();
+    await until(() => struck.length >= 2, 'the hits told to the DM');
+    await until(() => events.some((e) => e.id === shot.eventId && e.stage === 'resolved'), 'the event');
+    expect(await call('combat.apply', { mapId: undefined, eventId: shot.eventId })).toMatchObject({ ok: true });
+    const of = (wallId: string) => ({ wallId, strikeId: struck.find((s) => s.wallId === wallId)!.strikeId });
+    expect(await call('wall.damage', of(DOOR))).toMatchObject({ ok: true });
+    expect(await now()).toEqual([38, 0, 'door-open', 30]);
+    expect(await back(shot.eventId)).toMatchObject({ ok: true });
+    expect(await now()).toEqual(WHOLE);
+    expect(await call('wall.damage', of(WALL))).toMatchObject({ ok: false });
+
+    await blast();
+    struck = [];
+    const waiting = await fire();
+    await until(() => struck.length >= 2, 'the hits told to the DM');
+    expect(await undo()).toMatchObject({ ok: true, done: 2 });
+    expect(await call('wall.damage', of(WALL))).toMatchObject({ ok: false });
+    expect(await call('combat.apply', { mapId: undefined, eventId: waiting.eventId })).toMatchObject({ ok: false });
+    expect(await now()).toEqual(WHOLE);
+  });
+
+  it('one that had landed on a wall alone and still waits gives the wall back as it closes', async () => {
+    await automation({ playerResults: 'wait' });
+    await blast();
+    await fire();
+    await until(() => struck.length >= 2, 'the hits told to the DM');
+    expect(await call('wall.damage', { wallId: DOOR, strikeId: struck.find((s) => s.wallId === DOOR)!.strikeId })).toMatchObject({ ok: true });
+    expect(await now()).toEqual([50, 0, 'door-open', 30]);
+    expect(await undo()).toMatchObject({ ok: true, done: 2 });
+    expect(await now()).toEqual(WHOLE);
+  });
+
+  it('gives temporary hit points back too, and says so where its card is gone', async () => {
+    await put('ballista', { done: 2 }, { damage: '12' });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(readTokens((await mapRow()).tokens).map((t) => (t.id === 'brigand' ? { ...t, hp: { current: 50, max: 50, temp: 5 } } : t))) } });
+    const shoot = () => step(2, { target: { tokenId: 'brigand' }, typed: [15] });
+    const first = await applied(await shoot());
+    expect((await token('brigand')).hp).toMatchObject({ current: 43, temp: 0 });
+    expect(await undo()).toEqual({ ok: true, done: 2 });
+    expect((await token('brigand')).hp).toMatchObject({ current: 50, temp: 5 });
+    const { id } = await applied(await shoot());
+    expect(id).not.toBe(first.id);
+    await prisma.combatEvent.delete({ where: { id } });
+    expect(await undo()).toEqual({ ok: true, done: 2, warning: 'The card of that shot is gone: give back by hand what it did' });
+    expect((await token('brigand')).hp).toMatchObject({ current: 43, temp: 0 });
+  });
+});
+
 describe('doors and wall pieces', () => {
   /** No door before the wall. */
   const wallAlone = () => prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson(walls().filter((w) => w.id !== DOOR)) } });
