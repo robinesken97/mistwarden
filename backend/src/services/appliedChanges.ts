@@ -10,6 +10,9 @@
  * Hit points are kept as what was dealt or healed, with what stood before and after (utils/takeBack.ts). The writers say how much it was
  * (`noteHitPoints`), since a blow past 0 cannot be read off the numbers; where none says so, it is the difference.
  *
+ * A concentration save belongs to the hit it is for, whenever it is answered: what its failure ends is kept with that event too (`recordLater`,
+ * services/concentrationHits.ts).
+ *
  * `landsOn`: the target the work is for. Without one a change is the target's whose row it is, else the whole event's.
  */
 
@@ -18,7 +21,7 @@ import { isDeepStrictEqual } from 'util';
 import type { GameSystem, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
-import { watchWrites, type Queryable, type Sql } from '../config/writeWatch';
+import { unwatched, watchWrites, type Queryable, type Sql } from '../config/writeWatch';
 import { toJson } from '../utils/prisma-json';
 import { absorbs } from '../utils/rules/effects/buffers';
 import { collectModifiers, hpMaxBonus } from '../utils/rules/effects/evaluate';
@@ -48,7 +51,7 @@ export type Change =
   | { lost: number; before: WallSegment }
   | { says: string };
 
-interface Recording { campaignId: string; eventId: string; targets: ReadonlyArray<{ tokenId: string; characterId?: string }>; on?: string; spent?: true; whole: { over?: true; did?: Said; /** The wards whose rows the chain looks after: those of the last hit. */ wards?: ReadonlySet<string> } }
+interface Recording { campaignId: string; eventId: string; targets: ReadonlyArray<{ tokenId: string; characterId?: string }>; on?: string; spent?: true; /** Of a sheet, its concentration alone: the rest of a save of the whole sheet is its writer's. */ concentrationOnly?: true; whole: { over?: true; did?: Said; /** The wards whose rows the chain looks after: those of the last hit. */ wards?: ReadonlySet<string> } }
 interface Said { rowId: string; change: Extract<HpChange, { amount: number }>; /** The effects that are wards, as they stood before; null where wards do not count. */ wards: WardLeft[] | null; saves: boolean }
 const recordings = new AsyncLocalStorage<Recording>();
 
@@ -62,6 +65,15 @@ export async function recordSpent<T>(campaignId: string, event: Pick<CombatEvent
   if (!event?.targets.some((t) => t.creature.tokenId === tokenId)) return work();
   return record({ campaignId, eventId: event.id, targets: event.targets.map((t) => t.creature), on: tokenId, spent: true, whole: {} }, work);
 }
+
+/** Work done after the event was applied that is its own all the same, for this one of its targets. */
+export const recordLater = <T>(campaignId: string, { eventId, targetId }: { eventId: string; targetId: string | null }, work: () => Promise<T>, concentrationOnly = false): Promise<T> =>
+  record({ campaignId, eventId, targets: [], ...(targetId && { on: targetId }), ...(concentrationOnly && { concentrationOnly: true as const }), whole: {} }, work);
+
+/** Whether what is done now is kept for an Undo: work it would leave running is to be waited for. */
+export const isRecording = (): boolean => { const now = recordings.getStore(); return !!now && !now.whole.over; };
+/** Work that an event sets off and that finds its own event, if any (a creature's concentration save). */
+export const notRecorded = <T>(work: () => Promise<T>): Promise<T> => recordings.run(undefined as unknown as Recording, () => unwatched(work));
 
 async function record<T>(recording: Recording, work: () => Promise<T>): Promise<T> {
   // By the statement: two of them may be under way on two connections.
@@ -139,10 +151,11 @@ async function keep(db: Queryable, write: Sql, { table, rows: was }: Seen, now: 
     for (const [id, { value }] of is) {
       const [before, after] = [was.get(id)?.value, value] as Array<{ system: string | null; data: Plain } | undefined>;
       if (!before || !after) continue;
-      const link = linkOf(sheetPools(before.system, before.data), sheetPools(after.system, after.data), didTo(id), before.data, after.data);
+      const link = now.concentrationOnly ? null : linkOf(sheetPools(before.system, before.data), sheetPools(after.system, after.data), didTo(id), before.data, after.data);
       if (!link?.before.wards) delete now.whole.wards;
       if (link) await store('hitPoints', id, { of: 'sheet', ...link, ...owedOf(before.data, after.data) }, { characterId: id });
       const rest = differences(before.data, after.data, sheetPools(before.system, before.data) ? NOT_OF_A_SHEET : CONDITIONS)
+        .filter((d) => !now.concentrationOnly || d.path[0] === 'concentration' || d.path[0] === 'activeEffects')
         .filter((d) => !(link && isSaveOwed(d)) && !(link?.before.saves && d.path[0] === 'deathSaves') && !(link?.before.wards && isPoolOfWard(before.data, d)));
       if (rest.length > 0) await store('sheet', id, { differences: rest }, { characterId: id });
     }
@@ -239,11 +252,14 @@ const isPoolOfWard = (sheet: unknown, { path }: Difference): boolean => path[0] 
 /** A concentration save that came with damage: the chain's (utils/takeBack.ts savesOwed). Those that went at 0 hit points are a difference as any. */
 const isSaveOwed = (d: Difference): boolean => d.path.at(-1) === 'pendingSaves' && d.path.at(-2) === 'concentration' && 'came' in d && d.gone.length === 0;
 /** What the save noted last says besides its numbers, where this change noted one. */
-function owedOf(before: unknown, after: unknown): Pick<HpLink, 'owed'> {
-  const savesOn = (holder: unknown) => { const h = holder as { concentration?: { pendingSaves?: unknown }; creatureState?: { concentration?: { pendingSaves?: unknown } } } | null | undefined; const list = (h?.concentration ?? h?.creatureState?.concentration)?.pendingSaves; return Array.isArray(list) ? list as PendingConcentrationSave[] : []; };
+function owedOf(before: unknown, after: unknown): Pick<HpLink, 'owed' | 'cast'> {
+  type Kept = { spell?: unknown; startedAt?: unknown; pendingSaves?: unknown };
+  const heldBy = (holder: unknown) => { const h = holder as { concentration?: Kept; creatureState?: { concentration?: Kept } } | null | undefined; return h?.concentration ?? h?.creatureState?.concentration; };
+  const savesOn = (holder: unknown) => { const list = heldBy(holder)?.pendingSaves; return Array.isArray(list) ? list as PendingConcentrationSave[] : []; };
   const [was, is] = [savesOn(before), savesOn(after)];
   const last = is.at(-1);
-  return is.length > was.length && last ? { owed: { ...(last.hidden && { hidden: true as const }), ...(last.disadvantage && { disadvantage: true as const }) } } : {};
+  const { spell, startedAt } = heldBy(after) ?? {};
+  return is.length > was.length && last ? { cast: { spell, startedAt }, owed: { ...(last.hidden && { hidden: true as const }), ...(last.disadvantage && { disadvantage: true as const }) } } : {};
 }
 
 /** The counters of a sheet's death saves. */

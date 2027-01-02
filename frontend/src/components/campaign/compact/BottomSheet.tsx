@@ -342,7 +342,7 @@ export function BottomSheet({ open, title, icon: Icon, subtitle, ownHead, edge, 
   );
 
   // A phone's bar is the one of the dock's panel (DesktopTable), so a sheet and a panel open there have one handle.
-  const handleBar = <span aria-hidden="true" className={cn('block rounded-full', phone ? 'h-1 w-9 bg-ink/30 group-has-data-side-edge/sheet:bg-ink group-has-data-side-edge/sheet:ring-2 group-has-data-side-edge/sheet:ring-surface/60' : 'h-1.5 w-10 bg-ink-muted/40')} />;
+  const handleBar = <span data-handle-bar="" aria-hidden="true" className={cn('block rounded-full', phone ? 'h-1 w-9 bg-ink/30 group-has-data-side-edge/sheet:bg-ink group-has-data-side-edge/sheet:ring-2 group-has-data-side-edge/sheet:ring-surface/60' : 'h-1.5 w-10 bg-ink-muted/40')} />;
   // The handle is 44 px tall from the sheet's top edge, its bar drawn where
   // a 20 px handle 8 px down would draw it; its lower 16 px lie over the
   // header (-mb-4), which stays where it was. A phone's has its bar 6 px down
@@ -376,6 +376,8 @@ export function BottomSheet({ open, title, icon: Icon, subtitle, ownHead, edge, 
           className={cn(
             'relative flex h-full min-h-0 flex-col overflow-hidden border border-float-edge shadow-2xl',
             'bg-surface',
+            // A picture's side colour (TokenPortrait) takes the grey edge's place (as DesktopTable).
+            edge && cn('has-data-side-edge:border-0 has-data-side-edge:pt-px has-data-side-edge:pl-px', sideways ? 'has-data-side-edge:pb-px' : 'has-data-side-edge:pr-px'),
             // On its side, a phone's notch or rounded corner may be at the right.
             sideways ? 'rounded-l-2xl border-r-0 pr-[env(safe-area-inset-right)]' : 'rounded-t-2xl border-b-0',
             !edges && 'pb-[env(safe-area-inset-bottom)]'
@@ -432,7 +434,7 @@ export function BottomSheet({ open, title, icon: Icon, subtitle, ownHead, edge, 
           <div data-sheet-body="" className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
             {children}
           </div>
-          {edge && <span aria-hidden="true" className="pointer-events-none absolute inset-0 z-10 hidden rounded-[inherit] border-2 group-has-data-side-edge/sheet:block" style={{ borderColor: edge }} />}
+          {edge && <span aria-hidden="true" className={cn('pointer-events-none absolute inset-0 z-10 hidden rounded-[inherit] border-2 group-has-data-side-edge/sheet:block', sideways ? 'border-r-0' : 'border-b-0')} style={{ borderColor: edge }} />}
         </motion.div>
       </div>
     </FloatingLayer>

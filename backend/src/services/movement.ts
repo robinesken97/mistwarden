@@ -200,7 +200,7 @@ export interface WalkedWay { tokenId: string; path: Cell[] }
 
 export const SPACE_TAKEN = 'Another creature stands there: a move cannot end in its space';
 /** What a player reads where only something the DM keeps to themselves stops the move (as services/turnEconomy.ts `It cannot act now`). */
-const MOVE_STOPPED = 'It cannot move there now';
+export const MOVE_STOPPED = 'It cannot move there now';
 
 /**
  * Check the acting combatant's move against its budget and count it, in one

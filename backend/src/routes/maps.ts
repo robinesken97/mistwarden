@@ -83,7 +83,7 @@ import { afterEncounterSettings } from '../services/encounters';
 import { endStealthElsewhere } from '../services/stealth';
 import { paceAtScene } from '../services/travelPace';
 import { closerToFear, fearOnMove, tellFear, type FearTold } from '../services/bindingSources';
-import { moveSight, releaseMove, reserveMove, reserveRide, tellMove, type MoveNotice, type WalkedWay, type ReservedMove } from '../services/movement';
+import { MOVE_STOPPED, moveSight, releaseMove, reserveMove, reserveRide, tellMove, type MoveNotice, type WalkedWay, type ReservedMove } from '../services/movement';
 import { aurasAfterShown, endOrphanedConditions, syncZones, withAreaWalls, zonesAfterConditions, zonesAfterWalls } from '../services/areaZones';
 import { fogCoverOf, FOG_SELECT, type FoggedMap } from '../services/fogCover';
 import { afterFogChange, afterFogEdited, fogChange, fogHasChanged, sendFogChange, tokensAcross, type FogChange } from '../services/fogChange';
@@ -3046,11 +3046,11 @@ router.put('/:id/tokens/:tokenId', campaignMember, undoable(async (req: Authenti
       if (requested && !mountId) next = moveCoupled(next, tokenId, requested, fresh).tokens;
 
       // A mount and its riders are at one height (5E). Who controls only the rider takes a mount up that the rider leads, for the feet a
-      // move along the ground costs it (reserveMove below), and none that acts by itself. The answer names no mount: it may be hidden.
+      // move along the ground costs it (reserveMove below), and none that acts by itself. The answer is that of any move something unseen stops: the mount may be hidden.
       const mountNow = next.find((t) => t.id === tokenId)!.mountedOn;
       const under = fifth && changes.elevation !== undefined && mountNow ? next.find((t) => t.id === mountNow) : undefined;
       if (under && !isGM && !canControlToken(membership.role, under, userId) && riderLeading(next, under.id)?.id !== tokenId) {
-        return { status: 403, error: 'Forbidden', message: 'You cannot change its height now' };
+        return { status: 409, error: 'Conflict', message: MOVE_STOPPED };
       }
       if (fifth && changes.elevation !== undefined) {
         const together = new Set(coupledIds(next, tokenId));
