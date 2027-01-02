@@ -73,6 +73,12 @@ export function carriedGearLight(light: { brightRadius: number; dimRadius: numbe
   return null;
 }
 
+/** The gear a carried light is, by that name; null for none. */
+export function gearLightNamed(name: unknown): { label: string; hours: number } | null {
+  const found = CARRIED_LIGHTS.find(([label]) => label === name);
+  return found ? { label: found[0], hours: GEAR_LIGHTS[found[1]].hours } : null;
+}
+
 // ---------------------------------------------------------------------------
 // Spread over the ground, or set in it
 // ---------------------------------------------------------------------------

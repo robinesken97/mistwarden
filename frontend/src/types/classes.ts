@@ -1,10 +1,11 @@
 // Added for Mistwarden on 2026-12-06.
 /** The class library as its routes send it (backend routes/campaignClasses.ts). */
 
+import type { DmOnlyMark } from '@/types/dmOnly';
 import type { ClassProgression, LibraryClass, LibrarySubclass, SubclassProgression } from '@/utils/levelUp';
 import type { OnePerName } from '@/utils/onePerName';
 
-export interface ClassListRow {
+export interface ClassListRow extends DmOnlyMark {
   id: string;
   name: string;
   /** "srd", "custom", or "custom:<tag>" for an imported book's. */

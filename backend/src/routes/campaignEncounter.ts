@@ -15,7 +15,8 @@ import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import type { AuthenticatedRequest } from '../middleware/rbac';
 import { pricedTokens, recipients, type Skipped } from '../services/encounterParties';
 import { readEncounterTable } from '../services/encounterTable';
-import { campaignLibrary } from '../services/librarySources';
+import { campaignLibrary, type LibraryReader } from '../services/librarySources';
+import { libraryReader } from '../services/libraryText';
 import { rateEncounter } from '../utils/encounterRating';
 import logger from '../utils/logger';
 import { sheetTotalLevel } from '../utils/rules/effects/formula';
@@ -27,9 +28,9 @@ const router = Router({ mergeParams: true });
 const refusal = (message: string, more: object = {}) => ({ error: 'Validation Error', message, ...more });
 
 /** The library creatures of `ids` the campaign lists, each with its points. */
-async function libraryCreatures(campaignId: string, ids: readonly string[]) {
+async function libraryCreatures(campaignId: string, reader: LibraryReader, ids: readonly string[]) {
   if (ids.length === 0) return new Map<string, { name: string; points: number | null }>();
-  const { hidden } = await campaignLibrary(campaignId);
+  const { hidden } = await campaignLibrary(campaignId, reader);
   const rows = await prisma.creatureTemplate.findMany({
     where: { AND: [{ id: { in: [...ids] } }, { OR: [{ campaignId: null }, { campaignId }] }, hidden] },
     select: { id: true, name: true, statBlock: true, challengeRating: true },
@@ -71,7 +72,7 @@ router.post('/rate', campaignGM, gmActionLimiter, async (req: AuthenticatedReque
     const [{ party, skipped }, { tokens, unknownTokenIds }, library] = await Promise.all([
       partyOf(campaignId, characterIds),
       pricedTokens(campaignId, askedTokens.map((t) => t.tokenId)),
-      libraryCreatures(campaignId, [...new Set(askedCreatures.map((c) => c.creatureId))]),
+      libraryCreatures(campaignId, libraryReader(req), [...new Set(askedCreatures.map((c) => c.creatureId))]),
     ]);
     if (party.length === 0) return res.status(400).json(refusal('No character of the party has a level to rate by.', { skipped }));
 

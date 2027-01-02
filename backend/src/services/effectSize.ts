@@ -41,6 +41,15 @@ export const sizeEffectsOn = async (campaignId: string, token: Pick<Token, 'id' 
   (await prisma.activeEffect.findMany({ where: { campaignId, pending: false, ...(token.characterId ? { targetCharacterId: token.characterId } : { targetTokenId: token.id }) }, select: { effect: true } }))
     .flatMap((row) => { const effect = effectOf(row); return effect && stepsOf(effect) !== 0 ? [{ effect, targetTokenId: token.id }] : []; });
 
+/** sizeEffectsOn for many tokens in one question, by token id. */
+export async function sizeEffectsOnAll(campaignId: string, tokens: readonly Pick<Token, 'id' | 'characterId'>[]): Promise<Map<string, ContextEffect[]>> {
+  const rows = (await prisma.activeEffect.findMany({
+    where: { campaignId, pending: false, OR: [{ targetCharacterId: { in: tokens.flatMap((t) => t.characterId || []) } }, { targetTokenId: { in: tokens.flatMap((t) => (t.characterId ? [] : t.id)) } }] },
+    select: { effect: true, targetCharacterId: true, targetTokenId: true },
+  })).flatMap((row) => { const effect = effectOf(row); return effect && stepsOf(effect) !== 0 ? [{ ...row, effect }] : []; });
+  return new Map(tokens.map((t) => [t.id, rows.filter((r) => (t.characterId ? r.targetCharacterId === t.characterId : r.targetTokenId === t.id)).map(({ effect }) => ({ effect, targetTokenId: t.id }))]));
+}
+
 const sameSize = (a: Size, b: Size): boolean => a.width === b.width && a.height === b.height;
 type Sized = NonNullable<Effect['sized']>;
 /** What the rows of effects keep of their creature's tokens. */

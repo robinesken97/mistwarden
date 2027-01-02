@@ -30,19 +30,20 @@ import { castingClasses } from '../utils/rules/spellAbility';
 import { fifthEditionCharacterDataSchema } from '../validators/game-systems/fifthEdition.schema';
 import { fifthEditionFeatureEntrySchema } from '../validators/game-systems/featureEntry.schema';
 import type { ChoiceChange, ImbueRequest } from '../validators/characterChoices';
-import { mappingRows } from './featureMappings';
+import { choiceRowsFor } from './featureMappings';
 import { hiddenRows, tellSecretsChanged, writeHiddenRow } from './itemSecrets';
-import { campaignLibrary } from './librarySources';
+import { campaignLibrary, dmOnlyRule, SERVER, type LibraryReader } from './librarySources';
+import { sheetSpellLinks } from './itemLinks';
 import { visibleFrom } from './spellLibrary';
 
 type Refusal = { ok: false; status: 400 | 404; error: string };
 const notHere: Refusal = { ok: false, status: 404, error: 'Character not found.' };
 
 /** The choices of a stored character; with `levelUp`, what taking that class to that level opens. */
-export async function listChoices(characterId: string, levelUp?: { className: string; level: number }): Promise<{ ok: true; choices: ChoiceView[]; levelUp?: LevelUpChoice[] } | Refusal> {
-  const character = await prisma.character.findUnique({ where: { id: characterId }, select: { data: true } });
+export async function listChoices(characterId: string, reader: LibraryReader, levelUp?: { className: string; level: number }): Promise<{ ok: true; choices: ChoiceView[]; levelUp?: LevelUpChoice[] } | Refusal> {
+  const character = await prisma.character.findUnique({ where: { id: characterId }, select: { data: true, campaignId: true } });
   if (!character) return notHere;
-  const rows = await mappingRows();
+  const rows = await choiceRowsFor(character.campaignId, reader, character.data);
   return {
     ok: true,
     choices: sheetChoices(character.data, rows),
@@ -70,23 +71,23 @@ function writeRefusal(before: unknown, after: Record<string, unknown>): string |
 }
 
 /** A spell of the library the character's campaign shows (the instance's alone for one in none), as a learned spell is written. */
-async function librarySpell(tx: Prisma.TransactionClient, campaignId: string | null, spellId: string) {
+async function librarySpell(tx: Prisma.TransactionClient, campaignId: string | null, reader: LibraryReader, spellId: string) {
   const where: Prisma.SpellTemplateWhereInput = campaignId
-    ? { AND: [{ id: spellId }, visibleFrom(campaignId), (await campaignLibrary(campaignId)).hidden] }
-    : { id: spellId, ...visibleFrom(null) };
+    ? { AND: [{ id: spellId }, visibleFrom(campaignId), (await campaignLibrary(campaignId, reader)).hidden] }
+    : { AND: [{ id: spellId }, visibleFrom(null), (await dmOnlyRule(null, reader)).where] };
   const spell = await tx.spellTemplate.findFirst({ where, select: { id: true, name: true, level: true, classes: true, ritual: true, concentration: true } });
   return spell && { name: spell.name, level: spell.level, classes: spell.classes, ritual: spell.ritual, concentration: spell.concentration, librarySpellId: spell.id };
 }
 
 /** The rows a pick wrote by name (a land's Circle Spells), with the library's level, ritual and concentration where it has the spell. */
-async function withLibrarySpells(tx: Prisma.TransactionClient, campaignId: string | null, sheet: Record<string, unknown>): Promise<Record<string, unknown>> {
+async function withLibrarySpells(tx: Prisma.TransactionClient, campaignId: string | null, reader: LibraryReader, sheet: Record<string, unknown>): Promise<Record<string, unknown>> {
   const casting = rec(sheet.spellcasting);
   const spells = Array.isArray(casting.spells) ? casting.spells.map(rec) : [];
   const bare = (s: Record<string, unknown>) => !!s.fromChoice && s.alwaysPrepared === true && !s.librarySpellId && typeof s.name === 'string';
   const names = spells.filter(bare).map((s) => s.name as string);
   if (names.length === 0) return sheet;
   const found = await tx.spellTemplate.findMany({
-    where: { AND: [{ name: { in: names, mode: 'insensitive' } }, visibleFrom(campaignId), ...(campaignId ? [(await campaignLibrary(campaignId)).hidden] : [])] },
+    where: { AND: [{ name: { in: names, mode: 'insensitive' } }, visibleFrom(campaignId), campaignId ? (await campaignLibrary(campaignId, reader)).hidden : (await dmOnlyRule(null, reader)).where] },
     select: { id: true, name: true, level: true, ritual: true, concentration: true }, orderBy: { id: 'asc' },
   });
   const of = (name: unknown) => found.find((f) => f.name.toLowerCase() === String(name).toLowerCase());
@@ -97,14 +98,16 @@ async function withLibrarySpells(tx: Prisma.TransactionClient, campaignId: strin
 }
 
 /** The library's class lists of the spells whose rows name no class, read only for a character of several casting classes: whose they are (withAlwaysPrepared). */
-async function spellListsOf(tx: Prisma.TransactionClient, campaignId: string | null, data: unknown): Promise<(name: string) => string[] | undefined> {
+async function spellListsOf(tx: Prisma.TransactionClient, campaignId: string | null, reader: LibraryReader, data: unknown): Promise<(name: string) => string[] | undefined> {
   const spells = rec(rec(data).spellcasting).spells;
   const names = castingClasses(data).length < 2 || !Array.isArray(spells) ? [] : spells.map(rec).flatMap((s) => (!s.class && typeof s.name === 'string' ? [s.name] : []));
   const found = names.length === 0 ? [] : await tx.spellTemplate.findMany({
-    where: { AND: [{ name: { in: names, mode: 'insensitive' } }, visibleFrom(campaignId), ...(campaignId ? [(await campaignLibrary(campaignId)).hidden] : [])] },
-    select: { name: true, classes: true }, orderBy: { id: 'asc' },
+    where: { AND: [{ name: { in: names, mode: 'insensitive' } }, visibleFrom(campaignId), ...(campaignId ? [(await campaignLibrary(campaignId, SERVER)).hidden] : [])] },
+    select: { id: true, campaignId: true, source: true, dmOnly: true, name: true, classes: true }, orderBy: { id: 'asc' },
   });
-  return (name) => found.find((f) => f.name.toLowerCase() === name.toLowerCase())?.classes;
+  const rule = await dmOnlyRule(campaignId, reader);
+  const links = sheetSpellLinks(data);
+  return (name) => rule.open(found.filter((f) => f.name.toLowerCase() === name.toLowerCase() && (rule.sees || !rule.kept(f) || links.includes(f.id))))[0]?.classes;
 }
 
 /** The DMs' open lists of its unidentified items are out of date, once the change is stored (services/itemSecrets.ts). */
@@ -117,20 +120,20 @@ async function toldSecrets<T extends Changed | Refusal>(done: T, wroteHidden: bo
  * `changes` made on a sheet in order, held to the choices' own rules and checked as a save checks them: all of them, or none.
  * `hidden`: the sheet with the rows behind its unidentified items (withHiddenRows); `whole` is that sheet changed, to store them.
  */
-async function applyChoices(tx: Prisma.TransactionClient, campaignId: string | null, data: unknown, changes: readonly ChoiceChange[], rows: Awaited<ReturnType<typeof mappingRows>>, hidden?: Pick<Awaited<ReturnType<typeof withHiddenRows>>, 'sheet' | 'off'>) {
+async function applyChoices(tx: Prisma.TransactionClient, campaignId: string | null, reader: LibraryReader, data: unknown, changes: readonly ChoiceChange[], rows: Awaited<ReturnType<typeof choiceRowsFor>>, hidden?: Pick<Awaited<ReturnType<typeof withHiddenRows>>, 'sheet' | 'off'>) {
   const steps: ChoiceStep[] = [];
   for (const change of changes) {
     if (change.action !== 'learn') { steps.push(change); continue; }
-    const spell = await librarySpell(tx, campaignId, change.spellId);
+    const spell = await librarySpell(tx, campaignId, reader, change.spellId);
     if (!spell) return { ok: false, status: 400, error: 'That spell is not in the library.' } as const;
     steps.push({ action: 'learn', feature: change.feature, option: change.option, spell });
   }
-  const result = changeChoices(hidden?.sheet ?? data, rows, steps as [ChoiceStep, ...ChoiceStep[]], await spellListsOf(tx, campaignId, data));
+  const result = changeChoices(hidden?.sheet ?? data, rows, steps as [ChoiceStep, ...ChoiceStep[]], await spellListsOf(tx, campaignId, reader, data));
   if (!result.ok) return { ok: false, status: 400, error: result.error } as const;
   const { sheet: changed, view } = hidden ? hidden.off(result.sheet, result.view) : result;
   // A sheet with no picks left keeps no empty list.
   const kept = readChoicePicks(changed.choices).length ? changed : (({ choices: _none, ...rest }) => rest)(changed);
-  const sheet = await withLibrarySpells(tx, campaignId, kept);
+  const sheet = await withLibrarySpells(tx, campaignId, reader, kept);
   const refusal = writeRefusal(data, sheet);
   if (refusal) return { ok: false, status: 400, error: refusal } as const;
   return { ok: true, sheet, whole: result.sheet, view, learn: result.learn } as const;
@@ -141,8 +144,8 @@ async function applyChoices(tx: Prisma.TransactionClient, campaignId: string | n
  * (routes/characters.ts). With `levelUp`, what they change is added to the sheet's last level-up entry, so that Undo
  * takes it back with the level.
  */
-export async function choicesOnSave(campaignId: string | null, data: unknown, changes: readonly ChoiceChange[], levelUp = false) {
-  const made = await applyChoices(prisma, campaignId, data, changes, await mappingRows());
+export async function choicesOnSave(campaignId: string | null, reader: LibraryReader, data: unknown, changes: readonly ChoiceChange[], levelUp = false) {
+  const made = await applyChoices(prisma, campaignId, reader, data, changes, await choiceRowsFor(campaignId, reader, data));
   if (!made.ok || !levelUp) return made;
   const { levelUps: _sent, ...was } = rec(data);
   const { levelUps, ...now } = made.sheet;
@@ -187,13 +190,13 @@ async function withHiddenRows(tx: Prisma.TransactionClient, fresh: Character) {
 }
 
 /** A picked option put into an item, or taken out of it (rules/effects/choices.ts imbueItem), on the row under its lock. */
-export async function imbue(characterId: string, change: ImbueRequest): Promise<Changed | Refusal> {
-  const rows = await mappingRows();
+export async function imbue(characterId: string, reader: LibraryReader, change: ImbueRequest): Promise<Changed | Refusal> {
   let wroteHidden = false;
   const done = await prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<Changed | Refusal> => {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
     const fresh = await tx.character.findUnique({ where: { id: characterId } });
     if (!fresh) return notHere;
+    const rows = await choiceRowsFor(fresh.campaignId, reader, fresh.data);
     const hidden = await withHiddenRows(tx, fresh);
     // A place past the inventory the asker sees is no row, whatever lies behind it.
     const result = imbueItem(change.item && change.item.index >= hidden.shown ? fresh.data : hidden.sheet, rows, change);
@@ -209,15 +212,15 @@ export async function imbue(characterId: string, change: ImbueRequest): Promise<
 }
 
 /** The changes to a character's choice, made in order on the row under its lock: all of them, or none. */
-export async function changeChoice(characterId: string, changes: readonly [ChoiceChange, ...ChoiceChange[]]): Promise<Changed | Refusal> {
-  const rows = await mappingRows();
+export async function changeChoice(characterId: string, reader: LibraryReader, changes: readonly [ChoiceChange, ...ChoiceChange[]]): Promise<Changed | Refusal> {
   let wroteHidden = false;
   const done = await prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<Changed | Refusal> => {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
     const fresh = await tx.character.findUnique({ where: { id: characterId } });
     if (!fresh) return notHere;
+    const rows = await choiceRowsFor(fresh.campaignId, reader, fresh.data);
     const hidden = await withHiddenRows(tx, fresh);
-    const made = await applyChoices(tx, fresh.campaignId, fresh.data, changes, rows, hidden);
+    const made = await applyChoices(tx, fresh.campaignId, reader, fresh.data, changes, rows, hidden);
     if (!made.ok) return made;
     wroteHidden = await hidden.write(made.whole);
     const character = await tx.character.update({ where: { id: characterId }, data: { data: toJson(made.sheet) } });

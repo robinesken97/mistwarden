@@ -15,7 +15,7 @@ import type { ItemInput, ItemSummary } from '@/types/items';
 import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
 
 const ctx = vi.hoisted(() => ({ trackEncumbrance: undefined as boolean | undefined }));
-vi.mock('@/contexts/CampaignContext', () => ({
+vi.mock('@/contexts/CampaignContext', () => ({ useOptionalCampaign: () => null,
   useCampaign: () => ({ campaign: { id: 'campaign-1' }, userRole: 'GM', trackEncumbrance: ctx.trackEncumbrance }),
 }));
 

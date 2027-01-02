@@ -215,9 +215,11 @@ function sightTierAt(
   if (own || seeing.some((v) => senses(v, p, unlit, dark))) alpha += DIM;
   if (unlit) return alpha > 0 ? 'dim' : 'dark';
   for (const light of lights) {
+    // Most lights of a large map are too far off to add anything: the distance is asked before darkness and walls.
+    const d = distance(p, light);
+    if (d > light.brightPx && d > light.dimPx) continue;
     if (dark && dark({ x: light.cx, y: light.cy })) continue;
     if (!inside(p, light.reach)) continue;
-    const d = distance(p, light);
     alpha += d <= light.brightPx ? BRIGHT : d <= light.dimPx ? DIM : 0;
   }
   return alpha >= BRIGHT ? 'bright' : alpha > 0 ? 'dim' : 'dark';

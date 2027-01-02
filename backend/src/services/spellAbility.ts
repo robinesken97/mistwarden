@@ -9,14 +9,17 @@
 import { prisma } from '../config/database';
 import type { AbilityKey } from '../utils/rules/fifthEdition';
 import { castingClasses, sheetSpellsNamed, withNamedSpellAbility, type SheetSpell } from '../utils/rules/spellAbility';
-import { campaignLibrary } from './librarySources';
+import { campaignLibrary, dmOnlyRule, SERVER } from './librarySources';
 import { visibleFrom } from './spellLibrary';
 
 async function classLists(campaignId: string, spell: SheetSpell): Promise<string[] | undefined> {
-  const named = spell.byName && { AND: [visibleFrom(campaignId), (await campaignLibrary(campaignId)).hidden, { name: { equals: spell.byName, mode: 'insensitive' as const } }] };
+  const named = spell.byName && { AND: [visibleFrom(campaignId), (await campaignLibrary(campaignId, SERVER)).hidden, { name: { equals: spell.byName, mode: 'insensitive' as const } }] };
   const where = named || (spell.librarySpellId ? { id: spell.librarySpellId, ...visibleFrom(campaignId) } : undefined);
   if (!where) return undefined;
-  return (await prisma.spellTemplate.findFirst({ where, select: { classes: true }, orderBy: [{ source: 'asc' }, { id: 'asc' }] }))?.classes;
+  const rows = await prisma.spellTemplate.findMany({ where, select: { id: true, campaignId: true, source: true, dmOnly: true, classes: true }, orderBy: [{ source: 'asc' }, { id: 'asc' }] });
+  const { kept } = await dmOnlyRule(campaignId, SERVER);
+  // By name alone a DM only row is not known.
+  return rows.find((r) => !spell.byName || !kept(r))?.classes;
 }
 
 /** The sheet with the ability it casts `spell` with; `wanted` where the sheet has the name with more than one. */

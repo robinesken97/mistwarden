@@ -193,10 +193,12 @@ export async function giveAreaCondition(
     if (held || (pending && waiting.length > 0)) return false;
     const replaced = [...stale, ...waiting];
     if (replaced.length) await tx.activeEffect.deleteMany({ where: { id: { in: replaced } } });
+    // A trap hidden when it went off keeps its dice and save the DMs' (areaTriggers.ts rowOf). What it does to the creature is told once the players are shown the trap.
+    const hidden = row.hidden && !(area.kind === 'trigger' && (await tx.mapArea.count({ where: { id: area.id, hiddenFromPlayers: false, audience: 'ALL' } })) > 0);
     await tx.activeEffect.create({
       data: {
         id, campaignId, ...onTarget(row), sourceTokenId: area.followTokenId, appliedById: (pending ? gm?.userId : area.authorId) ?? null,
-        hidden: row.hidden, pending, remainingRounds: rounds, clockTokenId: rounds ? token.id : null,
+        hidden, pending, remainingRounds: rounds, clockTokenId: rounds ? token.id : null,
         effect: effect as unknown as Prisma.InputJsonValue,
       },
     });

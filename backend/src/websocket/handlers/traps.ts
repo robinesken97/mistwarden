@@ -14,6 +14,7 @@ import type { ZodType } from 'zod';
 import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
 import { disarmTrap, DOOR_DM_ONLY, noticeDoor, noticeTrap, senseTraps, setTrapState, TRAP_DM_ONLY } from '../../services/trapDetection';
+import { disarmSent } from '../../services/rollRequests';
 import type { EconomyActor, Outcome } from '../../services/turnEconomy';
 import { DoorNoticeSchema, TrapDisarmSchema, TrapNoticeSchema, TrapSenseSchema, TrapStateSchema } from '../../validators/traps';
 import { ackFrom, refuseRequest } from '../ack';
@@ -59,7 +60,11 @@ export function registerTrapHandlers(io: Server, socket: AuthenticatedSocket): v
   /** TRAP.DISARM — the total of a check to disarm or dispel a trap: at its DC it is disabled; below, it stays armed, or goes off at the creature with `setsOff` (TrapDisarmSchema). */
   socket.on('trap.disarm', (data: unknown, ack?: unknown) => {
     if (socket.role !== 'GM') { refuseRequest(socket, ackFrom(ack), TRAP_DM_ONLY); return; }
-    void handle('trap.disarm', TrapDisarmSchema, data, ack, (actor, d) => disarmTrap(io, actor, d));
+    void handle('trap.disarm', TrapDisarmSchema, data, ack, async (actor, d) => {
+      const done = await disarmTrap(io, actor, d);
+      if (done.ok) await disarmSent(io, actor.campaignId, d.requestId, done);
+      return done;
+    });
   });
 
   /** TRAP.SENSE — Find Traps cast by a creature: the armed traps within 120 feet with no wall between, and a line to read out with their general nature alone (TrapSenseSchema); only answers. */

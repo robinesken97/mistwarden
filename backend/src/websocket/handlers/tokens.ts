@@ -72,6 +72,8 @@ type DroppedOn = Pick<MapRow, 'lightingEnabled' | 'wallSegments' | 'lights' | 'g
 /** One token of a drop and the square it is put on. */
 interface Drop { tokenId: string; x: number; y: number }
 
+/** The columns of a map that are large and that most of a move does not need: read where they are (the lock, a refusal, a drag). */
+const HEAVY = { wallSegments: true, lights: true, fogData: true } as const;
 /** The most tokens dropped along with one (token.move.end `with`). */
 export const DROPPED_WITH_MAX = 200;
 
@@ -201,7 +203,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
   function frameRecipient(
     cover: FogCover,
     member: AuthenticatedSocket,
-    map: MapRow & Pick<SightFrame, 'sides'> & { campaign: { currentMapId: string | null } & TimeOfDay },
+    map: Omit<MapRow, 'fogData'> & Pick<SightFrame, 'sides'> & { campaign: { currentMapId: string | null } & TimeOfDay },
     tokens: Token[],
     tokenId: string,
     spiritVisibility: Map<string, boolean>,
@@ -434,6 +436,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
       // touch until it is shown (canReadMap, the rule its fetch applies)
       const map = await prisma.map.findUnique({
         where: { id: mapId },
+        omit: HEAVY,
         include: { campaign: { select: { status: true, currentMapId: true } } },
       });
 
@@ -640,6 +643,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
       // and who is told
       const map = await prisma.map.findUnique({
         where: { id: mapId },
+        omit: HEAVY,
         include: { campaign: { select: { status: true, currentMapId: true, gameSystem: true } } },
       });
 
@@ -688,7 +692,10 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           .filter((a) => a.role !== 'GM' && a.userId)
           .map((a) => a.userId as string);
         const spiritVisibility = await getSpiritVisibilityBatch(campaignId, playerIds);
-        const sightMap = (await sightMapReader(map))(now);
+        // The walls and lights, read only here and for a drag: on a large map they are nearly all of it. Gone meanwhile: nothing to put back.
+        const heavy = await prisma.map.findUnique({ where: { id: mapId }, select: { wallSegments: true, lights: true } });
+        if (!heavy) return;
+        const sightMap = (await sightMapReader({ ...map, ...heavy }))(now);
         const sheetIdsOf = await tokenSheetIdsSentTo(campaignId, members.map((s) => s as unknown as AuthenticatedSocket), now.filter((t) => asked.includes(t.id)));
         // The fog as it is now: it may have changed since the map was read.
         const fogNow = await prisma.map.findUnique({ where: { id: mapId }, select: FOG_SELECT });
@@ -763,7 +770,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
       const actor = { campaignId, userId: socket.userId!, role: socket.role };
       // What frightens them, and whom the first takes along, read before the lock too (services/bindingSources.ts, drag.ts).
       const fear = placeAnyway ? null : await fearOnMove(actor, mapId, drops.map((d) => d.tokenId));
-      const plan = dragging?.data ? await readDrag(actor, mapId, tokenId, dragging.data, map, await bodyWalls(mapId, map, map.campaign.gameSystem)) : null;
+      const plan = dragging?.data ? await readDrag(actor, mapId, tokenId, dragging.data, map, await bodyWalls(mapId, { ...map, wallSegments: (await prisma.map.findUnique({ where: { id: mapId }, select: { wallSegments: true } }))?.wallSegments }, map.campaign.gameSystem)) : null;
       if (plan && 'refused' in plan) {
         socket.emit('error', { message: plan.refused });
         await putBack();
@@ -960,11 +967,12 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         if ('refused' in closer) return { refused: closer.refused, putBack: true };
         // Judged and counted before anything is written, so a move past the speed sets nothing off.
         if (!placeAnyway) {
-          const speed = await reserveMove(tx, campaignId, mapId, tokens, next, sight, plan && taken ? { ids: plan.ids, halved: taken.halved } : undefined);
+          const speed = await reserveMove(tx, campaignId, mapId, tokens, next, sight, plan && taken ? { ids: plan.ids, halved: taken.halved } : undefined, fresh.wallSegments);
           if ('refused' in speed) return { refused: speed.refused, putBack: true, pastSpeed: true, standing: tokens };
           ({ reserved, told, way } = { told: undefined, way: undefined, ...speed });
         }
-        await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(next) } });
+        // Nothing read back: the whole row, walls and all, would come with it.
+        await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(next) }, select: { id: true } });
         return { written: moved[0], moved, taken, frightened: closer.told, before: tokens, stored: { ...fresh, tokens: next } };
       }, async (dropped, turn) => {
         if ('refused' in dropped) return;

@@ -593,4 +593,35 @@ describe('a trap with a condition', () => {
     await sleep(QUIET_MS);
     expect(await rowsOn('goblin')).toEqual([]);
   });
+
+  it('hidden until it went off: its condition is told once the trap is shown, its dice and save never; of one the players were not shown, nothing', async () => {
+    const tell = async (over: Record<string, unknown>) => {
+      // No painted fog: the player is sent the goblin.
+      await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false } });
+      const heard: string[] = [];
+      const listen = (event: string, payload: unknown) => { if (event !== 'areas:state') heard.push(JSON.stringify([event, payload])); };
+      player.onAny(listen);
+      await trap({ hiddenFromPlayers: true, ...over });
+      await spring();
+      await has('goblin', 'Poisoned');
+      await sleep(QUIET_MS);
+      player.offAny(listen);
+      await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: true } });
+      return { heard: heard.join('\n'), row: (await rowsOn('goblin'))[0], marked: (await tokenNow('goblin')).hiddenConditions ?? [] };
+    };
+    const shown = await tell({ onceOnly: false });
+    expect(shown.row.hidden).toBe(false);
+    expect(shown.marked).toEqual([]);
+    expect(shown.heard).toMatch(/Poisoned/);
+    // Neither the roll nor the DC of the save goes to anyone but the DM.
+    expect(shown.heard).not.toMatch(/dice\.rolled|"dc":30|DC 30/);
+
+    await prisma.mapArea.deleteMany({ where: { mapId } });
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await setConditions('goblin', []);
+    await move('goblin', 2, 2);
+    const gone = await tell({ onceOnly: true });
+    expect(gone.row.hidden).toBe(true);
+    expect(gone.heard).not.toMatch(/Poisoned|Needle Trap/);
+  });
 });
