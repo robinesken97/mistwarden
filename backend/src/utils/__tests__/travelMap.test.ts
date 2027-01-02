@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2027-01-01.
-import { encounterCells, hiddenPlaces, hoursAt, morningAfter, openedCells, reached, routeProblem, todayOn, travelSentTo, walksOn, type MapTravel } from '../travelMap';
+import { encounterCells, hiddenPlaces, hoursAt, morningAfter, nightsWith, openedCells, reached, routeProblem, todayOn, travelSentTo, walksOn, type MapTravel } from '../travelMap';
 import { hoursOpen } from '../travelSteps';
 import { cellCentre } from '../tokenCentre';
 import { fogHexes } from '../tokenFog';
@@ -8,22 +8,35 @@ import { fogHexes } from '../tokenFog';
 const map = { width: 40, height: 40, gridSize: 50, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0, feetPerSquare: 1320 };
 const line = (n: number, hard = false) => Array.from({ length: n + 1 }, (_, x) => ({ x, y: 10, ...(hard && { hard: true }) }));
 
+describe('nightsWith', () => {
+  const trail = [{ x: 1, y: 1 }, { x: 2, y: 1 }, { x: 3, y: 1 }];
+  it('takes one night to a cell, each named by the evening it began on', () => {
+    const one = nightsWith([], trail[1]!, { day: 9, minute: 1000 }, trail);
+    expect(one).toEqual([{ x: 2, y: 1, day: 9 }]);
+    expect(nightsWith(one, trail[1]!, { day: 11, minute: 60 }, trail)).toEqual([{ x: 2, y: 1, day: 10 }]);
+    expect(nightsWith(one, trail[2]!, null, trail)).toEqual([...one, { x: 3, y: 1 }]);
+  });
+  it('forgets the nights the trail no longer goes through', () => {
+    expect(nightsWith([{ x: 1, y: 1 }, { x: 9, y: 9 }], null, null, trail.slice(1))).toEqual([]);
+  });
+});
+
 describe('travelSentTo', () => {
   const stored: MapTravel = {
-    trail: [{ x: 1, y: 1 }, { x: 2, y: 1 }], route: [{ x: 2, y: 1 }, { x: 3, y: 1, hard: true }], stop: { encounter: { name: '2 wolves', table: 'T', roll: 4, creatures: [{ name: 'Wolf', count: 2 }] } },
+    trail: [{ x: 1, y: 1 }, { x: 2, y: 1 }], nights: [{ x: 1, y: 1, day: 3 }], route: [{ x: 2, y: 1 }, { x: 3, y: 1, hard: true }], stop: { encounter: { name: '2 wolves', table: 'T', roll: 4, creatures: [{ name: 'Wolf', count: 2 }] } },
     today: { hours: 1, miles: 3, began: { day: 4, minute: 480 }, fed: ['c'] }, canTakeBack: true, lastSceneId: 's', setups: [{ sceneId: 's', creatures: true }],
   };
   const at = (x: number) => [{ party: true, position: { x, y: 1 } }];
 
-  it.each(['PLAYER', 'SPECTATOR', undefined])('sends %s the trail alone', (role) => {
-    expect(travelSentTo(role, { ...stored, added: 'later' }, at(2))).toEqual({ trail: stored.trail });
+  it.each(['PLAYER', 'SPECTATOR', undefined])('sends %s the trail and its nights alone', (role) => {
+    expect(travelSentTo(role, { ...stored, added: 'later', nights: [{ x: 1, y: 1, day: 3, met: 'wolves' }] }, at(2))).toEqual({ trail: stored.trail, nights: stored.nights });
   });
   it('sends the DM the journey without the server\'s own notes', () => {
     const { setups: _setups, today, ...rest } = stored;
     expect(travelSentTo('GM', { ...stored, added: 'later' }, at(2))).toEqual({ ...rest, today: { hours: 1, miles: 3, began: today!.began } });
   });
   it('forgets route, stop and taking back once the party was put elsewhere', () => {
-    expect(travelSentTo('GM', stored, at(9))).toEqual({ trail: stored.trail, stop: null, canTakeBack: false, lastSceneId: 's', today: { hours: 1, miles: 3, began: { day: 4, minute: 480 } } });
+    expect(travelSentTo('GM', stored, at(9))).toEqual({ trail: stored.trail, nights: stored.nights, stop: null, canTakeBack: false, lastSceneId: 's', today: { hours: 1, miles: 3, began: { day: 4, minute: 480 } } });
   });
   it('is null on a map without a journey', () => {
     for (const none of [null, undefined, [], 'x', {}]) expect(travelSentTo('GM', none, [])).toBeNull();

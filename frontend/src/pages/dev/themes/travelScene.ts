@@ -3,6 +3,8 @@
 //   &s=empty (default) the morning, no route yet; route, stopped, back (from the fight), arrived: the same day further on
 //   &s=prepare, fight  the fight's own scene, open for the DM alone, then with everyone on it
 //   &s=night  a longer way, where the day's march has ended
+//   &s=slept  the next day on that way, the night behind them marked on the trail
+//   &s=hand  on their way again after a leg the DM moved them by hand
 //   &s=shown  arrived at a place the players know already and that has no scene
 //   &player  what the server would send a player: no route, no stop, no hidden place
 // The server's part (POST .../maps/:id/travel) is answered here, so the whole walk can be pressed through. Names are invented.
@@ -103,9 +105,21 @@ const MOMENTS: Record<string, () => Omit<Journey, 'table' | 'prepared'> & Partia
   night: () => {
     const end = planRoute(LONG, { milesPerCell: MILES_PER_CELL, milesPerHour: MILES_PER_HOUR.normal, hoursToday: 8, hoursADay: 8 }).days[0]!;
     return {
-      travel: { trail: bare(LONG.slice(0, end + 1)), route: LONG.slice(end), stop: { night: true, at: advanceDate(MORNING, 480) }, today: { hours: 8, miles: end * MILES_PER_CELL, began: MORNING }, lastSceneId: 'pond', canTakeBack: true },
+      travel: { trail: bare(LONG.slice(0, end + 1)), route: LONG.slice(end), stop: { night: true, at: advanceDate(MORNING, 480) }, today: { hours: hoursOf(LONG.slice(0, end + 1)), miles: end * MILES_PER_CELL, began: MORNING }, lastSceneId: 'pond', canTakeBack: true },
       date: advanceDate(MORNING, 480), at: LONG[end]!, last: morning(LONG),
     };
+  },
+  slept: () => {
+    const was = MOMENTS.night!(), night = was.travel.trail.length - 1, to = night + 10, walked = LONG.slice(night, to + 1);
+    const began = { day: MORNING.day + 1, minute: 480 }, date = advanceDate(began, fiveMinutes(hoursOf(walked)));
+    return {
+      travel: { trail: bare(LONG.slice(0, to + 1)), nights: [{ ...was.at, day: MORNING.day }], route: LONG.slice(to), today: { hours: hoursOf(walked), miles: 10 * MILES_PER_CELL, began }, lastSceneId: 'pond' },
+      date, at: LONG[to]!,
+    };
+  },
+  hand: () => {
+    const walked = [...WAY.slice(0, 11), ...WAY.slice(19, 25)], date = advanceDate(MORNING, fiveMinutes(hoursOf(WAY.slice(0, 16))));
+    return { travel: { trail: bare(walked), route: WAY.slice(24), today: { hours: hoursOf(WAY.slice(0, 16)), miles: 15 * MILES_PER_CELL, began: MORNING }, lastSceneId: 'pond' }, date, at: WAY[24]! };
   },
   arrived: () => ({
     travel: { trail: bare(WAY), stop: { placeTokenId: 'castle', at: advanceDate(MORNING, 70 + fiveMinutes(hoursOf(WAY))) }, today: { hours: hoursOf(WAY), miles: (WAY.length - 1) * MILES_PER_CELL, began: MORNING }, canTakeBack: true },
@@ -119,8 +133,8 @@ const MOMENTS: Record<string, () => Omit<Journey, 'table' | 'prepared'> & Partia
 
 export const useJourney = create<Journey>(() => ({ table: null, prepared: null, ...(MOMENTS[Q.get('s') ?? 'empty'] ?? MOMENTS.empty!)() }));
 
-/** A player is sent the trail alone. */
-export const travelMap = (travel: MapTravel): Partial<CampaignMap> => ({ travel: PLAYER ? { trail: travel.trail } : travel });
+/** A player is sent the trail and the nights on it alone. */
+export const travelMap = (travel: MapTravel): Partial<CampaignMap> => ({ travel: PLAYER ? { trail: travel.trail, nights: travel.nights } : travel });
 
 /** The scene on screen and the table's, as the campaign context holds them; null on the travel map. */
 export const sceneOf = (id: string | null): CampaignMap | null => {
@@ -192,7 +206,7 @@ async function travelOnMap(_campaign: string, _map: string, request: MapTravelRe
     last: { travel, date: was.date, at: was.at },
     at: end, date: advanceDate(date, fiveMinutes(hours)),
     travel: {
-      trail: [...travel.trail, ...bare(walked.slice(travel.trail.length ? 1 : 0))], ...(ahead.length > 1 && { route: ahead }),
+      trail: [...travel.trail, ...bare(walked.slice(travel.trail.length ? 1 : 0))], nights: [...(travel.nights ?? []), ...(request.rest ? [{ ...bare(walked)[0]!, day: was.date.day }] : [])], ...(ahead.length > 1 && { route: ahead }),
       stop: { ...(wolves ? WOLVES : place ? { placeTokenId: place.id } : ahead.length > 1 ? { night: true } : {}), at: advanceDate(date, fiveMinutes(hours)) },
       lastSceneId: travel.lastSceneId, canTakeBack: true,
       today: { ...today, hours: today.hours + hours, miles: today.miles + to * MILES_PER_CELL },

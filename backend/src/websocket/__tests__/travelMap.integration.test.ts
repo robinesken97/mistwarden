@@ -256,6 +256,21 @@ describe('the day', () => {
     expect(await partyAt()).toEqual(route[96]);
     expect(await travel()).toMatchObject({ stop: { night: true }, route: route.slice(96) });
   });
+  it('marks the nights on the trail, for the players too, and takes one back with its walk', async () => {
+    const route = winding(200);
+    await walk(route);
+    expect((await travel()).nights).toBeUndefined();
+    await walk(route.slice(96), { rest: 'long' });
+    const first = { ...route[96], day: 100 };
+    for (const who of WHO) expect((await sentTo(who)).travel.nights).toEqual([first]);
+    await undo();
+    expect((await travel()).nights).toBeUndefined();
+    await walk(route.slice(96), { rest: 'long' });
+    // The second night through the rest window: the day is a new one, and no walk was asked to rest.
+    await prisma.campaign.update({ where: { id: campaignId }, data: { calendar: toJson({ day: 102, minute: 480 }) } });
+    await walk(route.slice(192));
+    expect((await travel()).nights).toEqual([first, { ...route[192], day: 101 }]);
+  });
   it('counts the night they stopped for only where they stopped: dragged on by hand the day is still over', async () => {
     const route = winding(150);
     await walk(route);
@@ -318,6 +333,24 @@ describe('the fog', () => {
     for (const [x, y] of [[15, 33], [14, 32], [15, 31], [17, 33]]) expect([x, y, await openAt(x!, y!)]).toEqual([x, y, false]);
     await agents.gm.put(`/api/campaigns/${campaignId}/maps/${valley}/tokens/stones`).send({ visible: true });
     for (const [x, y] of [[15, 33], [14, 32], [15, 31], [17, 33]]) expect([x, y, await openAt(x!, y!)]).toEqual([x, y, true]);
+  });
+  it('opens the ground of a place on the way that is shown after a night before it', async () => {
+    const mill = token('mill', { position: { x: 20, y: 30 }, visible: false, hiddenGround: 2 });
+    await prisma.map.update({ where: { id: valley }, data: { tokens: toJson([token('party', { party: true, type: 'player' }), mill]) } });
+    await walk(east(24), { hours: 1 });
+    expect(await partyAt()).toEqual({ x: 17, y: 30 });
+    expect([await openAt(19, 30), await openAt(17, 32)]).toEqual([false, false]);
+    await agents.gm.put(`/api/campaigns/${campaignId}/maps/${valley}/tokens/mill`).send({ visible: true });
+    expect([await openAt(19, 30), await openAt(17, 32), await openAt(40, 30)]).toEqual([true, true, false]);
+  });
+  it('leaves no notch before a place they turned away from', async () => {
+    const mill = token('mill', { position: { x: 24, y: 30 }, visible: false, hiddenGround: 1 });
+    await prisma.map.update({ where: { id: valley }, data: { tokens: toJson([token('party', { party: true, type: 'player' }), mill]) } });
+    await walk(east(24), { hours: 1 });
+    expect(await openAt(17, 33)).toBe(false);
+    await walk(Array.from({ length: 13 }, (_, i) => ({ x: 17, y: 30 - i })));
+    await agents.gm.put(`/api/campaigns/${campaignId}/maps/${valley}/tokens/mill`).send({ visible: true });
+    expect(await openAt(17, 33)).toBe(true);
   });
   it('never covers the party', async () => {
     await prisma.map.update({ where: { id: valley }, data: { tokens: toJson([...valleyTokens(), token('hut', { position: { x: 50, y: 50 } })]) } });
@@ -504,9 +537,11 @@ describe('the map itself', () => {
     await agents.gm.put(`${BASE}${campaignId}/maps/${pond}`).send({ feetPerSquare: 5 });
 
     await walk(east(12));
+    await prisma.map.update({ where: { id: valley }, data: { travel: toJson({ ...(await travel()), nights: [{ x: 17, y: 30, day: 100 }] }) } });
     await put('', { gridSize: 25, width: 2 * SIDE, height: 2 * SIDE, pictureWidth: SIDE * 50, pictureHeight: SIDE * 50 });
-    const { trail } = await travel();
+    const { trail, nights } = await travel();
     expect(trail).toHaveLength(13);
+    expect(nights).toEqual([{ ...trail.at(-1), day: 100 }]);
     expect(Math.abs(trail[0]!.x - 2 * START.x)).toBeLessThanOrEqual(1);
     await put('', { gridSize: 50, width: SIDE, height: SIDE, pictureWidth: null, pictureHeight: null });
   });

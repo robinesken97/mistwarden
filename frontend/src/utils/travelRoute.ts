@@ -80,6 +80,15 @@ export function partyAside(tokens: ReadonlyArray<{ party?: boolean; position: { 
   return { at: { x: place.x + far * Math.SQRT1_2, y: place.y - far * Math.SQRT1_2 }, on: null, from: 0 };
 }
 
+/** The way as points close together, a cell's middle and halfway to the next: what a name must not lie on. A leg moved by hand is no way. */
+export function wayPoints(way: readonly { x: number; y: number }[], frame: GridFrame): Array<{ x: number; y: number }> {
+  const points = way.map((cell) => cellCentre(cell, frame));
+  return points.flatMap((p, i) => {
+    const q = points[i + 1];
+    return q && Math.hypot(q.x - p.x, q.y - p.y) < 2 * frame.gridSize ? [p, { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }] : [p];
+  });
+}
+
 /** Where the way runs as seen from a place on it, one long: its name stands on the other side. Null where none comes near. */
 export function waySide(place: { x: number; y: number }, way: readonly { x: number; y: number }[], frame: GridFrame): { x: number; y: number } | null {
   const at = cellCentre(place, frame);

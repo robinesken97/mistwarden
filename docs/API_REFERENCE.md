@@ -595,8 +595,9 @@ ran on. It is `409`, and nothing changes, once anything else has happened since:
 changed, a scene was set up, or the day was confirmed by hand. Chat lines and rolls stay in the log.
 If somebody else wrote to the same sheets, effects or map while the party walked, that walk cannot be taken back; the DM is told by an `effect.hook` line.
 
-The map then carries `travel`. Players and spectators are sent `{ trail }` and nothing else. The DM's has
-`trail`, `route`, `stop` (`encounter`, `placeTokenId` or `night`), `today` (`hours`, `miles`, `began`), `lastSceneId` and `canTakeBack`. A
+The map then carries `travel`. Players and spectators are sent `{ trail, nights }` and nothing else. `nights` is where
+the party slept on the trail (`x`, `y` and the calendar `day` the night began on), left out while there is none. The DM's has
+`trail`, `nights`, `route`, `stop` (`encounter`, `placeTokenId` or `night`), `today` (`hours`, `miles`, `began`), `lastSceneId` and `canTakeBack`. A
 scene the party was put into carries `travelFrom` (`{ mapId, name }`) for the DM. Tokens take `party` (one
 a map), `sceneId` (the scene a place opens, emptied when that is deleted) and `hiddenGround` (1 to 3 cells round a hidden place that
 stay under the fog). The last two are sent to the DM alone.

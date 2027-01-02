@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addToRoute, cutLastStretch, hiddenOnWay, hoursWords, isTravelMap, milesWords, openedAlong, partyAside, planRoute, routeCells, stepsWords, stoppedHours, waySide } from '../travelRoute';
+import { addToRoute, cutLastStretch, hiddenOnWay, hoursWords, isTravelMap, milesWords, openedAlong, partyAside, planRoute, routeCells, stepsWords, stoppedHours, wayPoints, waySide } from '../travelRoute';
 import { hexDistance } from '../tokenCentre';
 
 const HEX = { width: 40, height: 30, gridSize: 50, gridType: 'hexPointy', gridOffsetX: 0, gridOffsetY: 0 } as const;
@@ -23,6 +23,10 @@ describe('travelRoute', () => {
       expect(frame === HEX ? hexDistance(a, b, HEX) : Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y))).toBe(1);
     }
     expect(cells.filter((c) => c.hard)).toHaveLength(6);
+  });
+
+  it('fills the way between two cells, and not a leg moved by hand', () => {
+    expect(wayPoints([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 9, y: 0 }], SQUARE).map((p) => p.x)).toEqual([25, 50, 75, 475]);
   });
 
   it('cuts a route drawn back over itself', () => {

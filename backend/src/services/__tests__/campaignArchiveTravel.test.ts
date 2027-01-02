@@ -41,7 +41,7 @@ it('takes the journey and its places along, each id the new campaign\'s', async 
   await prisma.campaignMembership.create({ data: { userId, campaignId: campaign.id, role: 'GM', characterIds: [] } });
   const pond = await prisma.map.create({ data: { ...base, campaignId: campaign.id, name: 'Pond', tokens: [], createdAt: at(3) } });
   const travel: MapTravel = {
-    trail: [{ x: 1, y: 2 }, { x: 2, y: 2 }, { x: 3, y: 2 }], route: [{ x: 3, y: 2 }, { x: 4, y: 2, hard: true }], stop: { placeTokenId: 'castle', at: { day: 3, minute: 540 } },
+    trail: [{ x: 1, y: 2 }, { x: 2, y: 2 }, { x: 3, y: 2 }], nights: [{ x: 2, y: 2, day: 2 }, { x: 1, y: 2 }], route: [{ x: 3, y: 2 }, { x: 4, y: 2, hard: true }], stop: { placeTokenId: 'castle', at: { day: 3, minute: 540 } },
     today: { hours: 1, miles: 0.5, began: { day: 3, minute: 480 }, fed: ['someone'] }, canTakeBack: true, lastSceneId: pond.id, setups: [{ sceneId: pond.id, creatures: true }],
   };
   const valley = await prisma.map.create({ data: {
@@ -65,7 +65,7 @@ it('takes the journey and its places along, each id the new campaign\'s', async 
   const [party, castle, old] = readTokens(newValley!.tokens);
   expect([party!.party, castle!.party, castle!.sceneId, castle!.hiddenGround, old!.sceneId ?? null]).toEqual([true, undefined, newPond!.id, 3, null]);
   expect(newValley!.travel).toEqual({
-    trail: travel.trail, route: travel.route, stop: { placeTokenId: castle!.id, at: { day: 3, minute: 540 } }, today: { hours: 1, miles: 0.5, began: { day: 3, minute: 480 } }, canTakeBack: false, lastSceneId: newPond!.id,
+    trail: travel.trail, nights: travel.nights, route: travel.route, stop: { placeTokenId: castle!.id, at: { day: 3, minute: 540 } }, today: { hours: 1, miles: 0.5, began: { day: 3, minute: 480 } }, canTakeBack: false, lastSceneId: newPond!.id,
   });
   expect(newPond!.travelFrom).toEqual({ mapId: newValley!.id, name: 'Valley' });
   expect([newPond!.travel, newValley!.travelFrom]).toEqual([null, null]);
@@ -85,8 +85,8 @@ describe('an archive from elsewhere', () => {
     expect(tokens.map((t) => [t.party, t.sceneId, t.hiddenGround])).toEqual([[true, undefined, undefined], [undefined, 'new-1', 3], [undefined, null, undefined]]);
   });
   it('loses what cannot be walked or read, and keeps the trail', () => {
-    const journey = { trail: [{ x: 3, y: 2 }, { x: 900, y: 2 }], route: [{ x: 3, y: 2 }, { x: 9, y: 2 }], stop: { at: { day: 3, minute: 540 }, placeTokenId: 'gone', encounter: { name: 7 } }, today: 'x', lastSceneId: 'map-9', setups: [{}], canTakeBack: true };
-    expect(prepareMap(map({ travel: journey }), ctx())!.data.travel).toEqual({ trail: [{ x: 3, y: 2 }], stop: null, canTakeBack: false });
+    const journey = { trail: [{ x: 3, y: 2 }, { x: 900, y: 2 }], nights: [{ x: 3, y: 2, day: 'x' }, { x: 900, y: 2 }], route: [{ x: 3, y: 2 }, { x: 9, y: 2 }], stop: { at: { day: 3, minute: 540 }, placeTokenId: 'gone', encounter: { name: 7 } }, today: 'x', lastSceneId: 'map-9', setups: [{}], canTakeBack: true };
+    expect(prepareMap(map({ travel: journey }), ctx())!.data.travel).toEqual({ trail: [{ x: 3, y: 2 }], nights: [{ x: 3, y: 2 }], stop: null, canTakeBack: false });
     expect(prepareMap(map({ travel: { trail: 'x' } }), ctx())!.data.travel).toBeUndefined();
     expect(prepareMap(map({ travel: { trail: [{ x: 3, y: 2 }], route: [{ x: 3, y: 2 }, { x: 4, y: 2 }], stop: { night: true } } }), ctx(false))!.data.travel).toEqual({ trail: [{ x: 3, y: 2 }], stop: null, canTakeBack: false });
   });
