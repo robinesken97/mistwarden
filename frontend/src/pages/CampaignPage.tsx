@@ -199,7 +199,7 @@ function CampaignPageContent() {
   useInitiativeSync();
   useCombatEventsSync(campaign?.id);
   // The effects on characters and tokens this member is sent, the same way.
-  useEffectsSync();
+  const asking = useEffectsSync();
   // Who is online, for the roster's dots and the chat's To list, the same way.
   usePresenceSync(campaign?.id);
 
@@ -370,6 +370,7 @@ function CampaignPageContent() {
     // browser's toolbar comes and goes and h-screen (100vh) is the height
     // without it. The shell clears a notch or a home-screen app's status bar.
     <div ref={atTable} data-table-page="" className="flex-1 min-h-0 flex flex-col bg-linear-to-br/srgb from-soft-cream via-parchment to-warm-amber/20">
+      {asking}
       {/* A sheet's Place area places on the map shown (utils/spells.ts). */}
       <SpellAreaCampaign.Provider value={viewedMap && campaign ? campaign.id : null}>
       <TableHosts parts={tableParts}>

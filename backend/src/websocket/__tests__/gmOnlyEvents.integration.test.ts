@@ -179,6 +179,7 @@ const PAYLOADS: Record<string, () => unknown> = {
   'trap.notice': () => ({ areaId: trapId }),
   'trap.sense': () => ({ tokenId: tokenA }),
   'trap.state': () => ({ areaId: trapId, disabled: true }),
+  'token.fall': () => ({ mapId, tokenId: tokenA, feet: 10 }),
   'undead.turn.resolve': () => ({ id: turnCardId, choice: 'skip' }),
   'undead.weakness': () => ({ mapId, tokenId: tokenC, weakness: 'runningWater' }),
   'vibe.update': () => ({ period: 'night' }),
@@ -203,6 +204,7 @@ const REACHES_TABLE_AS: Record<string, string> = {
   // Token D is the player's too: its player is sent the prompt, and told that it is over.
   'check.close': 'check.over',
   'check.request': 'check.prompt',
+  'token.fall': 'effects.state',
   'stealth.ask.party': 'check.prompt',
   'combat.apply': 'combat.event',
   'combat.resolve': 'combat.event',

@@ -477,6 +477,8 @@ export const SOCKET_CEILINGS = {
   'affliction.advance': gmEvent('diseases and poisons advanced'),
   // A creature out of breath: one effect row.
   'breath.out': gmEvent('creatures marked as out of breath'),
+  // A fall landed, begun or taken back.
+  'token.fall': gmEvent('falls'),
   // The GM's hand damage to a creature without a sheet: a write under the map's lock each.
   'token.damage': {
     windows: [{ limit: 20, windowMs: SECOND }],

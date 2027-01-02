@@ -98,6 +98,7 @@ import { saveReaders } from './hitFollowUps';
 import { immersedNow } from './immersion';
 import { auraHolderOf } from '../utils/rules/effects/aura';
 import { asHiddenOn, placedTokens } from './fogCover';
+import { sinkAtTurn } from './landing';
 import { offerAtTurn, reflectsOf, strikeBackAtSource, type BlowTaken, type Reflecting } from './combatEvents';
 import { saveAttackImmunity } from '../utils/rules/effects/saveAttack';
 import { immuneConditions, sheetWithoutHiddenConditions } from '../utils/sheetConditions';
@@ -1089,6 +1090,8 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
     await offerAtTurn(io, campaignId, change);
     // A creature out of breath: its rounds left, or 0 hit points (services/suffocating.ts). After what heals at a turn's start.
     await suffocatingTurns(io, campaignId, ticked, gone);
+    // One under Feather Fall sinks on (services/landing.ts).
+    await sinkAtTurn(io, campaignId, change.next);
     await suffocated(io, campaignId, counted, false);
     // The map's areas: their clocks, and the damage of a zone the new combatant starts its turn in (services/areaZones.ts).
     await onAreaTurn(io, campaignId, change);

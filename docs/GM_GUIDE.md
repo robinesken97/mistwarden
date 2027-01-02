@@ -894,6 +894,7 @@ The rarer things you do to a creature in a 5E campaign stand in its right-click 
 
 - **Roll initiative as group**, with several creatures selected: one roll for identical creatures, one each for the others. They join the order if they are not in it yet.
 - **More → Mark as in Lair**, on a creature in the initiative order whose stat block has lair actions. A check mark shows it; choosing it again takes the mark off.
+- **Falls** (5E): a creature that flies and is knocked prone, held or unable to act falls, unless it hovers or magic holds it up. It lands on the ground below with 1d6 bludgeoning damage for every 10 feet, 20d6 at most, and lies prone if any of it gets through. With **Effects on others** on **Automatic** that happens at once, on **Suggest** you press **Apply fall damage**, on **Manual** you are only told. **Take back** on the notice undoes it. Any other fall: **Damage** on the token card with **Fall** on, and the feet. Before the damage, a monk is asked about Slow Fall and a caster near about Feather Fall.
 - **More → Out of breath**, in a fight: the creature's last rounds are counted as an effect, and then it drops to 0 hit points. End the effect when it can breathe again.
 - **Weakness**, on a creature whose traits name one, such as a vampire spawn: **Sunlight**, **Running water** or **Stake to the heart**. A drow has **Sunlight** alone.
 - **More → Affliction** opens a window with the SRD's sample diseases, poisons and madness. For a disease or a poison, choose only creatures that have failed the save the window names, as it does not ask for it. Choose whether the effect is **Hidden** from the players, then press **Apply to**. The window then says for each creature what happened and what is left for you to do by hand, such as damage or exhaustion. With several creatures selected it starts with all of them.
@@ -1896,7 +1897,7 @@ What waits for you comes up as a card over the map. The newest stands open, the 
 
 A creature with a stat block starts to concentrate when a concentration spell is cast with it on the map, or when you place a spell area and choose the creature under **Concentration**. If it already concentrates on another spell, you are asked before the cast or the placed area ends that one. With **Concentration saves** on **Auto** the old spell ends at once, and on **By hand** a cast changes nothing. The **Effects** tab of its stat block shows what it concentrates on, and **End concentration** there ends the spell with every effect and area it holds up. It also ends with a long rest and when the creature's token is removed. Players are never told what a creature concentrates on beyond the effects they already see.
 
-Some notices at the top of the screen carry a button: **Apply fall damage** when a flying creature falls, and **End concentration** when a creature can no longer concentrate.
+Some notices at the top of the screen carry a button: **Apply fall damage** when a flying creature falls (see [What Befalls a Creature](#what-befalls-a-creature)), and **End concentration** when a creature can no longer concentrate.
 
 ### Finding a Combatant on the Map
 

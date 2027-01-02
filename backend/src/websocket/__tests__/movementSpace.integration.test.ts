@@ -461,7 +461,7 @@ describe('height', () => {
         expect((await put('gm', 'flyer', { conditions: [condition] })).status).toBe(200);
         expect((await put('gm', 'flyer', { conditions: [condition, 'Poisoned'] })).status).toBe(200);
       });
-      expect(told).toEqual([{ effect: 'Falling', tokenId: 'flyer', text: expect.stringMatching(/^flyer falls 30 ft/) }]);
+      expect(told).toEqual([{ effect: 'Falling', tokenId: 'flyer', text: expect.stringMatching(/^flyer falls 30 ft/), fall: { id: expect.any(String), expression: '3d6' } }]);
       expect((await tokens()).find((t) => t.id === 'flyer')!.elevation).toBe(30);
     }
   });
@@ -479,7 +479,7 @@ describe('height', () => {
     expect((await call(gm, 'effect.apply', { targets: [{ tokenId: 'flyer' }], effect: fly })).ok).toBe(true);
     expect(await falls(() => put('gm', 'flyer', { conditions: ['Prone'] }))).toEqual([]);
     const row = await prisma.activeEffect.findFirstOrThrow({ where: { campaignId } });
-    expect(await falls(async () => { expect((await call(gm, 'effect.end', { id: row.id })).ok).toBe(true); })).toEqual([{ effect: 'Falling', tokenId: 'flyer', text: expect.stringMatching(/^flyer falls 30 ft/) }]);
+    expect(await falls(async () => { expect((await call(gm, 'effect.end', { id: row.id })).ok).toBe(true); })).toEqual([{ effect: 'Falling', tokenId: 'flyer', text: expect.stringMatching(/^flyer falls 30 ft/), fall: { id: expect.any(String), expression: '3d6' } }]);
   });
 });
 

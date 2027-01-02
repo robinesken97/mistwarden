@@ -2953,7 +2953,7 @@ const isFree = ({ hook }: ReactionOption): boolean => ('free' in hook && hook.fr
 const freeOf = (options: readonly ReactionOption[]): { free?: true } => (options.some(isFree) ? { free: true } : {});
 
 /** The reactions a creature can take at this moment: none where it is out of the fight, its reaction is used, it is surprised, incapacitated, at 0 hit points or under an effect that takes its reactions. */
-async function reactionsOf(campaignId: string, token: Token, on: ReactionMoment, rules: Record<string, unknown>, rows: Awaited<ReturnType<typeof mappingRows>>): Promise<ReactionOption[]> {
+export async function reactionsOf(campaignId: string, token: Token, on: ReactionMoment, rules: Record<string, unknown>, rows: Awaited<ReturnType<typeof mappingRows>>): Promise<ReactionOption[]> {
   const fight = getCombatState(campaignId);
   const entry = fight.active ? fight.combatants.find((c) => c.tokenId === token.id) : undefined;
   if (!entry || !canReact(token)) return [];
@@ -4221,7 +4221,7 @@ async function eventStandsBeside(campaignId: string, card: ReactionOffer, key: s
 }
 
 /** The reaction a card's answer names, checked against the creature as it is now: a slot spent or a spell unprepared since the card was offered counts. */
-async function readyToReact(campaignId: string, card: ReactionOffer, on: ReactionMoment, answer: ReactionAnswer): Promise<CombatOutcomeOf<Reacting>> {
+export async function readyToReact(campaignId: string, card: ReactionOffer, on: ReactionMoment, answer: ReactionAnswer): Promise<CombatOutcomeOf<Reacting>> {
   const token = (await mapTokens(campaignId, card.mapId))?.tokens.find((t) => t.id === card.reactorTokenId);
   if (!token) return refuse('That reaction is over');
   const key = answer.option ?? (card.options?.length === 1 ? card.options[0].key : undefined);
@@ -4246,7 +4246,7 @@ async function readyToReact(campaignId: string, card: ReactionOffer, on: Reactio
  * refused gives it back. A card from before the reactor's own turn spends the reaction it had then (reactions.ts cardLate):
  * nothing is marked now.
  */
-async function payReaction(io: Server, campaignId: string, card: ReactionOffer, { token, sheet, slotLevel, option }: Reacting, actor?: EconomyActor): Promise<CombatOutcomeOf> {
+export async function payReaction(io: Server, campaignId: string, card: ReactionOffer, { token, sheet, slotLevel, option }: Reacting, actor?: EconomyActor): Promise<CombatOutcomeOf> {
   const { automation } = await campaignSettings(campaignId);
   // Nothing to mark of a card from before its turn, nor of what costs no reaction.
   const late = offerLate(card.id) || isFree(option);

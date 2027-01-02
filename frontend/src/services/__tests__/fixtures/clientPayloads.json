@@ -438,6 +438,25 @@
       "tokenId": "ogre"
     }
   ],
+  "token.fall": [
+    {
+      "fallId": "fall-1"
+    },
+    {
+      "fallId": "fall-1",
+      "typed": {
+        "total": 11
+      }
+    },
+    {
+      "mapId": "map-1",
+      "tokenId": "ogre",
+      "feet": 30
+    },
+    {
+      "undo": "fall-1"
+    }
+  ],
   "undead.weakness": [
     {
       "mapId": "map-1",
