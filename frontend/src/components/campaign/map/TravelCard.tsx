@@ -15,14 +15,15 @@ import { TokenSheetPicture } from '@/components/campaign/compact/tokenSheetHeade
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import TravelDay, { newTravelDay } from '@/components/campaign/TravelDay';
 import { BlockRows, Hint } from '@/components/ui/Block';
+import Button from '@/components/ui/Button';
 import { Row } from '@/components/ui/Row';
 import { Select } from '@/components/ui/Select';
 import { TokenDisposition, TokenType, type CampaignMap, type Token } from '@/types';
 import type { TravelSceneRequest } from '@/types/travel';
 import { advanceDate, clockOf, dateWords, gameDateOf } from '@/utils/calendar';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
-import { fiveMinutes, hoursWords, isTravelMap, milesWords, stoppedHours } from '@/utils/travelRoute';
-import { ButtonRow, Caption, CardButton, CardMore, GroupHeading, RailCard, Seg } from './cardParts';
+import { fiveMinutes, hoursWords, isTravelMap, MARCH_HOURS, milesWords, stoppedHours } from '@/utils/travelRoute';
+import { AskedButton, ButtonRow, Caption, CardButton, CardMore, GroupHeading, RailCard, Seg } from './cardParts';
 import type { TravelRoute } from './useTravelRoute';
 
 const PACE = { fast: 'Fast pace', normal: 'Normal pace', slow: 'Slow pace' } as const;
@@ -41,13 +42,15 @@ const Value = ({ children, opens = false }: { children?: string; opens?: boolean
   <span className="flex items-center gap-1.5">{children && <Figure>{children}</Figure>}<span className="grid size-4 shrink-0 place-items-center text-ink-muted">{opens && <ChevronRight className="size-4" aria-hidden="true" />}</span></span>
 );
 
+/** So many hidden places on the way have a row of their own. */
+const PASSES_SHOWN = 3;
 const TEMPLATE = 'template:';
-/** As tall as the card comes, the route ahead: a map fitted under it starts there. */
+/** As tall as the card comes on an upright screen, where its rows scroll over the buttons (`portrait:max-h-120`): a map fitted under it starts there. */
 export const TRAVEL_CARD_REM = 30;
 
 export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenScene }: {
   travel: TravelRoute; tokens: readonly Token[]; strip: boolean;
-  /** Shows the players the place they have reached. */
+  /** Shows the players a place: the one they have reached, or one they will pass. */
   onShowPlace: (token: Token) => void;
   /** Opens a scene the party has been put into, for the DM alone. */
   onOpenScene: (map: CampaignMap) => void;
@@ -94,10 +97,22 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
     travel.setDay((was) => (was.unsure ? was : newTravelDay({ ...was.draft, hours: own })));
   };
 
+  /** The hidden places the way ahead passes: shown while there is time to. */
+  const passing = plan.hours > 0 && (
+    <>
+      {travel.passes.slice(0, PASSES_SHOWN).map((place) => (
+        // The name stays in one piece where a line holds it.
+        <Row key={place.id} title={<>The way passes <span className="inline-block">{tokenDisplayName(place)}</span></>} line="Hidden. Players will see a gap in the fog there."
+          trailing={<Button variant="soft" className="h-11" aria-label={`Show ${tokenDisplayName(place)}`} onClick={() => onShowPlace(place)}>Show it</Button>} />
+      ))}
+      {travel.passes.length > PASSES_SHOWN && <Row title={`and ${travel.passes.length - PASSES_SHOWN} more`} />}
+    </>
+  );
   const way = plan.hours > 0 && (
     <>
       <GroupHeading>{goal ? `To ${tokenDisplayName(goal)}` : 'The way'}</GroupHeading>
       <BlockRows>
+        {passing}
         <Row title="Distance" line={plan.hardMiles > 0 && facts(plan.miles > plan.hardMiles && <>{roadLine}{`${plan.miles - plan.hardMiles} road`}</>, <>{hardLine}{`${plan.hardMiles} difficult`}</>)}
           trailing={<Value>{milesWords(plan.miles)}</Value>} />
         <Row as="button" className="w-full text-left" aria-haspopup="dialog" onClick={openDay} title="Travel time" line={facts(BY[draft.by], PACE[draft.pace])}
@@ -108,19 +123,23 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
       </BlockRows>
     </>
   );
-  /** The rest of the way in one row: at a stop it only waits. */
+  /** The rest of the way in one row: at a stop it only waits, and what it passes is said again. */
   const wayOn = plan.hours > 0 && (
-    <Row as="button" className="w-full text-left" aria-haspopup="dialog" onClick={openDay} title={goal ? `To ${tokenDisplayName(goal)}` : 'Left to go'}
-      line={facts(milesWords(plan.miles), days > 1 ? `${days} days` : hoursWords(plan.hours))} trailing={<Value opens />} />
+    <>
+      <Row as="button" className="w-full text-left" aria-haspopup="dialog" onClick={openDay} title={goal ? `To ${tokenDisplayName(goal)}` : 'Left to go'}
+        line={facts(milesWords(plan.miles), days > 1 ? `${days} days` : hoursWords(plan.hours))} trailing={<Value opens />} />
+      {passing}
+    </>
   );
   const walked = today && now && (
     <Row title={`${milesWords(today.miles)} today`}
       line={facts(`Walked ${hoursWords(today.hours)}`, today.began && stoppedHours(today.began, now, today.hours) > 0 && `Stopped ${hoursWords(stoppedHours(today.began, now, today.hours))}`)} />
   );
+  const takeBack = { id: 'take-back', label: 'Take back the last walk', run: () => void travel.takeBack() };
   const more = (
     <CardMore actions={[
       ...(!stop && plan.hours > 0 ? [{ id: 'clear', label: 'Clear the route', run: travel.clear }] : []),
-      ...(journey?.canTakeBack ? [{ id: 'take-back', label: 'Take back the last walk', ask: 'Press again: hours and rations go back too', run: () => void travel.takeBack() }] : []),
+      ...(journey?.canTakeBack ? [{ ...takeBack, ask: 'Press again: hours and rations go back too' }] : []),
     ]} />
   );
   const walks = plan.hours > 0 && !travel.busy && people.isSuccess;
@@ -140,6 +159,15 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
   /** A fight or a rest since they stopped has taken its time. */
   const later = now && stop?.at && (stop.at.day !== now.day || stop.at.minute !== now.minute) && `Now ${clockOf(now.minute)}`;
 
+  /** What ended the day, where the server kept it. A day's march may end a stretch short of its eight hours. */
+  const ended = () => {
+    if (!stop?.why) return false;
+    const miles = today && milesWords(today.miles), hours = today && `Walked ${hoursWords(today.hours)}`;
+    if (stop.why === 'day' && today && fiveMinutes(today.hours) < MARCH_HOURS * 60) return <Row title={hours} line={facts(`The next stretch would pass ${MARCH_HOURS} hours.`, later)} />;
+    return <Row title={{ chosen: 'The hours chosen for today are walked', day: "The day's march is done", forced: 'The forced march is done' }[stop.why]} line={today && facts(miles, hours, later)} />;
+  };
+  /** Any hour more today is past the eight: as the server kept it, and by the hours for a stop from before it did. A ship's crew never marches. */
+  const forced = stop?.why ? stop.why !== 'chosen' : travel.marched;
   /** A fight is ahead and there is a scene to play it in. */
   const chooses = !reached && !stop?.night && !!encounter && !encounter.fought && ground !== '';
 
@@ -162,15 +190,15 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
         {wayOn}
       </>
     ), goOn(true, 'Go on'));
-    // The day is over by the hours walked, whatever the clock says: a whole march, or the fewer hours the DM chose.
-    if (stop?.night) return stopped(clock ? `Stopped at ${clock}` : 'Stopped', (
+    // The day is over by the hours walked, whatever the clock says.
+    if (stop?.night) return stopped(clock ? `Stopped for the day at ${clock}` : 'Stopped for the day', (
       <>
-        <Row title={travel.marched ? "The day's march is done" : 'The hours chosen for today are walked'} line={today && facts(milesWords(today.miles), `Walked ${hoursWords(today.hours)}`, later)} />
+        {ended()}
         {wayOn}
       </>
     ), (
-      <CardButton onClick={openDay}>{travel.marched ? 'March on, forced march' : 'Go on today'}</CardButton>
-    ), travel.marched && <Hint className="mt-u12">Going on after 8 hours is a forced march: each hour more asks for a CON save.</Hint>, (
+      <CardButton onClick={openDay}>{forced ? 'March on, forced march' : 'Go on today'}</CardButton>
+    ), forced && <Hint className="mt-u12">Going on after 8 hours is a forced march: each hour more asks for a CON save.</Hint>, (
       <CardButton primary onClick={() => void travel.go(everyone, 'long')} disabled={!walks}>Long rest, then on in the morning</CardButton>
     ));
     if (encounter) {
@@ -214,15 +242,18 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
   };
   const { body, buttons, first } = moment();
 
+  // On a phone a stop shows whole, but where the way passes hidden places the map keeps its room and the rows scroll.
+  const tall = passing && travel.passes.length > 0 ? 'max-h-[65cqh]!' : 'max-h-[80cqh]!';
+
   return (
-    <RailCard title="Travel" icon={Footprints} closeLabel="Close Travel" onClose={travel.close} strip={strip} className={strip && (chooses || first) ? 'max-h-[80cqh]!' : undefined}
+    <RailCard title="Travel" icon={Footprints} closeLabel="Close Travel" onClose={travel.close} strip={strip} className={!strip ? 'portrait:max-h-120' : chooses || first ? tall : undefined}
       // Always in reach: on a phone the card is half a screen and its rows scroll under them.
       foot={(buttons || journey?.canTakeBack) && (
         // 16 from the last words to the first button, the body's own padding: without the row's air.
         <div className="flex flex-col gap-u8 *:mt-0!">
           {/* Words this long take a row each. */}
           {first && <ButtonRow>{first}</ButtonRow>}
-          <ButtonRow more={more}>{buttons}</ButtonRow>
+          {buttons ? <ButtonRow more={more}>{buttons}</ButtonRow> : <ButtonRow><AskedButton {...takeBack} ask="Press again, time and rations too" /></ButtonRow>}
         </div>
       )}>
       {body}

@@ -17,9 +17,10 @@ import type { TravelRoute } from '../useTravelRoute';
 
 const WOLVES = { name: '2 Wolves', table: 'Road', roll: 4, creatures: [{ name: 'Wolf', count: 2 }] };
 const travel = { enter: vi.fn(), go: vi.fn(), undo: vi.fn() };
+const showPlace = vi.fn();
 const show = (journey: object, over: Partial<TravelRoute> = {}, tokens: Token[] = []) => render(
-  <TravelCard tokens={tokens} strip={false} onShowPlace={vi.fn()} onOpenScene={vi.fn()} travel={{
-    ...travel, plan: { miles: 8, hardMiles: 0, hours: 3, days: [4], lastHours: 3 }, cells: [{ x: 1, y: 1 }, { x: 5, y: 1 }], day: newTravelDay(), journey: journey as MapTravel,
+  <TravelCard tokens={tokens} strip={false} onShowPlace={showPlace} onOpenScene={vi.fn()} travel={{
+    ...travel, plan: { miles: 8, hardMiles: 0, hours: 3, days: [4], lastHours: 3 }, cells: [{ x: 1, y: 1 }, { x: 5, y: 1 }], passes: [], day: newTravelDay(), journey: journey as MapTravel,
     changed: false, canUndo: true, busy: false, problem: null, hard: false, dayOpen: false, setDay: vi.fn(), setDayOpen: vi.fn(), setHard: vi.fn(), clear: vi.fn(), close: vi.fn(), takeBack: vi.fn(), ...over,
   } as unknown as TravelRoute} />,
 );
@@ -55,13 +56,13 @@ it('goes on after the fight, and where there is no scene at all', () => {
 });
 
 it('rests at the day\'s end in one press, and says what marching on means only where it is a forced march', async () => {
-  const { unmount } = show({ trail: [], stop: { night: true }, today: { miles: 24, hours: 8 } }, { marched: true });
+  const { unmount } = show({ trail: [], stop: { night: true, why: 'day' }, today: { miles: 24, hours: 8 } });
   expect(buttons()).toEqual(['Long rest, then on in the morning', 'March on, forced march']);
   expect(screen.getByText(/^Going on after 8 hours is a forced march/)).toBeTruthy();
   await press('Long rest, then on in the morning');
   expect(travel.go).toHaveBeenCalledWith(['a', 'b'], 'long');
   unmount();
-  show({ trail: [], stop: { night: true }, today: { miles: 12, hours: 4 } });
+  show({ trail: [], stop: { night: true, why: 'chosen' }, today: { miles: 12, hours: 4 } });
   expect(buttons()).toEqual(['Long rest, then on in the morning', 'Go on today']);
   expect(screen.getByText('The hours chosen for today are walked')).toBeTruthy();
   expect(screen.queryByText(/forced march/)).toBeNull();
@@ -100,8 +101,8 @@ it('says when they stopped and what time it is since, and at the day\'s end the 
   expect(screen.getByText('Stopped at 11:00')).toBeTruthy();
   expect(screen.getByText('Now 12:10')).toBeTruthy();
   unmount();
-  show({ trail: [], stop: { night: true, at: h.calendar }, today: { miles: 24, hours: 8 } }, { marched: true });
-  expect(screen.getByText('Stopped at 12:10')).toBeTruthy();
+  show({ trail: [], stop: { night: true, why: 'day', at: h.calendar }, today: { miles: 24, hours: 8 } });
+  expect(screen.getByText('Stopped for the day at 12:10')).toBeTruthy();
   expect(screen.getByText("The day's march is done")).toBeTruthy();
   expect(screen.getByText('Walked 8 h')).toBeTruthy();
   expect(screen.queryByText(/^Now/)).toBeNull();
@@ -112,4 +113,55 @@ it('says how to go on from a place that is shown and has no scene', () => {
   show({ trail: [], stop: { placeTokenId: 'stones' } }, { plan: { miles: 0, hardMiles: 0, hours: 0, days: [], lastHours: 0 } as unknown as TravelRoute['plan'], cells: [] }, [stones]);
   expect(buttons()).toEqual([]);
   expect(screen.getByText('Draw on from the party to travel further.')).toBeTruthy();
+});
+
+it('calls a march ended before the eighth hour stopped, not done', () => {
+  show({ trail: [], stop: { night: true, why: 'day' }, today: { miles: 23.5, hours: 7.83 } });
+  expect(screen.getByText('Stopped for the day')).toBeTruthy();
+  expect(screen.getByText('The next stretch would pass 8 hours.')).toBeTruthy();
+  expect(screen.queryByText("The day's march is done")).toBeNull();
+  expect(buttons()).toEqual(['Long rest, then on in the morning', 'March on, forced march']);
+});
+
+it('gives no reason for a stop that has none, and tells a forced march from the day\'s', () => {
+  const today = { miles: 24, hours: 8 };
+  const { unmount } = show({ trail: [], stop: { night: true }, today }, { marched: true });
+  expect(screen.getByText('Stopped for the day')).toBeTruthy();
+  expect(screen.queryByText(/is done|are walked|^Walked/)).toBeNull();
+  unmount();
+  show({ trail: [], stop: { night: true, why: 'forced' }, today: { miles: 30, hours: 10 } });
+  expect(screen.getByText('The forced march is done')).toBeTruthy();
+});
+
+it('names them again at a stop, a night or an encounter', async () => {
+  const mill = { id: 'mill', name: 'Mill', type: TokenType.OBJECT } as unknown as Token;
+  for (const stop of [{ night: true }, { encounter: WOLVES }]) {
+    const { unmount } = show({ trail: [], stop }, { passes: [mill] });
+    await press('Show Mill');
+    expect(showPlace).toHaveBeenLastCalledWith(mill);
+    unmount();
+  }
+});
+
+it('names the hidden places the way passes before they set out, three at most, and shows one on a press', async () => {
+  const passes = ['Mill', 'Stones', 'Cave', 'Tower', 'Tomb'].map((name) => ({ id: name, name, type: TokenType.OBJECT }) as unknown as Token);
+  const { unmount } = show({ trail: [] }, { passes });
+  expect(screen.getAllByText(/^The way passes/).map((el) => el.textContent)).toEqual(['The way passes Mill', 'The way passes Stones', 'The way passes Cave']);
+  expect(screen.getByText('and 2 more')).toBeTruthy();
+  await press('Show Stones');
+  expect(showPlace).toHaveBeenCalledWith(passes[1]);
+  unmount();
+  show({ trail: [] }, { passes: passes.slice(0, 1) });
+  expect(screen.queryByText(/more$/)).toBeNull();
+});
+
+it('takes the last walk back with a button of its own where there is no other, on the second press', async () => {
+  const takeBack = vi.fn();
+  const stones = { id: 'stones', name: 'Standing Stones', type: TokenType.OBJECT, visible: true, position: { x: 1, y: 1 }, size: { width: 1, height: 1 } } as unknown as Token;
+  show({ trail: [], stop: { placeTokenId: 'stones' }, canTakeBack: true }, { takeBack, plan: { miles: 0, hardMiles: 0, hours: 0, days: [], lastHours: 0 } as unknown as TravelRoute['plan'], cells: [] }, [stones]);
+  expect(screen.queryByRole('button', { name: 'More' })).toBeNull();
+  await press('Take back the last walk');
+  expect(takeBack).not.toHaveBeenCalled();
+  await press('Press again, time and rations too');
+  expect(takeBack).toHaveBeenCalledOnce();
 });

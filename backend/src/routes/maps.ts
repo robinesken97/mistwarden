@@ -1642,8 +1642,9 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
         // The trail stays on the picture as the tokens do. The way ahead is drawn anew: its cells may no longer lie side by side.
         const travel = gridChanged ? before : null;
         if (travel) {
-          const marks = regridTokens(travel.trail.map((position, i) => ({ id: String(i), position, size: { width: 1, height: 1 } })), current, grid, true, { kx, ky });
-          updateData.travel = toJson({ ...travel, route: undefined, trail: marks.map((m) => m.position).filter((p, i, all) => !sameCell(p, all[i - 1])) });
+          const moved = (cells: readonly { x: number; y: number }[]) => regridTokens(cells.map((position, i) => ({ id: String(i), position, size: { width: 1, height: 1 } })), current, grid, true, { kx, ky }).map((m) => m.position);
+          const nights = travel.nights && moved(travel.nights).map(({ x, y }, i) => ({ ...travel.nights![i], x, y }));
+          updateData.travel = toJson({ ...travel, route: undefined, trail: moved(travel.trail).filter((p, i, all) => !sameCell(p, all[i - 1])), ...(nights && { nights }) });
         }
       }
       // A map made a travel map needs the party's one token.
