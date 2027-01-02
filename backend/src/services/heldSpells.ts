@@ -43,7 +43,7 @@ import { bestEffort, emitCharacterUpdated, getSocketInstance, onCharacterUpdated
 import { coveredFrame } from './areaZones';
 import { castComponents, castsWithoutComponents, spokenProblem, voiceOf } from './castComponents';
 import { MINDLESS, mindOf } from './spellResults';
-import { keptPrepared, unpreparedProblem } from './combatCosts';
+import { keptPrepared, preparedProblem, unpreparedNote } from './combatCosts';
 import { castConcentration, concentrationModeOf, type CastConcentration } from './creatureConcentration';
 import { mapOfToken } from './creatureCombat';
 import { sheetOut } from './bindingConditions';
@@ -253,8 +253,9 @@ export async function readySpell(io: Server, actor: EconomyActor, token: Token, 
   if (slotLevel !== null && slotLevel < known.level) return refuse(`${asked.name} needs a slot of level ${known.level} or higher`);
   const { sheet, row } = known;
   const strict = modeOf(settings.automation, 'standardActions') === 'auto' && actor.role !== 'GM';
-  const unprepared = sheet ? await unpreparedProblem(actor.campaignId, sheet.data, asked, row, undefined, slotLevel !== null) : null;
-  if (unprepared && strict) return refuse(unprepared);
+  const refused = sheet ? preparedProblem(sheet.data, asked, row, undefined, undefined, slotLevel !== null) : null;
+  if (refused && strict) return refuse(refused);
+  const unprepared = refused ?? (sheet && !known.innate ? await unpreparedNote(actor.campaignId, sheet.data, asked, row, undefined) : null);
   const ends = asksToEnd(known, data, 'Readying a spell');
   if (ends) return refuse(ends);
   const creature = await creatureHold(io, actor, token, known, asked, 'readied', settings, data);

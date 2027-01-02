@@ -197,13 +197,12 @@ export async function keptPrepared(campaignId: string, sheet: unknown, name: str
 }
 
 /**
- * preparedProblem, and for a spell the sheet has no row for: one of the list of a class that prepares from it, or a
- * ritual no wizard's book of the sheet holds, is not prepared either (rules/classSpells.ts unpreparedOfList). One a feature keeps always prepared is, by the
- * campaign's own mappings too. Not in a 2024 campaign, where a sheet lists what it casts.
+ * What is said, and never refused, of a cast of a spell the sheet has no row for: that it is not prepared, where it is on the list of a
+ * class that prepares from it, or a ritual no wizard's book of the sheet holds (rules/classSpells.ts unpreparedOfList). An old sheet
+ * may lack the rows of what it has always cast. Not of one a feature keeps always prepared, by the campaign's own mappings too, nor in a 2024 campaign.
  */
-export async function unpreparedProblem(campaignId: string, sheet: unknown, spell: { id?: string; name: string }, row: Pick<CostRow, 'level' | 'classes' | 'ritual'> | null, castFrom: CastFrom | undefined, bySlot = false): Promise<string | null> {
-  const listed = preparedProblem(sheet, spell, row, castFrom, undefined, bySlot);
-  if (listed || !row || (castFrom && castFrom !== 'ritual')) return listed;
+export async function unpreparedNote(campaignId: string, sheet: unknown, spell: { id?: string; name: string }, row: Pick<CostRow, 'level' | 'classes'> | null, castFrom: CastFrom | undefined): Promise<string | null> {
+  if (!row || (castFrom && castFrom !== 'ritual')) return null;
   const asked = { ...spell, level: row.level, classes: row.classes };
   const ritual = castFrom === 'ritual';
   if (!unpreparedOfList(sheet, asked, { ritual })) return null;
@@ -280,6 +279,8 @@ export interface TurnClaim {
   cost: TurnCost | null;
   /** What is against the rules whatever is left of the turn. */
   problems: string[];
+  /** Said to who asks, whatever the mode, and never a reason to refuse (unpreparedNote). */
+  note?: string;
   mode: AutomationMode;
   spend: boolean;
   /** A player in auto is refused; else the asker is told. */
@@ -386,7 +387,15 @@ export async function turnClaim(
       }
       problem(`${request.spell.name} does not run on this creature`);
     }
-    if (sheet) problem(await unpreparedProblem(campaignId, sheet, request.spell, row, request.castFrom));
+    if (sheet) {
+      problem(preparedProblem(sheet, request.spell, row, request.castFrom));
+      const note = await unpreparedNote(campaignId, sheet, request.spell, row, request.castFrom);
+      if (note) {
+        claim.note = note;
+        // The DM who casts reads it in the answer.
+        if (role !== 'GM') claim.forDm = async () => `${tokenDisplayName(actor)}: ${note}.`;
+      }
+    }
     // What an item casts has the item's own time.
     if (inFight(getState(campaignId), actor.id) && request.castFrom !== 'item' && request.castFrom !== 'feature') problem(longCastProblem(campaignId, settings.rules, request.spell.name, castingTimeOf(row, sheet, request.spell), request.castFrom === 'ritual'));
     if (inFight(getState(campaignId), actor.id) && !(request.kind === 'attack' && request.reaction)) {
@@ -521,26 +530,27 @@ export function slotClaim(role: string | undefined, gameSystem: string | null, s
  */
 export function takeClaim(campaignId: string, tokenId: string, eventId: string, claim: TurnClaim): { ok: true; warnings: string[]; undo: (() => boolean) | null; open?: OpenBonus; extra?: ExtraAttack; ki?: boolean } | { ok: false; error: string; anyway?: true } {
   if (claim.strict && claim.problems.length > 0) return { ok: false, error: claim.problems[0] };
+  const said = [...claim.problems, ...(claim.note ? [claim.note] : [])];
   const { cost } = claim;
   const state = getState(campaignId);
   const ownTurn = state.currentTokenId === tokenId;
   // Nothing is open off its own turn (contest.start says the same).
   if (cost?.kind === 'bonusAttack' && cost.by === 'unlocked' && !ownTurn && inFight(state, tokenId)) {
-    return claim.strict ? { ok: false, error: NOT_OPEN } : { ok: true, warnings: [...claim.problems, NOT_OPEN], undo: null };
+    return claim.strict ? { ok: false, error: NOT_OPEN } : { ok: true, warnings: [...said, NOT_OPEN], undo: null };
   }
   if (claim.uses) {
     const { uses } = claim;
     let held: TurnEconomy[typeof uses];
     const cast = changeEconomy(campaignId, tokenId, (e) => { held = e[uses]; return held ? withoutHeld(e, uses) : null; });
-    return { ok: true, warnings: claim.problems, undo: cast.ok && held ? () => changeEconomy(campaignId, tokenId, (e) => ({ ...e, [uses]: held })).ok : null };
+    return { ok: true, warnings: said, undo: cast.ok && held ? () => changeEconomy(campaignId, tokenId, (e) => ({ ...e, [uses]: held })).ok : null };
   }
   const flurry = !!claim.flurry && inFight(state, tokenId);
   // Refused as the other ki moves are off the monk's turn (the DM may).
   if (flurry && !claim.flurry!.gm && !ownTurn) return { ok: false, error: 'Not your turn' };
   const walk = !cost && claim.endsWalk ? state.combatants.find((c) => c.tokenId === tokenId)?.economy?.straight : undefined;
   const counts = flurry || inFight(state, tokenId) && (ownTurn ? !!cost || claim.hooks.length > 0 || !!walk : (cost?.kind === 'cast' || cost?.kind === 'slot') && cost.slot === 'reaction');
-  if (!counts) return { ok: true, warnings: claim.problems, undo: null };
-  const warnings = [...claim.problems];
+  if (!counts) return { ok: true, warnings: said, undo: null };
+  const warnings = [...said];
   let open: OpenBonus | undefined;
   let extra: ExtraAttack | undefined;
   let ki: boolean | undefined;

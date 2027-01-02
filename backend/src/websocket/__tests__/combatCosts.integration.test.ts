@@ -807,7 +807,7 @@ describe('a spell of a class\'s list, with a row that preparing wrote or with no
     const row = await prisma.spellTemplate.findFirstOrThrow({ where: { id: ids[name] } });
     return prepareSpell(cleric(extra), { name: 'Cleric', way: 'list' }, { name: row.name, level: row.level, spell: { ...row, updatedAt: row.updatedAt.toISOString() } }, true);
   };
-  const cast = (name: string, extra: Extra = {}) => castSpell(name, { ...extra, spell: { name: `${name} ${runId}`, id: ids[name], slotLevel: 1, ...(extra.spell as Extra) } });
+  const cast = (name: string, extra: Extra = {}, socket = player) => castSpell(name, { ...extra, spell: { name: `${name} ${runId}`, id: ids[name], slotLevel: 1, ...(extra.spell as Extra) } }, socket);
 
   beforeAll(async () => {
     for (const [name, extra] of [['Mend', {}], ['Sense', { ritual: true }], ['Gem', { components: 'V, S, M (a diamond worth at least 300 gp)' }], ['Gift', { classes: ['Wizard'] }]] as Array<[string, Extra]>) {
@@ -817,19 +817,43 @@ describe('a spell of a class\'s list, with a row that preparing wrote or with no
   });
   afterAll(() => prisma.featureMapping.deleteMany({ where: { owner: `domain ${runId}` } }));
 
-  it('is not cast while it is not prepared, nor as a ritual, and is once it is, at a higher level too', async () => {
-    await setSheet(cleric());
-    expect(await cast('Mend')).toEqual({ ok: false, error: told('Mend') });
-    expect(await cast('Sense', { castFrom: 'ritual' })).toEqual({ ok: false, error: told('Sense') });
-    for (const castFrom of ['scroll', 'item', 'feature']) { fight(); expect((await cast('Mend', { castFrom })).ok).toBe(true); }
+  it('goes through without a row, and says that it is not prepared to who asks and to the DM', async () => {
+    for (const mode of ['auto', 'suggest']) {
+      fight();
+      await automation(mode);
+      await setSheet(cleric());
+      hooks.length = 0;
+      expect(await cast('Mend')).toMatchObject({ ok: true, warning: told('Mend') });
+      await until(() => hooks.length, (n) => n > 0);
+      expect(hooks).toEqual([{ to: 'gm', text: expect.stringContaining(told('Mend')) }]);
+    }
+    await automation('auto');
+    fight();
+    hooks.length = 0;
+    // The DM is told once, in the answer.
+    expect(await cast('Mend', {}, gm)).toMatchObject({ ok: true, warning: told('Mend') });
+    fight('brann', false);
+    expect(await cast('Sense', { castFrom: 'ritual' })).toMatchObject({ ok: true, warning: expect.stringContaining(told('Sense')) });
+    for (const castFrom of ['scroll', 'item', 'feature']) { fight(); expect((await cast('Mend', { castFrom })).warning).toBeUndefined(); }
     // On no list of the cleric's: as before, the sheet does not say.
     fight();
-    expect((await cast('Gift')).ok).toBe(true);
+    expect((await cast('Gift')).warning).toBeUndefined();
+    // A row marked as not prepared is refused as ever.
+    fight();
+    await setSheet(cleric({}, [{ name: `Mend ${runId}`, level: 1, prepared: false, ritual: false, concentration: false, class: 'Cleric' }]));
+    expect(await cast('Mend')).toEqual({ ok: false, error: told('Mend') });
+    await automation('manual');
+    await setSheet(cleric());
+    expect((await cast('Mend')).warning).toBeUndefined();
+  });
+
+  it('is cast once it is prepared, at a higher level and as a ritual too', async () => {
     for (const slotLevel of [1, 3]) {
       fight();
       await setSheet(await prepared('Mend'));
       const answer = await cast('Mend', { spell: { slotLevel } });
       expect(answer).toMatchObject({ ok: true });
+      expect(answer.warning).toBeUndefined();
       expect((await prisma.combatEvent.findUniqueOrThrow({ where: { id: answer.eventId! } })).data).toMatchObject({ spell: { name: `Mend ${runId}`, slotLevel } });
     }
     fight('brann', false);
@@ -848,10 +872,14 @@ describe('a spell of a class\'s list, with a row that preparing wrote or with no
   it('is cast without a row where the campaign\'s own domain keeps it always prepared, as a ritual and readied too', async () => {
     const domain = { ...classes('Cleric', 5, { subclass: `Domain ${runId}` }), featuresAndTraits: [{ name: 'Test Spells', description: '', origin: { kind: 'subclass', owner: `Domain ${runId}`, level: 1 } }] };
     await setSheet(cleric(domain));
-    for (const name of ['Mend', 'Gift']) { fight(); expect(await cast(name)).toMatchObject({ ok: true }); }
+    for (const name of ['Mend', 'Gift']) {
+      fight();
+      const answer = await cast(name);
+      expect([answer.ok, answer.warning]).toEqual([true, undefined]);
+    }
     fight('brann', false);
     expect((await cast('Sense', { castFrom: 'ritual' })).ok).toBe(true);
-    expect((await cast('Gem')).error).toBe(told('Gem'));
+    expect((await cast('Gem')).warning).toContain(told('Gem'));
     fight();
     await setSheet({ ...cleric(domain), spellcasting: { ability: 'wisdom', spells: [], slots: { 1: { total: 2, expended: 0 } } } });
     const ready = (name: string) => call(player, 'economy.use', { tokenId: 'brann', action: 'ready', trigger: 'it moves', spell: { name: `${name} ${runId}`, id: ids[name], slotLevel: 1 } });
@@ -864,7 +892,7 @@ describe('a spell of a class\'s list, with a row that preparing wrote or with no
     await setSheet(cleric());
     const answer = await cast('Mend');
     await prisma.campaign.update({ where: { id: campaignId }, data: { edition: '2014' } });
-    expect(answer.ok).toBe(true);
+    expect([answer.ok, answer.warning]).toEqual([true, undefined]);
   });
 });
 
