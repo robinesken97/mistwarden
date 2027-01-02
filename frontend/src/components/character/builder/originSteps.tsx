@@ -4,8 +4,8 @@
  * entry of the player's own, and what is chosen beside it (a phone opens the chosen row and shows it there).
  */
 
-import { useOriginWords } from '@/hooks/useOriginWords';
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { EditionContext, useOriginWords } from '@/hooks/useOriginWords';
+import { useContext, useState, type CSSProperties, type ReactNode } from 'react';
 import { Award, BookOpen, Coins, Dices, Footprints, Minus, Plus, Ruler, ShieldCheck, Target, WandSparkles } from 'lucide-react';
 import AbilityWord, { VALUE_WORD } from '@/components/ui/AbilityWord';
 import Button from '@/components/ui/Button';
@@ -32,7 +32,7 @@ import { cn } from '@/utils/cn';
 import { classIntro } from '@/utils/classIntro';
 import { featureLine, shortOf, type FeatureLineOf } from '@/utils/featureLines';
 import { featureText, type Ability } from '@/utils/levelUp';
-import { proficiencyBonusForLevel } from '@/utils/rules/fifthEdition';
+import { hasSpellcastingFeature, proficiencyBonusForLevel } from '@/utils/rules/fifthEdition';
 import { xpText } from '@/utils/sheetMechanics';
 import { XP_BY_LEVEL, backgroundSkillOptions, backgroundSkillPicks, speciesNumbers, type BuilderState } from '@/utils/characterBuilder';
 import { MULTICLASS_PREREQUISITES } from '@/utils/rules/tableRules';
@@ -424,6 +424,9 @@ export function ClassStep({ state, set, classes, subclasses, detail, Ring = Clas
   const row = classes.find((c) => c.id === state.cls?.id);
   const level = state.cls?.level ?? 1;
   const prog = (detail?.id === row?.id ? detail : row)?.progression;
+  const edition = useContext(EditionContext) === '2024' ? '2024' : '2014';
+  /** The level at which a class that casts later has its first slots; 0 for the others. */
+  const firstSpells = prog && ['full', 'half', 'half-up', 'third'].includes(prog.casterKind) ? Array.from({ length: 20 }, (_, i) => i + 1).find((l) => hasSpellcastingFeature({ kind: prog.casterKind, level: l }, edition)) ?? 0 : 0;
   const choose = (c: ClassListRow) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'class', 'subclass'), cls: { name: c.name, id: c.id, source: c.source, level, hitDie: c.progression.hitDie }, classSkills: [], equipmentChoices: [], wealth: undefined, spells: [] });
   const found = classes.filter((c) => contains(c.name, search));
   const details = (inRow: boolean) => state.cls && (
@@ -436,6 +439,7 @@ export function ClassStep({ state, set, classes, subclasses, detail, Ring = Clas
             <SubclassField id="builder-subclass" prog={prog} level={level} options={subclasses.filter((s) => row && sameName(s.className, row.name))} value={state.cls.subclass} source={state.cls.subclassSource}
               onChange={(subclass, subclassSource) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'subclass'), cls: { ...state.cls!, subclass, subclassSource } })} />
           )}
+          {firstSpells > level && <p className={PROSE}>Your first spells come at level {firstSpells}.</p>}
         </div>
       )} />
   );

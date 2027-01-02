@@ -183,7 +183,7 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
 }
 
 /** What the species or a feat teaches: the spells picked for it, in the picker a choice's option has on the sheet. */
-function LessonCard({ lesson, state, set, campaignId }: StepProps & { lesson: Lesson }) {
+export function LessonCard({ lesson, state, set, campaignId }: StepProps & { lesson: Lesson }) {
   const [draft, setDraft] = useState<SpellDraft | null>(null);
   /** The spells picked in the open picker, by lower-cased name. */
   const [found] = useState(() => new Map<string, BuilderState['spells'][number]>());
@@ -212,12 +212,29 @@ function LessonCard({ lesson, state, set, campaignId }: StepProps & { lesson: Le
   );
 }
 
+/** A spell of the player's own words. `onAdd` says whether it was taken. */
+export function OwnSpell({ onAdd }: { onAdd: (spell: BuilderState['spells'][number]) => boolean }) {
+  const [level, setLevel] = useState(0);
+  const [description, setDescription] = useState('');
+  return (
+    <OwnEntry label="Spell of your own" submit="Add" keepOpen onOwn={(name) => {
+      if (!onAdd({ name, level, ...(description.trim() ? { description: description.trim() } : {}) })) return false;
+      setDescription('');
+      return true;
+    }}>
+      <Select aria-label="Spell level" value={level} onChange={(e) => setLevel(Number(e.target.value))} className={SELECT_BOX}>
+        {Array.from({ length: 10 }, (_, l) => <option key={l} value={l}>{l === 0 ? 'Cantrip' : `Level ${l}`}</option>)}
+      </Select>
+      <textarea aria-label="Description (optional)" placeholder="Description (optional)" rows={3} maxLength={5000} value={description} onChange={(e) => setDescription(e.target.value)} className={AREA_BOX} />
+    </OwnEntry>
+  );
+}
+
+/** The Spells step without a class list to choose from: what is chosen, and the library beside it. */
 export function SpellsStep({ state, set, campaignId, prog, className, edition, lessons = [], sheet }: StepProps & { prog: ClassProgression | undefined; className: string; edition?: string; lessons?: Lesson[]; /** The sheet the choices make so far: what a feature adds to the class's list. */ sheet?: FifthEditionCharacterData }) {
   const library = useCampaignSpellsQuery(campaignId, true).data;
   /** The spells as the library picker opened over them, which its Cancel gives back; null while it is closed. */
   const [before, setBefore] = useState<BuilderState['spells'] | null>(null);
-  const [level, setLevel] = useState(0);
-  const [description, setDescription] = useState('');
   const wide = !useMediaQuery(COMPACT_LAYOUT_QUERY);
   const classLevel = state.cls?.level ?? 1;
   const pools = prog && state.cls ? spellSlotsFor([{ name: state.cls.name, level: classLevel }], () => prog, edition) : null;
@@ -249,7 +266,7 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
   const taught = [...given, ...lessons.flatMap((l) => lessonSpells(l, state).map((t) => t.name))].map((n) => n.trim().toLowerCase());
   const has = (s: { name: string }) => {
     const name = s.name.trim().toLowerCase();
-    if (state.spells.some((x) => x.name.trim().toLowerCase() === name)) return { disabled: true, action: 'Chosen' };
+    if (state.spells.some((x) => x.name.trim().toLowerCase() === name)) return { chosen: true };
     return taught.includes(name) ? { disabled: true, action: 'Given' } : {};
   };
   const prepares = caster && highest && sheet && edition !== '2024' ? classPreparedMax(sheet, className) : undefined;
@@ -290,16 +307,7 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
         <BlockRows>
           <Ruled><AddRow label="From the Spell Library" onClick={() => setBefore(state.spells)} /></Ruled>
           <Ruled>
-            <OwnEntry label="Spell of your own" submit="Add" keepOpen onOwn={(name) => {
-              if (typeof add({ name, level, ...(description.trim() ? { description: description.trim() } : {}) }) !== 'string') return false;
-              setDescription('');
-              return true;
-            }}>
-              <Select aria-label="Spell level" value={level} onChange={(e) => setLevel(Number(e.target.value))} className={SELECT_BOX}>
-                {Array.from({ length: 10 }, (_, l) => <option key={l} value={l}>{l === 0 ? 'Cantrip' : `Level ${l}`}</option>)}
-              </Select>
-              <textarea aria-label="Description (optional)" placeholder="Description (optional)" rows={3} maxLength={5000} value={description} onChange={(e) => setDescription(e.target.value)} className={AREA_BOX} />
-            </OwnEntry>
+            <OwnSpell onAdd={(s) => typeof add(s) === 'string'} />
           </Ruled>
         </BlockRows>
       </RowGroup>
@@ -320,7 +328,7 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
       ) : groups}
       {lessons.filter((l) => l.pick).map((l) => <LessonCard key={l.key} lesson={l} state={state} set={set} campaignId={campaignId} />)}
       {before && (
-        <SpellPicker subtitle={pickerSubtitle(state.name, { class: state.cls?.name, level: state.cls?.level })} campaignId={campaignId} maxLevel={Math.max(highest, 0)} only={only} rowState={has} onClose={() => { set({ spells: before }); setBefore(null); }} onDone={() => setBefore(null)}
+        <SpellPicker subtitle={pickerSubtitle(state.name, { class: state.cls?.name, level: state.cls?.level })} campaignId={campaignId} maxLevel={Math.max(highest, 0)} only={only} rowState={has} toggles={{ onUnpick: (s) => set({ spells: state.spells.filter((x) => x.name.trim().toLowerCase() !== s.name.trim().toLowerCase()) }) }} onClose={() => { set({ spells: before }); setBefore(null); }} onDone={() => setBefore(null)}
           onPick={(s) => add({ name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id })} />
       )}
     </StepColumns>

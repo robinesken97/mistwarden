@@ -19,7 +19,6 @@ import {
   ABILITY_LABELS,
   FIFTH_EDITION_SKILLS,
   abilityModifier,
-  classPreparedMax,
   derivedBonus,
   fifthEditionArmorClassBreakdown,
   fifthEditionLooksLikeArmor,
@@ -27,6 +26,7 @@ import {
   srdArmorByName,
   proficiencyBonusForLevel,
 } from '@/utils/rules/fifthEdition';
+import { classSpells, pickedPrepared, type SpellRules } from '@/utils/rules/classSpells';
 import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
 import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
 import { gearRows, type GearRow, type WeaponKind } from '@/utils/startingGear';
@@ -61,7 +61,7 @@ export function rollAbility(random: () => number = Math.random): number {
   return dice[1] + dice[2] + dice[3];
 }
 
-export interface BuilderSpell { name: string; level: number; ritual?: boolean; concentration?: boolean; librarySpellId?: string; description?: string }
+export interface BuilderSpell { name: string; level: number; ritual?: boolean; concentration?: boolean; librarySpellId?: string; description?: string; /** In a wizard's book: prepared, or not yet. Absent in a draft from before the two were chosen apart. */ prepared?: boolean }
 /** An item added in the builder; one from the Item Library keeps the library's own data (rules/fifthEdition.ts itemRowData, armorOf). */
 export type BuilderItem = { name: string; quantity: number; libraryItemId?: string } & Pick<FifthEditionInventoryItem, 'kind' | 'subtype' | 'damage' | 'properties' | 'bonus' | 'armor'>;
 export interface BuilderExtra { name: string; kind: 'skill' | 'tool' | 'language'; source: string }
@@ -521,20 +521,22 @@ export function withWornGear(rows: FifthEditionInventoryItem[]): FifthEditionInv
   });
 }
 
+/** What the rules of the class's spells are read with (utils/rules/classSpells.ts). */
+export const spellRulesOf = (ctx: Pick<BuildContext, 'cls' | 'subclass' | 'library' | 'mappings' | 'edition'>): SpellRules => ({
+  classes: [...(ctx.cls ? [ctx.cls] : []), ...(ctx.library ?? [])], subclasses: ctx.subclass ? [ctx.subclass] : [], mappings: ctx.mappings, edition: ctx.edition,
+});
+
 /**
- * A class that prepares, with no more of its spells picked than it can prepare: the picked ones are prepared on the new
- * sheet. With more (a wizard's book) which of them is the player's choice, and none is.
+ * Which of the picked spells start prepared on the new sheet: a wizard's as they were chosen in the builder, else what the class's
+ * way makes of them (pickedPrepared): all for a class that prepares from its list, one too many as well.
  */
-function withPrepared(sheet: FifthEditionCharacterData, className: string, picked: BuilderSpell[], edition?: string): FifthEditionCharacterData {
-  // A paladin prepares nothing before the level that gives the slots.
-  const casts = Object.values(sheet.spellcasting?.slots ?? {}).some((slot) => slot.total > 0);
-  const max = edition === '2024' || !casts ? undefined : classPreparedMax(sheet, className);
-  const names = new Set(picked.filter((s) => s.level > 0).map((s) => s.name.trim().toLowerCase()));
-  const spells = sheet.spellcasting?.spells ?? [];
-  const chosen = (s: (typeof spells)[number]) => !s.alwaysPrepared && s.level > 0 && !!s.class && s.class.toLowerCase() === className.toLowerCase() && names.has(s.name.trim().toLowerCase());
-  const count = spells.filter(chosen).length;
-  if (max === undefined || count === 0 || count > max) return sheet;
-  return { ...sheet, spellcasting: { ...sheet.spellcasting!, spells: spells.map((s) => (chosen(s) ? { ...s, prepared: true } : s)) } };
+function withPrepared(sheet: FifthEditionCharacterData, className: string, picked: BuilderSpell[], ctx: BuildContext): FifthEditionCharacterData {
+  const low = (s: string) => s.trim().toLowerCase();
+  const way = classSpells(sheet, spellRulesOf(ctx)).find((w) => low(w.name) === low(className));
+  if (!way) return sheet;
+  const names = new Set((way.way === 'book' && picked.some((s) => s.prepared !== undefined) ? picked.filter((s) => s.prepared).map((s) => s.name) : pickedPrepared(sheet, way, picked, ctx.mappings).prepared).map(low));
+  if (!names.size) return sheet;
+  return { ...sheet, spellcasting: { ...sheet.spellcasting!, spells: (sheet.spellcasting?.spells ?? []).map((s) => (!s.alwaysPrepared && s.level > 0 && !!s.class && low(s.class) === low(className) && names.has(low(s.name)) ? { ...s, prepared: true } : s)) } };
 }
 
 /**
@@ -791,7 +793,7 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
     ...lessons.map((l) => ({ id: lessonId(l.key), names: lessonSpells(l, state).map((s) => s.name) })),
   ]);
   if (records.length > 0) sheet.originPicks = records;
-  if (prog && ctx.cls) sheet = withPrepared(sheet, ctx.cls.name, state.spells, ctx.edition);
+  if (prog && ctx.cls) sheet = withPrepared(sheet, ctx.cls.name, state.spells, ctx);
   sheet.passivePerception = 10 + (sheet.skills as unknown as Record<string, { bonus: number }>).perception.bonus;
   // Without effects: the stored total is read back as the Dexterity modifier plus the other bonus.
   sheet.initiative = fifthEditionInitiativeModifier(sheet, []);

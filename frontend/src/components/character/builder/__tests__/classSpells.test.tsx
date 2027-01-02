@@ -1,0 +1,110 @@
+// Added for Mistwarden on 2027-01-02.
+/** The Spells step of a class with a list: a row reads, its ring chooses and takes back, nothing is a hard stop. */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useState } from 'react';
+import { buildCharacter, emptyBuilderState, lessonSpells, previewBuild, spellRulesOf, type BuilderState } from '@/utils/characterBuilder';
+import { openSpells } from '@/utils/rules/classSpells';
+import { spellTask } from '@/utils/spellTask';
+import type { LibraryClass } from '@/utils/levelUp';
+import type { SpellSummary } from '@/types/spells';
+import type { FifthEditionCharacterData } from '@/types/game-systems';
+import srd from '@/utils/__tests__/fixtures/srdLibrary.json';
+import ClassSpells from '../ClassSpells';
+
+const api = vi.hoisted(() => ({ listCampaignSpells: vi.fn(), getCampaignSpell: vi.fn(), getServerConfig: vi.fn() }));
+vi.mock('@/services/api', () => ({ api, default: api }));
+
+const LIBRARY = [...Array.from({ length: 5 }, (_, i) => [`Spark ${i}`, 0] as const), ...Array.from({ length: 8 }, (_, i) => [`Rune ${i}`, 1] as const)]
+  .map(([name, level]) => ({ id: name, name, source: 'srd', level, school: 'evocation', castingTime: '1 action', range: '60 feet', classes: ['Cleric', 'Wizard'], updatedAt: '1' })) as unknown as SpellSummary[];
+const FOREIGN = { ...LIBRARY[5], id: 'Odd', name: 'Odd Hymn', classes: ['Bard'] } as SpellSummary;
+
+let now: BuilderState;
+function Step({ name }: { name: string }) {
+  const [state, setState] = useState<BuilderState>(() => ({ ...emptyBuilderState(), cls: { name, level: 1, hitDie: 8 }, base: { strength: 10, dexterity: 10, constitution: 10, intelligence: 16, wisdom: 16, charisma: 10 } }));
+  now = state;
+  const ctx = { cls: srd.classes.find((c) => c.name === name) as unknown as LibraryClass };
+  const { sheet, lessons } = previewBuild(state, ctx);
+  const { classes, others } = openSpells(sheet!, [...LIBRARY, FOREIGN], spellRulesOf(ctx));
+  const names = new Set(lessons.flatMap((l) => lessonSpells(l, state).map((s) => s.name.toLowerCase())));
+  const taught = { all: names, beside: names };
+  return (
+    <QueryClientProvider client={new QueryClient()}>
+      <ClassSpells state={state} set={(patch) => setState((s) => ({ ...s, ...patch }))} campaignId={null} cls={classes[0]} others={others} task={spellTask(classes[0], taught)} taught={taught} lessons={lessons} sheet={sheet!} />
+    </QueryClientProvider>
+  );
+}
+const ring = (name: string) => screen.getByRole('checkbox', { name });
+const picked = () => now.spells.map((s) => s.name);
+const starter = { characterName: '', classes: [], skills: {}, savingThrows: {}, stats: {}, hp: {}, spellcasting: { spells: [], slots: {}, cantrips: [] }, inventory: [], featuresAndTraits: [] } as unknown as FifthEditionCharacterData;
+
+beforeEach(() => {
+  api.listCampaignSpells.mockResolvedValue([...LIBRARY, FOREIGN]);
+  api.getCampaignSpell.mockResolvedValue({ ...LIBRARY[5], description: 'A rune of light.' });
+  api.getServerConfig.mockResolvedValue({});
+});
+
+describe("the builder's spell list", () => {
+  it('chooses by the ring and takes back by it', () => {
+    render(<Step name="Cleric" />);
+    fireEvent.click(ring('Prepare Rune 0'));
+    expect(picked()).toEqual(['Rune 0']);
+    expect(ring('Prepare Rune 0')).toBeChecked();
+    fireEvent.click(ring('Prepare Rune 0'));
+    expect(picked()).toEqual([]);
+  });
+
+  it('takes one too many, warns at once, and Undo takes the last press back', () => {
+    render(<Step name="Cleric" />);
+    for (let i = 0; i < 4; i += 1) fireEvent.click(ring(`Prepare Rune ${i}`));
+    expect(screen.queryByText(/prepares 4/)).toBeNull();
+    fireEvent.click(ring('Prepare Rune 4'));
+    expect(screen.getByRole('status')).toHaveTextContent('5 of 4 prepared. A cleric of level 1 with Wisdom 16 prepares 4. Take one away, or keep it if your DM allows it.');
+    expect(picked()).toHaveLength(5);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(picked()).toHaveLength(4);
+  });
+
+  it('a press on a row reads the spell and chooses nothing', async () => {
+    render(<Step name="Cleric" />);
+    fireEvent.click(screen.getByText('Rune 0'));
+    expect(await screen.findByText('1st level spell')).toBeTruthy();
+    expect(picked()).toEqual([]);
+  });
+
+  it('suggests what is open and takes the suggestion back', () => {
+    render(<Step name="Cleric" />);
+    fireEvent.click(ring('Prepare Rune 7'));
+    fireEvent.click(screen.getByRole('button', { name: 'Suggest for a cleric' }));
+    expect(now.spells.filter((s) => s.level === 0)).toHaveLength(3);
+    expect(now.spells.filter((s) => s.level === 1)).toHaveLength(4);
+    expect(picked()[0]).toBe('Rune 7');
+    fireEvent.click(screen.getByRole('button', { name: 'Undo suggestion' }));
+    expect(picked()).toEqual(['Rune 7']);
+  });
+
+  it("writes a wizard's book first, then prepares from it, and the sheet keeps both", () => {
+    render(<Step name="Wizard" />);
+    expect(screen.queryByRole('checkbox', { name: 'Prepare Rune 0' })).toBeNull();
+    fireEvent.click(ring('Rune 0: in the book'));
+    fireEvent.click(ring('Rune 1: in the book'));
+    fireEvent.click(ring('Prepare Rune 1'));
+    expect(now.spells.map((s) => [s.name, s.prepared])).toEqual([['Rune 0', false], ['Rune 1', true]]);
+    const rows = buildCharacter(starter, now, { cls: srd.classes.find((c) => c.name === 'Wizard') as unknown as LibraryClass }).spellcasting!.spells;
+    expect(rows!.map((s) => [s.name, s.prepared])).toEqual([['Rune 0', false], ['Rune 1', true]]);
+    fireEvent.click(ring('Rune 1: in the book'));
+    expect(picked()).toEqual(['Rune 0']);
+  });
+
+  it('takes a spell off the list from the library, with a warning, and back in the same picker', async () => {
+    render(<Step name="Cleric" />);
+    fireEvent.click(screen.getByRole('button', { name: 'From the Spell Library' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Add Odd Hymn' }));
+    expect(picked()).toEqual(['Odd Hymn']);
+    expect(screen.getByRole('status')).toHaveTextContent(/Odd Hymn/);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Take back Odd Hymn' }));
+    expect(picked()).toEqual([]);
+  });
+});

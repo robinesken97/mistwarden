@@ -2,7 +2,6 @@
 // ============================================
 // Drafts for the builder's steps (Robin looks at pictures of them before anything is built): the real builder of /dev/builder with the
 // draft in the place of the step's own body. /dev/builder-draft, dev only. Takes /dev/builder's parameters, with these:
-//   ?c=cleric&step=6          Spells
 //   ?c=cleric&step=3&form=a   Abilities as rows, form=b as tiles; &method=pointBuy | manual
 //   ?c=cleric&step=0          Race
 //   &domain=Name&given=Spell,Spell   the domain and what it gives
@@ -14,10 +13,9 @@ import { TriangleAlert } from 'lucide-react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import BuilderDev from './Builder';
 import AbilitiesDraft from './builderDraft/AbilitiesDraft';
-import SpellsDraft from './builderDraft/SpellsDraft';
 
 const step = Number(new URLSearchParams(window.location.search).get('step') ?? 0);
-const DRAFTS: Record<number, (props: { foot: (words: ReactNode, warning?: boolean) => ReactNode }) => ReactNode> = { 3: AbilitiesDraft, 6: SpellsDraft };
+const DRAFTS: Record<number, (props: { foot: (words: ReactNode, warning?: boolean) => ReactNode }) => ReactNode> = { 3: AbilitiesDraft };
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
 // The frame's own zoom from 1800 px on goes (brief 166): the root font grows from 1920 px by itself.
