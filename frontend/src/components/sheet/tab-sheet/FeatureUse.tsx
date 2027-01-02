@@ -310,7 +310,7 @@ function TeleportUse({ table, sheet, index, feature, teleport, several, spent }:
  * (services/featureStates.ts). One that names a creature (`foeWithin`) has it chosen first: on the map, or by hand the target selected there. While it is on the same button takes it back, or ends it once its clock has run.
  */
 function StateUse({ table, sheet, views, icon, place, state, choice, spent, free, inside }: UseProps & {
-  state: StateOffer; /** It takes the place of another of its group, which has paid. */ free?: boolean; /** One of several of its feature, named by its choice ("Awe"). */ choice?: boolean; spent: boolean; /** In an opened row, under its own name. */ inside?: boolean;
+  state: StateOffer; /** It takes the place of another of its group, which took the use already. */ free?: boolean; /** One of several of its feature, named by its choice ("Awe"). */ choice?: boolean; spent: boolean; /** In an opened row, under its own name. */ inside?: boolean;
 }) {
   const { busy, once, refused, told } = useAsked();
   const now = stateNow({ sheet, views }, state);

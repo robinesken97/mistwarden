@@ -124,6 +124,7 @@ import { formulaTerms } from '../utils/rules/effects/formula';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { checkTerms, collectModifiers, defendedNpcHit, hasKnack, replacedFeatures, rollDiceTerms, rollReasons, sheetRollReasons, sourceTerm, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { allied, opposed } from '../utils/rules/effects/aura';
+import { commandFor, takeCommand } from './companionTurn';
 import { characterSheets, sidesKnownTo, sidesOf } from './sides';
 import { spellTraits, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
 import { cantripSaveHalf, castsFreely, withoutConcentration } from '../utils/rules/effects/spellMods';
@@ -1252,6 +1253,18 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   // The last checks: a refusal above spends no reaction and nothing of the turn.
   const counted: ReturnType<typeof takeClaim> = claim ? takeClaim(campaignId, actor!.id, event.id, claim) : { ok: true, warnings: [], undo: null };
   if (!counted.ok) return counted;
+  // A companion acts for its owner's bonus action (services/companionTurn.ts); a later ray of a cast is part of it, and a reaction is its own.
+  const command = actor && !unseen && !asReaction && !(request.kind === 'attack' && (request.reaction || request.groupId)) ? await commandFor(campaignId, member.role, actor, settings, request.spend) : null;
+  const order = command && takeCommand(campaignId, actor!.id, event.id, command);
+  if (order && !order.ok) {
+    counted.undo?.();
+    return refuse(order.error);
+  }
+  if (order) {
+    const { undo } = counted;
+    counted.undo = () => { order.undo(); return undo?.() ?? true; };
+    if (order.warning) counted.warnings.push(order.warning);
+  }
   // A weapon's attack fires its ammunition (SRD 5.1); a thrown weapon keeps its own piece.
   const shot = request.kind === 'attack' && !request.spell && !request.weaponAttack?.thrown && request.weapon ? { attack: request.weapon.name, properties: request.weaponAttack?.properties } : null;
   const piece = thrown ? await takeThrown(member, actorSheet!.id, thrown.name, request.spend)

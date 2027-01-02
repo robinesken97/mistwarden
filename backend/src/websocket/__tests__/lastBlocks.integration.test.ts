@@ -15,6 +15,7 @@ import { getBlankCharacterTemplate } from '../../validators/game-systems';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { effectSchema } from '../../validators/effects';
 import type { Effect, Modifier } from '../../utils/rules/effects/model';
+import { companionsAfterCharacter } from '../../services/companions';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
 import { fifthEditionArmorClass } from '../../utils/rules/fifthEdition';
 import { collectModifiers, collectTriggers, sheetStates } from '../../utils/rules/effects/evaluate';
@@ -432,5 +433,104 @@ describe('a given die', () => {
     await attack(await acOf());
     await eventually(hpNow, (hp) => hp === 15);
     expect([offers.other, (await held()).length]).toEqual([[], 1]);
+  });
+});
+
+describe('a companion bound to its owner', () => {
+  const BOND = { turn: 'owner', command: 'bonus', returns: 'long' };
+  const beast = (x: number, more: Extra = {}, bond: Extra = BOND) => tok('beast', x, {
+    disposition: 'friendly', controlledBy: playerId, hp: { current: 4, max: 10, temp: 0 }, ...more,
+    statBlock: { ac: 10, hpMax: 10, creatureType: 'Medium beast', abilities: { str: 14, dex: 10, con: 10, int: 2, wis: 10, cha: 4 }, actions: [{ name: 'Maul', description: 'Melee Weapon Attack: +0 to hit, reach 5 ft., one target. Hit: 6 (1d8 + 2) slashing damage.' }],
+      growth: { owner: heroId, ac: { sum: [13, { proficiency: true }] }, hpMax: { totalLevel: true, times: 5 }, attack: { sum: [{ proficiency: true }, { ability: 'int' }] }, bond } },
+  });
+  const maul = (socket = player, more: Extra = {}) => call(socket, 'combat.request', { kind: 'attack', mapId, actorTokenId: 'beast', targetTokenId: 'orc', roll: { expression: '1d1+29' }, weapon: { name: 'Maul' }, damage: { expression: '1', parts: [{ expression: '1', type: 'slashing' }] }, ...more });
+  const act = (action: string, socket = player) => call(socket, 'economy.use', { tokenId: 'beast', action });
+  const order = () => getState(campaignId).combatants.map((c) => c.tokenId);
+  const pass = (currentTokenId: string) => setState(campaignId, { ...getState(campaignId), currentTokenId, turnId: randomUUID() });
+  const beastNow = async () => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'beast')!;
+  const begin = async (bond?: Extra) => { await store([]); await place(foe('orc', 3), beast(2, {}, bond)); fight('hero', 'beast', 'orc'); };
+
+  it('stands right behind its owner in the order, with the same number, whatever is rolled for it', async () => {
+    await store([]);
+    await place(foe('orc', 3), beast(2));
+    for (const tokenId of ['beast', 'orc', 'hero']) gm.emit('initiative.add', { tokenId, mapId });
+    await eventually(order, (o) => o.length === 3);
+    for (const [tokenId, value] of [['hero', 12], ['orc', 15], ['beast', 20]] as const) gm.emit('initiative.set', { tokenId, mapId, value });
+    await eventually(() => getState(campaignId).combatants.map((c) => [c.tokenId, c.initiative]), (o) => JSON.stringify(o) === JSON.stringify([['orc', 15], ['hero', 12], ['beast', 12]]));
+    expect(sent.other.join()).not.toMatch(/"follows"|"commanded"/);
+  });
+
+  it('acts for its owner\'s bonus action, once for the turn, on the owner\'s turn or its own', async () => {
+    await begin();
+    pass('beast');
+    expect(await maul()).toMatchObject({ ok: true });
+    expect([economy('hero')?.bonus, economy('beast')?.action]).toEqual([true, true]);
+    // No second command in the round.
+    pass('hero');
+    expect(await maul()).toMatchObject({ ok: false, error: expect.stringContaining('no bonus action left') });
+    await begin();
+    expect(await maul()).toMatchObject({ ok: true });
+    expect(economy('hero')?.bonus).toBe(true);
+    pass('beast');
+    expect(await act('dash')).toMatchObject({ ok: false });
+    expect([economy('beast')?.action, economy('beast')?.dashed]).not.toContain(true);
+  });
+
+  it('dodges without one, and gives the bonus action back with the act taken back', async () => {
+    await begin();
+    pass('beast');
+    expect(await act('dodge')).toMatchObject({ ok: true });
+    expect(economy('hero')?.bonus).toBeFalsy();
+    await begin();
+    pass('beast');
+    const { eventId } = await maul() as Answer & { eventId: string };
+    expect(economy('hero')?.bonus).toBe(true);
+    expect(await call(player, 'economy.set', { tokenId: 'beast', patch: { undo: { event: eventId } } })).toMatchObject({ ok: true });
+    expect([economy('hero')?.bonus, economy('beast')?.action]).toEqual([false, false]);
+  });
+
+  it('is told on Suggest, nothing by hand, and is never refused to the DM', async () => {
+    await automation({ standardActions: 'suggest' });
+    await begin();
+    pass('beast');
+    setState(campaignId, { ...getState(campaignId), combatants: getState(campaignId).combatants.map((c) => (c.tokenId === 'hero' ? { ...c, economy: { action: false, bonus: true, reaction: false, movementFt: 0 } } : c)) } as never);
+    expect(await maul()).toMatchObject({ ok: true, warning: expect.stringContaining('no bonus action left') });
+    await automation({});
+    expect(await maul(gm)).toMatchObject({ ok: true });
+    await automation({ standardActions: 'manual' });
+    await begin();
+    pass('beast');
+    expect(await maul()).toMatchObject({ ok: true });
+    expect(economy('hero')?.bonus).toBeFalsy();
+  });
+
+  it('acts freely without the bond, and while its owner cannot act', async () => {
+    await begin({});
+    pass('beast');
+    expect(await maul()).toMatchObject({ ok: true });
+    expect(economy('hero')?.bonus).toBeFalsy();
+    await begin();
+    await store([], { conditions: ['Unconscious'], hp: { current: 0, maximum: 40, temporary: 0 } });
+    pass('beast');
+    expect(await maul()).toMatchObject({ ok: true });
+    expect(economy('hero')?.bonus).toBeFalsy();
+  });
+
+  it('takes its numbers from its owner and has all its hit points after a long rest, not after a short one', async () => {
+    await place(beast(2, { hp: { current: 0, max: 10, temp: 0 }, conditions: ['Unconscious'] }));
+    await store([]);
+    await companionsAfterCharacter(campaignId, heroId);
+    const grown = (await beastNow()).statBlock as unknown as { ac: number; hpMax: number; actions: Array<{ description: string }> };
+    expect([grown.ac, grown.hpMax, /\+6 to hit/.test(grown.actions[0].description)]).toEqual([16, 25, true]);
+    await call(gm, 'time.pass', { rest: 'short' });
+    expect((await beastNow()).hp?.current).toBe(0);
+    await call(gm, 'time.pass', { rest: 'long' });
+    await eventually(beastNow, (t) => t.hp?.current === 25);
+    expect((await beastNow()).conditions).toEqual([]);
+    await place(beast(2), );
+    await automation({ effectClock: 'manual' });
+    await call(gm, 'time.pass', { rest: 'long' });
+    await eventually(() => said.gm, (t) => t.some((x) => x.includes('beast') && x.includes('by hand')));
+    expect((await beastNow()).hp?.current).toBe(4);
   });
 });

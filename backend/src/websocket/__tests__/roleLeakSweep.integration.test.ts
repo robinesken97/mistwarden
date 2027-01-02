@@ -13633,6 +13633,57 @@ describe('what a feature\'s use does (feature.use), by a player and by a creatur
   });
 });
 
+/** States picked from a group, what goes with a state, a table and a light, of a creature nobody is sent; a mark the DM hides; a companion bound to that creature. */
+describe('the forms, the picks, the table and the companion of a creature nobody is sent', () => {
+  const [SHAPE, FURY, FANGS, SURGE, MARK, HOUND] = ['Test Hidden Shape', 'Test Hidden Fury', 'Test Hidden Fangs', 'Test Hidden Surge', 'Test Hidden Opening', 'hidden-hound'];
+  let before: Array<{ id: string; data: unknown }>;
+  beforeAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    before = await prisma.character.findMany({ where: { id: hiddenSheetId }, select: { id: true, data: true } });
+    const state = (name: string, key: string, more: object = {}) => ({ name, source: { kind: 'feature', name }, modifiers: [], state: { key, duration: { rounds: 10 }, ...more } });
+    const shape = state(SHAPE, 'hidden-shape', { group: 'hidden-group', change: {}, light: 10 });
+    const fury = state(FURY, 'hidden-fury');
+    const surge = { name: SURGE, source: { kind: 'feature', name: SURGE }, modifiers: [], trigger: { on: 'used', used: FURY, action: { table: { sides: 4, rows: [{ upTo: 2, text: `${SURGE} row`, does: { tempHp: 3 } }, { upTo: 4, text: `${SURGE} row`, does: { tempHp: 3 } }] } } } };
+    await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson({ ...(before[0].data as object), featuresAndTraits: [
+      { name: SHAPE, description: '', effects: [shape] }, { name: FURY, description: '', effects: [fury] }, { name: FANGS, description: '', effects: [state(FANGS, 'hidden-fangs', { with: 'hidden-fury' })] }, { name: SURGE, description: '', effects: [surge] },
+    ] }) } });
+    const hound = { ...tokens().find((t) => t.id === 'orc')!, id: HOUND, name: HOUND, visible: false, statBlock: { ac: 10, hpMax: 9, growth: { owner: hiddenSheetId, bond: { turn: 'owner', command: 'bonus', returns: 'long' } } } };
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...tokens(), hound]), lightingEnabled: false, wallSegments: toJson([]) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto' } } });
+    await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'orc', hidden: true, effect: toJson({ name: MARK, source: { kind: 'feature', name: MARK }, modifiers: [{ kind: 'nextHitDoubled' }] }) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    for (const [effect, key] of [[shape, 'hidden-shape'], [fury, 'hidden-fury']] as const) {
+      expect(await ask('gm', 'effect.apply', { targets: [{ characterId: hiddenSheetId }], sourceCharacterId: hiddenSheetId, effect: { name: effect.name, source: effect.source, modifiers: [], duration: { rounds: 10 }, inState: { key } } })).toMatchObject({ ok: true });
+    }
+    await until(() => JSON.stringify(heard.gm).includes(`${SURGE} row`), 'the table');
+    await until(() => /pick one on the sheet|which one\?/.test(JSON.stringify(heard.gm)), 'the pick');
+    sockets.gm.emit('initiative.add', { tokenId: HOUND, mapId });
+    await until(() => JSON.stringify(heard.gm).includes('"follows"'), 'the order');
+    for (const who of WHO) sockets[who].emit('effects.request_state');
+    await barrier();
+  });
+  afterAll(async () => {
+    clearState(campaignId);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.mapArea.deleteMany({ where: { mapId, label: SHAPE } });
+    for (const { id, data } of before) await prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('tells the DM of all of it, the light too', () => {
+    const all = JSON.stringify(heard.gm);
+    for (const told of [SHAPE, FURY, SURGE, MARK, HOUND]) expect(all).toContain(told);
+    expect(heard.gm.some(([event, p]) => event === 'area:added' && JSON.stringify(p).includes(SHAPE))).toBe(true);
+  });
+
+  it.each(MEMBERS)('%s reads of none of it, nor of the server\'s bookkeeping', (who) => {
+    const all = JSON.stringify(heard[who]);
+    expect(found(all, { 'token name': HIDDEN_FORMS['token name'], 'sheet name': HIDDEN_FORMS['sheet name'] })).toEqual([]);
+    expect(all).not.toMatch(/Test Hidden|hidden-(shape|fury|fangs|group|hound)|"follows"|"commanded"|"bond"|"lights":\["|"switched"/);
+  });
+});
+
 describe('a player\'s state that names a creature nobody is sent, and what one roll of theirs ends', () => {
   const WARD = 'Test Warding Oath';
   let before: Array<{ id: string; data: unknown }>;

@@ -533,7 +533,7 @@ function typedNumber(of: Formula | DiceFormula | undefined, total: number, sheet
 
 /**
  * The temporary hit points its aura gives as it is placed, by `automation.effects` as what any use does (moments.ts carryUse). The area stands
- * and is paid for, whatever the answer. A creature its user is not sent, or whose player is not sent its user, is the DM's to give them to.
+ * and keeps its price, whatever the answer. A creature its user is not sent, or whose player is not sent its user, is the DM's to give them to.
  */
 async function startingTempHp({ io, member, sheet, entry, own, character }: Using, { tempHp, reach }: { tempHp: Formula | DiceFormula; reach?: AuraReach }, { mapId, areaId, side }: { mapId: string; areaId: string; side: Side | null }): Promise<{ asked?: true } | null> {
   const { campaignId } = member;
