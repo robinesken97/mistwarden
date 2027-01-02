@@ -228,7 +228,7 @@ describe('the menu from a finger held on the row', () => {
 // The menu as each viewer is shown it, item for item, with its icons and
 // looks (test/characterMenuRows.ts), so a change to how it is built shows.
 /** What the DM's menu ends with: the order's own actions (the one past the order's end is off), the removal last. */
-const order = (off?: string) => ['Hide with Stealth', ...['Move up', 'Move down'].map((move) => (move === off ? `${move} (off)` : move)), 'Roll initiative', '---', 'Remove from initiative (danger)'];
+const order = (off?: string) => [...['Move up', 'Move down'].map((move) => (move === off ? `${move} (off)` : move)), 'Roll initiative', 'Hide with Stealth', '---', 'Remove from initiative (danger)'];
 
 describe("a combatant's menu, as each viewer is shown it", () => {
   it.each([
