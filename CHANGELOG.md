@@ -255,6 +255,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The second lines of the Party tab have their dividers again, and the mark of a hidden creature in the dice log stands clear of its name.
 - Boxes too narrow for their words. A menu that is wider than its field ends at the field's edge, and a long name in a menu wraps instead of being cut off. The menus **View** and **More** of the top bar open over the prompt cards, and the time of day card ends inside the window. On a phone the **Rules** of a campaign no longer scroll sideways (the **Initiative** choice is a menu now), and **Damage**, **Place**, **Delete** in Mapmaker and the mood buttons have room for their words. Long tags and the player of a token are shown in full. The rectangle of **Draw** and **Mapmaker** is called **Box**, as in **Fog**. In **Invite player** and other windows the values of menus under each other stand on one line, and the rows under the search have the same lines and space as everywhere else.
 - Even spacing through the app: the same air above and below the lines between rows, and the same distance from a text, a row or a closed group to the next heading, among others in the libraries, the character creator, the token window and the cards for a contest.
+- A reset of the practice campaign, or of its fight, takes every attack off the table: cards that say what was not set, a hit that waits before its roll and the outlines of casts stayed until the page was loaded again.
+- The name of a class feature nobody typed vouches for an option of a **DM only** book only where it is a whole part of the name, not one word of it.
+- The head of a 5E sheet shows what is there when the library's answer lacks a part.
 
 ## [2.0.0] - 2026-12-27
 

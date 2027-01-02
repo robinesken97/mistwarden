@@ -1931,6 +1931,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `check.prompt` | Members the handler picks; the sender | `economy.ts` |
 | `check.state` | Members the handler picks; the sender | `economy.ts` |
 | `combat.area` | Members the handler picks | `combatEvents.ts` |
+| `combat.cleared` | The campaign | `practiceCampaign.ts` |
 | `combat.event` | Members the handler picks; the sender | `economy.ts` |
 | `combat.save.prompt` | The GM and the tokens' players; the sender | `economy.ts` |
 | `concentration.result` | Members the handler picks | `characters.ts` |

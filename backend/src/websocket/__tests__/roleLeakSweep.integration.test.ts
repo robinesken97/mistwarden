@@ -59,6 +59,7 @@ import { clearOffers, offerReaction, openFor, type ReactionOffer } from '../../s
 import { clearEffectConditions } from '../../services/effectConditions';
 import { openCombatEvents, pastCombatEvents, openSavePrompts } from '../../services/combatEvents';
 import { clearEncounters } from '../../services/encounters';
+import { attacksGone } from '../../services/practiceCampaign';
 import { setPace } from '../../services/travelPace';
 import { clearTurnings } from '../../services/turnUndead';
 import { clearEventPrompts } from '../../services/eventPrompts';
@@ -10119,6 +10120,18 @@ describe('a hit that waits for its damage on a creature with an NPC sheet, the p
     expect(asked.every((c) => c.damageQuestion !== undefined)).toBe(true);
     expect(JSON.stringify(copies[how])).not.toMatch(/targetType|humanoid|"known"|"differs"/);
     expect(JSON.stringify(copies[how].alice)).not.toMatch(/"additions"|"versus"/);
+  });
+});
+
+/** The attacks of a practice campaign put back are deleted, and every page lets go of them: that is said, and nothing of any attack. */
+describe('the attacks of a campaign, a secret one among them, deleted as it is put back', () => {
+  it.each(WHO)('%s hears that they are gone, and not one word more', async (who) => {
+    expect(await ask('gm', 'combat.request', attack('orc', 'pc', 110, { secret: true }))).toMatchObject({ ok: true });
+    await barrier();
+    heard[who] = [];
+    await attacksGone(campaignId);
+    await barrier();
+    expect(heard[who].filter(([event]) => event.startsWith('combat.'))).toEqual([['combat.cleared', null]]);
   });
 });
 
