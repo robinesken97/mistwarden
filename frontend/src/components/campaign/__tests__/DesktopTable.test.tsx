@@ -504,6 +504,9 @@ describe('the dock', () => {
     expect(sheet.dataset.dockSize).toBe('tall');
     fireEvent.keyDown(within(sheet).getByRole('button', { name: 'Panel height' }), { key: 'Enter' });
     expect(sheet.dataset.dockSize).toBe('mid');
+    // Its group carries the rule that keeps the grip off the rows once the head has slid away.
+    expect(sheet).toHaveClass('group/panel');
+    expect(within(sheet).getByRole('button', { name: 'Panel height' })).toHaveClass('pointer-coarse:group-has-data-collapsed/panel:h-5');
     cleanup();
     renderTable({ layout: 'phone' });
     act(() => openLibrary('spells'));

@@ -65,8 +65,9 @@ export default function HeadName({ name, type, identity, pill, rings, buttons, c
   // Nothing but the name in the whole head: 16 px of ink above and below it, the owner gives 12 of the upper ones.
   const bare = !typed && !rings && !buttons;
   const head = (
+    // Under a sheet's grip (DesktopTable) the name hangs from the top, so its capitals keep their 16 px from the grip's bar.
     // Wrapped under the rings, the type line stays 12 px under the name: the rings overhang the name's capitals, 16 px from the top.
-    <div ref={box} data-head-name className={cn('grid grid-cols-[minmax(0,1fr)_auto] gap-x-2', wide && !creature ? 'pt-1 pb-[0.15625rem]' : 'min-h-11 content-center', bare && 'only:min-h-0 only:pt-1 only:pb-4', !!rings && 'in-data-portrait:content-start in-data-portrait:pt-[0.1640625rem]',
+    <div ref={box} data-head-name className={cn('grid grid-cols-[minmax(0,1fr)_auto] gap-x-2', wide && !creature ? 'pt-1 pb-[0.15625rem]' : cn('min-h-11 content-center', !creature && 'in-data-dock-size:not-in-data-portrait:content-start in-data-dock-size:not-in-data-portrait:pt-1'), bare && 'only:min-h-0 only:pt-1 only:pb-4', !!rings && 'in-data-portrait:content-start in-data-portrait:pt-[0.1640625rem]',
       // Over a picture a type line too long to stand beside the rings begins 8 px under them, on a phone too, where they stand lower.
       !!rings && wide && !creature && 'in-data-portrait:grid-rows-[minmax(calc(var(--ring-row)+0.5859375rem),auto)_auto]')}>
       <div className={cn('col-start-1 row-start-1 flex min-w-0 items-start gap-2 self-center', !!rings && 'in-data-portrait:self-start')}>

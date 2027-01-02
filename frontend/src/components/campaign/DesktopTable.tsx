@@ -893,8 +893,10 @@ export default function DesktopTable({
       }}
       // 12 px in the panel, where its bar ends: the head's 16 px of air count from there. A finger's 44 reach down over the header's middle, clear of its buttons.
       // A phone's takes 12 px, its bar 6 px down: the rest of its 44 lies in the head's top air (UNDER_HANDLE).
-      // The character sheet's head stands 4 px lower than beside the map (bogen-final); its rings leave the grip 20 px, so it is wider.
+      // The character sheet's rings leave the grip 20 px, so it is wider; its head's 16 px count from the bar too (--under-grip).
+      // With the Library's head slid away rows lie under the grip: it keeps to its strip.
       className={cn('relative z-10 mx-auto flex shrink-0 cursor-grab touch-none items-start justify-center',
+        'pointer-coarse:group-has-data-collapsed/panel:-mb-2 pointer-coarse:group-has-data-collapsed/panel:h-5',
         layout === 'phone' && !(inSheet && library === null)
           ? cn('-mb-8 h-11 w-32 pt-1.5', HANDLE_BAR_RING)
           : cn('pt-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
@@ -919,7 +921,7 @@ export default function DesktopTable({
       data-holds={cardsLie ? 'sheet' : undefined}
       onClick={peek ? (e) => { if (!(e.target as HTMLElement).closest('button')) holdNotices('sheet'); } : undefined}
       style={drawnStyle}
-      className={cn(TABLET_SHEET, layout === 'tablet' && TABLET_SHEET_WIDTH, 'group/panel z-40', pictured, drawnPeek && 'cursor-pointer', !dockHeld && dockDrag === null && 'invisible')}
+      className={cn(TABLET_SHEET, layout === 'tablet' && TABLET_SHEET_WIDTH, 'group/panel z-40 [--under-grip:0.5rem]', pictured, drawnPeek && 'cursor-pointer', !dockHeld && dockDrag === null && 'invisible')}
     >
       {sheetEdge}
       {grip}
@@ -942,7 +944,7 @@ export default function DesktopTable({
         data-dock-size={dock.size}
         // The dock's size and grip.
         style={dockStyle(dragHeight)}
-        className={cn(TABLET_SHEET, layout === 'tablet' && TABLET_SHEET_WIDTH, 'z-[42]')}
+        className={cn(TABLET_SHEET, layout === 'tablet' && TABLET_SHEET_WIDTH, 'group/panel z-[42]')}
       >
         {grip}
         <div ref={librarySlot.ref} className="finger-controls flex min-h-0 flex-1 flex-col overflow-y-auto" />
