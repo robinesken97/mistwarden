@@ -44,6 +44,11 @@
   margin: 0.6em 0;
 }
 
+/* A quote that opens a text keeps the text's own distance to its head. */
+.prose-notes > blockquote:first-child > :first-child {
+  margin-top: 0;
+}
+
 .prose-notes ul,
 .prose-notes ol {
   margin: 0.6em 0;
