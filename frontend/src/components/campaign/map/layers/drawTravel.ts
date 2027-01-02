@@ -35,7 +35,7 @@ export interface TravelOverlayState {
 /** A night on the trail. `beside`: half the width of a place on its cell (map units), which the moon stands at the corner of. */
 export interface NightMark { x: number; y: number; beside: number; day?: number }
 /** The moon's disc, px on screen. */
-const MOON_R = 10;
+const MOON_R = 8;
 
 export function nightMarks(nights: ReadonlyArray<{ x: number; y: number; day?: number }>, tokens: ReadonlyArray<{ party?: boolean; position: { x: number; y: number }; size: { width: number } }>, frame: GridFrame): NightMark[] {
   return nights.map((night) => {
@@ -104,7 +104,7 @@ export function drawTravel(ctx: CanvasRenderingContext2D, { trail, route = [], d
   for (const night of nights) {
     const { x, y, r } = moonAt(night, viewport.zoom);
     dot(ctx, { x, y }, r, px, mapRgb('bg-base', '9 9 8'), 'rgba(236, 235, 232, 0.5)');
-    drawStateGlyph(ctx, 'moon', x, y, 14 * px, 'rgb(236, 235, 232)', 1.5 * px);
+    drawStateGlyph(ctx, 'moon', x, y, 12 * px, 'rgb(236, 235, 232)', 1.5 * px);
   }
   ctx.restore();
 }

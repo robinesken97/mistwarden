@@ -56,9 +56,9 @@ it('marks a night on the trail, beside a place they slept at, and says its date 
   const frame = { width: 20, height: 20, gridSize: 50, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 } as const;
   const inn = { position: { x: 3, y: 3 }, size: { width: 2 } };
   const [open, slept] = nightMarks([{ x: 9, y: 9, day: 70 }, { x: 3, y: 3 }], [inn, { ...inn, party: true, position: { x: 9, y: 9 } }], frame);
-  expect(moonAt(open!, 2)).toEqual({ x: open!.x, y: open!.y, r: 5 });
+  expect(moonAt(open!, 2)).toEqual({ x: open!.x, y: open!.y, r: 4 });
   const moon = moonAt(slept!, 1);
-  expect(Math.hypot(moon.x - slept!.x, moon.y - slept!.y)).toBeCloseTo(50 + 10);
+  expect(Math.hypot(moon.x - slept!.x, moon.y - slept!.y)).toBeCloseTo(50 + 8);
   expect(nightWords(undefined)).toBe('Night');
   expect(nightWords(70)).toMatch(/^Night of \d+ [A-Z][a-z]{2}$/);
   drawTravelTip(ctx, { trail: [], night: open }, viewport);
