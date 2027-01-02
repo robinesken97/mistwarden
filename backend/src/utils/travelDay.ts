@@ -57,7 +57,7 @@ export function travelNumbers(sheet: unknown): TravelNumbers {
 }
 
 /** The day of one traveller, or null where a save was left to the DM. */
-export async function travelDay(who: Traveller, day: { hours: number; hotWeather?: boolean; /** Each hour of travel counts as two toward the forced march. */ highAltitude?: boolean; pounds: number; gallons: number; by?: TravelBy }, ask: AskSave): Promise<TravelOutcome | null> {
+export async function travelDay(who: Traveller, day: { hours: number; hotWeather?: boolean; /** Each hour of travel counts as two toward the forced march. */ highAltitude?: boolean; pounds: number; gallons: number; by?: TravelBy; /** A part of a day: the hours walked before it today. */ walkedBefore?: number; /** Had this day's food and water already. */ fed?: boolean }, ask: AskSave): Promise<TravelOutcome | null> {
   const before: TravelNumbers = { exhaustionLevel: who.exhaustionLevel, needsExhaustion: who.needsExhaustion, daysWithoutFood: who.daysWithoutFood };
   const saves: TravelOutcome['saves'] = [];
   const reasons: string[] = who.immune ? [`Immune to exhaustion (${who.immune})`] : [];
@@ -73,9 +73,14 @@ export async function travelDay(who: Traveller, day: { hours: number; hotWeather
 
   // A ship carries its passengers: nobody marches. A swimmer without a swimming speed saves after every hour.
   const tiring = day.by === 'swim' && !who.swimSpeed ? 'swim' : 'march';
+  // A day walked in parts adds up fractions: an hour that lacks a hair of it is whole.
+  const whole = (hours: number) => Math.round(hours * 1e4) / 1e4;
+  const thin = day.highAltitude ? 2 : 1;
+  const [earlier, inAll] = [whole(day.walkedBefore ?? 0), whole((day.walkedBefore ?? 0) + day.hours)];
   const asked = who.immune || day.by === 'ship' ? []
-    : tiring === 'swim' ? Array.from({ length: Math.floor(day.hours) }, (_, i) => ({ hour: i + 1, ability: 'con' as const, dc: SWIM_DC, exhaustionLevels: 1 }))
-      : forcedMarchSaves(day.highAltitude ? day.hours * 2 : day.hours);
+    : tiring === 'swim' ? Array.from({ length: Math.floor(inAll) }, (_, i) => ({ hour: i + 1, ability: 'con' as const, dc: SWIM_DC, exhaustionLevels: 1 })).slice(Math.floor(earlier))
+      // The march is the whole day's: the saves of the hours walked before were made then.
+      : forcedMarchSaves(inAll * thin).slice(forcedMarchSaves(earlier * thin).length);
   for (const { hour, ability, dc, exhaustionLevels } of asked) {
     if (diedOfExhaustion(level)) break;
     const made = await save({ for: tiring, hour, ability, dc });
@@ -87,6 +92,8 @@ export async function travelDay(who: Traveller, day: { hours: number; hotWeather
   if (diedOfExhaustion(level)) {
     return { saves, food: null, water: null, before, after: { ...before, exhaustionLevel: level }, reasons: [...reasons, 'Exhaustion 6: death'] };
   }
+  // Food and water are the calendar day's, not each walk's.
+  if (day.fed) return { saves, food: null, water: null, before, after: { ...before, exhaustionLevel: level }, reasons };
   const marched = level;
 
   const food = foodDay({ pounds: day.pounds, daysWithoutFood: before.daysWithoutFood, constitutionModifier: who.constitutionModifier });

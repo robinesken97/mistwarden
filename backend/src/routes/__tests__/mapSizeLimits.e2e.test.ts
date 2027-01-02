@@ -110,7 +110,7 @@ describe('POST /maps', () => {
 });
 
 describe('PUT /maps/:id', () => {
-  it.each([['width', 50000], ['height', 501], ['gridSize', 501], ['gridSize', 9], ['feetPerSquare', 101]])(
+  it.each([['width', 50000], ['height', 501], ['gridSize', 501], ['gridSize', 9], ['feetPerSquare', 158401]])(
     'refuses %s %s with 400, and stores nothing',
     async (field, value) => {
       const map = await storedMap({ width: 20, height: 20 });

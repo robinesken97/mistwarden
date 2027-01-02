@@ -1306,8 +1306,9 @@ describe('the fields of a wall and a light', () => {
     expect(compared('sameWall').sort()).toEqual(Object.keys(WallSegmentSchema.shape).sort());
   });
 
+  // But `reach`: what a light's radii were before a scale cut them shows nowhere.
   it('are all compared when a light change is judged, as the schema takes them', () => {
-    expect(compared('sameLight').sort()).toEqual(Object.keys(LightSourceSchema.shape).sort());
+    expect(compared('sameLight').sort()).toEqual(Object.keys(LightSourceSchema.shape).filter((field) => field !== 'reach').sort());
   });
 
   it.each(['WallSegment', 'SkippedWall', 'WallsAdded', 'FogState', 'LightSource'])('%s has the same fields in the browser and on the server', (name) => {

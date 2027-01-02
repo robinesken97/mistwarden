@@ -90,7 +90,7 @@ beforeAll(async () => {
   for (const key of Object.keys(names) as (keyof typeof names)[]) {
     ids[key] = (await createTestUser({ email: email(key), displayName: names[key], isApproved: true })).id;
   }
-  campaignId = (await createTestCampaign(ids.gm, { name: `Whisper history ${stamp}` })).id;
+  campaignId = (await createTestCampaign(ids.gm, { name: `Whisper history ${stamp}`, showOlderMessages: true })).id;
   await prisma.campaignMembership.createMany({
     data: [
       { campaignId, userId: ids.gm, role: 'GM', characterIds: [] },

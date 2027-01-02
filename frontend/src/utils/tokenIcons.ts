@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-11-27.
 // ============================================
 // The symbols a token with no picture is drawn with: one for each creature
-// type, one for each class, and a person for the rest. A token's own `icon`
+// type, one for each class, a person for the rest and a group for the whole party. A token's own `icon`
 // names one; without it the creature type its stat block gives decides, then
 // its character's class. Byte-identical in backend/src/utils and
 // frontend/src/utils (visionParity.test.ts checks): the server works out the
@@ -20,7 +20,7 @@ export const CLASS_ICONS = [
 ] as const;
 
 /** Every symbol a token may name, the one list the server checks `icon` against. */
-export const TOKEN_ICONS = [...CREATURE_TYPE_ICONS, ...CLASS_ICONS, 'person'] as const;
+export const TOKEN_ICONS = [...CREATURE_TYPE_ICONS, ...CLASS_ICONS, 'person', 'party'] as const;
 
 export type TokenIcon = (typeof TOKEN_ICONS)[number];
 

@@ -502,10 +502,18 @@ export function tokensWithEffectSight<T extends { id: string; characterId?: stri
  * afresh there. Answers the maps written, for the caller to send again.
  */
 export async function tokensFollowEffectSight(campaignId: string): Promise<MapRow[]> {
-  const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true, feetPerSquare: true } });
   const readRows = (tx: Prisma.TransactionClient | typeof prisma) =>
     tx.activeEffect.findMany({ where: { campaignId, pending: false }, select: { targetTokenId: true, targetCharacterId: true, effect: true } });
-  const first = effectTargets(await readRows(prisma));
+  const rows = await readRows(prisma);
+  const first = effectTargets(rows);
+  // Only a map with a creature an effect is on, or with one that still carries such a sight, can change: the tokens of a campaign's other scenes,
+  // of which there may be hundreds, are not read.
+  const on = (field: 'targetTokenId' | 'targetCharacterId') => [...new Set(rows.flatMap((r) => r[field] ?? []))];
+  const concerned = await prisma.$queryRaw<Array<{ id: string }>>`
+    SELECT m.id FROM "Map" m WHERE m."campaignId" = ${campaignId} AND jsonb_typeof(m."tokens") = 'array' AND EXISTS (
+      SELECT 1 FROM jsonb_array_elements(m."tokens") t
+      WHERE jsonb_exists(t, 'effectSightRadius') OR t->>'id' = ANY(${on('targetTokenId')}::text[]) OR t->>'characterId' = ANY(${on('targetCharacterId')}::text[]))`;
+  const maps = concerned.length === 0 ? [] : await prisma.map.findMany({ where: { id: { in: concerned.map((m) => m.id) } }, select: { id: true, tokens: true, feetPerSquare: true } });
   const written: MapRow[] = [];
   for (const map of maps) {
     // Only a map whose tokens would change is locked and rewritten.

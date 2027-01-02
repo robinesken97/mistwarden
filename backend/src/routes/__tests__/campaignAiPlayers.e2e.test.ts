@@ -91,7 +91,7 @@ beforeAll(async () => {
   const spectatorUser = await make('spectator', 'Sam Spectator');
   playerId = playerUser.id;
   otherId = otherUser.id;
-  campaignId = (await createTestCampaign(gmUser.id, { name: `Mistvale ${stamp}` })).id;
+  campaignId = (await createTestCampaign(gmUser.id, { name: `Mistvale ${stamp}`, showOlderMessages: true })).id;
   await prisma.campaignMembership.createMany({
     data: [
       { userId: gmUser.id, campaignId, role: 'GM', characterIds: [] },

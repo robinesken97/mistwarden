@@ -18,10 +18,10 @@
  *   (attacks against it at advantage; the ally it is meant for is the effect's
  *   `source.id`), or "Helped" on the ally (ability checks at advantage).
  *   "Helped against" is over once that ally has attacked it (services/combatCosts.ts endHelp).
+ *   Until then it serves that ally alone (utils/rules/targetContext.ts helpsAnother).
  *   "Helped" is over once its creature has rolled an ability check (services/combatCosts.ts endHelped). Outside a fight Help with a
  *   task takes nothing and gives the same (helpOutsideFight).
  *   Search rolls Perception against who hides, or asks the DM to (services/checkPurposes.ts searchAction).
- *   shortcut: "Helped against" serves every attacker until the ally has attacked.
  *   Ready with a `spell` casts it to be let go later, `castLong` and `castOn` are a casting time of a minute or more (services/heldSpells.ts).
  *   With `slot` bonus also what a feature alone gives as a bonus action (Fast Hands: a Sleight of Hand check, thieves' tools): the
  *   slot is marked, the check is rolled as any other.

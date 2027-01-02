@@ -79,6 +79,7 @@ The pictures in the repository are Mistwarden's own work, except the dice below,
 - `docs/images/table.webp`, `docs/images/map.webp`, `docs/images/aim.webp`, `docs/images/log.webp`, `docs/images/sheet.webp`, `docs/images/builder.webp`, `docs/images/print.webp`, `docs/images/books.webp`, `docs/images/devices.webp`: the README's pictures, screenshots of Mistwarden's development pages (`map.webp` and `aim.webp` are animations of them) with invented and SRD 5.1 names (2026-12-26, taken by `scripts/readme-pictures.mjs`), with the battle map `frontend/src/pages/dev/themes/inn.webp`, Mistwarden's own work, drawn on a canvas by `inn.draw.mjs` beside it (2026-12-26); the token and other symbols in them are credited in this file, the SRD 5.1 material in [GAME_CONTENT_NOTICES.md](GAME_CONTENT_NOTICES.md)
 - `docs/mockups/gm-overview/current-390.png`, `docs/mockups/gm-overview/current-820.png`, `docs/mockups/gm-overview/current-1440.png`, `docs/mockups/gm-overview/mockup-390.png`, `docs/mockups/gm-overview/mockup-820.png`, `docs/mockups/gm-overview/mockup-1440.png`, `docs/mockups/gm-overview/built-390.png`, `docs/mockups/gm-overview/built-1440.png`, `docs/mockups/gm-overview/built-points-390.png` and `docs/mockups/gm-overview/built-points-1440.png`: screenshots of the Party overview (`GmCharacterOverviewModal`) and of its mockup `docs/mockups/gm-overview.html`, Mistwarden's own work (2026-12-12), with invented characters, SRD 5.1 classes and conditions, credited in [GAME_CONTENT_NOTICES.md](GAME_CONTENT_NOTICES.md)
 - `frontend/src/pages/dev/themes/dungeon.svg` and `frontend/src/pages/dev/themes/meadow.svg`: the dungeon and meadow grounds of the theme check page `/dev/themes-table` (development builds only), plain shapes drawn as SVG, Mistwarden's own work (2026-12-20)
+- `frontend/src/pages/dev/themes/valley.webp`: the sample travel map of the same page, Mistwarden's own work (2027-01-01), drawn by `valley.draw.mjs` beside it; `frontend/src/pages/dev/themes/valley-castle.webp`, `frontend/src/pages/dev/themes/valley-mill.webp`, `frontend/src/pages/dev/themes/valley-stones.webp` and `frontend/src/pages/dev/themes/valley-village.webp` are its places, cut out of it
 - `frontend/src/pages/dev/tokenArt/beast.webp`, `frontend/src/pages/dev/tokenArt/captain.webp`, `frontend/src/pages/dev/tokenArt/chest.webp`, `frontend/src/pages/dev/tokenArt/dragon.webp`, `frontend/src/pages/dev/tokenArt/figure.webp`, `frontend/src/pages/dev/tokenArt/goblin.webp`, `frontend/src/pages/dev/tokenArt/guard.webp`, `frontend/src/pages/dev/tokenArt/hooded.webp`, `frontend/src/pages/dev/tokenArt/owl.webp`, `frontend/src/pages/dev/tokenArt/round.webp`, `frontend/src/pages/dev/tokenArt/shade.webp`, `frontend/src/pages/dev/tokenArt/spider.webp` and `frontend/src/pages/dev/tokenArt/wolf.webp`: the sample token pictures of the check page `/dev/token-portrait` (development builds only), Mistwarden's own work, drawn as SVG by `draw.mjs` beside them (2027-01-01)
 - `frontend/src/components/ui/SmiteIcon.tsx`: the winged sword of a smite with its chevrons and star, Mistwarden's own drawing (2026-12-21), written as SVG in the component; its damage-type signs are the app's own damage symbols
 
@@ -95,7 +96,7 @@ The dice on roll buttons, in rows and beside a roll (`frontend/src/assets/dice/`
 
 ### Token symbols
 
-A token with no picture is drawn as a symbol for its creature type or class. The symbols are from [game-icons.net](https://game-icons.net/), licensed under the [Creative Commons Attribution 3.0 Unported License](https://creativecommons.org/licenses/by/3.0/) (CC BY 3.0). Each file is the white-on-transparent download of the icon named beside it, renamed for what it stands for; the only change is a width and height of 512 added to its `<svg>` tag, so a canvas draws it at a known size.
+A token with no picture is drawn as a symbol for its creature type or class. Where the table names no other source, the symbols are from [game-icons.net](https://game-icons.net/), licensed under the [Creative Commons Attribution 3.0 Unported License](https://creativecommons.org/licenses/by/3.0/) (CC BY 3.0). Each file is the white-on-transparent download of the icon named beside it, renamed for what it stands for; the only change is a width and height of 512 added to its `<svg>` tag, so a canvas draws it at a known size.
 
 | File | Icon | Credit |
 |------|------|--------|
@@ -126,6 +127,7 @@ A token with no picture is drawn as a symbol for its creature type or class. The
 | `frontend/src/assets/token-icons/warlock.svg` | – | Mistwarden's own drawing (2026-12-15) |
 | `frontend/src/assets/token-icons/wizard.svg` | wizard-staff | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/token-icons/person.svg` | person | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/token-icons/party.svg` | users | [Lucide](https://lucide.dev/), ISC License, white with a wider stroke |
 
 ### Library symbols
 

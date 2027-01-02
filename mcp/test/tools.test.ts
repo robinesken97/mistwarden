@@ -867,7 +867,7 @@ describe('sheltered areas from walls', () => {
     await mine();
     const r = JSON.parse((await h.call('shelter_rooms', base)).text);
     expect(r).toMatchObject({ dryRun: false, added: 1, areasBefore: 1, rooms: 2, message: '1 area added.', areas: [{ x: 250, y: 50, width: 100, height: 100 }] });
-    expect(h.sent(PUT).map((c) => c.body)).toEqual([{ shelteredAreas: [there, { id: expect.any(String), x: 250, y: 50, width: 100, height: 100 }] }]);
+    expect(h.sent(PUT).map((c) => c.body)).toEqual([{ shelteredAreasFrom: [there], shelteredAreas: [there, { id: expect.any(String), x: 250, y: 50, width: 100, height: 100 }] }]);
   });
 
   it('leaves out a room behind a secret door, and says so', async () => {

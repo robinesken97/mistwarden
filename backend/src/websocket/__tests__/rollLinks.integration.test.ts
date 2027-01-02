@@ -97,7 +97,7 @@ const editToken = async (id: string, change: object) => {
 
 beforeAll(async () => {
   for (const who of [...WHO, 'dave'] as const) ids[who] = (await createTestUser({ email: email(who), displayName: `Links ${who}` })).id;
-  const campaign = (name: string) => prisma.campaign.create({ data: { name: `${name} ${runId}`, ownerId: ids.gm, vibeSettings: {}, status: 'ACTIVE', gameSystem: 'FIFTH_EDITION' } });
+  const campaign = (name: string) => prisma.campaign.create({ data: { name: `${name} ${runId}`, ownerId: ids.gm, vibeSettings: {}, status: 'ACTIVE', gameSystem: 'FIFTH_EDITION', showOlderMessages: true } });
   campaignId = (await campaign('Links')).id;
   otherCampaignId = (await campaign('Elsewhere')).id;
   aliceSheet = (await prisma.character.create({ data: { userId: ids.alice, campaignId, name: 'Aldra', gameSystem: 'FIFTH_EDITION', data: toJson(sheet('Aldra')) } })).id;

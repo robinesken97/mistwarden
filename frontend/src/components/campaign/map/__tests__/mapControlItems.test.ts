@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { placeFreelyShown, presetNameOf, shownRailCard, wallSnapFlags, wallSnapOf, type RailCardKey } from '../mapControlItems';
 
-const none: Record<RailCardKey, boolean> = { teleport: false, draw: false, measure: false, aoe: false, effects: false, gm: false };
+const none: Record<RailCardKey, boolean> = { teleport: false, travel: false, draw: false, measure: false, aoe: false, effects: false, gm: false };
 
 describe('rail cards', () => {
   it('shows one card at a time', () => {

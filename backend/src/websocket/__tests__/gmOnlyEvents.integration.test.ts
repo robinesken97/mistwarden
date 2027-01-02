@@ -439,7 +439,11 @@ describe.each([['the DM of another campaign', true], ['someone signed in who has
     const before = await ofTheTable();
 
     for (const [event, payload] of Object.entries(PAYLOADS)) {
-      sender.emit(event, payload(), (answer: unknown) => told.push(`${event} answered ${JSON.stringify(answer)}`));
+      const sent = payload();
+      // `failed` says back which of the tokens the sender named is not on their own map: no news to them, any other id would be.
+      const named = (id: unknown) => typeof id === 'string' && JSON.stringify(sent).includes(id);
+      const news = (key: string, value: unknown) => (key === 'failed' && Array.isArray(value) ? value.map((f: { tokenId?: unknown; error?: unknown }) => (named(f.tokenId) ? f.error : f)) : value);
+      sender.emit(event, sent, (answer: unknown) => told.push(`${event} answered ${JSON.stringify(answer, news)}`));
       // One at a time, so that what each sets going is done before the next.
       await new Promise((r) => setTimeout(r, 40));
     }
