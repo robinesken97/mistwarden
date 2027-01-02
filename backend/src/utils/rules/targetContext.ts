@@ -45,6 +45,8 @@ export type CreatureSize = 'Tiny' | 'Small' | 'Medium' | 'Large' | 'Huge' | 'Gar
 /** The fields of a token the context reads; a sent `Token` (the client's types/index.ts) will do. */
 export interface ContextToken extends SenseFields {
   id: string;
+  /** By which its traits' texts may call it (creatureTraits.ts). */
+  name?: string;
   /** In grid squares, as stored (utils/tokenCentre.ts). */
   position: { x: number; y: number };
   size: { width: number; height: number };
@@ -67,6 +69,8 @@ export interface ContextToken extends SenseFields {
   species?: unknown;
   /** The stat block of the form it wears (the sheet's `hp.form`), where the caller has it: an attacker's traits are then these. */
   formStatBlock?: unknown;
+  /** That form's name. */
+  formName?: string;
   hiddenConditions?: string[];
   elevation?: number;
   /** Which way it faces, in degrees clockwise from the top of its picture (utils/tokenRotation.ts); absent, up. */
@@ -139,7 +143,7 @@ const TRAIT_REASONS: Partial<Record<ContextTag, string>> = {
   allyNearTarget: 'Ally within 5 ft of the target', vsHurt: 'Target hurt', vsSurprised: 'Target surprised', vsNotActed: 'Target has not acted yet', vsGrappled: 'Target grappled by the attacker',
 };
 /** What the named trait of an attacker waits for, of those. */
-export const traitWaitsFor = (statBlock: unknown, name: string): ContextTag | undefined => traitModifiers(statBlock)
+export const traitWaitsFor = (statBlock: unknown, creature: string, name: string): ContextTag | undefined => traitModifiers(statBlock, creature)
   .flatMap(({ effectName, modifier: m }) => (effectName === name && m.kind === 'roll' && m.on.kind === 'attack' ? m.when ?? [] : [])).find((t): t is ContextTag => t in TRAIT_REASONS);
 
 export const SIZES: readonly CreatureSize[] = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
@@ -398,8 +402,9 @@ export function targetContext(
   const melee = attack && (attack.reach !== undefined || attack.range) ? !isRanged(attack, distanceFt) : undefined;
   if (melee) tags.push('byMelee');
   const holds = { ...(melee !== undefined && { byMelee: melee }), targetWithin5ft: tags.includes('targetWithin5ft'), allyNearTarget: tags.includes('allyNearTarget') };
-  const byTrait = traitReasons(attacker.formStatBlock ?? (attacker.characterId ? null : attacker.statBlock), { kind: 'attack' }, traitFacts(attacker, target, map, effects, melee));
-  const reasonOf = (name: string): string => TRAIT_REASONS[traitWaitsFor(attacker.formStatBlock ?? attacker.statBlock, name) ?? 'allyNearTarget']!;
+  const called = (attacker.formStatBlock ? attacker.formName : attacker.name) ?? '';
+  const byTrait = traitReasons(attacker.formStatBlock ?? (attacker.characterId ? null : attacker.statBlock), called, { kind: 'attack' }, traitFacts(attacker, target, map, effects, melee));
+  const reasonOf = (name: string): string => TRAIT_REASONS[traitWaitsFor(attacker.formStatBlock ?? attacker.statBlock, called, name) ?? 'allyNearTarget']!;
   const against = [...effectsAgainst(target, effects, holds, attacker, map), ...markReasons(attacker, target, effects, map), ...byTrait.map((r) => ({ ...r, label: reasonOf(r.label) }))];
   const ruled = rollModeFor({ kind: 'attack', conditions: own, extra: targetReasons({ conditions, distanceFt, against }) });
   const stat = statBlockType(target);

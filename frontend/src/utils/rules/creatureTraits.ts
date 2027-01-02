@@ -40,8 +40,8 @@ export interface Harm {
 /** A sentence for the DM to judge on a roll `on` which all of `when` holds. */
 export interface TraitNote { on: RollSelector; when: ContextTag[]; text: string }
 
-/** A sentence that bars healing (`temp`: temporary hit points). `who` it names so; not `sure`: somebody else may be meant, or only at times. */
-export interface HealingBar { healing?: true; temp?: true; who: string; sure: boolean; text: string }
+/** A sentence that bars healing (`temp`: temporary hit points). Not `sure`: somebody else may be meant, or only at times. */
+export interface HealingBar { healing?: true; temp?: true; sure: boolean; text: string }
 
 export interface CreatureTrait {
   /** As the SRD writes it. */
@@ -111,15 +111,22 @@ const VAMPIRE_STAKED: Harm = { modifiers: [{ kind: 'condition', condition: 'para
 
 // Only what is surely the plain trait counts by itself. Anything with a word too many is a note for the DM: a note too many costs a glance, a wrong number a fight.
 
+const plain = (text: string): string => text.replace(/[‘’]/g, "'").replace(/[–−]/g, '-').replace(/\s+/g, ' ').trim();
+
 /** Words that go on with a sentence: none of them is part of a name, so a condition after it is not taken for some. */
 const GOES_ON = "in|on|at|with|within|while|when|whenever|if|unless|until|and|or|that|who|by|near|under|during|for|from|has|have|is|are|can|can't|cannot";
 /** Whoever a trait does something to, or who helps: never the creature itself. */
 const OTHERS = "creatures?|targets?|victims?|humanoids?|characters?|prey|foes?|enemy|enemies|opponents?|afflicted|ally|allies|those|anyone|whoever|host|owner|rider|attacker";
-/** "it", or the creature as its own text names it ("the giant rat"). */
-const SELF = `(?:it|the (?:(?!(?:${GOES_ON}|${OTHERS})\\b)[a-z'-]+ ?){1,4}(?<! ))`;
+const SWARM = 'the swarm(?: of [a-z]+(?: [a-z]+)?)?';
+/** The creature in its own text: "it", "the swarm", or words of its name ("the ghast" for "Old Ghast 2"). Without a name given, whatever may be one. */
+function selfOf(name: string | undefined): string {
+  if (name === undefined) return `(?:it|the (?:(?!(?:${GOES_ON}|${OTHERS})\\b)[a-z'-]+ ?){1,4}(?<! ))`;
+  const words = plain(name).toLowerCase().replace(/[^\p{L}' -]+/gu, ' ').split(' ').filter((w) => /\p{L}/u.test(w)).slice(0, 16);
+  const runs = words.flatMap((_, from) => words.slice(from).map((_w, i) => words.slice(from, from + i + 1).join(' '))).sort((x, y) => y.length - x.length);
+  return `(?:it|${[SWARM, ...runs.map((r) => `the ${r}`)].join('|')})`;
+}
 /** Anybody, for a sentence that is only told. */
 const ANYBODY = `(?:it|(?:the|a|an) (?:(?!(?:${GOES_ON})\\b)[a-z'-]+ ?){1,4}(?<! ))`;
-const SWARM = 'the swarm(?: of [a-z]+(?: [a-z]+)?)?';
 const FIGHT = '(?:combat|a combat|the combat|this combat|each combat|any combat|a fight|the fight|a battle|the battle)';
 const FIRST = `(?:in|during|on) (?:the|its) first (?:round|turn)(?: of ${FIGHT})?`;
 /** What may stand after whom it is against. */
@@ -138,20 +145,21 @@ const ATTACK = /^(.*?)\bhas advantage on (?:all |its |any )?(melee )?(?:weapon )
 const FOOTING = new RegExp(`^(.*?)\\bhas advantage on ((?:[a-z]+(?:, and |, | and ))*[a-z]+) (?:saving throws|saves) (?:made )?against (?:any |being |all )?(?:effects? that would knock ${ANYBODY} prone|(?:being )?knocked prone)(.*)$`);
 /** What every swarm's text says of its space: the one sentence on another creature that bars no healing from being its own. */
 const ROOM = `(?:occupy another creature's space(?: and vice versa)?|move through any opening large enough for an? [a-z]+(?: [a-z]+)?)`;
-const SPACE = `${SELF} can ${ROOM}(?:,? and (?:${SELF} )?(?:can )?${ROOM})*`;
+const spaceOf = (self: string): string => `${self} can ${ROOM}(?:,? and (?:${self} )?(?:can )?${ROOM})*`;
 const NO_HEALING = new RegExp(`^(?:(.*?),? and )?(${ANYBODY}) (?:can't|cannot|can not|can never|can neither) ((?:regain(?: any)? hit points|be healed|heal)(?:,? (?:or|and|nor)(?: (?:gain|receive))?(?: any)? temporary hit points)?|(?:gain|receive)(?: any)? temporary hit points(?:,? (?:or|and|nor) regain(?: any)? hit points)?)[.;]?$`);
 const KEPT = `takes (\\d+) (?:damage or (?:less|fewer)|or (?:less|fewer) (?:points of )?damage|points of damage or (?:less|fewer)) that would (?:reduce|drop|bring|take) it to 0 hit points, it (?:is reduced to|drops to|is left with|stays at|has) 1 hit point instead`;
 const RESTED = '(?:an? )?(?:(?:short|long)(?: rest)? or (?:an? )?)?(?:short|long) rest';
 const TIMES = '(?:once|twice|(?:\\d+|one|two|three|four|five)(?: times?| uses?)?)';
 /** A sentence, or a note in a name, that says how often and nothing else (creatureActions.ts reads the number). */
-const AGAIN = `(?:can't|cannot|can not) (?:use (?:it|this trait)|do so) again until (?:(?:${SELF} )(?:finishes|has finished|completes|takes) ${RESTED}|the next (?:dawn|day))`;
-const LIMIT_SAID = new RegExp(`^(?:(?:(?:once|after|when) ${SELF} (?:has used (?:it|this trait)|uses (?:it|this trait)|has done so|does so), )?${SELF} ${AGAIN}|${SELF} can (?:use (?:it|this trait)|do so|do this) (?:only )?(?:${TIMES} (?:an?|per|each|every) day|once (?:per|every) ${RESTED})|(?:this trait|it) recharges (?:after|on) ${RESTED})[.;]?$`);
+const limitSaid = (self: string): RegExp => {
+  const again = `(?:can't|cannot|can not) (?:use (?:it|this trait)|do so) again until (?:(?:${self} )(?:finishes|has finished|completes|takes) ${RESTED}|the next (?:dawn|day))`;
+  return new RegExp(`^(?:(?:(?:once|after|when) ${self} (?:has used (?:it|this trait)|uses (?:it|this trait)|has done so|does so), )?${self} ${again}|${self} can (?:use (?:it|this trait)|do so|do this) (?:only )?(?:${TIMES} (?:an?|per|each|every) day|once (?:per|every) ${RESTED})|(?:this trait|it) recharges (?:after|on) ${RESTED})[.;]?$`);
+};
 const LIMIT_NOTED = new RegExp(`^(?:recharges? (?:\\d(?: ?- ?\\d)?|(?:after|on|with) (?:finishing )?${RESTED})|${TIMES}(?: ?/ ?| per | an? | each | every )(?:day|${RESTED}))$`);
 
-const plain = (text: string): string => text.replace(/[‘’]/g, "'").replace(/[–−]/g, '-').replace(/\s+/g, ' ').trim();
-
-/** What a trait's text says it does, without its name; null for a text none of these sentences is in. `entry`: its name, whose notes in brackets limit it too. */
-function readText(description: string, entry: string): Omit<CreatureTrait, 'name'> | null {
+/** What a trait's text says it does, without its name; null for a text none of these sentences is in. `entry`: its name, whose notes in brackets limit it too. `named`: the creature's. */
+function readText(description: string, entry: string, named: string | undefined): Omit<CreatureTrait, 'name'> | null {
+  const self = selfOf(named);
   const text = plain(description);
   const sentences = text.split(/(?<=[.;]) /);
   const notes = [...plain(entry).toLowerCase().matchAll(/\(([^)]*)\)/g)].map((m) => m[1].trim());
@@ -173,16 +181,15 @@ function readText(description: string, entry: string): Omit<CreatureTrait, 'name
     if (attack && foe) {
       const [, lead, melee, surprised, whom = ''] = attack;
       const when = [foe, ...(melee ? ['byMelee' as const] : []), ...(/\bfirst turn\b/.test(line) ? ['onFirstTurn' as const] : [])];
-      const self = new RegExp(`^(?:${FIRST}, )?(${SELF}) (?:also )?$`).exec(lead)?.[1];
-      const against = self && foesOf(self === 'it' ? 'it' : `(?:it|${self})`).find(([, tag]) => tag === foe)![0];
-      const sure = !!against && new RegExp(surprised ? `^${TAIL}` : `^ ${against}${TAIL}`).test(whom && ` ${whom}`)
+      const against = foesOf(self).find(([, tag]) => tag === foe)![0];
+      const sure = new RegExp(`^(?:${FIRST}, )?${self} (?:also )?$`).test(lead) && new RegExp(surprised ? `^${TAIL}` : `^ ${against}${TAIL}`).test(whom && ` ${whom}`)
         // Who is surprised or has not acted is so in the first round alone; the others may be hurt or held in any.
         && (!/\bfirst round\b/.test(line) || foe === 'vsSurprised' || foe === 'vsNotActed');
       found.push({ modifier: { kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when }, note: { on: { kind: 'attack' }, when, text: said }, sure });
     } else if (crit) {
-      found.push({ modifier: { kind: 'knack', does: 'critSurprised' }, note: { on: { kind: 'attack' }, when: ['vsSurprised'], text: said }, sure: new RegExp(`^${critWords(SELF)}[.;]?$`).test(line) });
+      found.push({ modifier: { kind: 'knack', does: 'critSurprised' }, note: { on: { kind: 'attack' }, when: ['vsSurprised'], text: said }, sure: new RegExp(`^${critWords(self)}[.;]?$`).test(line) });
     } else if (footing) {
-      const sure = new RegExp(`^${SELF} (?:also )?$`).test(footing[1]) && /^[.;]?$/.test(footing[3]);
+      const sure = new RegExp(`^${self} (?:also )?$`).test(footing[1]) && /^[.;]?$/.test(footing[3]);
       for (const ability of footing[2].split(/, and |, | and /).flatMap((word) => ABILITY_WORDS[word] ?? [])) {
         const on = { kind: 'save' as const, ability };
         found.push({ modifier: { kind: 'roll', on, mode: 'adv', when: ['vsProne'] }, note: { on, when: ['vsProne'], text: said }, sure });
@@ -191,13 +198,13 @@ function readText(description: string, entry: string): Omit<CreatureTrait, 'name
       const [, first, who, what] = never;
       // A victim's is no matter of the creature's own.
       if (!new RegExp(`\\b(?:${OTHERS})\\b`).test(who)) {
-        bars.push({ ...(/regain|heal/.test(what) && { healing: true }), ...(what.includes('temporary') && { temp: true }), who, text, sure: !first || new RegExp(`^${SPACE}$`).test(first) });
+        bars.push({ ...(/regain|heal/.test(what) && { healing: true }), ...(what.includes('temporary') && { temp: true }), text, sure: new RegExp(`^${self}$`).test(who) && (!first || new RegExp(`^${spaceOf(self)}$`).test(first)) });
       }
     } else if (kept) {
-      relentless = { upTo: Number(kept[1]), entry, ...(!new RegExp(`^(?:if|when|whenever) ${SELF} ${KEPT}[.;]?$`).test(line) && { unsure: true as const }) };
+      relentless = { upTo: Number(kept[1]), entry, ...(!new RegExp(`^(?:if|when|whenever) ${self} ${KEPT}[.;]?$`).test(line) && { unsure: true as const }) };
     } else if (/\bcan gain advantage on (?:all )?melee weapon attack rolls (?:it makes )?during that turn, but attack rolls against it have advantage until the start of its next turn\b/.test(line)) reckless = true;
-    else if (new RegExp(`^${SPACE}[.;]?$`).test(line)) spaces += 1;
-    else if (LIMIT_SAID.test(line)) limits += 1;
+    else if (new RegExp(`^${spaceOf(self)}[.;]?$`).test(line)) spaces += 1;
+    else if (limitSaid(self).test(line)) limits += 1;
     else if (line) more += 1;
   }
   if (!found.length && !bars.length && !relentless && !reckless) return null;
@@ -229,26 +236,39 @@ function listedTraits(statBlock: unknown): Array<{ name: string; description: st
 /** The keys of those traits, each as often as it is listed. */
 const traitKeys = (statBlock: unknown): string[] => listedTraits(statBlock).map((t) => keyOf(t.name));
 
-/** The traits of a stat block that do something here, each once: by the table's name, else by what their text says. */
-export function creatureTraits(statBlock: unknown): CreatureTrait[] {
+/** What texts were read as: a stat block is asked at every roll and every look at the map. */
+const READ = new Map<string, ReturnType<typeof readText>>();
+function textRead(description: string, entry: string, named: string | undefined): ReturnType<typeof readText> {
+  const key = JSON.stringify([named, entry, description]);
+  const held = READ.get(key);
+  if (held !== undefined) return held;
+  if (READ.size >= 1000) READ.clear();
+  const read = readText(description, entry, named);
+  READ.set(key, read);
+  return read;
+}
+
+/**
+ * The traits of a stat block that do something here, each once: by the table's name, else by what their text says. `named`: the
+ * creature's name (its token's, or its form's), by which a text may call it: a stat block holds none. Left out only where no roll
+ * or damage follows from a text.
+ */
+export function creatureTraits(statBlock: unknown, named?: string): CreatureTrait[] {
   return [...new Set(listedTraits(statBlock).flatMap(({ name, description }): CreatureTrait[] => {
     const known = BY_KEY.get(keyOf(name));
     if (known) return [known];
-    const read = readText(description, name);
+    const read = textRead(description, name, named);
     return read ? [{ name: name.replace(/\s*\([^)]*\)\s*/g, ' ').trim(), ...read }] : [];
   }))];
 }
 
-/** Whether `who` is the creature of this name: "it", "the swarm", or words of its name ("the ghast" for "Old Ghast 2"). */
-const isSelf = (who: string, name: string): boolean => who === 'it' || new RegExp(`^${SWARM}$`).test(who)
-  || ` ${plain(name).toLowerCase().replace(/[^a-z' -]+/g, ' ').replace(/\s+/g, ' ').trim()} `.includes(` ${who.replace(/^the /, '')} `);
 /**
  * What bars the creature of this name from regaining hit points, or with `temp` from gaining temporary ones, as a swarm is: `sure`
  * where its text plainly says so of itself. Else the DM judges by `text`. Null for none.
  */
 export function healingBar(statBlock: unknown, name: string, temp = false): { sure: boolean; name: string; text: string } | null {
-  const bars = creatureTraits(statBlock).flatMap((t) => (t.bars ?? []).filter((b) => (temp ? b.temp : b.healing))
-    .map((b) => ({ sure: b.sure && isSelf(b.who, name), name: t.name, text: b.text })));
+  const bars = creatureTraits(statBlock, name).flatMap((t) => (t.bars ?? []).filter((b) => (temp ? b.temp : b.healing))
+    .map((b) => ({ sure: b.sure, name: t.name, text: b.text })));
   return bars.find((b) => b.sure) ?? bars[0] ?? null;
 }
 
@@ -256,8 +276,8 @@ export function healingBar(statBlock: unknown, name: string, temp = false): { su
 export const recklessTrait = (statBlock: unknown): string | undefined => creatureTraits(statBlock).find((t) => t.reckless)?.name;
 
 /** The trait that leaves it 1 hit point where `damage` takes it to 0 (Relentless); undefined where none does. Whether it is used up is its state's to say. */
-export const relentlessFor = (statBlock: unknown, damage: number): { name: string; entry: string; unsure?: true } | undefined => {
-  const trait = damage > 0 ? creatureTraits(statBlock).find((t) => t.relentless && damage <= t.relentless.upTo) : undefined;
+export const relentlessFor = (statBlock: unknown, named: string | undefined, damage: number): { name: string; entry: string; unsure?: true } | undefined => {
+  const trait = damage > 0 ? creatureTraits(statBlock, named).find((t) => t.relentless && damage <= t.relentless.upTo) : undefined;
   return trait && { name: trait.name, entry: trait.relentless!.entry, ...(trait.relentless!.unsure && { unsure: true as const }) };
 };
 
@@ -290,12 +310,12 @@ export const withoutLowered = (description: string): string => {
 };
 
 /** Those traits as modifiers a roll reads (effects/evaluate.ts rollReasons), each named after its trait. */
-export const traitModifiers = (statBlock: unknown): SourcedModifier[] =>
-  creatureTraits(statBlock).flatMap(({ name, modifiers }) => modifiers.map((modifier) => ({ source: { kind: 'feature' as const, name }, effectName: name, modifier })));
+export const traitModifiers = (statBlock: unknown, named: string): SourcedModifier[] =>
+  creatureTraits(statBlock, named).flatMap(({ name, modifiers }) => modifiers.map((modifier) => ({ source: { kind: 'feature' as const, name }, effectName: name, modifier })));
 
 /** The sentences the DM has to judge on this roll, each with its trait's name: those whose tags `ctx` all says hold. */
-export const traitNotes = (statBlock: unknown, sel: RollSelector, ctx: Partial<Record<ContextTag, boolean>>): Array<{ name: string; text: string }> =>
-  creatureTraits(statBlock).flatMap(({ name, asks = [] }) => asks
+export const traitNotes = (statBlock: unknown, named: string, sel: RollSelector, ctx: Partial<Record<ContextTag, boolean>>): Array<{ name: string; text: string }> =>
+  creatureTraits(statBlock, named).flatMap(({ name, asks = [] }) => asks
     .filter(({ on, when }) => on.kind === sel.kind && (!('ability' in on) || ('ability' in sel && on.ability === sel.ability)) && when.every((tag) => ctx[tag] === true))
     .map(({ text }) => ({ name, text })));
 
@@ -307,11 +327,11 @@ export const traitNoteText = (name: string, creature: string, roll: 'attack' | '
  * The reasons the traits give a roll, each trait once: those whose tags `ctx` says hold, less any that `have` counts
  * already under the same name (an effect the DM put on the creature by hand).
  */
-export function traitReasons(statBlock: unknown, sel: RollSelector, ctx: Partial<Record<ContextTag, boolean>>, have: readonly RollModeReason[] = []): RollModeReason[] {
-  const named = new Set(have.filter((r) => !r.conditional).map((r) => keyOf(r.label)));
-  return rollReasons(sel, traitModifiers(statBlock), ctx).filter((r) => {
-    if (r.conditional || named.has(keyOf(r.label))) return false;
-    named.add(keyOf(r.label));
+export function traitReasons(statBlock: unknown, named: string, sel: RollSelector, ctx: Partial<Record<ContextTag, boolean>>, have: readonly RollModeReason[] = []): RollModeReason[] {
+  const counted = new Set(have.filter((r) => !r.conditional).map((r) => keyOf(r.label)));
+  return rollReasons(sel, traitModifiers(statBlock, named), ctx).filter((r) => {
+    if (r.conditional || counted.has(keyOf(r.label))) return false;
+    counted.add(keyOf(r.label));
     return true;
   });
 }

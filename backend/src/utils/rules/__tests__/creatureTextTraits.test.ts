@@ -17,10 +17,12 @@ const TEXTS = {
   'Relentless (Recharges after a Short or Long Rest)': 'If the boar takes 7 damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead.',
   Swarm: "The swarm can occupy another creature's space and vice versa, and the swarm can move through any opening large enough for a Tiny insect. The swarm can't regain hit points or gain temporary hit points.",
 } as const;
+/** A name that holds what the texts here call their creature. */
+const CALLED = 'Shark Doppelganger Assassin Mimic Mule Berserker Boar Lurker Eel Killer Chest Goat Hog Marsh Lurker';
 const block = (name: keyof typeof TEXTS, as: string = name) => ({ traits: [{ name: as, description: TEXTS[name] }] });
 /** What stands against healing, hit points and temporary ones: 'no', a note for the DM, or nothing. */
 const barred = (statBlock: unknown, name = 'Husk') => [false, true].map((temp) => { const bar = healingBar(statBlock, name, temp); return bar && (bar.sure ? 'no' : 'note'); });
-const attack = (statBlock: unknown, ...tags: ContextTag[]) => traitReasons(statBlock, { kind: 'attack' }, Object.fromEntries(tags.map((t) => [t, true]))).map((r) => r.label);
+const attack = (statBlock: unknown, ...tags: ContextTag[]) => traitReasons(statBlock, CALLED, { kind: 'attack' }, Object.fromEntries(tags.map((t) => [t, true]))).map((r) => r.label);
 
 describe('traits read from their text', () => {
   it.each<[keyof typeof TEXTS, ContextTag[]]>([
@@ -37,26 +39,26 @@ describe('traits read from their text', () => {
   });
 
   it('makes a hit on a surprised creature critical for Assassinate alone', () => {
-    const crit = (name: keyof typeof TEXTS) => traitModifiers(block(name)).some(({ modifier: m }) => m.kind === 'knack' && m.does === 'critSurprised');
+    const crit = (name: keyof typeof TEXTS) => traitModifiers(block(name), CALLED).some(({ modifier: m }) => m.kind === 'knack' && m.does === 'critSurprised');
     expect([crit('Assassinate'), crit('Ambusher')]).toEqual([true, false]);
   });
 
   it('Sure-Footed helps Strength and Dexterity saves against being knocked prone', () => {
-    const save = (ability: 'str' | 'dex' | 'con', prone = true) => traitReasons(block('Sure-Footed'), { kind: 'save', ability }, prone ? { vsProne: true } : {}).length;
+    const save = (ability: 'str' | 'dex' | 'con', prone = true) => traitReasons(block('Sure-Footed'), CALLED, { kind: 'save', ability }, prone ? { vsProne: true } : {}).length;
     expect([save('str'), save('dex'), save('con'), save('str', false)]).toEqual([1, 1, 0, 0]);
   });
 
   it('Reckless is a choice, and no advantage by itself', () => {
     expect(recklessTrait(block('Reckless', 'Wild Blows'))).toBe('Wild Blows');
-    expect(traitModifiers(block('Reckless'))).toEqual([]);
+    expect(traitModifiers(block('Reckless'), CALLED)).toEqual([]);
     expect(recklessTrait(block('Ambusher'))).toBeUndefined();
   });
 
   it('Relentless takes its number from the text', () => {
     const name = 'Relentless (Recharges after a Short or Long Rest)';
-    expect(relentlessFor(block(name), 7)).toEqual({ name: 'Relentless', entry: name });
-    expect(relentlessFor(block(name), 8)).toBeUndefined();
-    expect(relentlessFor(block(name), 0)).toBeUndefined();
+    expect(relentlessFor(block(name), CALLED, 7)).toEqual({ name: 'Relentless', entry: name });
+    expect(relentlessFor(block(name), CALLED, 8)).toBeUndefined();
+    expect(relentlessFor(block(name), CALLED, 0)).toBeUndefined();
   });
 
   it('a swarm heals in no way, and no other creature is taken for one', () => {
@@ -75,7 +77,7 @@ describe('traits read from their text', () => {
 describe('the same in the words of many hands', () => {
   const one = (description: string) => ({ traits: [{ name: 'Trait', description }] });
   const counts = (description: string, ...tags: ContextTag[]) => attack(one(description), ...tags).length;
-  const noted = (description: string, ...tags: ContextTag[]) => traitNotes(one(description), { kind: 'attack' }, Object.fromEntries(tags.map((t) => [t, true]))).map((n) => n.text);
+  const noted = (description: string, ...tags: ContextTag[]) => traitNotes(one(description), CALLED, { kind: 'attack' }, Object.fromEntries(tags.map((t) => [t, true]))).map((n) => n.text);
 
   it.each<[string, ContextTag[]]>([
     ['The lurker has advantage on attack rolls against any creature it surprised.', ['vsSurprised']],
@@ -104,14 +106,14 @@ describe('the same in the words of many hands', () => {
     ['Once per turn, any hit the killer scores against a surprised creature is a critical hit.', ['vsSurprised']],
   ])('only tells the DM: %s', (description, tags) => {
     expect(counts(description, ...tags)).toBe(0);
-    expect(traitModifiers(one(description))).toEqual([]);
+    expect(traitModifiers(one(description), CALLED)).toEqual([]);
     expect(noted(description, ...tags)).toEqual([expect.stringMatching(/^(?:While|If|When|Once|In|The) /)]);
     expect(noted(description)).toEqual([]);
   });
 
   it('a save against being knocked prone that hangs on a condition is only told too', () => {
     const goat = one('While on rocky ground, the goat has advantage on Strength and Dexterity saving throws against effects that would knock it prone.');
-    const save = (ability: 'str' | 'con') => [traitReasons(goat, { kind: 'save', ability }, { vsProne: true }).length, traitNotes(goat, { kind: 'save', ability }, { vsProne: true }).length];
+    const save = (ability: 'str' | 'con') => [traitReasons(goat, CALLED, { kind: 'save', ability }, { vsProne: true }).length, traitNotes(goat, CALLED, { kind: 'save', ability }, { vsProne: true }).length];
     expect([save('str'), save('con')]).toEqual([[0, 1], [0, 0]]);
   });
 
@@ -157,17 +159,17 @@ describe('the same in the words of many hands', () => {
     ];
     for (const [text, tags] of traits) {
       for (const description of [`${text} ${further}`, `${further} ${text}`]) {
-        expect([traitModifiers(one(description)), noted(description, ...tags)]).toEqual([[], [description]]);
+        expect([traitModifiers(one(description), CALLED), noted(description, ...tags)]).toEqual([[], [description]]);
       }
     }
     const mule = one(`${TEXTS['Sure-Footed']} ${further}`);
-    expect([traitModifiers(mule).length, traitNotes(mule, { kind: 'save', ability: 'dex' }, { vsProne: true }).length]).toEqual([0, 1]);
+    expect([traitModifiers(mule, CALLED).length, traitNotes(mule, CALLED, { kind: 'save', ability: 'dex' }, { vsProne: true }).length]).toEqual([0, 1]);
   });
 
   it('so does a note in its name, whom it does not name, and a first round that says more than the rest', () => {
     const named = (name: string) => ({ traits: [{ name, description: TEXTS.Grappler }] });
     expect([attack(named('Grappler (Ooze Form Only)'), 'vsGrappled'), attack(named('Grappler (1/Day)'), 'vsGrappled'), attack(named('Grappler'), 'vsGrappled')]).toEqual([[], [], ['Grappler']]);
-    expect(traitNotes(named('Grappler (Ooze Form Only)'), { kind: 'attack' }, { vsGrappled: true })[0].text).toBe(`ooze form only: ${TEXTS.Grappler}`);
+    expect(traitNotes(named('Grappler (Ooze Form Only)'), CALLED, { kind: 'attack' }, { vsGrappled: true })[0].text).toBe(`ooze form only: ${TEXTS.Grappler}`);
     for (const [description, tag] of [
       ['The target has advantage on attack rolls against any creature grappled by it.', 'vsGrappled'], ['An ally has advantage on attack rolls against any creature it has surprised.', 'vsSurprised'],
       ['The chest has advantage on attack rolls against any creature grappled by the knight.', 'vsGrappled'],
@@ -186,12 +188,35 @@ describe('the same in the words of many hands', () => {
     ["If the hog takes 7 damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead. The hog can use this trait once per day while it is enraged.", true],
     ['If a hog takes 7 damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead.', true],
   ])('keeps it at 1 hit point: %s', (description, unsure) => {
-    expect(relentlessFor(one(description), 7)).toEqual({ name: 'Trait', entry: 'Trait', ...(unsure && { unsure }) });
-    expect(relentlessFor(one(description), 8)).toBeUndefined();
+    expect(relentlessFor(one(description), CALLED, 7)).toEqual({ name: 'Trait', entry: 'Trait', ...(unsure && { unsure }) });
+    expect(relentlessFor(one(description), CALLED, 8)).toBeUndefined();
   });
 
   it.each([['Trait (1/Day)', undefined], ['Trait (Recharges after a Short Rest or Long Rest)', undefined], ['Trait (Recharge 5–6)', undefined], ['Trait (Hog Form Only)', true], ['Trait (1/Day in Water)', true]])('a name that limits it: %s', (name, unsure) => {
-    expect(relentlessFor({ traits: [{ name, description: TEXTS['Relentless (Recharges after a Short or Long Rest)'] }] }, 7)?.unsure).toBe(unsure);
+    expect(relentlessFor({ traits: [{ name, description: TEXTS['Relentless (Recharges after a Short or Long Rest)'] }] }, CALLED, 7)?.unsure).toBe(unsure);
+  });
+});
+
+describe('whom a text means', () => {
+  const one = (description: string) => ({ traits: [{ name: 'Trait', description }] });
+  const HURT = "advantage on attack rolls against any creature that doesn't have all its hit points.";
+  const seen = (description: string, name: string) => [traitReasons(one(description), name, { kind: 'attack' }, { vsHurt: true }).length, traitNotes(one(description), name, { kind: 'attack' }, { vsHurt: true }).length];
+
+  it.each([
+    [`The eel has ${HURT}`, 'Eel'], [`The eel has ${HURT}`, 'Giant Eel 3'], [`The giant eel has ${HURT}`, 'Giant Eel'], [`The eel also has ${HURT}`, 'old EEL (wounded)'], [`It has ${HURT}`, 'Bob'],
+    [`The swarm has ${HURT}`, 'Bob'], [`The swarm of eels has ${HURT}`, 'Bob'], [`The yuan-ti has ${HURT}`, 'Yuan-ti'], [`The ogre’s eel has ${HURT}`, "Ogre's Eel"],
+  ])('counts: %s, of %s', (description, name) => expect(seen(description, name)).toEqual([1, 0]));
+
+  it.each([
+    [`The eel never has ${HURT}`, 'Eel'], [`The submerged eel has ${HURT}`, 'Eel'], [`The summoner has ${HURT}`, 'Eel'], [`The eel only rarely has ${HURT}`, 'Eel'], [`The eel has ${HURT}`, 'Bob'],
+    [`The eel has ${HURT}`, ''], [`The eel has ${HURT}`, 'Steel Golem'], [`The elder eel has ${HURT}`, 'Eel Elder'],
+  ])('is a note: %s, of %s', (description, name) => expect(seen(description, name)).toEqual([0, 1]));
+
+  it('holds for a critical hit, a save and Relentless too', () => {
+    const [crit, prone, kept] = ['Any hit the eel scores against a surprised creature is a critical hit.', 'The eel has advantage on Strength saving throws against effects that would knock it prone.', 'If the eel takes 7 damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead.'].map(one);
+    const of = (name: string) => [traitModifiers(crit, name).length, traitModifiers(prone, name).length, relentlessFor(kept, name, 7)!.unsure ?? false];
+    expect([of('Eel'), of('Summoner')]).toEqual([[1, 1, false], [0, 0, true]]);
+    expect(relentlessFor(one('If the submerged eel takes 7 damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead.'), 'Eel', 7)?.unsure).toBe(true);
   });
 });
 
@@ -245,7 +270,7 @@ describe('a swarm with half its hit points or fewer', () => {
 describe('in an attack\'s context', () => {
   const token = (id: string, x: number, more: Partial<ContextToken> = {}): ContextToken => ({ id, position: { x, y: 0 }, size: { width: 1, height: 1 }, conditions: [], type: 'npc', disposition: 'hostile', hp: { current: 10, max: 10 }, ...more });
   const context = (name: keyof typeof TEXTS, target: Partial<ContextToken>, map: Partial<ContextMap> = {}, effects: ContextEffect[] = []) => {
-    const [shark, prey] = [token('shark', 0, { statBlock: block(name) }), token('prey', 1, { disposition: 'friendly', ...target })];
+    const [shark, prey] = [token('shark', 0, { name: CALLED, statBlock: block(name) }), token('prey', 1, { disposition: 'friendly', ...target })];
     const { traits, against } = targetContext(shark, prey, { feetPerSquare: 5, tokens: [shark, prey], ...map }, effects, { reach: 5 });
     return { traits, said: against.map((r) => r.label) };
   };

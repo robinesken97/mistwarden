@@ -138,7 +138,7 @@ import { termLabel, type RollTerm } from '../utils/rules/effects/rollTerms';
 import { COVER_BONUS, coverFrom, coverLabel, optionalRulesOf } from '../utils/rules/optionalRules';
 import { attackDamageMode, HEAVY_FOR_SMALL } from '../utils/rules/attackAutomation';
 import { ABOUT_TARGET, attackSituation, autoCritReason, isAwkwardLance, LANCE_TOO_CLOSE, targetContext, targetReasons, tokenDistanceFt, traitFacts, traitWaitsFor } from '../utils/rules/targetContext';
-import { creatureTraits, halvedDice, recklessTrait, traitModifiers, traitNotes, traitNoteText, traitReasons } from '../utils/rules/creatureTraits';
+import { creatureTraits, halvedDice, recklessTrait, traitModifiers, traitNotes, traitNoteText, traitReasons, withoutLowered } from '../utils/rules/creatureTraits';
 import { objectArmorClass, objectFailsSave, objectHit, objectOf } from '../utils/rules/worldRules';
 import { formDefenses } from '../utils/creatureForms';
 import { spellcastingOf } from '../utils/creatureSpells';
@@ -1181,6 +1181,10 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   // SRD 5.1: Greater Restoration and Remove Curse touch one creature, Twinned Spell two.
   const touched = request.spell && lastingSpellOf(request.spell.name) ? (request.casting?.metamagic?.includes('Twinned Spell') ? 2 : 1) : null;
   if (touched && 'targetTokenIds' in request && request.targetTokenIds.length > touched) return refuse(`${request.spell!.name} names at most ${creatures(touched)}`);
+  // Which of two entries it is decides its damage and reach: never guessed.
+  if (request.kind === 'attack' && !request.spell && request.weapon && actor && entryTexts(actorSheet ? (await formCreatureOf(actorSheet.data))?.statBlock : actor.statBlock, request.weapon.name).length > 1) {
+    return refuse(`The stat block has several different entries "${baseEntryName(request.weapon.name)}". Attack with one by its full name`);
+  }
   // A legendary action's attack is its own, whomever it is on.
   const legendary = !!chance && request.kind === 'attack' && !request.spell && entryList(actorSheet ? (await formCreatureOf(actorSheet.data))?.statBlock : actor!.statBlock, request.weapon?.name) === 'legendaryActions';
   const onMover = request.kind === 'attack' && !legendary && chance?.moverId === request.targetTokenId;
@@ -1552,11 +1556,20 @@ async function afterAttack(io: Server, { member, actor, table }: Pick<Asked, 'me
   return stands;
 }
 
-/** The text of the stat block entry an attack is made with, its form's in a form; empty for none of that name. */
+/** The texts of the entries an attack of this name may be made with: those of exactly that name, else those of it without the notes in brackets ("Bites" for "Bites (Rats)"). */
+function entryTexts(block: unknown, name: string): string[] {
+  const all = (['actions', 'bonusActions', 'reactions', 'legendaryActions'] as const).flatMap((list) => entriesOf(block, list));
+  const exact = all.filter((e) => e.name.trim().toLowerCase() === name.trim().toLowerCase());
+  const named = exact.length > 0 ? exact : all.filter((e) => baseEntryName(e.name).toLowerCase() === baseEntryName(name).toLowerCase());
+  const texts = [...new Set(named.map((e) => e.description))];
+  // Several of one full name: the first, as ever, but where one has a lower damage the app would have to guess which is meant.
+  return exact.length > 0 && !texts.some((t) => withoutLowered(t) !== t) ? texts.slice(0, 1) : texts;
+}
+
+/** The text of the stat block entry an attack is made with, its form's in a form; empty for none of that name, or for several that differ (refused where the attack is asked for). */
 async function entryTextOf(name: string, actor: Token | null, sheet: unknown): Promise<string> {
-  const block = sheet ? (await formCreatureOf(sheet))?.statBlock : actor?.statBlock;
-  const same = (n: string) => baseEntryName(n).toLowerCase() === baseEntryName(name).toLowerCase();
-  return (['actions', 'bonusActions', 'reactions', 'legendaryActions'] as const).flatMap((list) => entriesOf(block, list)).find((e) => same(e.name))?.description ?? '';
+  const texts = entryTexts(sheet ? (await formCreatureOf(sheet))?.statBlock : actor?.statBlock, name);
+  return texts.length === 1 ? texts[0] : '';
 }
 
 /** How far a melee attack reaches, in feet: as its request says, else its stat block entry's text ("reach 10 ft."), else the SRD's weapon of that name; 5 where nothing says. */
@@ -1741,7 +1754,7 @@ async function resolveAttack(
   if (cover) target.cover = cover;
   // A feature's lower critical range is for weapon attacks only (SRD 5.1), but for one against a named creature: a spell attack crits on a 20.
   const critMin = (asked.actor && await critMinAgainst(campaignId, event, asked.actor, token, mods, event.roll.face, audience.event)) ?? 20;
-  const ownCrit = !actorSheet && asked.actor && conditionsOnRollsMode(asked.table.map.campaign.automation) === 'auto' && hasKnack(traitModifiers(asked.actor.statBlock), 'critSurprised');
+  const ownCrit = !actorSheet && asked.actor && conditionsOnRollsMode(asked.table.map.campaign.automation) === 'auto' && hasKnack(traitModifiers(asked.actor.statBlock, asked.actor.name ?? ''), 'critSurprised');
   const surprised = (hasKnack(mods, 'critSurprised') || ownCrit) && (asked.member.role === 'GM' || asked.seen?.tokenIds.has(token.id) === true)
     && getCombatState(campaignId).combatants.some((c) => c.tokenId === token.id && c.surprised);
   const byState: CombatAutomatic[] = [...(request.autoCrit ? await autoCritOf(asked, token) : []), ...(surprised ? [{ result: 'critical' as const, reason: 'Surprised' }] : [])];
@@ -1922,9 +1935,10 @@ async function traitAttack(asked: Asked, token: Token, request: CombatAttackRequ
   const { campaignId } = asked.member;
   const [, d20, rest] = /^\s*(1d20|2d20kl1)(?!\w)(.*)$/i.exec(request.roll.expression) ?? [];
   if (!actor || !d20 || request.roll.settled || conditionsOnRollsMode(table.map.campaign.automation) !== 'auto' || (seen && !seen.tokenIds.has(token.id))) return null;
-  const block = actorSheet ? (await formCreatureOf(actorSheet.data))?.statBlock : actor.statBlock;
-  const noted = creatureTraits(block).some((t) => t.asks?.some((a) => a.on.kind === 'attack'));
-  if (!noted && !traitModifiers(block).some(({ modifier: m }) => m.kind === 'roll' && m.on.kind === 'attack') && !recklessTrait(block)) return null;
+  const form = actorSheet ? await formCreatureOf(actorSheet.data) : null;
+  const [block, called] = actorSheet ? [form?.statBlock, form?.name ?? ''] : [actor.statBlock, actor.name ?? ''];
+  const noted = creatureTraits(block, called).some((t) => t.asks?.some((a) => a.on.kind === 'attack'));
+  if (!noted && !traitModifiers(block, called).some(({ modifier: m }) => m.kind === 'roll' && m.on.kind === 'attack') && !recklessTrait(block)) return null;
   const map = { ...frameOf(table.map), gridType: table.map.gridType as GridType, tokens: [] };
   const readers = (await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } })).filter((m) => audience(m.userId, m.role));
   const drawn = await seenBy(campaignId, readers);
@@ -1943,17 +1957,17 @@ async function traitAttack(asked: Asked, token: Token, request: CombatAttackRequ
     const effects = held.filter((h) => all || !h.hidden).map((h) => ({ effect: h.effect, targetTokenId: token.id, sourceTokenId: h.sourceTokenId ?? undefined, sourceCharacterId: h.sourceCharacterId ?? undefined }));
     return traitFacts(actor, { ...token, hp, ...(all && { showHpBar: true }) }, { ...map, tokens, sides: await sidesOf(campaignId, tokens), fight: getCombatState(campaignId) }, effects, kind === null ? undefined : kind === 'melee');
   };
-  const reasonsAmong = async (creatures: readonly Token[], open: boolean) => traitReasons(block, { kind: 'attack' }, await factsAmong(creatures, open));
+  const reasonsAmong = async (creatures: readonly Token[], open: boolean) => traitReasons(block, called, { kind: 'attack' }, await factsAmong(creatures, open));
   const reasons = await reasonsAmong(table.tokens.filter((t) => t.id === token.id || readers.every((m) => drawn.get(m.userId)?.tokenIds.has(t.id))), true);
   // The DM's switch for its Reckless, for its melee attacks on its own turn (effects/attacks.ts recklessEffect, put on from the token's menu).
   const fight = getCombatState(campaignId);
   const wild = !actorSheet && kind === 'melee' && (!fight.active || fight.currentTokenId === actor.id) && recklessTrait(block);
   if (wild && own.some((h) => h.effect.name === RECKLESS && h.effect.source.name === wild)) reasons.push({ label: wild, effect: 'adv' });
   // What hangs on a condition of the text's own is the DM's to judge.
-  if (noted) for (const { name, text } of traitNotes(block, { kind: 'attack' }, await factsAmong(table.tokens, false))) await tellGms(campaignId, name, traitNoteText(name, tokenDisplayName(actor), 'attack', text), actor.id);
+  if (noted) for (const { name, text } of traitNotes(block, called, { kind: 'attack' }, await factsAmong(table.tokens, false))) await tellGms(campaignId, name, traitNoteText(name, tokenDisplayName(actor), 'attack', text), actor.id);
   if (await allowsNoAdvantage(asked, token)) return null;
   if (reasons.length === 0) {
-    for (const { label } of await reasonsAmong(table.tokens, false)) await tellGms(campaignId, label, `${label}: ${tokenDisplayName(actor)} would have advantage on this attack, which is left out: ${traitWaitsFor(block, label) === 'allyNearTarget' ? 'the creature it has it from' : 'what gives it'} is hidden from players who read the roll.`, actor.id);
+    for (const { label } of await reasonsAmong(table.tokens, false)) await tellGms(campaignId, label, `${label}: ${tokenDisplayName(actor)} would have advantage on this attack, which is left out: ${traitWaitsFor(block, called, label) === 'allyNearTarget' ? 'the creature it has it from' : 'what gives it'} is hidden from players who read the roll.`, actor.id);
     return null;
   }
   // Advantage and disadvantage cancel (SRD 5.1).

@@ -139,7 +139,7 @@ async function tellFortitude(io: Server, campaignId: string, tokenId: string, dc
  * use, and is missing where name and text give no limit that can be read, or a condition: then it is only said to the GM.
  */
 function relentlessOf(token: Token, damage: number): { name: string; spend?: (stored: unknown) => CreatureCombatState } | null {
-  const trait = relentlessFor(token.statBlock, damage);
+  const trait = relentlessFor(token.statBlock, token.name ?? '', damage);
   if (!trait) return null;
   const state = readCreatureState(token.creatureState);
   const own = (e: { list: string; name: string }) => e.list === 'traits' && e.name === trait.entry;

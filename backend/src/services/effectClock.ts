@@ -719,7 +719,8 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
     const strength = sheet?.stats?.strength?.score;
     const given = [...sheetRollReasons(sheet, sel, mods, tags), ...more];
     // The form's own traits count, as its Evasion does (services/combatEvents.ts evadesSave).
-    const byTrait = inForm ? traitReasons((await formCreatureOf(sheet))?.statBlock, sel, tags, given) : [];
+    const worn = inForm ? await formCreatureOf(sheet) : null;
+    const byTrait = worn ? traitReasons(worn.statBlock, worn.name, sel, tags, given) : [];
     const mode = rollModeFor({
       kind: 'save', ability: abilityName(ability), conditions: Array.isArray(sheet?.conditions) ? sheet.conditions : [], exhaustion: sheet?.exhaustionLevel, exhaustionRule: exhaustionRuleOf(table?.rules),
       // In a form (Wild Shape, Polymorph) the gear merges or falls: no load.
@@ -763,10 +764,10 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
     const value = npcStatValue(token.statBlock, `save.${ability}`, mods);
     if (!value) return null;
     const given = [...rollReasons(sel, mods, tags), ...more];
-    const byTrait = [...traitReasons(token.statBlock, sel, tags, given), ...formSaveReasons(formOfToken(token), ability)];
+    const byTrait = [...traitReasons(token.statBlock, token.name ?? '', sel, tags, given), ...formSaveReasons(formOfToken(token), ability)];
     const mode = rollModeFor({ kind: 'save', ability: abilityName(ability), conditions, extra: [...given, ...byTrait] });
     const diceTerms = effectDiceTerms([`save.${ability}`, 'save.all'], mods, undefined, tags.vsMarked);
-    const asks = traitNotes(token.statBlock, sel, tags).map(({ name, text }) => ({ name, text: traitNoteText(name, tokenDisplayName(token), 'save', text) }));
+    const asks = traitNotes(token.statBlock, token.name ?? '', sel, tags).map(({ name, text }) => ({ name, text: traitNoteText(name, tokenDisplayName(token), 'save', text) }));
     return {
       ...(asks.length > 0 && { asks }),
       traits: byTrait.map((r) => r.label), bonus: value.value, terms: [...value.terms, ...diceTerms], dice: rollDiceExpression(diceTerms), mode, characterName: token.name ?? 'Creature', tokenId: token.id, mapId: map.id,

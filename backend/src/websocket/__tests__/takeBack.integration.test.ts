@@ -239,7 +239,7 @@ describe('what hangs on it', () => {
   it.each([
     ['Relentless (Recharges after a Short or Long Rest)', { spent: ['Relentless'] }], ['Relentless (1/Day)', { dailyUsed: { Relentless: 1 } }],
   ])('a hit that %s survived gives its use back, and takes it again', async (name, used) => {
-    const keeps = { statBlock: { ...block, traits: [{ name, description: 'If the boar takes 14 damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead.' }] } };
+    const keeps = { statBlock: { ...block, traits: [{ name, description: 'If the orc takes 14 damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead.' }] } };
     await changed({ orc: { ...keeps, hp: { current: 12, max: 15, temp: 0 } } });
     const id = await hit('orc', 13);
     expect(await token('orc')).toMatchObject({ hp: { current: 1 }, creatureState: used });
@@ -257,7 +257,7 @@ describe('what hangs on it', () => {
     expect((await token('orc')).hp).toMatchObject({ current: 0 });
   });
 
-  const twice = { statBlock: { ...block, traits: [{ name: 'Relentless (2/Day)', description: 'If the boar takes 14 damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead.' }] }, hp: { current: 5, max: 15, temp: 0 } };
+  const twice = { statBlock: { ...block, traits: [{ name: 'Relentless (2/Day)', description: 'If the orc takes 14 damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead.' }] }, hp: { current: 5, max: 15, temp: 0 } };
   const usesOf = async () => ((await token('orc')).creatureState as { dailyUsed?: Record<string, number> } | null | undefined)?.dailyUsed?.Relentless ?? 0;
   it.each([['first', 0, {}], ['second', 1, {}], ['first, with other uses spent before', 0, { dailyUsed: { Howl: 1 } }]])('of two hits that Relentless (2/Day) survived, the %s gives one use back, and the other the other', async (_, at, spent) => {
     await changed({ orc: { ...twice, creatureState: spent } });
@@ -282,7 +282,7 @@ describe('what hangs on it', () => {
   });
 
   it('the hit before one that Relentless survived: nobody is left above or below what the second one leaves', async () => {
-    await changed({ orc: { statBlock: { ...block, traits: [{ name: 'Relentless (1/Day)', description: 'If the boar takes 14 damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead.' }] } } });
+    await changed({ orc: { statBlock: { ...block, traits: [{ name: 'Relentless (1/Day)', description: 'If the orc takes 14 damage or less that would reduce it to 0 hit points, it is reduced to 1 hit point instead.' }] } } });
     const first = await hit('orc', 5);
     const second = await hit('orc', 12);
     expect((await token('orc')).hp).toMatchObject({ current: 1 });
