@@ -12,10 +12,22 @@
 
 export const INK_LEAD_HEAD = 'ml-[calc(var(--ink-lead,0)*-1.25rem)]';
 
+interface Ink { lead: number; tail: number }
+
+/**
+ * Each drawing's inset, by all it follows from: to read a part's box the browser lays out the page, and a list sets the
+ * inset on each icon between two readings. A line of a fixed width on screen follows the icon's size, so that one is not kept.
+ */
+const known = new Map<string, Ink>();
+
 /** The ink's left and right inset as fractions of the svg's width; null where it has no drawn size to read (not rendered yet). Reads only. */
-export function inkOf(svg: SVGSVGElement): { lead: number; tail: number } | null {
+export function inkOf(svg: SVGSVGElement): Ink | null {
   const view = svg.viewBox.baseVal;
   if (!view || !view.width) return null;
+  const fixedLine = svg.querySelector('[vector-effect="non-scaling-stroke"]') !== null;
+  const key = `${svg.getAttribute('viewBox')} ${getComputedStyle(svg).strokeWidth} ${svg.innerHTML}`;
+  const had = fixedLine ? undefined : known.get(key);
+  if (had) return had;
   let left = Infinity, right = -Infinity;
   for (const part of svg.querySelectorAll<SVGGraphicsElement>('path,circle,rect,line,polyline,polygon,ellipse')) {
     try {
@@ -26,9 +38,11 @@ export function inkOf(svg: SVGSVGElement): { lead: number; tail: number } | null
   if (!Number.isFinite(left)) return null;
   const style = getComputedStyle(svg);
   // A non-scaling stroke is set in screen px, not in view box units.
-  const scale = svg.querySelector('[vector-effect="non-scaling-stroke"]') ? view.width / (parseFloat(style.width) || view.width) : 1;
+  const scale = fixedLine ? view.width / (parseFloat(style.width) || view.width) : 1;
   const stroke = (parseFloat(style.strokeWidth) || 0) * scale;
-  return { lead: Math.max(0, (left - view.x - stroke / 2) / view.width), tail: Math.max(0, (view.x + view.width - right - stroke / 2) / view.width) };
+  const ink = { lead: Math.max(0, (left - view.x - stroke / 2) / view.width), tail: Math.max(0, (view.x + view.width - right - stroke / 2) / view.width) };
+  if (!fixedLine) known.set(key, ink);
+  return ink;
 }
 
 /** Sets them as `--ink-lead` and `--ink-tail` on the svg; false where there is nothing to read yet. */

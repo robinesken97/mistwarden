@@ -834,7 +834,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
   // Each row's place on the tab, for the ones under the screen to come after the first (Later). Not in one column, where a jump
   // to a block further down needs the heights above it.
   const places = props.column ? [] : [...groups.held, ...groups.attuned, ...carried];
-  const renderRow = (group: GroupId, index: number) => <Later key={`${group}:${index}`} index={Math.max(0, places.indexOf(index))}>{drawRow(group, index)}</Later>;
+  const renderRow = (group: GroupId, index: number) => <Later key={`${group}:${index}`} index={Math.max(0, places.indexOf(index))}>{() => drawRow(group, index)}</Later>;
   const drawRow = (group: GroupId, index: number) => {
     const row = inventory[index];
     const link = linked[index] ?? null;

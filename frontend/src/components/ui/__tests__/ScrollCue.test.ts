@@ -57,7 +57,21 @@ describe('useScrollMore', () => {
     act(() => { hook.result.current.ref(panel as HTMLDivElement); });
     expect(hook.result.current.more).toBe('end');
     height = 300;
-    await act(async () => { short.hidden = true; });
+    await act(async () => { short.hidden = true; await new Promise(requestAnimationFrame); });
     expect(hook.result.current.more).toBe('none');
+  });
+
+  it('measures once for all that changes before the next frame', async () => {
+    const list = document.createElement('div');
+    let read = 0;
+    Object.defineProperties(list, { scrollTop: { get: () => { read += 1; return 0; } }, clientHeight: { value: 300 }, scrollHeight: { value: 600 } });
+    const hook = renderHook(() => useScrollMore<HTMLDivElement>(undefined, 'y'));
+    act(() => { hook.result.current.ref(list as HTMLDivElement); });
+    read = 0;
+    await act(async () => {
+      for (let n = 0; n < 3; n++) { list.append(document.createElement('p')); await Promise.resolve(); }
+      await new Promise(requestAnimationFrame);
+    });
+    expect(read).toBe(1);
   });
 });
