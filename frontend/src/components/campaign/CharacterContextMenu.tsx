@@ -166,7 +166,7 @@ export default function CharacterContextMenu({
                     item.run();
                     if (!item.keepsOpen) onClose();
                   }}
-                  className={cn('flex h-8 flex-none items-center gap-3 rounded-lg px-3 text-left text-base hover:bg-fill disabled:cursor-default disabled:text-ink-muted disabled:hover:bg-transparent pointer-coarse:h-11', item.tone === 'danger' ? 'text-danger-ink' : 'text-ink')}
+                  className={cn('flex min-h-8 flex-none items-center gap-3 rounded-lg px-3 py-1 text-left text-base hover:bg-fill disabled:cursor-default disabled:text-ink-muted disabled:hover:bg-transparent pointer-coarse:min-h-11', item.tone === 'danger' ? 'text-danger-ink' : 'text-ink')}
                 >
                   {Icon && <Icon className={cn('size-4.5 shrink-0', item.tone !== 'danger' && 'text-ink-muted')} />}
                   <span>{item.busy?.active ? item.busy.label : item.label}</span>

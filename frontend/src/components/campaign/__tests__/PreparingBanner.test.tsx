@@ -12,7 +12,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, waitFor, within, cleanup } from '@testing-library/react';
 import { SHORT_SCREEN_QUERY, SIDEWAYS_QUERY } from '@/constants/layout';
-import { CampaignRole, type CampaignMap, type Token } from '@/types';
+import { useGameStore } from '@/stores/gameStore';
+import { CampaignRole, TokenType, type CampaignMap, type Token } from '@/types';
 
 const h = vi.hoisted(() => ({
   preparing: true,
@@ -177,6 +178,17 @@ const onSheetEntry = () => (window.history.state as Record<string, unknown> | nu
 
 describe('on a scene of the way', () => {
   beforeEach(() => { h.preparing = false; h.from = 'valley'; });
+  afterEach(() => { act(() => { useGameStore.getState().setTokens([]); }); });
+
+  it('says how the hidden creatures are shown, until none is hidden', () => {
+    const wolf = (id: string, visible: boolean) => ({ ...token(id, 'Wolf'), type: TokenType.NPC, visible, position: { x: 1, y: 1 } }) as unknown as Token;
+    useGameStore.getState().setTokens([wolf('w1', false), wolf('w2', false)]);
+    render(<PreparingBanner />);
+    const banner = screen.getByRole('region', { name: 'On the way' });
+    expect(banner).toHaveTextContent('2 creatures are hidden. Select them on the map, then press Reveal to Players.');
+    act(() => { useGameStore.getState().setTokens([wolf('w1', true), wolf('w2', true)]); });
+    expect(banner).not.toHaveTextContent('hidden');
+  });
 
   it('takes the table back to the travel map in one press, nobody carried along', async () => {
     render(<PreparingBanner />);

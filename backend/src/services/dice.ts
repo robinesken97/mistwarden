@@ -81,7 +81,7 @@ import { bestEffort, campaignSockets, emitCharacterUpdated } from '../websocket/
 // A cycle (combatCosts.ts reads this file through turnEconomy.ts), used at call time only.
 import { endHelped, endOnce } from './combatCosts';
 import type { AuthenticatedSocket } from '../websocket/auth';
-import { DiceRollSchema } from '../validators/dice';
+import { DiceRollSchema, type DiceRollInput } from '../validators/dice';
 import { readTokens } from '../utils/prisma-json';
 import { filterTokensByRole, getSpiritVisibility, PLAIN_PLAYER } from '../utils/spirit-layer';
 import { characterRollPublicName, tokenPublicName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
@@ -97,6 +97,9 @@ import { seenBy } from './effects';
 import { asHidden, fogCoverOf, FOG_SELECT } from './fogCover';
 import { fightMoment, storedFight } from './rollFight';
 import { campaignGmId } from './mapDrawings';
+import { getState } from '../websocket/initiativeState';
+import { aheadDiceOf, aheadRule, claimAhead, takeAheadDie, type AheadDie } from '../utils/aheadDice';
+import type { RollAhead } from '../utils/rules/effects/model';
 import { FORETOLD_D20, firstDieIs, foretoldRefusal, removeForetold } from '../utils/foretold';
 import { dieActionOf, featuresOf, spendRefusal, takeDieCost, takeExtraD20Use, takeGrantedDie } from '../utils/featureSpend';
 import { MISS_HITS, NO_DISADVANTAGE, dieAmount } from '../utils/rules/effects/dice';
@@ -108,7 +111,7 @@ import { leastDamageDie } from '../utils/rules/effects/res';
 import { attackerModifiers } from './hitFollowUps';
 import { afterUse } from './moments';
 import { keptD20 } from '../utils/rules/combatResolve';
-import { dieRollsNone, extraD20Expression, rerollLogText, rerollReason, grantedDieText, readGrantedDice, rerollsFor, sameGrantedDie, withGrantedDie, type DieDo } from '../utils/rules/fifthEdition';
+import { dieRollsNone, extraD20Expression, rerollLogText, rerollReason, grantedDieText, readGrantedDice, rerollsFor, sameGrantedDie, withGrantedDie, type DieDo, type RerollRollKind } from '../utils/rules/fifthEdition';
 import { playsSheet, sheetPlayers } from '../utils/standIns';
 
 export interface DiceRoller {
@@ -380,6 +383,25 @@ async function withoutDisadvantage(roller: DiceRoller, kind: string | null, roll
   return row && dice && !row.settled ? row.result - dice.kept + dice.first : null;
 }
 
+export const TURN_HAD_ITS_DICE = 'No more of these dice this turn';
+const fightTurn = (campaignId: string): string | undefined => (getState(campaignId).active ? getState(campaignId).turnId : undefined);
+
+/** The die rolled ahead that a roll names, and what it does to it; refused for one that is not there, is not this roller's to spend, or is for other rolls. */
+async function aheadFor(roller: DiceRoller, { characterId, id }: { characterId: string; id: string }, { kind, expression, foretold, grantedDie, extraD20, dieAction }: DiceRollInput): Promise<{ ok: true; die: AheadDie; rule: RollAhead } | Extract<DiceOutcome, { ok: false }>> {
+  const no = (error: string) => ({ ok: false as const, status: 400 as const, error });
+  const refused = await spendRefusal(roller, characterId, 'dice rolled ahead');
+  if (refused) return refused;
+  if (foretold || grantedDie || extraD20 || dieAction) return no('One die at a time goes with a roll');
+  const sheet = (await prisma.character.findUnique({ where: { id: characterId }, select: { data: true } }))?.data;
+  const die = aheadDiceOf(sheet).find((d) => d.id === id);
+  if (!die) return no('That die is used already');
+  const rule = aheadRule(sheet, die);
+  if (!rule) return no(`${die.feature} is no longer on the sheet`);
+  if (rule.on && !rule.on.includes(kind as RerollRollKind)) return no(`The dice of ${die.feature} are not for this roll`);
+  if (rule.does === 'replace' && !FORETOLD_D20.test(expression.trim())) return no('A d20 rolled ahead stands for the d20 of a plain d20 test, not one with advantage or disadvantage');
+  return { ok: true, die, rule };
+}
+
 /**
  * Roll `data` (a DiceRollSchema payload) for `roller`, who the caller has
  * checked may roll (canRollDice). `rollerSocket` is the
@@ -411,6 +433,8 @@ export async function rollForMember(
     return { ok: false, status: 400, error: parsed.error.issues[0]?.message ?? 'Dice expression required' };
   }
   const { tokenId, mapId, sheetId, foretold, grantedDie, extraD20, dieAction } = parsed.data;
+  const ahead = parsed.data.ahead ? await aheadFor(roller, parsed.data.ahead, parsed.data) : null;
+  if (ahead && !ahead.ok) return ahead;
   const moment = fightMoment(roller.campaignId);
   const kind = parsed.data.kind ?? null;
 
@@ -422,6 +446,8 @@ export async function rollForMember(
     if (!extra) return { ok: false, status: 400, error: 'An extra d20 is rolled for a d20 test, with the d20 first' };
     expression = extra;
   }
+  // A die rolled ahead counts as what it shows; one that stands for the d20 is given below.
+  if (ahead && ahead.rule.does !== 'replace') expression = `${expression.trim()}${ahead.rule.does === 'add' ? '+' : '-'}${ahead.die.value}`;
   // The number that goes with a granted die is read off the sheet that holds it, never taken from the client.
   const heldDie = grantedDie && readGrantedDice((await prisma.character.findUnique({ where: { id: grantedDie.characterId }, select: { data: true } }))?.data)[grantedDie.index];
   const plus = heldDie && sameGrantedDie(heldDie, grantedDie) ? heldDie.plus : undefined;
@@ -489,7 +515,7 @@ export async function rollForMember(
   const token = (await rolledToken(roller, tokenId, mapId))?.token;
   // Every character the roll carries, whichever field names it: one not every member reads keeps its name. A client may send
   // none of them, only a name.
-  const carried = [token?.characterId, sheetId, parsed.data.characterId, foretold?.characterId, dieAction?.characterId, extraD20?.characterId, grantedDie?.characterId].filter((id): id is string => !!id);
+  const carried = [token?.characterId, sheetId, parsed.data.characterId, foretold?.characterId, parsed.data.ahead?.characterId, dieAction?.characterId, extraD20?.characterId, grantedDie?.characterId].filter((id): id is string => !!id);
   let rows = carried.length ? await prisma.character.findMany({ where: { id: { in: carried }, campaignId: roller.campaignId }, select: SHEET_ROW }) : [];
   rows.sort((a, b) => carried.indexOf(a.id) - carried.indexOf(b.id));
   // A sheet the roller may not read whole (any more: it was handed back while open), or that is not there, is one answer: the
@@ -519,6 +545,7 @@ export async function rollForMember(
   // `whole` names the feature; who may not read the sheet it is on is told the dice alone.
   const spentText = (whole: boolean) => [
     ...(foretold ? [`Foretold ${foretold.value}`] : []),
+    ...(ahead ? [`${ahead.rule.does === 'replace' ? 'Rolled ahead ' : ahead.rule.does === 'add' ? '+' : '-'}${ahead.die.value}${whole ? ` ${ahead.die.feature}` : ''}`] : []),
     ...(extraD20 ? [`Extra d20${whole ? `: ${extraD20.featureName}` : ''}`] : []),
     ...(grantedDie ? [`+${dieWords}${whole ? ` ${grantedDie.featureName} from ${grantedDie.from}` : ''}`] : []),
     ...(action ? [action.do === 'hit' || action.do === 'straight' ? `${action.do === 'hit' ? MISS_HITS : NO_DISADVANTAGE}${whole ? `: ${action.name}` : ''}` : action.do === 'set20' ? `The d20 counts as 20${whole ? `: ${action.name}` : ''}` : action.do === 'reroll' ? `Rerolled${whole ? `: ${action.name}` : ''}, the new roll counts` : `${action.do === 'add' ? '+' : '-'}${dieAmount(action)}${whole ? ` ${action.name}` : ''}`] : []),
@@ -581,7 +608,7 @@ export async function rollForMember(
   if (rerollRefusal && rerollRefusal.status !== 404) return rerollRefusal;
   // The character's reroll rules for this roll; a foretold d20 is the value foretold, never rolled again.
   // A d20 given as the roll's d20 (foretold, or counted as 20) is never rolled again, and a die a dice action rolls alone is no roll the reroll rules are for.
-  const givenD20 = foretold ? foretold.value : action?.do === 'set20' ? 20 : undefined;
+  const givenD20 = foretold ? foretold.value : ahead?.rule.does === 'replace' ? ahead.die.value : action?.do === 'set20' ? 20 : undefined;
   const dieAlone = (action !== undefined && !dieRollsNone(action.do)) || grantedDie?.alone === true;
   // A roll for a token bound to a sheet is that character's, where the roller may use its rules: the server's saves and contests, the roll pickers.
   const tokenSheet = !rerollsBy && !dieAlone && token?.characterId && !(await ruleRefusal(token.characterId)) ? token.characterId : null;
@@ -613,14 +640,14 @@ export async function rollForMember(
   // The same words for who may not read the sheet whole: without its name, and without its features'.
   const { characterName: _named, ...sheetWords } = withoutNames({ characterName: null, purpose: purposeFor(false), label }, [sheet?.name, characterName], storedName ?? undefined);
 
-  const breakdown = withDamageParts(rollResult, grantedDie || extraD20 || dieAction ? undefined : parsed.data.damageParts);
+  const breakdown = withDamageParts(rollResult, grantedDie || extraD20 || dieAction || ahead ? undefined : parsed.data.damageParts);
 
   const facts: StoredRollFacts = {};
   // Judged by what was rolled: a granted die or an extra d20 keeps the bonus, a dice action rolls none.
   const terms = soundRollTerms(parsed.data.terms, expression);
   if (terms) facts.terms = terms;
   // The character the roll is made for, where its roller may spend for it (checked above).
-  const madeFor = (rerollRefusal ? null : rerollsBy) ?? foretold?.characterId ?? dieAction?.characterId ?? extraD20?.characterId ?? grantedDie?.characterId ?? tokenSheet;
+  const madeFor = (rerollRefusal ? null : rerollsBy) ?? foretold?.characterId ?? parsed.data.ahead?.characterId ?? dieAction?.characterId ?? extraD20?.characterId ?? grantedDie?.characterId ?? tokenSheet;
   // A combat event says itself whether its attack is a critical hit (services/combatEvents.ts).
   if (kind === 'attack' && !combat) {
     const critMin = madeFor ? await critMinOf(madeFor, parsed.data.purpose) : 20;
@@ -670,6 +697,7 @@ export async function rollForMember(
   type Spend = (tx: Prisma.TransactionClient) => Promise<{ ok: true; character: Character } | { ok: false; status: 400 | 404; error: string }>;
   const spends: Spend[] = [
     ...(foretold ? [(tx: Prisma.TransactionClient) => removeForetold(tx, foretold.characterId, foretold.value)] : []),
+    ...(ahead ? [(tx: Prisma.TransactionClient) => takeAheadDie(tx, parsed.data.ahead!.characterId, ahead.die.id)] : []),
     ...(grantedDie ? [(tx: Prisma.TransactionClient) => takeGrantedDie(tx, grantedDie.characterId, grantedDie.index, grantedDie, kind)] : []),
     ...(dieAction && action ? [(tx: Prisma.TransactionClient) => takeDieCost(tx, dieAction.characterId, dieAction.featureIndex, dieAction.featureName, { do: action.do, sides: action.sides, flat: action.flat }, dieAction.picks)] : []),
     ...(extraD20 ? [(tx: Prisma.TransactionClient) => takeExtraD20Use(tx, extraD20.characterId, extraD20.featureIndex, extraD20.featureName, kind)] : []),
@@ -680,6 +708,8 @@ export async function rollForMember(
   if (spends.length) {
     // A refusal after an earlier spend undoes it: thrown, so the transaction rolls back.
     let all: { changed: Character[]; row: Awaited<ReturnType<typeof store>> };
+    const back = ahead ? claimAhead(roller.campaignId, fightTurn(roller.campaignId), parsed.data.ahead!.characterId, ahead.die.feature, ahead.rule.perTurn) : () => undefined;
+    if (!back) return { ok: false, status: 400, error: TURN_HAD_ITS_DICE };
     try {
       all = await prisma.$transaction(async (tx) => {
         const changed: Character[] = [];
@@ -691,6 +721,7 @@ export async function rollForMember(
         return { changed, row: await store(tx) };
       });
     } catch (error) {
+      back();
       if (error instanceof Refused) return error.outcome;
       throw error;
     }

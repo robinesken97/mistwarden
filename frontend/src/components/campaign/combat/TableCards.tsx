@@ -5,7 +5,7 @@
 //   Where the campaign rolls its dice at the table, or the character's switch says real dice, the total alone.
 // - RestOfferCard: the DM's rest, for one character: its sheet's rest window, or not now.
 // - CheckRequestCard: the DM's running request: a line a creature, a die to roll for one, End and Withdraw, then the result.
-// - EventCard: a moment of the DM's own rules: its label and whom it concerns, Ask for the save, Roll on table, Close. One about summoned creatures: what a feature gives them, Apply.
+// - EventCard: a moment of the DM's own rules: its label and whom it concerns, Ask for save, Roll on table, Close. One about summoned creatures: what a feature gives them, Apply.
 // - SavesDueCard: the saves diseases and poisons ask for now, a row each: Roll, Roll all, or the result by hand. BurnCard: a light about to go out or burned out, for its holder and the DM.
 // - LairCard: a lair's turn at initiative count 20: its actions, the one of the round before marked. LegendaryLine: who has legendary actions left.
 // - TurningCard: Turn Undead or Turn the Unholy: the creatures to roll for. TurnedCard: what came of it, for whoever was sent it.
@@ -392,7 +392,7 @@ function ReminderCard({ card, socket, campaignId }: { card: EventPromptCard; soc
               )}
               trailing={(entry.save || entry.tableId) && (
                 <span className="flex flex-wrap gap-2 *:flex-1">
-                  {entry.save && target && <Button variant="soft" icon={ShieldCheck} disabled={busy || askedFor.includes(i)} onClick={() => void askSave(i, entry.save!)}>{askedFor.includes(i) ? 'Asked' : 'Ask for the save'}</Button>}
+                  {entry.save && target && <Button variant="soft" icon={ShieldCheck} disabled={busy || askedFor.includes(i)} onClick={() => void askSave(i, entry.save!)}>{askedFor.includes(i) ? 'Asked' : 'Ask for save'}</Button>}
                   {entry.tableId && <Button variant="soft" icon={Dices} disabled={rolling || atOnce.includes(i)} onClick={() => void rollTable(i, entry.tableId!)}>Roll on table</Button>}
                   {target && rolled[i] && !rolled[i].applied && doesWords(rolled[i]).length > 0 && <Button variant="soft-accent" icon={Zap} disabled={rolling} onClick={() => void applyRolled(i, rolled[i])}>Apply</Button>}
                 </span>

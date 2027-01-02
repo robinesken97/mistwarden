@@ -630,7 +630,7 @@ If you ping repeatedly in quick succession, some will be quietly ignored — tha
 |---|---|
 | **Pen** | Drag to draw freehand. A click makes a dot. |
 | **Line**, **Arrow** | Drag from one end to the other. |
-| **Rectangle**, **Ellipse** | Drag from one corner of the box to the other. |
+| **Box**, **Ellipse** | Drag from one corner to the other. |
 | **Polygon** | Click or tap each corner, then the first corner again, or **Done**, to close it. |
 | **Text** | Click or tap where it goes, type it and press **Enter**. |
 | **Eraser** | Click or tap one of your own drawings to erase it. |
@@ -690,7 +690,7 @@ If your DM marked your character **surprised** when the fight started, you can't
 
 **Containers.** If your campaign counts what containers hold, an item's opened row has **Kept in**. Choose the backpack, sack or chest it is in, and the container says when it holds more than it can.
 
-**Cards.** When the DM asks your character for a check or a saving throw, a card comes up: press **Roll** (for a saving throw against a spell or a trap, **Roll save**, or **Let it fail**). At a table with real dice you can type the d20 instead, and with **Roll real dice** switched on in your sheet's **...** menu, **Roll** asks what your die shows. The card names the DC only if the DM shows it. When something lets you react, the card lists what you can do: pick one, choose the slot for a spell, and press **Use** (**Attack** for an opportunity attack), or **Skip**.
+**Cards.** When the DM asks your character for a check or a saving throw, a card comes up: press **Roll** (for a saving throw against a spell or a trap, **Roll save**, or **Let it fail**). With real dice, type your whole total, the die plus your bonus, beside your character's name and press **Use total**. The row shows the bonus. With **Roll real dice** switched on in your sheet's **...** menu, or at a table that rolls its own dice, there is only the box for the total. The card names the DC only if the DM shows it. When something lets you react, the card lists what you can do: pick one, choose the slot for a spell, and press **Use** (**Attack** for an opportunity attack), or **Skip**.
 
 *Screenshot pending — Your name highlighted in the initiative order.*
 

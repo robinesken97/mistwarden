@@ -68,6 +68,9 @@ import type { TypedRoll } from '../validators/typedRoll';
 import { typedExpression, typedWords } from './typedRolls';
 import { spendRefusal } from '../utils/featureSpend';
 import { keptD20 } from '../utils/rules/combatResolve';
+import { endAheadDice } from './aheadRest';
+import { restWards } from './pointWards';
+import { forgetTakenRests } from './restOffers';
 import { clearEffectConditions, ENDED_ROW_SELECT, type EndedRow } from './effectConditions';
 import { formulaValue } from '../utils/rules/effects/formula';
 import { tempHpStays, tempHpValue } from '../utils/rules/effects/tempHp';
@@ -1114,6 +1117,8 @@ export async function passTime(io: Server, campaignId: string, input: TimePass, 
   const minutes = part ? part.minutes : rest
     ? restMinutes(tableRulesOf((await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } }))?.rules).restVariant, rest)
     : (input as { minutes: number }).minutes;
+  // A rest a sheet took before these minutes is no longer the one the DM passes next (services/restOffers.ts).
+  if (!rest) forgetTakenRests(campaignId);
   const withConditions: EndedRow[] = [];
   let breathless: ActiveEffect[] = [];
   let over: ActiveEffect[] = [];
@@ -1137,9 +1142,11 @@ export async function passTime(io: Server, campaignId: string, input: TimePass, 
     breathless = await tx.activeEffect.findMany({ where: { ...inForce(campaignId), remainingRounds: { lte: 0 }, effect: { path: ['suffocating'], equals: true } } });
     let count = await endRows(tx, { ...inForce(campaignId), remainingRounds: { lte: 0 } }, withConditions);
     if (byRest.length) count += await endRows(tx, { ...inForce(campaignId), OR: byRest }, withConditions);
+    if (rest) await restWards(tx, campaignId, rest);
     return count;
   });
   ended += await passLasting(io, campaignId, { minutes, rest, byHand });
+  if (rest === 'long') await endAheadDice(campaignId, byHand);
   await sendEffectsState(io, campaignId);
   // No end hook: what it would put on (Haste's lethargy, until after the next turn) is over by the time passed.
   await clearEffectConditions(withConditions, { endHooks: false, spellOver: rest === 'long' });

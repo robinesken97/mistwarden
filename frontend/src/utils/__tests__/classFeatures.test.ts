@@ -215,6 +215,14 @@ describe('a rest and half a flurry', () => {
     const monk = sheet('Monk', 5, { hp: { current: 10, maximum: 40, temporary: 0 }, riderUses: marks });
     expect(takeRest(monk, kind).sheet.riderUses).toEqual([marks[1]]);
   });
+
+  it('a long rest ends the dice rolled ahead, a short one does not', () => {
+    const aheadDice = [{ id: 'a', sides: 6, value: 3, feature: 'Test Omen' }];
+    const holder = sheet('Wizard', 5, { hp: { current: 10, maximum: 40, temporary: 0 }, aheadDice });
+    expect(takeRest(holder, 'short').sheet.aheadDice).toEqual(aheadDice);
+    expect(takeRest(holder, 'long')).toMatchObject({ changes: expect.arrayContaining(['Dice rolled ahead are over: 1']) });
+    expect(takeRest(holder, 'long').sheet.aheadDice).toBeUndefined();
+  });
 });
 
 it('what a rider needs of the hit: yes, no, or not known to this viewer', () => {

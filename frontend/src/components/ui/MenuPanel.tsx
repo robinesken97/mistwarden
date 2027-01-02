@@ -141,8 +141,8 @@ const APART = 'border-y-2 border-transparent bg-clip-padding';
 const UNDER_HEADS = 'pointer-coarse:border-y-6 pointer-coarse:border-transparent pointer-coarse:bg-clip-padding pointer-coarse:py-0 pointer-coarse:rounded-[8px_/_14px]';
 const AFTER_ROW = 'mt-[calc(var(--grp-line)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mt-[calc(var(--grp-line)_-_(2.75rem_-_1cap)_/_2)]';
 
-/** A row right under the search field (no group head between, the source filter's All sources): as far from the field as its words are from the line below (Robin 15.12.). */
-const UNDER_SEARCH = AFTER_ROW;
+/** A row right under the search field with more rows after it (the scene menu): its highlight 8 px from the field. With a line after it (the source filter's All sources) its words stand as far from the field as from that line (AFTER_ROW). */
+const UNDER_SEARCH = 'mt-2';
 /** The break over a `head` or an `action` row: the hairline 16 px of ink under the words above and 16 px over its own (its own air counts), so 12 from a 20 px symbol beside them. */
 const ROW_BREAK = 'col-span-full border-t border-(--row-rule) mb-[calc(var(--grp-line)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mb-[calc(var(--grp-line)_-_(2.75rem_-_1cap)_/_2)]';
 
@@ -295,6 +295,9 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
   const tight = look?.tight === true;
   const grouped = compact && items.some((it) => it.group !== undefined);
   const firstShown = items.findIndex(shown);
+  /** What follows the first row stands under a line: a group's head, a head row, an action or a ruled row. */
+  const second = items.find((it, i) => i > firstShown && shown(it, i));
+  const lineAfterFirst = !!second && (!!second.head || !!second.action || !!second.rule || (second.group !== undefined && second.group !== items[firstShown]?.group));
   let lastGroup: string | undefined;
   const panel = (
       <div
@@ -335,6 +338,8 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
           const heading = it.group !== undefined && it.group !== lastGroup ? it.group : undefined;
           lastGroup = it.group;
           const lone = dots && !it.hint && !it.icon;
+          // A plain name with no tag of its own runs on through the tags' column before it wraps.
+          const untagged = hints && !it.hint && !it.value && !it.icon && !it.line;
           return (
             <Fragment key={i}>
               {heading !== undefined && (look?.captions ? (
@@ -372,7 +377,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                   grouped && UNDER_HEADS,
                   // A lone word by a dot: word, dot and check stand on the baseline, each as tall as what it is centred on (x-height, x-height, capitals).
                   lone ? 'items-end' : 'items-center',
-                  search && heading === undefined && !it.head && i === firstShown && UNDER_SEARCH,
+                  search && heading === undefined && !it.head && i === firstShown && (lineAfterFirst ? AFTER_ROW : UNDER_SEARCH),
                   // Several chosen: only the active row is filled, so it stays visible among chosen ones and two fills never meet.
                   (i === active || (it.selected && !label['aria-multiselectable'])) && 'bg-ink/[.08]',
                   it.head && 'font-semibold text-ink-secondary',
@@ -396,14 +401,14 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                   </span>
                 ) : (
                   // Beside a tag the words are one of two text parts: the cap band, as the tag's (x-height only for a lone word by a dot).
-                  <span className={cn('min-w-0 [overflow-wrap:anywhere] [text-wrap:balance]', lone ? EX : CAP)}>{it.label}</span>
+                  <span className={cn('min-w-0 [overflow-wrap:anywhere] [text-wrap:balance]', lone ? EX : CAP, untagged && 'col-span-2')}>{it.label}</span>
                 )}
                 {/*
                   The tag in the words' size, muted: two text parts share baseline and cap top (Robin 14.12.; a 13 px tag sat 2.5 px low at
                   the top). At the top of the row's track, which is the words' box (content-center, the check no taller than a capital), so it
                   stays on the first line of a title that wraps.
                 */}
-                {hints && it.value ? <span aria-hidden="true" className={cn('flex items-center whitespace-nowrap text-ink-muted [font-variant-numeric:lining-nums_tabular-nums]', tight ? 'justify-end' : 'justify-center')}>{it.value}</span> : hints && (
+                {hints && it.value ? <span aria-hidden="true" className={cn('flex items-center whitespace-nowrap text-ink-muted [font-variant-numeric:lining-nums_tabular-nums]', tight ? 'justify-end' : 'justify-center')}>{it.value}</span> : hints && !untagged && (
                   // Tight: the hint is smaller than the words, so the two share the middle of their capitals.
                   <span className={cn('justify-self-end whitespace-nowrap', tight ? 'text-sm' : !it.icon && 'self-start', CAP)}>
                     {it.hint && <span aria-hidden="true" className="text-ink-muted [font-variant-numeric:lining-nums]">{it.hint}</span>}

@@ -43,6 +43,7 @@ import { cellAt, cellCentre, cellOnMap, isHexGrid } from '../utils/tokenCentre';
 import { gridFeet, straightPath } from '../utils/movementCost';
 import { canControlToken, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from './permissions';
 import { frameOf, ramDamage, syncZones } from './areaZones';
+import { placedMove } from './placedAuras';
 import { changesSight, resendAreas } from './mapAreas';
 import { asSentence, bodyWalls, memberSees, segmentCrosses } from './forcedMove';
 import { campaignSettings, changeEconomy, incapacitatedRefusal, modeOf, spendsSlot, surpriseRefusal, type EconomyActor } from './turnEconomy';
@@ -93,9 +94,13 @@ const turnNow = (campaignId: string): string => {
 };
 
 /** The spell an area moves as, or null: its library spell's name, else its label. */
-async function movingSpell(area: Pick<MapArea, 'spellId' | 'label'>): Promise<MovingArea | null> {
+async function movingSpell(area: Pick<MapArea, 'id' | 'spellId' | 'label' | 'casterCharacterId'>): Promise<MovingArea | null> {
   const named = area.spellId ? (await prisma.spellTemplate.findUnique({ where: { id: area.spellId }, select: { name: true } }))?.name : null;
-  return MOVING_AREAS[(named ?? area.label ?? '').trim().toLowerCase()] ?? null;
+  const own = MOVING_AREAS[(named ?? area.label ?? '').trim().toLowerCase()];
+  if (own) return own;
+  // One a feature placed moves as the feature says (services/placedAuras.ts), over creatures.
+  const placed = await placedMove(area);
+  return placed ? { ...placed, rams: false } : null;
 }
 
 /**
@@ -131,6 +136,9 @@ export function walkArea(
   return { to: at, movedFt: gridFeet(from, at, frame.feetPerSquare, frame.diagonalRule), rammed, stoppedBy, blocker };
 }
 
+/** Whose it is to move: who concentrates on it, else, of no spell, who placed it by a feature. */
+const casterOf = (area: Pick<MapArea, 'concentrationOf' | 'casterCharacterId' | 'spellId'>): string | null => area.concentrationOf ?? (area.spellId ? null : area.casterCharacterId);
+
 /**
  * The combatant whose turn moving it spends: its concentration's character's or creature's token in the fight, else a token in the
  * fight its author controls (the one whose turn it is, where there are several); undefined where neither is in it.
@@ -140,7 +148,8 @@ function casterToken(area: MapArea, tokens: readonly Token[], campaignId: string
   const fighting = new Set(fight.combatants.map((c) => c.tokenId));
   const inFight = tokens.filter((t) => fighting.has(t.id) && t.type !== 'object');
   const pick = (list: Token[]) => list.find((t) => t.id === fight.currentTokenId) ?? list[0];
-  const concentrating = area.concentrationOf ? inFight.filter((t) => (t.characterId ?? t.id) === area.concentrationOf) : [];
+  const casterId = casterOf(area);
+  const concentrating = casterId ? inFight.filter((t) => (t.characterId ?? t.id) === casterId) : [];
   if (concentrating.length > 0) return pick(concentrating);
   const authored = area.authorId ? inFight.filter((t) => canControlToken('PLAYER', t, area.authorId!)) : [];
   return authored.length > 0 ? pick(authored) : undefined;
@@ -162,7 +171,8 @@ export async function moveArea(io: Server, actor: EconomyActor, data: AreaMoveRe
   if (!spell) return refuse(`Only ${Object.keys(MOVING_AREAS).map((n) => n.replace(/\b\w/g, (c) => c.toUpperCase())).join(' and ')} can be moved by their caster`);
   const tokens = readTokens(map.tokens);
   if (!gm) {
-    const caster = area.concentrationOf ? await prisma.character.findFirst({ where: { id: area.concentrationOf, campaignId: actor.campaignId }, select: { id: true, userId: true } }) : null;
+    const casterId = casterOf(area);
+    const caster = casterId ? await prisma.character.findFirst({ where: { id: casterId, campaignId: actor.campaignId }, select: { id: true, userId: true } }) : null;
     if (caster ? !playsSheet(actor.userId, caster) : area.authorId !== actor.userId) return refuse('Only its caster or the DM can move this area');
   }
   if (stoppedThisTurn.get(area.id) === turnNow(actor.campaignId)) return refuse(gm ? 'It rammed a creature: it stops moving this turn' : 'It was stopped: it moves no further this turn');

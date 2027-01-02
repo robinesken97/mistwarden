@@ -494,7 +494,7 @@ If the picture cannot be made, the window says so and nothing is created: "This 
 | **Brush** | `B` | Drag to paint in the colour, or click or tap for a dot. With a mouse or a pen, a circle as wide as the brush shows where it would paint, half filled with the colour or the texture; on a touch screen it shows under your finger as you paint. |
 | **Eraser** | `E` | Drag to erase back to the map's own colour: the one it was made in (for a map drawn before 1.6.0 kept it, the colour of the picture's top-left corner). It has no colour of its own, so the colours are hidden while it is chosen; the **Width** sets how wide it erases, and its circle under the pointer, in the map's own colour, is dashed. |
 | **Line** | `L` | Drag from one end to the other. Switch on **15 degree steps**, or hold `Shift` as you drag, to keep it to 15 degree steps. |
-| **Rectangle**, **Ellipse** | `R`, `O` | Drag from one corner to the other. Choose **Outline** (in the colour), **Filled** (with the colour) or **Both** (outlined in the colour, filled with the second colour). |
+| **Box**, **Ellipse** | `R`, `O` | Drag from one corner to the other. Choose **Outline** (in the colour), **Filled** (with the colour) or **Both** (outlined in the colour, filled with the second colour). |
 | **Polygon** | `G` | Click or tap each corner. Click the first corner again, press `Enter` or put Mapmaker away with **Done**, to close it. `Backspace` takes the last corner back and `Esc` or choosing another tool drops it. A polygon needs three corners: one with fewer is dropped by `Enter`, and kept by **Done** to go on with when you open Mapmaker again on that map. It is outlined, filled or both, as a rectangle is, and **Snap to grid** puts its corners on the grid. |
 | **Curve** | `C` | Drag from one end to the other, then drag again anywhere to bend it towards the pointer: it is painted when that second drag ends. `Enter` or **Done** paints it straight, `Esc` or choosing another tool drops it. |
 | **Room** | `M` | Drag from one corner of the grid to another: a floor in the second colour, outlined in the colour at the **Width**, with its corners always on the grid's corners. Its four walls are added to the map when you save, as if drawn with the wall tool, so sight and fog follow them: until then they are on your screen only, **Undo** takes them back with the floor, and your draft keeps them. Once saved they are the map's walls: **Undo** after **Save** takes back the floor alone, and the walls are removed with the wall tool. A side two rooms share, or a wall the map already has, is added once. |
@@ -505,7 +505,7 @@ If the picture cannot be made, the window says so and nothing is created: "This 
 
 **Snap to grid**, for a line, a rectangle, an ellipse, a polygon and a curve, puts their ends and corners on the grid's corners and the middles of its squares, as Draw's does.
 
-**Texture**, for the **Brush**, a **Rectangle**, **Ellipse** or **Polygon**'s fill, a **Room**'s floor and **Fill**: **Stone**, **Bricks**, **Cobbles**, **Tiles**, **Wood**, **Grass**, **Sand** or **Water**, drawn in lighter and darker shades of the colour it paints, so grey stone, red brick or blue water are a colour away. Each texture is one square of the grid across and lines up with it, so neighbouring areas join. **None** paints the plain colour. A stroke, a rectangle, an ellipse or a room shows its texture while you drag it, lined up as it will be painted; a polygon shows only its outline until you close it. A shape's outline, a line, a curve, a stamp and the eraser are never textured.
+**Texture**, for the **Brush**, a **Box**, **Ellipse** or **Polygon**'s fill, a **Room**'s floor and **Fill**: **Stone**, **Bricks**, **Cobbles**, **Tiles**, **Wood**, **Grass**, **Sand** or **Water**, drawn in lighter and darker shades of the colour it paints, so grey stone, red brick or blue water are a colour away. Each texture is one square of the grid across and lines up with it, so neighbouring areas join. **None** paints the plain colour. A stroke, a rectangle, an ellipse or a room shows its texture while you drag it, lined up as it will be painted; a polygon shows only its outline until you close it. A shape's outline, a line, a curve, a stamp and the eraser are never textured.
 
 4. **Undo** and **Redo** under the tools, or `Ctrl + Z` and `Ctrl + Y`, take back a stroke, a shape (a polygon or a curve too), a room, a stamp, a fill or a moved selection and put it back.
 5. Click **Done** at the foot of the Mapmaker card or the **×** at its top, press `Esc` or click **Mapmaker** again to put Mapmaker away. A first `Esc` while you drag drops that stroke instead.
@@ -1571,7 +1571,7 @@ Draw is for marking up any map with a picture, and the whole table sees it live;
 |---|---|
 | **Pen** | Drag to draw freehand. A click makes a dot. |
 | **Line**, **Arrow** | Drag from one end to the other. An arrow's head is where you let go, and grows with the width. |
-| **Rectangle**, **Ellipse** | Drag from one corner of the box to the other. |
+| **Box**, **Ellipse** | Drag from one corner to the other. |
 | **Polygon** | Click or tap each corner, then the first corner again, or **Done** in the card, to close it once it has three. **Cancel**, or **Esc**, drops it. |
 | **Text** | Click or tap where the label's top left corner goes, type up to 200 characters and press **Enter**. **Esc** drops it, and a click elsewhere on the map keeps it and starts another. Its letters are four times the width tall. |
 | **Eraser** | Click or tap a drawing to erase it. |
@@ -1874,7 +1874,7 @@ What waits for you comes up as a card over the map. The newest stands open, the 
 - **A move that is too far.** Your own drop past the speed of the creature whose turn it is goes back. **Place anyway** puts it there without counting the feet. A player only reads why.
 - **A check you asked for.** It lists who has rolled and who has not. The die beside a creature rolls for it. **End** closes the request with what was rolled, **Withdraw** takes it back.
 - **A hit that waits for its damage.** A player decides about a smite, or types the dice they threw at the table. **Resolve** rolls the damage in the app instead. **Later** puts the card away until you bring it back.
-- **A reminder of one of your own rules.** **Ask for the save** sends the save to the creature's player. **Roll on table** rolls on the table you chose and shows the result to you alone, and **Apply** puts its damage, healing or effect on the creature. With **Effects on others** on **Auto** the roll does both.
+- **A reminder of one of your own rules.** **Ask for save** sends the save to the creature's player. **Roll on table** rolls on the table you chose and shows the result to you alone, and **Apply** puts its damage, healing or effect on the creature. With **Effects on others** on **Auto** the roll does both.
 - **A lair action.** On initiative count 20 the turn waits for a creature you marked with **Mark as in Lair** (see [What Befalls a Creature](#what-befalls-a-creature)). Pick what the lair does and press **Use**, or **Let pass**, then **Next turn** to go on. The action of the round before is marked. Mistwarden only notes it. Play what it does yourself.
 - **Legendary actions left.** One line after each turn, for the creatures that still have some. A press puts it away.
 - **Turn Undead** and **Turn the Unholy**: every creature near enough is checked. Take the check off one that neither sees nor hears it, then press **Roll saves**. The result says who was turned or destroyed. Players are told of the creatures they see.
@@ -2021,15 +2021,22 @@ If the connection is lost on the way, close the window, reload the page or not: 
 
 ### A Travel Map
 
-A map whose **Grid scale** is set to **Miles** is a travel map. The whole party is one token there, which the app puts in the middle; drag it to where they start. In a 5E campaign you draw their way from it and press **Travel**.
+A map whose **Grid scale** is set to **Miles** is a travel map. The whole party is one token there, which the app puts in the middle. In a 5E campaign:
+
+1. Close the **Travel** card and drag the party to where they start.
+2. Open the card again with **Travel** in the toolbar, and draw from the party along the road. Or tap where the road bends.
+3. Press **Travel** in the card. **Travel time** opens the day first, for the pace, the food and who comes along.
+
+- **Drawn wrong?** A drag from any point of the route draws it anew from there. **Undo** takes back the last stroke.
+- **By hand:** dragging the party costs no time and no food, and the route you had drawn is gone. With a printed map on the table, draw and press **Travel** all the same, and the app keeps the time, the food and the place.
 
 - The party walks until the day's eight hours are over, until something comes, or until the way ends. Time passes with every walk, and the fog opens a mile and a half round their trail. Players see the trail, the party and the fog. The way ahead, the stops and the places you keep hidden are yours alone.
 - **Random encounters:** a random table of this name is rolled for each four hours begun, before they walk. A row that gives creatures always stops them. A row without creatures stops them too, unless it is empty or begins with "No", "None", "Nothing" or "Quiet".
-- **Food and water** count once a calendar day, however often they stop. Hours past eight are a forced march, counted over the whole day. Without a calendar, a day ends only with **Rest, go on**.
-- **Rest, go on** lets the night pass. The party sets out at eight the next morning, and each player gets the card for a long rest.
+- **Food and water** count once a calendar day, however often they stop. Hours past eight are a forced march, counted over the whole day. Without a calendar, a day ends only with the long rest.
+- **At the day's end.** The card offers two ways. **Long rest, then on in the morning** lets the night pass. The party sets out at eight the next morning, and each player gets the card for a long rest. **March on, forced march** opens the day again, and each hour past eight asks for a Constitution save.
 - **Who travels:** the players' characters. An NPC sheet of yours comes along once you pick it under **Travelers**. In a scene it is hidden until you show it, unless the players saw its token elsewhere.
 - **Fight** puts the characters into the scene you choose and the creatures there hidden. Only you see it until you bring everyone. When the table comes back from that scene to the travel map, the encounter counts as fought.
-- **Places** are object tokens. A hidden one keeps the ground round it under the fog, one to three squares as you set it, because its name may be printed on the picture. Players can see that the fog stays there. Showing, moving or deleting the place opens that ground as far as the party has seen it.
+- **Places** are object tokens. A hidden one keeps the ground round it under the fog, one to three squares as you set it, because its name may be printed on the picture. The ground seen along the trail narrows gently towards it, without a sharp edge, but attentive players may notice the dark spot. Showing, moving or deleting the place opens that ground as far as the party has seen it.
 - **Take back the last walk** puts back the party, the trail, the fog, the date, the sheets and the effects that ran out. It works as long as nothing else has happened since. If someone changed a sheet or an effect while the party walked, you are told that this walk cannot be taken back. Lines in the log stay.
 - **Back to feet:** set **Grid scale** to feet again and the party's token and its trail go. Other tokens and their lights are as they were.
 

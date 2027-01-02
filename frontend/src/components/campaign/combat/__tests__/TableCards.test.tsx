@@ -411,7 +411,7 @@ describe('a moment of the DM\'s own rules', () => {
     store().eventArrived(card);
     show(true);
     expect(screen.getByRole('region', { name: 'Reminder for Brann' })).toHaveTextContent('Brann: Lingering injury');
-    await press('Ask for the save');
+    await press('Ask for save');
     expect(socket.requestCheck).toHaveBeenCalledExactlyOnceWith({ targets: [{ characterId: 'brann' }], check: { kind: 'save', ability: 'con' }, dc: 15 });
     expect(screen.getByRole('button', { name: 'Asked' })).toBeDisabled();
     rollCampaignTable.mockResolvedValue({ steps: [{ tableName: 'Injuries', roll: 4, result: 'A limp for 3 days' }], truncated: false });
@@ -452,7 +452,7 @@ describe('a moment of the DM\'s own rules', () => {
   it('gives each of several entries its own, a creature without a sheet by its token, and says a table that was not rolled', async () => {
     store().eventArrived({ ...card, labels: ['Injury', 'Morale'], who: { name: 'Ogre', tokenId: 'ogre', mapId: 'm1' }, entries: [{ label: 'Injury', tableId: 't1' }, { label: 'Morale', save: { ability: 'wis' } }] });
     show(true);
-    await press('Ask for the save');
+    await press('Ask for save');
     expect(socket.requestCheck).toHaveBeenCalledWith({ targets: [{ tokenId: 'ogre' }], check: { kind: 'save', ability: 'wis' } });
     rollCampaignTable.mockRejectedValue(new Error('gone'));
     await press('Roll on table');

@@ -160,7 +160,7 @@ export default function ActionSheet({ open, title, items, onClose, subtitle, lea
                 <>
                   <button type="button" onClick={() => turnTo(null)} className={cn(SHEET_ROW, 'font-medium text-ink-secondary hover:bg-fill')}>
                     <ChevronLeft className="h-5 w-5 shrink-0" aria-hidden="true" />
-                    <span className="min-w-0 flex-1 truncate">Back to {title}</span>
+                    <span className="min-w-0 flex-1 break-words">Back to {title}</span>
                   </button>
                   <BlockHeader as="p" tone="menu" className="sr-only">{submenu.label}</BlockHeader>
                   {submenu.busy?.active ? (

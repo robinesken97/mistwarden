@@ -328,4 +328,39 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(src('TokenManager')).not.toMatch(/<label[^>]*text-xs text-stone-gray font-medium block mb-u4/);
     expect(src('TokenVisionField')).not.toMatch(/text-xs text-stone-gray|text-xs medium|mt-u4|mt-1/);
   });
+
+  it('draws no line of its own over a settings row: BlockRows does', () => {
+    const offenders = Object.entries(SOURCES).filter(([, source]) => /<div[^<]*\bborder-t\b[^<]*>\s*<SettingsRow\b/.test(source)).map(([file]) => file);
+    expect(offenders).toEqual([]);
+  });
+
+  it('lets a select beside a title alone give back its height, not beside a second line', () => {
+    const selector = Object.values(STYLESHEETS).join('\n').match(/^(\.row:not\(\.row-stack, .*) \{ margin-block: -1\.0625rem;/m)![1];
+    const row = (line: string, cls = '') => `<div class="row ${cls}"><span class="row-text"><span class="row-title"></span>${line}</span><span class="row-trail"><button role="combobox"></button><select hidden></select></span></div>`;
+    document.body.innerHTML = row('') + row('<span class="row-line"></span>') + row('', 'row-stack');
+    expect([...document.querySelectorAll('button')].map((b) => b.matches(selector))).toEqual([true, false, false]);
+  });
+
+  it('gives back only the row\'s air on a touch screen, so the row keeps the 44 px of its select', () => {
+    const css = Object.values(STYLESHEETS).join('\n');
+    const selector = css.match(/^(\.row:not\(\.row-stack, .*) \{ margin-block: -1\.0625rem;/m)![1];
+    expect(css).toContain(`@media (pointer: coarse) {\n  ${selector} { margin-block: calc(-1 * var(--row-air)); }`);
+  });
+
+  it('gives the selects at the end of rows one width, with the word in its middle', () => {
+    const style = document.createElement('style');
+    style.textContent = Object.values(STYLESHEETS).join('\n').match(/^\.row > \.row-trail > \[role=combobox\]:nth-last-child.*$/m)![0];
+    document.head.append(style);
+    document.body.innerHTML = '<div class="row"><span class="row-trail"><button role="combobox" id="alone"></button><select hidden></select></span></div>'
+      + '<div class="row"><span class="row-trail"><button role="combobox" id="beside"></button><select hidden></select><input></span></div>';
+    const width = (id: string) => getComputedStyle(document.getElementById(id)!).minWidth;
+    expect(width('alone')).toBe('112px');
+    expect(width('beside')).not.toBe('112px');
+    style.remove();
+  });
+
+  it('keeps 28 px over a group head where the group before it ends with an open fold (jsdom has no nested :has(), so the rule itself is read)', () => {
+    const rule = Object.values(STYLESHEETS).join('\n').match(/^\.row-group:has\(> \[data-unfold\]:not\(\[inert\]\):last-child.*$/m)?.[0] ?? '';
+    expect(rule).toMatch(/\+ \.row-group > \.group-head:first-child \{ --sub-air: var\(--row-air\); \}$/);
+  });
 });

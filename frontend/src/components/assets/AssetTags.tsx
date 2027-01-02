@@ -8,8 +8,8 @@ export default function AssetTags({ tags, max = tags.length, className }: { tags
   return (
     <span className={cn('flex min-w-0 flex-wrap gap-1.5', className)}>
       {shown.map((tag) => (
-        <span key={tag} className="inline-flex h-5 min-w-0 items-center rounded-full bg-fill px-2 text-xs font-semibold text-ink-muted">
-          <span className="-my-1 truncate py-1 [text-box:trim-both_cap_alphabetic]">{tag}</span>
+        <span key={tag} className="inline-flex min-h-5 min-w-0 items-center rounded-[10px] bg-fill px-2 py-1 text-xs font-semibold text-ink-muted">
+          <span className="min-w-0 break-words [text-box:trim-both_cap_alphabetic]">{tag}</span>
         </span>
       ))}
     </span>
