@@ -473,25 +473,28 @@ async function tablesOf(userId: string, onlyAssetId?: string): Promise<Tables> {
   return { memberships, currentMapOf: new Map(campaigns.map((c) => [c.id, c.currentMapId])), maps, seesSpirit };
 }
 
+/** An asset's id where an address holds it, for PostgreSQL. */
+const ASSET_ID_IN_ADDRESS = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
+
 /**
  * The maps of these campaigns whose picture, base layer or spirit layer
  * mentions one of the campaign's own files that is not a map picture, read
  * in the database. The map-picture rule keeps a map picture by its type, so
  * of a campaign's other maps only these change what it keeps
- * (campaignMapPictures reads each address exactly).
+ * (campaignMapPictures reads each address exactly). The ids are taken out of
+ * the addresses and looked up: looking for every file's id in every address
+ * took most of a player's asset list in a campaign of hundreds of maps.
  */
 async function mapsNamingOtherFiles(campaignIds: string[]): Promise<Array<MapPictures & { campaignId: string }>> {
   if (campaignIds.length === 0) return [];
   return prisma.$queryRaw<Array<MapPictures & { campaignId: string }>>`
     SELECT DISTINCT m.id, m."imageUrl", m."baseLayerUrl", m."spiritLayerUrl", m."nightImageUrl", m."campaignId"
     FROM "Map" m
-    JOIN "Asset" a ON a."campaignId" = m."campaignId"
+    CROSS JOIN LATERAL unnest(ARRAY[m."imageUrl", m."baseLayerUrl", m."spiritLayerUrl", m."nightImageUrl"]) AS address
+    CROSS JOIN LATERAL regexp_matches(address, ${ASSET_ID_IN_ADDRESS}, 'g') AS named
+    JOIN "Asset" a ON lower(named[1]) = a.id AND a."campaignId" = m."campaignId"
     WHERE m."campaignId" IN (${Prisma.join(campaignIds)})
       AND a.scope = 'CAMPAIGN' AND a.type <> 'MAP'
-      AND (strpos(m."imageUrl", a.id) > 0
-        OR strpos(coalesce(m."baseLayerUrl", ''), a.id) > 0
-        OR strpos(coalesce(m."spiritLayerUrl", ''), a.id) > 0
-        OR strpos(coalesce(m."nightImageUrl", ''), a.id) > 0)
   `;
 }
 
@@ -928,24 +931,24 @@ export function readableTagsWhere(reader: AssetTagReader | null): Prisma.AssetWh
   return { OR: [{ scope: 'GLOBAL' }, { uploadedById: reader.userId }, { campaignId: { in: [...reader.runs] } }] };
 }
 
-/** The campaign assets named for what the DM has in store: every file name says which creature or scene is to come. */
+/** The assets named for what the DM has in store: every file name says which creature or scene is to come. */
 const DM_NAMED_TYPES: AssetType[] = ['TOKEN', 'AUDIO'];
 
 /**
  * Whether the reader is told of this asset by name (Mistwarden, 2027-01-01):
- * not of a token picture or a sound in a campaign they do not run, unless
- * they uploaded it. Its file is still served to them where canReadAsset says
- * so, as the map shows the one and plays the other. listedAssetsWhere asks
- * the same of a query.
+ * not of a token picture or a sound in a campaign they do not run or from
+ * someone else's own library. Its file is still served to them where
+ * canReadAsset says so, as the map shows the one and plays the other.
+ * listedAssetsWhere asks the same of a query.
  */
 export function mayReadAssetName(asset: Pick<AssetAccessFacts, 'type' | 'scope' | 'uploadedById' | 'campaignId'>, reader: AssetTagReader | null): boolean {
-  return asset.scope !== 'CAMPAIGN' || !DM_NAMED_TYPES.includes(asset.type) || mayReadAssetTags(asset, reader);
+  return !DM_NAMED_TYPES.includes(asset.type) || mayReadAssetTags(asset, reader);
 }
 
 /** The assets mayReadAssetName tells the reader of, as a filter for a listing and its count. */
 export function listedAssetsWhere(reader: AssetTagReader | null): Prisma.AssetWhereInput {
   if (!reader) return {};
-  return { OR: [{ scope: { not: 'CAMPAIGN' } }, { type: { notIn: DM_NAMED_TYPES } }, readableTagsWhere(reader)] };
+  return { OR: [{ type: { notIn: DM_NAMED_TYPES } }, readableTagsWhere(reader)] };
 }
 
 /** The tag, in any case, that marks a token picture as a creature's where neither the creature library nor its name does. */

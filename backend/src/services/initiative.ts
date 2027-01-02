@@ -92,7 +92,7 @@ import { settleAfterFight } from './heldSpells';
 import { dropFlurryMarks, onFeatureCombatStart, onFeatureInitiative } from './featureTurn';
 import { onCreatureCombatStart } from './creatureCombat';
 import { clearSurpriseAfterTurn, promptSurprise } from './surprise';
-import { clearStealth } from './stealth';
+import { endAllStealth, forgetAmbushes } from './stealth';
 import { forgetAsksTold, playedTokens, tellAsks, tellMissing, type InitiativeAsk, type InitiativeMissing } from './initiativeAsks';
 import { budgetsOf } from './movement';
 import { sheetHpRule, sheetIdsSentTo, sheetReadByAll, sheetReadRule } from './sheetHp';
@@ -1199,6 +1199,7 @@ export async function startCombat(io: Server, actor: InitiativeActor, data: { su
   delete state.trapRounds;
   const trapsNow = trapsDue(state, traps, null, false);
   setCombatState(actor.campaignId, startTurn(state));
+  forgetAmbushes(actor.campaignId);
   await broadcastInitiativeState(io, actor.campaignId);
   // Whoever meets after this fight meets anew.
   await forgetEncounters(io, actor.campaignId, 'started');
@@ -1450,7 +1451,7 @@ export async function endCombat(io: Server, actor: InitiativeActor): Promise<Ini
   if (active) await skipCardsOpen(actor.campaignId, () => cardsOfTurn(actor.campaignId));
   clearCombatState(actor.campaignId);
   // An order that never started is only called off: who sneaked up is still sneaking when they meet again.
-  if (active) clearStealth(actor.campaignId);
+  if (active) await bestEffort('stealth.end', () => endAllStealth(actor.campaignId));
   await forgetEncounters(io, actor.campaignId, 'ended');
   await dropFlurryMarks(actor.campaignId, combatants);
   // The turn's open crossing cards go with the fight (services/areaTriggers.ts).

@@ -2,6 +2,7 @@
 // See GAME_CONTENT_NOTICES.md for the notice and credits.
 // Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 
+import type { DmOnlyMark } from '@/types/dmOnly';
 import type { FormSight } from '@/utils/visibilityRule';
 import type { CharacterHpInfo } from '@/utils/characterHp';
 import type { TokenIcon } from '@/utils/tokenIcons';
@@ -232,7 +233,7 @@ export interface NpcStatBlock {
 }
 
 /** Creature template from the library (DB model). */
-export interface CreatureTemplate {
+export interface CreatureTemplate extends DmOnlyMark {
   id: string;
   name: string;
   gameSystem: GameSystem | null;
@@ -331,6 +332,8 @@ export interface User {
    * or absent for everyone else.
    */
   adminMfaDeadline?: string | null;
+  /** Whether the server lets this account create a campaign (Administration, Settings); absent counts as yes. */
+  mayCreateCampaigns?: boolean;
   /** How many MFA backup codes are left; null with MFA off. */
   mfaBackupCodesRemaining?: number | null;
 }
@@ -446,6 +449,8 @@ export interface AdminSystemSettings {
   requireAdminApproval: boolean;
   /** Whether a campaign's invitation link may create an account while registration is closed (Mistwarden). */
   inviteLinksCreateAccounts: boolean;
+  /** Whether everyone may create a campaign, and so be a DM; off, administrators only (Mistwarden). */
+  usersCreateCampaigns: boolean;
   /** Whether every signed-in user reads imported texts in the instance library outside a campaign (Mistwarden). */
   usersReadImportedTexts: boolean;
   themeId: string;
@@ -648,6 +653,8 @@ export interface Campaign {
   spiritLayerStyle: string;
   chatCooldownEnabled: boolean;
   chatCooldownSeconds: number;
+  /** Members who are not the DM read chat and rolls from before they joined. */
+  showOlderMessages?: boolean;
   /** Players may draw on the map and point the laser; the GM always may. */
   playersMayDraw: boolean;
   /** Hours without play after which an open session ends by itself; 0: never. */
@@ -1172,6 +1179,10 @@ export interface CampaignMap {
   /** Boxes no weather falls inside. The DM's alone: a player is always sent an empty list here. */
   shelteredAreas?: ShelteredArea[];
   lights?: import('./walls').LightSource[];
+  /** A travel map's journey (types/travel.ts). Absent on any other map and on older payloads. */
+  travel?: import('./travel').MapTravel;
+  /** The travel map a fight on the way was opened from: the DM goes back to it in one press. The DM's alone. */
+  travelFrom?: { mapId: string; name: string };
   createdAt: string;
   updatedAt: string;
 }
@@ -1188,6 +1199,12 @@ export interface Token {
   icon?: TokenIcon | null;
   /** The GM keeps the name from the table: a player is sent it blank, and never this flag. GM only. */
   nameHidden?: boolean;
+  /** The whole party's one token on a travel map: everyone sees from it, and its route is drawn from it. GM only on write. */
+  party?: boolean;
+  /** A place's own scene, opened from the Travel card. The DM's alone. */
+  sceneId?: string | null;
+  /** How many hexes round a hidden place stay under the fog (1 to 3, 1 without it). The DM's alone. */
+  hiddenGround?: number;
   characterId: string | null;
   name: string;
   imageUrl: string;
@@ -1331,6 +1348,8 @@ export interface RosterMember {
     tokenImageUrl: string | null;
     /** The member who stands in for the owner, by name. */
     standIn?: { name: string; online: boolean };
+    /** Whether its sheet is an NPC's: to the DM alone. */
+    npc?: boolean;
     gameSystem: GameSystem | null;
     userId: string;
     hp: CharacterHpInfo | null;
@@ -1635,6 +1654,7 @@ export interface UpdateCampaignRequest {
   spiritLayerStyle?: string;
   chatCooldownEnabled?: boolean;
   chatCooldownSeconds?: number;
+  showOlderMessages?: boolean;
   playersMayDraw?: boolean;
   endSessionAfterHours?: number;
   /** A token placed from a creature takes the stat block's size. */
@@ -1759,6 +1779,8 @@ export interface UpdateMapRequest {
   weather?: Partial<Weather> | null;
   /** The whole list, at most 100. */
   shelteredAreas?: ShelteredArea[];
+  /** The list `shelteredAreas` was made from: only what differs is changed, so that another DM's change stays. */
+  shelteredAreasFrom?: ShelteredArea[];
 }
 
 /** What POST /maps/:id/duplicate takes; each part is copied unless sent as false. */
@@ -1835,6 +1857,9 @@ export interface UpdateTokenRequest {
   rotation?: number;
   conditions?: string[];
   metadata?: Record<string, unknown>;
+  /** A place of a travel map: the scene it opens, and the ground that stays under the fog while it is hidden. */
+  sceneId?: string | null;
+  hiddenGround?: number;
   // Token type system
   type?: TokenType;
   disposition?: TokenDisposition | null;

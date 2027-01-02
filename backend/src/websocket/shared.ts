@@ -18,7 +18,7 @@ import type { AuthenticatedSocket } from './auth';
 import type { SocketAck } from './ack';
 import type { ChangedOnly } from './changedOnly';
 import type { Map as MapRow } from '@prisma/client';
-import { getSpiritVisibilityBatch, filterMapData, TIME_OF_DAY_SELECT } from '../utils/spirit-layer';
+import { getSpiritVisibilityBatch, filterMapData, sameLightList, sameWallList, TIME_OF_DAY_SELECT, type MapSent } from '../utils/spirit-layer';
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
 import { campaignSockets, stillInCampaign } from './utils';
 import { prisma } from '../config/database';
@@ -132,6 +132,12 @@ export interface Token {
   boons?: 'on' | 'off' | null;
   /** Mistwarden, 2026-12-25: what an object token is made of (utils/rules/worldRules.ts objectOf). The GM's alone: not in PLAYER_TOKEN_FIELDS. GM-only on write. */
   object?: TokenObject | null;
+  /** Mistwarden, 2027-01-01: the whole party's one token on a travel map, at most one a map; no fog covers it. GM-only on write. */
+  party?: boolean;
+  /** A place's own scene. The GM's alone: not in PLAYER_TOKEN_FIELDS. Emptied when that scene is deleted. GM-only on write. */
+  sceneId?: string | null;
+  /** How many cells round a hidden place the trail leaves under the fog, 1 to 3; absent is 1. The GM's alone, as `sceneId`. */
+  hiddenGround?: number;
 }
 
 /** One window of a flood ceiling: at most `limit` events in any `windowMs`. */
@@ -538,6 +544,8 @@ export const SOCKET_CEILINGS = {
   },
   // Hiding and surprise (services/stealth.ts).
   'stealth.roll': rolls('Stealth rolls'),
+  'stealth.roll.group': gmEvent('Stealth rolls'),
+  'stealth.ask.party': gmEvent('checks asked for'),
   'stealth.clear': gmEvent('Stealth totals cleared'),
   'stealth.compare': gmEvent('Stealth comparisons'),
   'surprise.suggest': gmEvent('surprise checks'),
@@ -848,6 +856,22 @@ export interface HandlerContext {
 /** How often a send of the map starts over because the map was written while it was made ready. */
 export const MAP_READ_AGAIN = 3;
 
+/**
+ * The map without the walls and the lights this page holds already, as this same socket was last sent them: on a large map
+ * they are nearly all of it, and a torch that moves sends it to every player. Only to a page that said it keeps them
+ * (`authenticate` `keepsWalls`). Judged by the copy the member is sent, never the stored one: a door the DM locked is the same
+ * closed door to a player, so their map comes without walls and tells them nothing.
+ */
+function withoutKept(member: AuthenticatedSocket, mapData: MapSent): MapSent | Omit<MapSent, 'wallSegments' | 'lights'> {
+  if (!member.keepsWalls) return mapData;
+  const { wallSegments, lights, ...rest } = mapData;
+  const held = member.keptWalls?.mapId === mapData.id ? member.keptWalls : undefined;
+  const sameWalls = !!held && sameWallList(held.wallSegments, wallSegments);
+  const sameLights = !!held && sameLightList(held.lights, lights);
+  member.keptWalls = { mapId: mapData.id, wallSegments: sameWalls ? held.wallSegments : wallSegments, lights: sameLights ? held.lights : lights };
+  return { ...rest, ...(!sameWalls && { wallSegments }), ...(!sameLights && { lights }) };
+}
+
 /** To whom a send of the map goes, as broadcastMapData says. */
 interface MapSend { audience?: 'everyone' | 'players'; changed?: Pick<ChangedOnly, 'passes'>; plane?: 'token' | 'spirit' }
 
@@ -890,7 +914,7 @@ async function sendMap(io: Server, campaignId: string, mapId: string, turn: Send
     if (plane && member.role !== 'GM' && spiritVisible !== (plane === 'spirit')) continue;
     const mapData = filterMapData(cover, member.role === 'GM' ? map : forPlayers, member.role || 'PLAYER', spiritVisible, member.userId, globalLightNow, sheetIdsOf(member));
     if (changed && !changed.passes(member, 'map.changed', { mapId: map.id, mapData, spiritVisible })) continue;
-    s.emit('map.changed', { mapId: map.id, mapData, spiritVisible });
+    s.emit('map.changed', { mapId: map.id, mapData: withoutKept(member, mapData), spiritVisible });
     if (member.role !== 'GM') count += 1;
   }
   // What a player sees decides what they are sent of the sheltered areas.
@@ -989,7 +1013,7 @@ export function resendSightAfterChange(io: Server, campaignId: string, mapId: st
     pendingSightResends.delete(key);
     try {
       const [map, campaign] = await Promise.all([
-        prisma.map.findUnique({ where: { id: mapId } }),
+        prisma.map.findUnique({ where: { id: mapId }, select: { id: true, campaignId: true, lightingEnabled: true } }),
         prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } }),
       ]);
       if (!map || map.campaignId !== campaignId || !map.lightingEnabled || campaign?.currentMapId !== mapId) return;

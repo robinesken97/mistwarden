@@ -14,7 +14,7 @@ export type AutomationPreset = 'digital' | 'hybrid' | 'table' | 'custom';
 /** Every setting with a value: what the Rules tab and the presets work with. */
 export type AutomationValues = Record<AutomationRule, AutomationMode> & { dice: AutomationDice; reactionTimeout: ReactionTimeout; playerResults: PlayerResults; encounters?: EncounterMode };
 /** What a preset sets: everything but the time to react and the player results, which no preset changes. */
-export type AutomationPresetValues = Omit<AutomationValues, 'reactionTimeout' | 'playerResults' | 'encounters'>;
+export type AutomationPresetValues = Omit<AutomationValues, 'reactionTimeout' | 'playerResults' | 'encounters' | 'encountersNear'>;
 
 /**
  * What a rule the campaign never set does. The first six are the original defaults; do not change them, but for
@@ -69,7 +69,7 @@ export const AUTOMATION_GROUPS: ReadonlyArray<{ title: string; rules: ReadonlyAr
 ];
 
 const allModes = (mode: AutomationMode, dice: AutomationDice): AutomationPresetValues => ({
-  ...(Object.fromEntries(Object.keys(AUTOMATION_DEFAULTS).filter((k) => !['dice', 'reactionTimeout', 'playerResults', 'encounters'].includes(k)).map((k) => [k, mode])) as Record<AutomationRule, AutomationMode>), dice,
+  ...(Object.fromEntries(Object.keys(AUTOMATION_DEFAULTS).filter((k) => !['dice', 'reactionTimeout', 'playerResults', 'encounters', 'encountersNear'].includes(k)).map((k) => [k, mode])) as Record<AutomationRule, AutomationMode>), dice,
 });
 
 /** What picking a preset saves, every setting at once but the time to react and the player results: pick with `{ ...values, ...preset }`. */

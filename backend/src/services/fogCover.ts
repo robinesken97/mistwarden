@@ -8,6 +8,7 @@
  * - A creature that is therefore sent to no player at all counts as hidden wherever the rules read a token's `visible`
  *   (`asHidden`): its rolls are secret, it is unnamed in public, it sets off no player's reaction. Such copies are for reading
  *   only: a write reads the stored tokens again under the map's lock.
+ * - The party's one token on a travel map is never covered: they know where they are.
  * - A player's character is known to the party: only its token goes, its place in the order and its open rolls stay (`partyKnown`).
  * What a change of the fog or a move across its edge sends: services/fogChange.ts.
  */
@@ -31,8 +32,8 @@ type Db = Prisma.TransactionClient | typeof prisma;
 export const FOG_SELECT = { ...GRID_FRAME_SELECT, fogEnabled: true, fogData: true } as const satisfies Prisma.MapSelect;
 export type FoggedMap = GridFrame & { fogEnabled: boolean; fogData: unknown };
 
-/** Whether a token lies under this map's fog now, for anyone it does not exempt. */
-export function underFogOf(map: FoggedMap): (token: FoggedToken) => boolean {
+/** Whether a token lies under this map's fog now, for anyone it does not exempt. The party's own marker never does. */
+export function underFogOf(map: FoggedMap): (token: FoggedToken & { party?: boolean }) => boolean {
   if (!map.fogEnabled) return () => false;
   let revealed: readonly boolean[] = [];
   try {
@@ -41,7 +42,7 @@ export function underFogOf(map: FoggedMap): (token: FoggedToken) => boolean {
     // A map too large for fog has nothing revealed: its players' whole screen is covered.
     if (!(error instanceof FogTooLargeError)) throw error;
   }
-  return (token) => underPaintedFog(token, map, (cell) => revealed[cell] === true);
+  return (token) => token.party !== true && underPaintedFog(token, map, (cell) => revealed[cell] === true);
 }
 
 const charactersOn = (tokens: readonly Token[]): string[] => [...new Set(tokens.flatMap((t) => (t.characterId ? [t.characterId] : [])))];

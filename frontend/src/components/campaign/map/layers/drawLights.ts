@@ -21,7 +21,7 @@ import { releaseCanvas } from '../paint/blankPicture';
 import { holdsMark, LOOK_EVERY_MS, markCanvas } from '../canvasMark';
 import { BRIGHT, DIM, sensesOf } from '@/utils/visibilityRule';
 import { pointInArea, sightTest, traceArea, type AreaOutline, type Pt } from '@/utils/areaGeometry';
-import { isPointVisible } from '@/utils/raycasting';
+import { insidePolygon } from '@/utils/raycasting';
 import { flickers, paintGlow, placeFlames, type Flame } from './fireGlow';
 
 /** Mutable holder for a persistent offscreen canvas (a React ref works). */
@@ -310,7 +310,7 @@ function glowingLights(state: LightingDrawState): readonly boolean[] | undefined
   const { fog = [] } = state;
   if (fog.length === 0) return undefined;
   const between = sightTest([], fog.map((outline) => ({ outline })))?.fogBetween;
-  return state.enabledLights.map((l) => state.tokenSight.some(({ poly, cx, cy }) => poly.points.length >= 3 && isPointVisible({ x: l.x, y: l.y }, poly) && !between?.({ x: cx, y: cy }, l)));
+  return state.enabledLights.map((l) => state.tokenSight.some(({ poly, cx, cy }) => poly.points.length >= 3 && insidePolygon({ x: l.x, y: l.y }, poly) && !between?.({ x: cx, y: cy }, l)));
 }
 
 /** A shadow narrower than this, in map pixels, is not drawn: a wall seen edge-on would lay a dark line over lit ground as far as sight goes. */

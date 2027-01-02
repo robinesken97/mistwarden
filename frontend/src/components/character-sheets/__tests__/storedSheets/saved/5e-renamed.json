@@ -554,7 +554,10 @@
       "scroll": {
         "spell": "spell 3921",
         "level": 2
-      }
+      },
+      "itemSpellIds": [
+        "item spell id 9001"
+      ]
     }
   ],
   "proficiencies": {

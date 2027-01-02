@@ -16,6 +16,10 @@
  * every kind of caller, and what it answers and what it leaves untouched are
  * both checked.
  *
+ * Every other route is named too: open to anyone (PUBLIC), to everyone signed
+ * in (SIGNED_IN, SIGNED_IN_NO_ID), or a platform admin's. So a new route fails
+ * here, wherever it is mounted, until somebody has decided who may use it.
+ *
  * Requires PostgreSQL at DATABASE_URL.
  */
 
@@ -86,6 +90,7 @@ const GM_ONLY = [
   'POST /api/campaigns/:campaignId/creatures/:creatureId/favorite',
   'POST /api/campaigns/:campaignId/spells',
   'PUT /api/campaigns/:campaignId/sources/:tag',
+  'PUT /api/campaigns/:campaignId/sources/entries/shown',
   'PUT /api/campaigns/:campaignId/spells/:spellId',
   'DELETE /api/campaigns/:campaignId/spells/:spellId',
   'POST /api/campaigns/:campaignId/items',
@@ -110,6 +115,9 @@ const GM_ONLY = [
   'POST /api/campaigns/:campaignId/loot/give',
   'POST /api/campaigns/:campaignId/downtime/preview',
   'POST /api/campaigns/:campaignId/downtime/apply',
+  'POST /api/campaigns/:campaignId/maps/:mapId/travel',
+  'POST /api/campaigns/:campaignId/maps/:mapId/travel/undo',
+  'POST /api/campaigns/:campaignId/maps/:mapId/travel/scene',
   'POST /api/campaigns/:campaignId/travel/preview',
   'POST /api/campaigns/:campaignId/travel/apply',
   'POST /api/campaigns/:campaignId/travel/confirm',
@@ -465,13 +473,14 @@ const DECIDES_INSIDE: InsideRow[] = [
   { route: 'POST /api/characters/:id/feature-sync', ids: aCharacter, body: () => ({}), answers: SPENDS },
   { route: 'POST /api/characters/:id/feature-sync', what: 'a dry run', ids: aCharacter, body: () => ({ dryRun: true }), answers: SPENDS },
   { route: 'GET /api/characters/:id/choices', ids: aCharacter, answers: SPENDS },
+  { route: 'GET /api/characters/:id/library', ids: aCharacter, answers: answers(404, 200, 200, 200, 200) },
   { route: 'POST /api/characters/:id/choices', ids: aCharacter, body: () => ({ action: 'pick', feature: INVOCATIONS, option: 'Beast Speech' }), answers: SPENDS },
   { route: 'DELETE /api/characters/:id', ids: aCharacter, answers: answers(404, 403, 403, 403, 200) },
   { route: 'POST /api/characters/:id/assign', what: 'out of the campaign', ids: aCharacter, body: () => ({ campaignId: null }), answers: answers(404, 403, 403, 200, 200) },
   { route: 'POST /api/characters/:id/assign', what: 'to another campaign', ids: aCharacter, body: () => ({ campaignId: held.elsewhereId }), answers: answers(404, 403, 403, 403, 404) },
   { route: 'POST /api/characters/:id/copy', ids: aCharacter, answers: answers(404, 403, 403, 403, 201) },
 
-  { route: 'GET /api/assets/:id', ids: aPicture, answers: ANY_READER },
+  { route: 'GET /api/assets/:id', ids: aPicture, answers: answers(404, 404, 404, 200, 200) },
   { route: 'GET /api/assets/:id', what: 'a personal picture', ids: aPersonalPicture, answers: OWN_ALONE },
   { route: 'GET /api/assets/:id/download', what: 'a personal picture', ids: aPersonalPicture, answers: OWN_ALONE },
   { route: 'GET /api/assets/tokens/:id', ids: aPicture, answers: ANY_READER },
@@ -529,6 +538,93 @@ const SIGNED_IN = [
   'GET /api/classes/:classId',
   'GET /api/items/:itemId',
 ];
+
+/** Answered without a sign-in: what the sign-in, setup and invitation pages need before there is one. */
+const PUBLIC = [
+  'GET /health',
+  'GET /api/config',
+  'GET /api/setup/status',
+  'POST /api/setup/init',
+  'GET /api/auth/appearance',
+  'GET /api/auth/registration-status',
+  'GET /api/auth/me',
+  'POST /api/auth/register',
+  'POST /api/auth/login',
+  'POST /api/auth/logout',
+  'POST /api/auth/forgot-password',
+  'POST /api/auth/reset-password',
+  'POST /api/auth/mfa/verify-login',
+  'POST /api/invitations/link',
+];
+
+/** Open to everyone signed in, and with no id: about the caller's own things, or the instance's library. */
+const SIGNED_IN_NO_ID = [
+  'GET /api/auth/ping',
+  'POST /api/auth/change-password',
+  'DELETE /api/auth/account',
+  'POST /api/auth/mfa/setup',
+  'POST /api/auth/mfa/verify',
+  'POST /api/auth/mfa/disable',
+  'POST /api/auth/mfa/backup-codes',
+  'GET /api/campaigns',
+  'POST /api/campaigns',
+  'GET /api/campaigns/left',
+  'POST /api/campaigns/practice',
+  'POST /api/campaigns/import/preview',
+  'POST /api/campaigns/import',
+  'GET /api/playlists',
+  'POST /api/playlists',
+  'GET /api/characters',
+  'POST /api/characters',
+  'GET /api/character-templates',
+  'POST /api/character-templates',
+  'GET /api/invitations',
+  'POST /api/invitations/link/join',
+  'GET /api/assets',
+  'POST /api/assets/upload',
+  'POST /api/assets/import-zip',
+  'GET /api/assets/framing',
+  'POST /api/assets/documents',
+  'GET /api/sheet-form',
+  'GET /api/feature-mappings',
+  'GET /api/feature-mappings/origins',
+  'GET /api/character-options',
+  'GET /api/spells',
+  'GET /api/spells/seed/status',
+  'GET /api/classes',
+  'GET /api/classes/seed/status',
+  'GET /api/items',
+  'GET /api/items/seed/status',
+];
+
+// admin.ts asks for the admin once, ahead of all its routes, so those show no guard of their own.
+const isAdminRoute = (r: MountedRoute) => r.path.startsWith('/api/admin/') || runs(r, requireAdmin);
+
+describe('a route outside the campaigns', () => {
+  it('is named above as open to anyone, or asks for a sign-in', () => {
+    const open = routes.filter((r) => !isAdminRoute(r) && !runs(r, requireAuth)).map(routeKey);
+    expect(open.sort()).toEqual([...PUBLIC].sort());
+  });
+
+  it('is named above when everyone signed in may use it', () => {
+    const noId = routes.filter((r) => !r.path.includes(':') && !isAdminRoute(r) && runs(r, requireAuth)).map(routeKey);
+    expect(noId.sort()).toEqual([...SIGNED_IN_NO_ID].sort());
+  });
+
+  it.each(routes.filter((r) => [...SIGNED_IN_NO_ID, ...SIGNED_IN].includes(routeKey(r)) || isAdminRoute(r)).map((r) => [routeKey(r), r] as const))(
+    '%s refuses a caller who is not signed in', async (_key, route) => {
+      expect((await send(null, route)).status).toBe(401);
+    });
+
+  it.each(routes.filter(isAdminRoute).map((r) => [routeKey(r), r] as const))('%s refuses everyone but an admin', async (_key, route) => {
+    // A player, a spectator, and the DM and owner of a campaign: no seat at a table carries it.
+    for (const agent of [player, spectator, stranger]) {
+      const res = await send(agent, route);
+      expect(res.status).toBe(403);
+      expect(res.body.message).toBe('You do not have permission to access this resource');
+    }
+  });
+});
 
 /** Everything a refused request could have changed, as stored. */
 async function stored(): Promise<string> {
@@ -591,6 +687,8 @@ describe('a route that decides inside who may', () => {
         data: {
           type, scope: campaign ? 'CAMPAIGN' : 'USER', campaignId: campaign, uploadedById: seat.holder.id,
           filename: name, originalName: name, mimeType, fileSize: bytes.length, filePath, name,
+          // As an upload stores it. Left unread, a test file running beside this one may read it: the list of an asset's uses reads anyone's.
+          ...(type === 'DOCUMENT' ? { picturesReadAt: new Date() } : {}),
         },
       });
     };

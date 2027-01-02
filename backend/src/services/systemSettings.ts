@@ -107,6 +107,7 @@ export async function updateSystemSettings(data: {
   allowRegistration?: boolean;
   requireAdminApproval?: boolean;
   inviteLinksCreateAccounts?: boolean;
+  usersCreateCampaigns?: boolean;
   usersReadImportedTexts?: boolean;
   themeId?: string;
   /**
@@ -131,4 +132,3 @@ export async function updateSystemSettings(data: {
     },
   });
 }
-

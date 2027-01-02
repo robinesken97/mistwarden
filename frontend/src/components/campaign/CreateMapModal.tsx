@@ -16,8 +16,10 @@ import { GAME_SYSTEM_SHORT_LABELS } from '@/constants/game-systems';
 import AssetPicker from '@/components/assets/AssetPicker';
 import { detectMapGrid, type GridDetectionResult } from '@/utils/detectMapGrid';
 import { MAP_LIMITS } from '@/constants/mapLimits';
-import { detectedGridForMap, feetPerSquareWithinLimits } from '@/utils/mapSize';
+import GridScaleField from './GridScaleField';
+import { detectedGridForMap } from '@/utils/mapSize';
 import { diagonalStepCosts } from '@/utils/geometry';
+import { stepsWords } from '@/utils/travelRoute';
 import { Button, Modal } from '@/components/ui';
 import { ScrollBody } from '@/components/ui/Modal';
 import { cn } from '@/utils/cn';
@@ -33,13 +35,11 @@ import MapDimensionField from './MapDimensionField';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import MapGridShapeFields from './MapGridShapeFields';
 import GridDetected from './GridDetected';
-import { NUMBER_BOX } from './npcEditor/shared';
 import type { GridType } from '@/utils/tokenCentre';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import { FIELD, FieldLabel, OnOff, SCENE_SEG, SettingsRow } from '@/components/ui/SettingsBlocks';
 
 const DIAGONAL_CHOICES = [['flat', 'Flat'], ['alternating', 'Alternating']] as const;
-const FEET_CHOICES = [['5', '5 ft'], ['10', '10 ft'], ['custom', 'Custom']] as const;
 
 interface CreateMapModalProps {
   isOpen: boolean;
@@ -95,8 +95,7 @@ export default function CreateMapModal({
   const [pictureHeight, setPictureHeight] = useState<number | null>(null);
   const [gridLinesHidden, setGridLinesHidden] = useState(false);
   const [aligning, setAligning] = useState(false);
-  const [feetPreset, setFeetPreset] = useState<'5' | '10' | 'custom'>('5');
-  const [feetCustom, setFeetCustom] = useState(5);
+  const [feetPerSquare, setFeetPerSquare] = useState(5);
   const [diagonalRule, setDiagonalRule] = useState<'flat' | 'alternating'>('flat');
   const [snapTokens, setSnapTokens] = useState(true);
 
@@ -107,7 +106,6 @@ export default function CreateMapModal({
   const [detectedGrid, setDetectedGrid] = useState<GridDetectionResult | null>(null);
   const [isDetecting, setIsDetecting] = useState(false);
 
-  const feetPerSquare = feetPreset === 'custom' ? feetCustom : parseInt(feetPreset);
   // A drawn map has squares.
   const squareGrid = drawing || gridType === 'square';
 
@@ -135,8 +133,7 @@ export default function CreateMapModal({
       setPictureHeight(null);
       setGridLinesHidden(false);
       setAligning(false);
-      setFeetPreset('5');
-      setFeetCustom(5);
+      setFeetPerSquare(5);
       setDiagonalRule('flat');
       setSnapTokens(true);
       setPreviewZoom(1);
@@ -533,31 +530,7 @@ export default function CreateMapModal({
                     )}
 
                     {/* Grid Scale */}
-                    <Block>
-                      <FieldLabel as="div">Grid scale</FieldLabel>
-                      <div className="flex gap-2 items-center">
-                        <ChoiceSegments
-                          label="Grid scale"
-                          hideLabel
-                          value={feetPreset}
-                          options={FEET_CHOICES}
-                          onChange={setFeetPreset}
-                          className={cn(SCENE_SEG, 'flex-1')}
-                        />
-                        {feetPreset === 'custom' && (
-                          <input
-                            type="number"
-                            value={feetCustom}
-                            onChange={(e) => setFeetCustom(feetPerSquareWithinLimits(e.target.value))}
-                            min={MAP_LIMITS.minFeetPerSquare}
-                            max={MAP_LIMITS.maxFeetPerSquare}
-                            className={cn(NUMBER_BOX, 'w-18!')}
-                            placeholder="ft"
-                          />
-                        )}
-                      </div>
-                      <Hint>How many feet each grid square represents.</Hint>
-                    </Block>
+                    <GridScaleField feet={feetPerSquare} onFeet={setFeetPerSquare} hex={gridType !== 'square'} />
 
                     {/* Diagonal Movement: hexes have no diagonals */}
                     {(drawing || gridType === 'square') && (
@@ -572,7 +545,7 @@ export default function CreateMapModal({
                         describedBy="diagonal-note-create"
                       />
                       <Hint id="diagonal-note-create">
-                        Flat: every square costs the same ({GAME_SYSTEM_SHORT_LABELS[GameSystem.FIFTH_EDITION]} default). Alternating: {diagonalStepCosts(feetPerSquare, 'alternating').join('/')} ft diagonals ({GAME_SYSTEM_SHORT_LABELS[GameSystem.FANTASY_D20]} default).
+                        Flat: every square costs the same ({GAME_SYSTEM_SHORT_LABELS[GameSystem.FIFTH_EDITION]} default). Alternating: {stepsWords(diagonalStepCosts(feetPerSquare, 'alternating'), feetPerSquare)} diagonals ({GAME_SYSTEM_SHORT_LABELS[GameSystem.FANTASY_D20]} default).
                       </Hint>
                     </Block>
                     )}

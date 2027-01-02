@@ -12,10 +12,16 @@
 import type { AuthenticatedRequest } from '../middleware/rbac';
 import { prisma } from '../config/database';
 import { IMPORT_SOURCE_PREFIX } from './creatureImport';
+import type { LibraryReader } from './librarySources';
 import { getSystemSettings } from './systemSettings';
 
 export const readsLibraryText = (req: AuthenticatedRequest): boolean =>
   req.campaignMembership?.role === 'GM' || req.session.platformRole === 'ADMIN';
+
+/** Who asks, for the rule of DM only rows (services/librarySources.ts). */
+export const libraryReader = (req: AuthenticatedRequest): LibraryReader => ({
+  userId: req.session.userId!, isGm: req.campaignMembership?.role === 'GM', isAdmin: req.session.platformRole === 'ADMIN',
+});
 
 /** As readsLibraryText, and for a member of a campaign whose GM lets players read imported texts (spells, classes, subclasses): that campaign's flag alone, from the route's campaignId the member was checked against. */
 export async function readsSpellText(req: AuthenticatedRequest): Promise<boolean> {

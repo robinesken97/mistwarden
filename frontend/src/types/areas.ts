@@ -334,7 +334,7 @@ export interface TrapStateEvent { areaId: string; hidden?: boolean; disabled?: b
 export type TrapStateAck = { ok: true; areaId: string; hidden: boolean; disabled: boolean } | { ok: false; error: string };
 
 /** `trap.disarm`: the total of a check against a trap; with `setsOff` a failure sets it off at the creature. */
-export interface TrapDisarmEvent { areaId: string; tokenId: string; total: number; how: 'tools' | 'arcana' | 'dispel'; setsOff?: boolean }
+export interface TrapDisarmEvent { areaId: string; tokenId: string; total: number; how: 'tools' | 'arcana' | 'dispel'; setsOff?: boolean; /** Sent twice with one id it is done once: an asked check's (CheckOutcome). */ requestId?: string }
 export type TrapDisarmAck = { ok: true; areaId: string; disabled: boolean; setOff: boolean; checks: string[] } | { ok: false; error: string };
 
 /** `trap.sense`: Find Traps cast by a creature; `line` is to read out, `traps` for the DM's own view. */

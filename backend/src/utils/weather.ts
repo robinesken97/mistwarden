@@ -67,6 +67,23 @@ export function readShelteredAreas(stored: unknown): ShelteredArea[] {
   return parsed.success ? parsed.data : [];
 }
 
+/**
+ * A change one page made to the list it had (`from`), on the list as it is stored now: what the page added, removed or
+ * changed. An area another DM added meanwhile stays, one they removed stays gone.
+ */
+export function changedShelteredAreas(stored: readonly ShelteredArea[], from: readonly ShelteredArea[], sent: readonly ShelteredArea[]): ShelteredArea[] {
+  const before = new Map(from.map((a) => [a.id, a]));
+  const after = new Map(sent.map((a) => [a.id, a]));
+  const untouched = (a: ShelteredArea, b: ShelteredArea) => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+  const kept = stored.flatMap((area) => {
+    const [was, is] = [before.get(area.id), after.get(area.id)];
+    if (was && !is) return [];
+    return [is && !(was && untouched(was, is)) ? is : area];
+  });
+  const held = new Set(stored.map((a) => a.id));
+  return [...kept, ...sent.filter((a) => !before.has(a.id) && !held.has(a.id))];
+}
+
 /** The boxes after the picture they lie on was scaled. */
 export const scaledShelteredAreas = (areas: readonly ShelteredArea[], kx: number, ky: number): ShelteredArea[] =>
   areas.map((a) => ({ ...a, x: a.x * kx, y: a.y * ky, width: a.width * kx, height: a.height * ky }));

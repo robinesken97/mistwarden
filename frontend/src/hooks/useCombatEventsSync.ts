@@ -4,7 +4,8 @@
 // reaction cards (`reaction.offer`, `reaction.resolved`) into
 // stores/combatEventsStore, as useInitiativeSync mirrors `initiative.state`,
 // and the table's other cards (checks the DM asks for, the DM's own rules, a
-// lair's turn, legendary actions, Turn Undead) into stores/tableCardsStore.
+// lair's turn, legendary actions, Turn Undead) into stores/tableCardsStore,
+// and the Stealth totals this member rolled into tab-sheet/hiding.ts.
 // Mount it ONCE on the table page, above its loading screen: a card resolved
 // while the page loads is heard, so it never comes back stale.
 //
@@ -21,7 +22,7 @@
 import { useContext, useEffect } from 'react';
 import { AuthContext } from '@/contexts/AuthContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
-import { forget } from '@/components/sheet/tab-sheet/hiding';
+import { forget, keep, useHidden } from '@/components/sheet/tab-sheet/hiding';
 import { useCombatEvents } from '@/stores/combatEventsStore';
 import { useTableCards } from '@/stores/tableCardsStore';
 import { useGameStore } from '@/stores/gameStore';
@@ -53,8 +54,10 @@ export function useCombatEventsSync(campaignId: string | undefined) {
     socket.onReactionOffer(offered);
     socket.onReactionResolved(resolved);
     const shown = ({ tokenId }: { tokenId: string }) => forget(tokenId);
+    socket.onStealthKept(keep);
     socket.onStealthEnded(shown);
     return () => {
+      socket.off('stealth.kept', keep);
       socket.off('stealth.ended', shown);
       socket.off('combat.event', event);
       socket.off('combat.area', wentOff);
@@ -143,6 +146,7 @@ export function useCombatEventsSync(campaignId: string | undefined) {
   useEffect(() => {
     useCombatEvents.getState().reset();
     useTableCards.getState().reset();
+    useHidden.setState({}, true);
     return () => useCombatEvents.getState().reset();
   }, [joinedEpoch, campaignId, standInChanges]);
 

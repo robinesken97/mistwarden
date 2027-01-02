@@ -186,6 +186,11 @@ export function CheckRequestCard({ request, socket }: { request: CheckState; soc
     const done = await ask(socket.answerCheck({ requestId, creatureId, ...(given !== undefined && { bonus: given }) }), (error) => { ifOver(error); if (/has no bonus to read/.test(error)) { setUnread(creatureId); setBonus(0); } });
     if (done) setUnread(null);
   };
+  const done = () => {
+    // A disarm nobody has sent waits on the server for the DMs' pages to have again: put away here, it is there too.
+    if (creatures.some((c) => c.outcome?.kind === 'disarm' && c.outcome.disarm)) void socket.closeCheck(requestId);
+    useTableCards.getState().requestClosed(requestId);
+  };
   const noBonus = open ? waiting.find((c) => c.creatureId === unread) : undefined;
   const inWords = `${creatures.length - waiting.length} of ${creatures.length} have rolled${successes !== null ? `, ${successes} with success` : ''}.`;
   return (
@@ -211,7 +216,7 @@ export function CheckRequestCard({ request, socket }: { request: CheckState; soc
         </TargetList>
       )}
       ruled
-      primary={open ? { label: 'End', onClick: () => void ask(socket.closeCheck(requestId), ifOver), disabled: busy, soft: true } : { label: 'Done', onClick: () => useTableCards.getState().requestClosed(requestId) }}
+      primary={open ? { label: 'End', onClick: () => void ask(socket.closeCheck(requestId), ifOver), disabled: busy, soft: true } : { label: 'Done', onClick: done }}
       secondary={open ? { label: 'Withdraw', onClick: () => void ask(socket.closeCheck(requestId, true), ifOver), disabled: busy } : undefined}
       aria-label={`${request.label}, ${open ? 'asked' : 'result'}`}
       className={WIDE_CARD}

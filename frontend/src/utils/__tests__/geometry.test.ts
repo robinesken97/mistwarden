@@ -66,6 +66,8 @@ describe('gridDistanceLabel', () => {
   it('writes the feet, then the squares in brackets', () => {
     expect(gridDistanceLabel({ squares: 3, feet: 15 })).toBe('15 ft  (3 sq)');
     expect(gridDistanceLabel({ squares: 1, feet: 1.5 })).toBe('1.5 ft  (1 sq)');
+    // A travel map's hex, a quarter mile.
+    expect(gridDistanceLabel({ squares: 12, feet: 12 * 1320, hexes: true })).toBe('3 miles  (12 hex)');
   });
 });
 

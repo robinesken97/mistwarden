@@ -6,8 +6,8 @@
  * raycasting visibility polygon (or tokens controlled by the player themselves).
  */
 
-import { NO_COVER, filterTokensByLighting, filterMapData, filterTokensByRole, insidePolygon, playerSightOnLitMap, tokenSightOnLitMap } from './spirit-layer';
-import { computeVisibility, isPointVisible } from './raycasting';
+import { NO_COVER, filterTokensByLighting, filterMapData, filterTokensByRole, playerSightOnLitMap, tokenSightOnLitMap } from './spirit-layer';
+import { computeVisibility, isPointVisible, insidePolygon } from './raycasting';
 import { darknessOutlines } from './areaGeometry';
 import type { WallSegment } from '../types/walls';
 import type { Map as MapRow } from '@prisma/client';
@@ -559,6 +559,8 @@ describe('filterMapData on a whole map', () => {
     // Every member draws it: sent to all as stored.
     weather: { kind: 'rain', wind: 0.5, direction: 180, density: 0.5 },
     shelteredAreas: [{ id: 'inn', x: 0, y: 0, width: 100, height: 100 }],
+    travel: { trail: [{ x: 1, y: 1 }], stop: null, today: { hours: 8, miles: 24 }, lastSceneId: 'scene-1', canTakeBack: false },
+    travelFrom: { mapId: 'map-9', name: 'The Valley' },
     id: 'map-1',
     campaignId: 'campaign-1',
     name: 'The Crypt',
@@ -613,6 +615,9 @@ describe('filterMapData on a whole map', () => {
     sceneConditions: [{ id: 'ash', label: 'Ashfall', effects: ['sightPerceptionDisadvantage'] }],
     // What they see of them is weather:state's to say.
     shelteredAreas: [],
+    // Where they walked, and nothing of their day, their last fight or where the scene was opened from.
+    travel: { trail: [{ x: 1, y: 1 }] },
+    travelFrom: undefined,
   };
 
   it('sends the DM the stored map, without its annotations', () => {

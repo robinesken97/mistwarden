@@ -16,18 +16,19 @@ This guide focuses on DM-specific features. For general platform features (chara
 3. [Setting Up Tokens](#setting-up-tokens)
 4. [The Creature Library](#the-creature-library)
 5. [The Spell Library](#the-spell-library)
-6. [The Item Library](#the-item-library)
-7. [Saved Tokens](#saved-tokens)
-8. [Campaign Export & Import](#campaign-export--import)
-9. [Managing Your Players](#managing-your-players)
-10. [Running a Session](#running-a-session)
-11. [Combat and Initiative](#combat-and-initiative)
-12. [Fog of War](#fog-of-war)
-13. [Walls & Dynamic Lighting](#walls--dynamic-lighting)
-14. [The spirit layer](#the-spirit-layer)
-15. [Atmosphere Controls](#atmosphere-controls)
-16. [Session State and Continuity](#session-state-and-continuity)
-17. [Tips and Best Practices](#tips-and-best-practices)
+6. [Entries Only the DM Sees](#entries-only-the-dm-sees)
+7. [The Item Library](#the-item-library)
+8. [Saved Tokens](#saved-tokens)
+9. [Campaign Export & Import](#campaign-export--import)
+10. [Managing Your Players](#managing-your-players)
+11. [Running a Session](#running-a-session)
+12. [Combat and Initiative](#combat-and-initiative)
+13. [Fog of War](#fog-of-war)
+14. [Walls & Dynamic Lighting](#walls--dynamic-lighting)
+15. [The spirit layer](#the-spirit-layer)
+16. [Atmosphere Controls](#atmosphere-controls)
+17. [Session State and Continuity](#session-state-and-continuity)
+18. [Tips and Best Practices](#tips-and-best-practices)
 
 ---
 
@@ -35,7 +36,7 @@ This guide focuses on DM-specific features. For general platform features (chara
 
 ### Creating a Campaign
 
-From the **Dashboard**, click **Create campaign** under **Your campaigns**. Fill in:
+From the **Dashboard**, click **Create campaign** under **Your campaigns**. Where the page says **Ask your DM for an invitation.** instead, only administrators create campaigns on your server. Fill in:
 
 - **Campaign name** — The title your players will see
 - **Game system** — The rules you're playing under.
@@ -50,7 +51,7 @@ Click **Create campaign** and you're taken directly to the campaign page.
 Once inside the campaign, choose **Campaign settings** in the top bar (a gear, on a phone **⋯ › Campaign settings**) to open the page over the table. It has two tabs, **Campaign** and **Rules**, and saves every change at once, a text or a number when you leave its box. **Campaign** holds:
 
 - **General** — the **Name** and **Description**
-- **Chat and players** — **Message cooldown**, off by default, makes everyone, you included, wait between messages, for the **Seconds between messages** you set (1 to 300). While someone waits, a line above their message box counts down, such as "Wait 5 s before sending another message." **Players may use AI writing help** can be switched on when the server has an AI set up, with a limit of **Drafts per player per day**
+- **Chat and players** — **Show older messages to new players** decides whether players and spectators read the chat and dice log from before they joined. It is off in a new campaign and on in one from before this setting. Whoever left and comes back always reads what they wrote, rolled and were whispered, and you read everything. **Message cooldown**, off by default, makes everyone, you included, wait between messages, for the **Seconds between messages** you set (1 to 300). While someone waits, a line above their message box counts down, such as "Wait 5 s before sending another message." **Players may use AI writing help** can be switched on when the server has an AI set up, with a limit of **Drafts per player per day**
 - **Members** — everyone in the campaign, with **Invite player** as the last row, the role picker that makes a member a **Player** or a **Spectator** (see [Changing a member's role](#changing-a-members-role)), and a **⋯** menu with **Make DM**, which hands the DM seat on (see [Handing the game to someone else](#handing-the-game-to-someone-else)), and **Remove** (see [Removing a Player](#removing-a-player)). The ring round each member's picture is their color (laser pointer, pings, new drawings): everyone gets one of their own on joining, and you can change any of them with **Color** in their **⋯** menu (a player changes their own under **⋯ › Members**)
 - **Invitations** — the players you have invited who have not answered yet, each with an **×** to withdraw the invitation. Point at a row for the date it runs out
 - **Export** — **Export campaign**, with or without the audio (see [Exporting a Campaign](#exporting-a-campaign))
@@ -262,7 +263,7 @@ You can change a map's **Width**, **Height** and **Grid size** later with **Edit
 | Width and Height (grid squares) | 1 | 500 |
 | Grid size (pixels per square, not necessarily whole) | 10 | 500 |
 | Grid offset X and Y (pixels) | -500 | 500 |
-| Feet per square (**Grid scale**) | 1 | 100 |
+| Feet per square (**Grid scale**) | 1 | 100, or 30 miles on a travel map |
 
 Create scene and Edit scene offer nothing outside these, and applying a **Grid detected** suggestion keeps it inside them. A Universal VTT file whose map is more than 500 squares on a side is refused when you import it. A map you draw in Mistwarden has a limit of its own besides (see [Drawing a map](#drawing-a-map)).
 
@@ -819,7 +820,8 @@ A description holds the words on the group first, then the kind, the creature it
 
 - An imported creature names its book, or the **tag** where the book has no name, after **Source:** in its open row, where others say **SRD 5.1** or **This campaign**. Every campaign's DM can place and duplicate them; no player can read them. A campaign archive leaves them out, since they belong to no campaign, but it carries what the campaign made from them: a copy made with **Duplicate** is the campaign's own, and a placed token keeps its stat block on the map. Its description is the exception: unless typed on the token, it is read from the library creature, so it goes when that creature is deleted and is not in an archive
 - Importing a file again keeps the creatures the tag already holds as they are, and only gives one with no description, lair actions or regional effects the file's; with **Replace entries this tag already holds** on, it updates them in place, keeping their pictures, favourites and, where the file has none, their descriptions. A creature of the same name as an SRD one is kept beside it, and listed first
-- **Delete book** in the book's **...** menu in **Administration › Library** removes every row it brought, creatures included. Tokens already placed keep their stat blocks, without the description read from the library
+- **DM only** in **Administration › Library** keeps a book or a single entry from players (see [Entries Only the DM Sees](#entries-only-the-dm-sees))
+- **Delete book** in the book's **...** menu in **Administration › Library** removes every row it brought, creatures included, and its **DM only** switch with it. Tokens already placed keep their stat blocks, without the description read from the library
 - **Match token pictures**, in the menu of the Creature Library's **+**, gives each imported creature without a picture the server's **global** token picture of the same name (case, spaces and punctuation aside), such as one uploaded in a ZIP of tokens. A creature with none shows the symbol of its type. Run it again after uploading more
 
 ### Tables and rules of your own books
@@ -1031,6 +1033,21 @@ What is read: a heading per spell (any level), its level and school in italics (
 
 The SRD credit its licence asks for is shown at the foot of the library whenever it may list an SRD spell.
 
+## Entries Only the DM Sees
+
+An adventure book spoils its own treasures and villains when players can read them in the library. An administrator can keep a whole book, or a single entry, from players: **Administration › Library › DM only** has a switch for each book and a search for single entries.
+
+- A book's switch also covers what is imported into it later. Switch a single entry off and players may see it again, while the rest of the book stays hidden.
+- Players do not find a **DM only** entry anywhere: not in the library, not in the character builder, with or without a campaign.
+- In your own campaign you see it as before. Open its row: **DM only** stands under its source.
+- **Show** lets the players of this campaign see it, and **Hide** takes it back. It is in the **...** menu of an item, a spell or a creature, and a button in the open row of a class, race, background or feat. Other campaigns are not affected.
+- What a character already has stays readable on its sheet, for everybody who may read the sheet. So you can give a player a **DM only** item without showing it in the library. A scroll or a staff you give casts its **DM only** spell too.
+- A name typed on a sheet does not open a **DM only** entry while an entry players may see has the same name. The sheet then shows the one players may see.
+- Where several books tell one name, players get a version that is not **DM only**, whatever book was picked before. You see that one too, and **Version** in the opened row, or in the character builder, has the **DM only** one beside it.
+- Your own version of an item that you made before the administrator hid it stays as you set it. Use **Hide** if the players should not see it.
+
+This is for keeping surprises, not for secrets: whoever runs a campaign of their own on the server sees these entries there. An administrator can close that with **Who can create campaigns** under **Administration › Settings**.
+
 ## The Item Library
 
 The Item Library holds the items of your campaign: the server's items (which an administrator adds or imports for every campaign) and the campaign's own. Open it with **Library › Items**, or **⋯ › Items** on a phone. Only you see this tab; players add the items they may see to their 5E sheets with **Add item** on the sheet's **Inventory** tab, and never see a hidden one.
@@ -1097,7 +1114,7 @@ If you DM multiple campaigns, you can copy a saved token from one campaign to an
 
 ## Campaign Export & Import
 
-Export your campaign as a portable `.mistwarden` archive and import it on another Mistwarden instance. It is not a full backup: characters, notes, handouts and sessions are not in it (see **What's NOT included** below). For a full backup, whoever runs the server uses **Backups** in the Admin Panel.
+Export your campaign as a portable `.mistwarden` archive and import it on another Mistwarden instance. It is not a full backup: characters, the players' notes, handouts and sessions are not in it (see **What's NOT included** below). For a full backup, whoever runs the server uses **Backups** in the Admin Panel.
 
 ### Exporting a Campaign
 
@@ -1116,6 +1133,7 @@ A large campaign takes as long to export as your connection needs; nothing gives
 - All tokens placed on maps
 - Custom creatures and their stat blocks
 - Saved tokens, and the campaign's own spells, items, classes, species, backgrounds, feats and random tables
+- Your own notes, lore and session notes, unless you turn **Include my notes** off: with their folders, and which lore the players read. The pictures in their text go with them. **Whoever gets the archive can read them all**, so turn it off for a copy you give away
 - All associated asset files (map images, token images) that you can open yourself. Those in the campaign's own library and in your own **Personal** library go with their name, description and tags, so the Asset Library shows them in the imported campaign as it does here, and its search and tag chips find them as they did. A picture from another member's own library that the campaign uses, such as a player's token art, goes as its file alone, named after it in the imported campaign: what its owner called it stays theirs. A picture's or sound file's name over 255 characters, which versions of CozyVTT before 1.5.2 kept from an upload, goes shortened to 255 with its extension kept, as an upload shortens it today. A picture that has been deleted, or that someone uploaded to their own library and who has since left the campaign, is left out: the map or token that used it arrives without a picture, with everything else intact. Such a map shows "This map has no picture" until you choose one in **Edit scene**; a token without one is drawn as a plain marker until you choose one in the token editor
 - Campaign settings: name, description, game system, time of day, spirit layer, the **Chat and players** settings and everything on the **Rules** tab, **Automation** and the ability score methods included. An archive made before automation, ability score methods, the message cooldown and the AI permissions were carried imports with those at their defaults
 - With **Include audio** on, the sound files the atmosphere uses, so the ambient track plays again in the imported campaign. Without it, the imported campaign's ambient sound has no track, its playlists come without the tracks that were left out, the import window says which, and you can choose new ones in the Music panel
@@ -1123,11 +1141,11 @@ A large campaign takes as long to export as your connection needs; nothing gives
 **What's NOT included:**
 - Character sheets (player privacy)
 - Handouts: documents, gallery pictures and who sees them
-- Everyone's notes, your lore included, and saved rolls. **Download my notes** and **Download campaign notes** in the **+** menu of the **Notes** tab save yours as text files
+- Everyone else's notes, and everyone's saved rolls. **Download my notes** and **Download campaign notes** in the **+** menu of the **Notes** tab save yours as text files
 - Session records and recaps
 - Chat history and the dice log
 - Effects in force, running clocks and the initiative order
-- What is secret about an item, favorite creatures, and which books the campaign allows
+- What is secret about an item, favorite creatures, which books the campaign allows, and which **DM only** entries you show the players
 - Files nothing in the archive uses
 - SRD creatures (they're re-imported on the target instance)
 - User accounts or membership data
@@ -1160,7 +1178,7 @@ An archive exported by an older version imports into a newer one, with its game 
 - **Moved:** a token that is not on a whole square, or that hangs off the edge of its map, is put on the nearest whole square inside it. On a map whose tokens do not snap, a token between squares keeps its place, to a hundredth of a square.
 - **Left out on its own:** a token that Mistwarden cannot store (one with no position, for example), and any tokens past the first 1,000 on a map. The rest of the map is imported. A stat block that cannot be stored even when shortened is left off its token or template, which are kept; a creature, which needs one, is left out.
 - **Walls, doors and lights left behind:** a wall, door or light that Mistwarden cannot store, one more than 500 squares outside its map, and any past the first 5,000 walls and doors or the first 200 lights on a map are not imported. The rest of the map is. The window lists these under **Changed to fit**, as a note on the map they belonged to, and not under **Left out**.
-- **Left out whole:** a map larger than the map limits (more than 500 squares on a side, a grid size outside 10 to 500, or more than 100 feet per square). Make the map smaller on the server it came from, export again and import that.
+- **Left out whole:** a map larger than the map limits (more than 500 squares on a side, a grid size outside 10 to 500, or more than 30 miles per square). Make the map smaller on the server it came from, export again and import that.
 - **Files built too deeply:** a data file built far more deeply than any export writes, as a damaged or hand-made file can be, costs only what it holds. For a map, that map is left out; the creatures file leaves out every creature, and the token templates file every template, each listed under **Left out**. In the campaign's own files (its settings and the lists of what the archive holds) it stops the import, with a message naming the file.
 - **Pictures and sound** that are missing from the archive, larger than an upload of their kind may be, or not a format the upload window accepts, are left out, and whatever used them arrives without them. So is a picture over the size and frame limits an upload has (see [Asset Types](USER_GUIDE.md#asset-types) in the User Guide), with the limit it is over as the reason.
 
@@ -1594,7 +1612,7 @@ Click **Next turn** to advance to the next combatant in the order. After the las
 
 Clicked too far? **Previous turn**, the first entry of the **...** menu beside **Next turn**, moves the marker one combatant back, over the start of a round into the round before, but never before the fight's first turn. It undoes nothing: damage, ended effects, recharges and saves stay as they are, and the creature keeps what it has already spent this turn. **Next turn** then goes on without counting effects or asking for saves a second time.
 
-**Surprise.** With the campaign's surprise rule on its 2014 setting (the default), **Start combat** first asks who is surprised: switch on each creature that did not notice the threat. A surprised creature cannot move or act on its first turn and cannot take reactions until that turn ends; the mark comes off by itself when its first turn ends. In a 5E campaign the switches come on for creatures that notice no opponent, by the Stealth totals rolled and their passive Perception, with the reason under the name. One that cannot be judged stays off and says so. What you switch yourself stays as you set it. Under the 2024 setting the fight starts at once and any surprise mark is taken off.
+**Surprise.** With the campaign's surprise rule on its 2014 setting (the default), **Start combat** first asks who is surprised: switch on each creature that did not notice the threat. A surprised creature cannot move or act on its first turn and cannot take reactions until that turn ends; the mark comes off by itself when its first turn ends. In a 5E campaign the switches come on for creatures that notice no opponent, by the Stealth totals rolled and their passive Perception, with the reason under the name. An attack out of hiding before the fight keeps its surprise: the attacker's total still counts here against those who were there and did not notice, though it no longer hides them. One that cannot be judged stays off and says so. What you switch yourself stays as you set it. Under the 2024 setting the fight starts at once and any surprise mark is taken off.
 
 The active combatant is highlighted in two places, for everyone at the table:
 
@@ -1676,8 +1694,9 @@ Choose **Remove from initiative** in a combatant's menu to pull them from the tr
 
 The **...** menu (**More**) at the foot of the **Initiative** tab has three more windows in a 5E campaign, in a fight or outside one. **Ask for a check** is also a button under the dice in the **Dice** tab, where the answers appear, and **Compare Stealth** is in **⋯** at the top of that tab. Players see none of them.
 
-- **Ask for a check** asks up to 20 creatures for a skill check, an ability check or a saving throw. It opens with the players' characters, and **Add creature** lists the rest of the map. With a **DC** a group check succeeds when at least half of the group does. Each player is asked for their own creatures only, and learns the DC only if you switch on **Show the DC**. With **Needs sight** a blinded creature fails without a roll while **Conditions on rolls** is **Automatic**. On **Suggest**, or where only you know that it is blinded, it rolls and you are told.
-- **Compare Stealth** lists each creature that has rolled Stealth on the table's map, with its total, who notices it and what their passive Perception counts. On a scene with dynamic lighting it also says **Sees it clearly** for an opponent the creature cannot hide from, and names the feature where one lets it hide all the same: **Naturally Stealthy** behind a creature at least one size larger, or a feature of your own books where it is only lightly obscured, as in dim light, heavy rain or fog. You are told of it as the Stealth is rolled too, and you decide whether the roll counts. **Clear** forgets a total. It hides and reveals nothing by itself. A creature's total goes once it attacks, grapples or shoves, hit or miss, and once it casts a spell with a verbal component. You are told so, your players are not. With **Standard actions** on **Suggest** a spell only gives you a reminder, as you decide whether it was heard; by hand, nothing goes by itself.
+- **Ask for a check** asks up to 20 creatures for a skill check, an ability check or a saving throw. It opens with the players' characters, and **Add creature** lists the rest of the map. With a **DC** a group check succeeds when at least half of the group does. Each player is asked for their own creatures only, and learns the DC only if you switch on **Show the DC**. A **Stealth** check counts like **Hide** on the sheet: the total is kept for the character's token on the table's map, shows in **Compare Stealth** and counts for surprise. Only you and whoever rolled it see it. In 5E each creature hides with its own roll, so leave the DC empty. Sneaking as a party is for 5E sheets: a player's token without one is not among those the app asks for Stealth, and it does not tell you that hostile creatures are near such a token. With **Needs sight** a blinded creature fails without a roll while **Conditions on rolls** is **Automatic**. On **Suggest**, or where only you know that it is blinded, it rolls and you are told.
+- **The Search action** in a fight rolls Perception by itself while **Standard actions** is **Automatic**, against the Stealth of whoever hides from that creature. Only you are told what it found, and nothing is shown until you show it. On **Suggest** you are told that the creature searches, and ask for the check yourself.
+- **Compare Stealth** lists each creature that has rolled Stealth on the table's map, with its total, who notices it and what their passive Perception counts. On a scene with dynamic lighting it also says **Sees it clearly** for an opponent the creature cannot hide from, and names the feature where one lets it hide all the same: **Naturally Stealthy** behind a creature at least one size larger, or a feature of your own books where it is only lightly obscured, as in dim light, heavy rain or fog. You are told of it as the Stealth is rolled too, also for a check you asked for, and you decide whether the roll counts. **Clear** forgets a total, and the player's sheet offers **Hide** again. It hides and reveals nothing by itself. A creature's total goes once it attacks, grapples or shoves, hit or miss, and once it casts a spell with a verbal component. You are told so, your players are not. With **Standard actions** on **Suggest** a spell only gives you a reminder, as you decide whether it was heard; by hand, nothing goes by itself.
 - **Award XP** is there while the campaign levels by XP, and opens once by itself when you end a fight. Switch on the creatures that count and the characters who share: it shows each one's part, rounded down. The same selection of creatures cannot be awarded twice within an hour. Nobody gains a level by it alone.
 
 ### Ending Combat
@@ -1749,6 +1768,20 @@ Both rules hold at the table, with dice rolled on screen or by hand. A sheet use
 
 If the connection is lost on the way, close the window, reload the page or not: the day is kept, and pressing **Travel** again counts it once. **New day** starts another in its place. If the check could not be asked, **Ask again** sends it from the same window.
 
+### A Travel Map
+
+A map whose **Grid scale** is set to **Miles** is a travel map. The whole party is one token there, which the app puts in the middle; drag it to where they start. In a 5E campaign you draw their way from it and press **Travel**.
+
+- The party walks until the day's eight hours are over, until something comes, or until the way ends. Time passes with every walk, and the fog opens a mile and a half round their trail. Players see the trail, the party and the fog. The way ahead, the stops and the places you keep hidden are yours alone.
+- **Random encounters:** a random table of this name is rolled for each four hours begun, before they walk. A row that gives creatures always stops them. A row without creatures stops them too, unless it is empty or begins with "No", "None", "Nothing" or "Quiet".
+- **Food and water** count once a calendar day, however often they stop. Hours past eight are a forced march, counted over the whole day. Without a calendar, a day ends only with **Rest, go on**.
+- **Rest, go on** lets the night pass. The party sets out at eight the next morning, and each player gets the card for a long rest.
+- **Who travels:** the players' characters. An NPC sheet of yours comes along once you pick it under **Travelers**. In a scene it is hidden until you show it, unless the players saw its token elsewhere.
+- **Fight** puts the characters into the scene you choose and the creatures there hidden. Only you see it until you bring everyone. When the table comes back from that scene to the travel map, the encounter counts as fought.
+- **Places** are object tokens. A hidden one keeps the ground round it under the fog, one to three squares as you set it, because its name may be printed on the picture. Players can see that the fog stays there. Showing, moving or deleting the place opens that ground as far as the party has seen it.
+- **Take back the last walk** puts back the party, the trail, the fog, the date, the sheets and the effects that ran out. It works as long as nothing else has happened since. If someone changed a sheet or an effect while the party walked, you are told that this walk cannot be taken back. Lines in the log stay.
+- **Back to feet:** set **Grid scale** to feet again and the party's token and its trail go. Other tokens and their lights are as they were.
+
 ### A Rest for the Whole Party
 
 In a 5E campaign, **Short rest** and **Long rest** in **Pass time** also send each player a card for their own character. The card opens the rest window of the sheet, which lists what comes back, and nothing is written until the player confirms. **Not now** closes it, and the player can still rest from the sheet. The log says who rested.
@@ -1765,6 +1798,7 @@ Whenever time passes (**Pass time**, a travel day, days of downtime):
 
 - A character that is **stable** at 0 hit points regains 1 after 1d4 hours. The die is rolled as time first passes for it. Where **Death saves** are not automatic, you are told and set it by hand.
 - A **candle** (1 hour), **torch** (1 hour), **lamp** or **lantern** (6 hours) that a token of the current scene carries burns down and goes out. The app knows which it is by the **Light source** chosen for the token. A light lit again after it burned out, or changed to another source, starts fresh. Lights placed on the map never go out, and nothing burns down while the effect clock is kept by hand.
+- A creature with a **disease or poison** that asks for a save after each long rest or each day: you get one line for it that says which save is due and its DC. Nothing is rolled and nothing gets worse until you advance it. Players are not told.
 - With a random table named **Random encounters**, it is rolled once for every 4 hours begun, and the result is told to you alone. Put the chance of nothing happening into its rows. No check under an hour, over a day, or during downtime.
 
 ---

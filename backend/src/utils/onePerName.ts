@@ -37,6 +37,10 @@ export interface LibraryRow {
   pinned?: boolean;
   /** The administrator leaves the book to the players. */
   playersChoose?: boolean;
+  /** Kept from players (services/librarySources.ts): only an administrator and the DM are sent such a row. */
+  dmOnly?: boolean | null;
+  /** The campaign's DM shows it to the players all the same. */
+  shownToPlayers?: boolean;
   data?: unknown;
   progression?: unknown;
   icon?: string | null;
@@ -96,6 +100,9 @@ function canonical(v: unknown): string {
 const canonicalOwn = once((r: LibraryRow) => canonical(ownData(r)));
 const canonicalSub = once((s: Sub) => canonical({ ...s, name: '' }));
 
+/** A row that no player is sent. */
+const kept = (r: Pick<LibraryRow, 'dmOnly' | 'shownToPlayers'>): boolean => !!r.dmOnly && !r.shownToPlayers;
+
 /** How many values a row's data holds. */
 const fullness = (v: unknown): number => (v && typeof v === 'object' ? Object.values(v).reduce<number>((n, x) => n + fullness(x), 0) : v ? 1 : 0);
 
@@ -106,13 +113,14 @@ function needs(r: LibraryRow): number {
   return [size, speed, some(traits), some(abilityBonuses) || abilityChoices || flexibleAbilities].filter(Boolean).length;
 }
 
-/** The fullest first. `full`: a row that has one stray trait, or nothing, only adds subspecies, unless no other of the name has more. */
+/** The fullest first, one kept from players last: whoever is sent it reads the name as the players do, and that one as a version. `full`: a row that has one stray trait, or nothing, only adds subspecies, unless no other of the name has more. */
 function fullestFirst<T extends LibraryRow>(rows: T[]): Array<{ row: T; full: boolean }> {
-  const enough = Math.min(2, Math.max(...rows.map(needs)));
+  const open = rows.filter((r) => !kept(r));
+  const enough = Math.min(2, Math.max(...(open.length ? open : rows).map(needs)));
   return rows.map((row) => {
     // Of a campaign's own row only one that says nothing but subspecies may join another's: the rest of it would be lost.
     const full = needs(row) >= enough || (!!row.campaignId && (needs(row) > 0 || subsOf(row).length === 0));
-    return { row, full, rank: [full ? 1 : 0, row.campaignId ? 1 : 0, needs(row), row.source === 'srd' ? 0 : 1, fullness(ownData(row)), fullness(row.data)] };
+    return { row, full, rank: [kept(row) ? 0 : 1, full ? 1 : 0, row.campaignId ? 1 : 0, needs(row), row.source === 'srd' ? 0 : 1, fullness(ownData(row)), fullness(row.data)] };
   }).sort((a, b) => b.rank.map((n, i) => n - a.rank[i]).find((d) => d !== 0) ?? 0);
 }
 
@@ -128,14 +136,14 @@ function sameSubspecies(species: string, a: Sub, b: Sub): boolean {
 
 /** The row a subspecies came from: its book, and the texts of that subspecies alone. */
 function fromRow(row: LibraryRow, sub: Sub) {
-  const { id, name, source, campaignId, edition } = row;
+  const { id, name, source, campaignId, edition, dmOnly, shownToPlayers } = row;
   const traits = (Array.isArray(sub.traits) ? sub.traits : []).filter((t): t is string => typeof t === 'string');
   const wanted = [sub.name, ...traits].map(words);
   // A heading and a trait may differ in length ("Fey Step", "Fey Step (Recharge)"), as levelUp.ts featureText reads them.
   const mine = (texts: unknown) => (texts && typeof texts === 'object'
     ? Object.fromEntries(Object.entries(texts).filter(([heading]) => wanted.some((w) => words(heading).startsWith(w) || w.startsWith(words(heading)))))
     : null);
-  return { id, name, source, campaignId, ...(edition && { edition }), featureTexts: mine(row.featureTexts), shorts: mine(row.shorts) };
+  return { id, name, source, campaignId, ...(edition && { edition }), ...(dmOnly && { dmOnly, shownToPlayers }), featureTexts: mine(row.featureTexts), shorts: mine(row.shorts) };
 }
 
 /** A reader without a book's texts still gets the SRD's of that name. */
@@ -221,8 +229,8 @@ function wholeVersion<T>(row: OnePerName<T>, version: T): T {
 /** A row and its versions, the row itself first, each with what the others add to it. */
 export const rowVersions = <T>(row: OnePerName<T>): T[] => [row, ...(row.versions ?? []).map((v) => wholeVersion(row, v))];
 
-/** Whether a person chooses between books here: only where they differ and an administrator leaves it to the players. */
-export const choosesVersion = (row: OnePerName<Pick<LibraryRow, 'playersChoose'>> | undefined): boolean => !!row?.versions && [row, ...row.versions].some((r) => r.playersChoose);
+/** Whether a person chooses between books here: where they differ and an administrator leaves it to the players, or one is kept from players, which only the DM is sent. */
+export const choosesVersion = (row: OnePerName<Pick<LibraryRow, 'playersChoose' | 'dmOnly' | 'shownToPlayers'>> | undefined): boolean => !!row?.versions && [row, ...row.versions].some((r) => r.playersChoose || kept(r));
 
 /** The stored row behind a choice: by its id, else by its name and book, else the one its name shows now. */
 export function pickedRow<T extends Pick<LibraryRow, 'id' | 'name' | 'source'>>(rows: ReadonlyArray<OnePerName<T>> | undefined, choice: { name?: string; id?: string; source?: string } | null | undefined): T | undefined {

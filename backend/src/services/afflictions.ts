@@ -4,7 +4,8 @@
  * (services/effects.ts), so who sees it, its conditions and its end are an
  * effect's: a hidden row is sent to no player and its save is secret, the DM
  * or anyone who may end an effect on the creature ends a visible one, and its
- * state is in `effect.source.id`. Nothing advances by itself.
+ * state is in `effect.source.id`. Nothing advances by itself: as time passes the
+ * DM is told which saves are due (services/timePassing.ts dueSaves).
  *
  * Immunity (SRD 5.1) keeps one off: to disease, to being poisoned or to poison
  * damage, a petrified creature to both, and a gnome to Cackle Fever. One already
@@ -31,6 +32,7 @@ import type { AfflictionAdvance, AfflictionApply } from '../validators/afflictio
 import { applyEffect, endRows, resendEffects, resolveTargets, type EffectMember, type EffectOutcome } from './effects';
 import { clearEffectConditions, effectConditions, setEffectConditions, type EndedRow } from './effectConditions';
 import { rollOneDie, rollRowSave, saveTags } from './effectClock';
+import { dropSaveClock } from './timePassing';
 
 type Creature = AfflictionApply['targets'][number];
 type Resolved = { characterId: string } | { tokenId: string };
@@ -218,6 +220,8 @@ export async function applyAffliction(io: Server, member: EffectMember, data: Af
       rounds = roundsOf(hours, 'hours');
       rolled.push(`Lasts ${hours} hours.`);
     }
+    // Cured and caught anew: its day starts over.
+    await dropSaveClock(member.campaignId, target, affliction.id);
     const built = afflictionEffect(affliction, state, rounds);
     const text = [...built.text, ...rolled];
 

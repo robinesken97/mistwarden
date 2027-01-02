@@ -17,6 +17,7 @@ import { dropItemSecretsOfOthers } from '../services/itemSecrets';
 import { dropLinksOnMove } from '../services/itemLinks';
 import { endFormsLeaving, formsLeft, type LeftForm } from '../services/transform';
 import { standingInvitation } from '../utils/invitationState';
+import { AccountGoneError, holdAccount } from '../utils/holdAccount';
 import { followTokensOnJoin } from './characters';
 import { lockMemberColors, nextMemberColor } from '../services/memberColor';
 import { announceJoined, countJoined, joinByLink, openInviteLink } from '../services/inviteLinks';
@@ -62,6 +63,7 @@ router.post('/link/join', authenticated, inviteLinkLimiter, async (req: Authenti
     return res.json({ campaignId, joined });
   } catch (error) {
     if (answeredBadLink(req, res, error)) return;
+    if (error instanceof AccountGoneError) return res.status(401).json({ error: 'Unauthorized', message: error.message });
     logger.error('Error joining by an invitation link', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to join the campaign.' });
   }
@@ -204,7 +206,8 @@ router.post('/:id/accept', authenticated, async (req: AuthenticatedRequest, res:
     const forms: LeftForm[] = [];
     const result = await prisma
       .$transaction(async (tx) => {
-        // The campaign first, then the invitation: the order of joining by link and of withdrawing (services/inviteLinks.ts).
+        if (!(await holdAccount(tx, userId))) throw new AccountGoneError();
+        // The campaign next, then the invitation: the order of joining by link and of withdrawing (services/inviteLinks.ts).
         await lockMemberColors(tx, invitation.campaignId);
         const accepted = await tx.campaignInvitation.updateMany({
           where: { id: invitationId, status: 'PENDING' },
@@ -284,6 +287,7 @@ router.post('/:id/accept', authenticated, async (req: AuthenticatedRequest, res:
       membership: result,
     });
   } catch (error) {
+    if (error instanceof AccountGoneError) return res.status(401).json({ error: 'Unauthorized', message: error.message });
     logger.error('Error accepting invitation', { err: error });
     return res.status(500).json({ message: 'Failed to accept invitation.' });
   }

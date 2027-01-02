@@ -5,7 +5,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import { AuthenticatedRequest, NOT_A_MEMBER_MESSAGE } from '../middleware/rbac';
-import { authenticated, campaignMember, campaignGM, adminOnly } from '../middleware/compose';
+import { authenticated, campaignMember, campaignGM, adminOnly, campaignCreator } from '../middleware/compose';
 import { prisma } from '../config/database';
 import { canDeleteCampaign, canTransferGM, canReadMap } from '../services/permissions';
 import { getSpiritVisibility, MAP_SELECT_SENT_TO_EVERYONE } from '../utils/spirit-layer';
@@ -70,7 +70,7 @@ import { hitPointsSent, membershipForReader, readableSheetIds, sheetReadRule } f
 import { isInspirationDie, readGrantedDice } from '../utils/rules/fifthEdition';
 import { classIcon } from '../utils/tokenIcons';
 import { classesOf } from '../utils/sheetClasses';
-import { messagesVisibleTo, rollsVisibleTo } from '../utils/logVisibility';
+import { historyFrom, messagesSince, messagesVisibleTo, rollsSince, rollsVisibleTo } from '../utils/logVisibility';
 import logger from '../utils/logger';
 import { extractAssetId, normalizeAssetUrl } from '../utils/asset-urls';
 import { encodeMessageCursor, decodeMessageCursor } from '../utils/messageCursor';
@@ -295,7 +295,7 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
  * Requires: Authentication
  * Note: Creator automatically becomes campaign owner and GM
  */
-router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response) => {
+router.post('/', campaignCreator, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.session.userId!;
 
@@ -591,6 +591,7 @@ router.get('/:campaignId/characters', campaignMember, async (req: AuthenticatedR
         tokenImageUrl: true,
         gameSystem: true,
         userId: true,
+        npc: true,
         data: true,
       },
     });
@@ -601,16 +602,18 @@ router.get('/:campaignId/characters', campaignMember, async (req: AuthenticatedR
     const rule = await sheetReadRule(campaignId, characters, [reader]);
     const hpFor = await hitPointsSent(campaignId, characters);
     const isGm = reader.role === 'GM';
+    // Which are an NPC's, as the server judges it (services/sides.ts), goes to the GM alone.
+    const played = isGm ? await characterSheets(campaignId, characters) : null;
     const roster = memberships.map((membership) => {
       const memberCharacters = characters
         .filter((c) => membership.characterIds.includes(c.id) && rule.whole(reader, c))
-        .map(({ data, ...char }) => {
+        .map(({ data, npc: _npc, ...char }) => {
           const sheet = readJsonObject(sheetAsRead(char.gameSystem, data));
           // The die it holds, as anyone reading the sheet whole sees it: who gives one is told before the server refuses.
           const held = char.gameSystem === 'FIFTH_EDITION' && sheet ? readGrantedDice(sheet).find(isInspirationDie) : undefined;
           // Mistwarden, 2026-11-27: the symbol the class gives a token with no
           // picture (utils/tokenIcons.ts), never the sheet's own text.
-          return { ...char, hp: hpFor(char.id, isGm), icon: classIcon(sheet?.class), ...classesOf(char.gameSystem, data), ...(held && { inspirationDie: { die: held.die, from: held.from } }) };
+          return { ...char, ...(played && { npc: !played.has(char.id) }), hp: hpFor(char.id, isGm), icon: classIcon(sheet?.class), ...classesOf(char.gameSystem, data), ...(held && { inspirationDie: { die: held.die, from: held.from } }) };
         });
 
       return {
@@ -867,7 +870,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
         message: parsed.error.issues[0]?.message ?? 'Invalid campaign data',
       });
     }
-    const { name, description, status, vibeSettings, spiritLayerEnabled, spiritLayerStyle, spiritLayerTool, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, useCreatureSize, trackEncumbrance, endSessionAfterHours, playersReadImportedTexts, playersMayUseAi, aiDraftsPerDay, playersSeeDefenses, playersSeeTargetNumbers, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, edition, automation, abilityMethods, advancement, rules, contentPolicy, optionalRules, calendar } = parsed.data;
+    const { name, description, status, vibeSettings, spiritLayerEnabled, spiritLayerStyle, spiritLayerTool, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, useCreatureSize, trackEncumbrance, endSessionAfterHours, playersReadImportedTexts, playersMayUseAi, aiDraftsPerDay, playersSeeDefenses, showOlderMessages, playersSeeTargetNumbers, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, edition, automation, abilityMethods, advancement, rules, contentPolicy, optionalRules, calendar } = parsed.data;
 
     const updateData: Prisma.CampaignUpdateInput = {};
     if (name !== undefined) updateData.name = name;
@@ -894,6 +897,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
     if (playersMayUseAi !== undefined) updateData.playersMayUseAi = playersMayUseAi;
     if (aiDraftsPerDay !== undefined) updateData.aiDraftsPerDay = aiDraftsPerDay;
     if (playersSeeDefenses !== undefined) updateData.playersSeeDefenses = playersSeeDefenses;
+    if (showOlderMessages !== undefined) updateData.showOlderMessages = showOlderMessages;
     if (playersSeeTargetNumbers !== undefined) updateData.playersSeeTargetNumbers = playersSeeTargetNumbers;
     if (requireLevelUpApproval !== undefined) updateData.requireLevelUpApproval = requireLevelUpApproval;
     if (inspirationAsPoints !== undefined) updateData.inspirationAsPoints = inspirationAsPoints;
@@ -2291,6 +2295,8 @@ router.get('/:campaignId/messages', campaignMember, async (req: AuthenticatedReq
     const { limit: limitNum, cursor } = asked;
 
     const isGm = req.campaignMembership?.role === 'GM';
+    const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { showOlderMessages: true } });
+    const from = historyFrom(req.campaignMembership, campaign?.showOlderMessages === true);
     // One row beyond the page: its presence is what says there is more, exactly,
     // where a count of all messages cannot — the count would include the dice
     // rows this endpoint filters out.
@@ -2313,6 +2319,7 @@ router.get('/:campaignId/messages', campaignMember, async (req: AuthenticatedReq
           // for. A whisper whose recipient's account was deleted has no
           // recipient left, and stays its sender's alone.
           messagesVisibleTo(userId, isGm),
+          messagesSince(userId, from),
           ...(cursor ? [createdBefore(cursor)] : []),
         ],
       },
@@ -2405,7 +2412,7 @@ router.get('/:campaignId/log', campaignMember, async (req: AuthenticatedRequest,
   try {
     const asked = pageAsked(req.query);
     if ('refusal' in asked) return res.status(400).json({ error: 'Validation Error', message: asked.refusal });
-    const reader = { userId: req.session.userId!, role: req.campaignMembership?.role };
+    const reader = { userId: req.session.userId!, role: req.campaignMembership?.role, joinedAt: req.campaignMembership?.joinedAt };
     return res.status(200).json(await campaignLogPage(req.params.campaignId, reader, asked.limit, asked.cursor));
   } catch (error) {
     logger.error('Error fetching the campaign log', { err: error });
@@ -2456,7 +2463,7 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
 
     const campaign = await prisma.campaign.findUnique({
       where: { id: campaignId },
-      select: { rollHistoryClearedAt: true },
+      select: { rollHistoryClearedAt: true, showOlderMessages: true },
     });
 
     if (!campaign) {
@@ -2474,10 +2481,8 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
     const where = {
       campaignId,
       // Rolls from before the GM last cleared the history stay in the table for
-      // audit, but are not served.
-      ...(campaign.rollHistoryClearedAt
-        ? { rolledAt: { gt: campaign.rollHistoryClearedAt } }
-        : {}),
+      // audit, but are not served; nor are others' from before this member joined.
+      ...rollsSince(userId, campaign.rollHistoryClearedAt, historyFrom(req.campaignMembership, campaign.showOlderMessages)),
       // A GM sees everything. Everyone else sees public rolls plus their own
       // secret ones — never someone else's.
       ...rollsVisibleTo(userId, isGM),
@@ -3308,6 +3313,7 @@ router.put('/:campaignId/resume', campaignGM, async (req: AuthenticatedRequest, 
  * Query params:
  *   includeAudio (boolean, default false)
  *   includeTokens (boolean, default true)
+ *   includeNotes (boolean, default true): the caller's own notes
  * Requires: Campaign GM role. Per user: CAMPAIGN_ARCHIVE_RATE_LIMIT an hour
  * (20 by default), and one archive operation at a time.
  */
@@ -3316,15 +3322,16 @@ router.get('/:campaignId/export', campaignGM, downloadOnly, oneCampaignArchiveAt
     const { campaignId } = req.params;
     const includeAudio = req.query.includeAudio === 'true';
     const includeTokens = req.query.includeTokens !== 'false'; // default true
+    const includeNotes = req.query.includeNotes !== 'false'; // default true
 
-    logger.info('Campaign export started', { campaignId, includeAudio, includeTokens, userId: req.session.userId });
+    logger.info('Campaign export started', { campaignId, includeAudio, includeTokens, includeNotes, userId: req.session.userId });
 
     let prepared: PreparedExport;
     try {
       prepared = await prepareCampaignExport(
         campaignId,
         { userId: req.session.userId!, isAdmin: req.session.platformRole === 'ADMIN' },
-        { includeAudio, includeTokens }
+        { includeAudio, includeTokens, includeNotes }
       );
     } catch (error: unknown) {
       if (error instanceof ExportTooLargeError) {
@@ -3414,7 +3421,7 @@ async function answerAfterRemovingArchive(
  * Requires: Authentication. Per user: CAMPAIGN_ARCHIVE_RATE_LIMIT an hour
  * (20 by default), and one archive operation at a time.
  */
-router.post('/import/preview', authenticated, oneCampaignArchiveAtATime, campaignPreviewLimiter, takeImportUpload, async (req: AuthenticatedRequest, res: Response) => {
+router.post('/import/preview', campaignCreator, oneCampaignArchiveAtATime, campaignPreviewLimiter, takeImportUpload, async (req: AuthenticatedRequest, res: Response) => {
   await answerAfterRemovingArchive(req, res, async (archivePath) => {
     try {
       const preview = await previewCampaignImport(archivePath);
@@ -3440,7 +3447,7 @@ router.post('/import/preview', authenticated, oneCampaignArchiveAtATime, campaig
  * Requires: Authentication. Per user: CAMPAIGN_ARCHIVE_RATE_LIMIT an hour
  * (20 by default), and one archive operation at a time.
  */
-router.post('/import', authenticated, oneCampaignArchiveAtATime, campaignImportLimiter, takeImportUpload, refuseNulCharacters, async (req: AuthenticatedRequest, res: Response) => {
+router.post('/import', campaignCreator, oneCampaignArchiveAtATime, campaignImportLimiter, takeImportUpload, refuseNulCharacters, async (req: AuthenticatedRequest, res: Response) => {
   await answerAfterRemovingArchive(req, res, async (archivePath) => {
     try {
       const userId = req.session.userId!;

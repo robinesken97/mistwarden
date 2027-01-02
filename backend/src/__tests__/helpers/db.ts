@@ -59,6 +59,8 @@ export async function createTestUser(opts: {
 export async function createTestCampaign(ownerId: string, opts: {
   name?: string;
   gameSystem?: GameSystem | null;
+  /** For a suite that dates its chat and rolls before its members joined. */
+  showOlderMessages?: boolean;
 } = {}) {
   return prisma.campaign.create({
     data: {
@@ -66,6 +68,7 @@ export async function createTestCampaign(ownerId: string, opts: {
       ownerId,
       gameSystem: opts.gameSystem ?? null,
       vibeSettings: {},
+      showOlderMessages: opts.showOlderMessages,
     },
   });
 }
