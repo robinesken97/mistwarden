@@ -121,6 +121,8 @@ const SESSION = Q.get('session') === 'running' || Q.get('session') === 'paused' 
 localStorage.setItem('mistwarden.widePanel', JSON.stringify({ open: !ENCOUNTER, party: Q.get('tab') !== 'log' && Q.get('tab') !== 'initiative' }));
 // ?tab=sheet: whose sheets there are, and the one last open here.
 const SHEET = TAB === 'sheet' ? Q.get('sheet') ?? 'own' : null;
+/** ?art: the picture of the one big figure; with ?tab=sheet of the sheet's own character. */
+const ART = Q.get('art');
 const hp = (current: number, maximum: number) => ({ hp: { current, maximum, temporary: 0 }, armorClass: 16 });
 // A README scene (?scene=) shows the README's cast.
 const SHEET_OF = SCENE ? 'Corvin' : 'Aldric';
@@ -128,7 +130,7 @@ const SHEETS = (SCENE ? ([['Corvin', 'p1'], ['Maren', 'p2'], ['Pell', 'p3']] as 
   [paladin(SHEET === 'down' ? 0 : 38), 'p1'],
   [sampleSheet('Maren', 'Fighter', 5, [16, 13, 14, 10, 12, 8], [0, 2], hp(27, 31)), SHEET === 'two' ? 'p1' : 'p2'],
   [sampleSheet('Odo', 'Rogue', 5, [10, 16, 12, 13, 11, 14], [1, 3], hp(9, 22)), 'p3'],
-] as const)).map(([character, userId]) => ({ ...character, userId, campaignId: CAMPAIGN_ID, updatedAt: '1' }));
+] as const)).map(([character, userId]) => ({ ...character, userId, campaignId: CAMPAIGN_ID, updatedAt: '1', ...(character.id === SHEET_OF && ART && { tokenImageUrl: tokenArt(ART) }) }));
 if (SHEET) {
   const key = `mistwarden.sheet.${CAMPAIGN_ID}.${PLAYER ? 'p1' : 'dm'}`;
   if (SHEET === 'empty' || PLAYER) localStorage.removeItem(key);
@@ -285,8 +287,6 @@ function SampleLibrary() {
 
 const tk = (id: string, name: string, x: number, y: number, type: TokenType, disposition: TokenDisposition, extra: Partial<Token> = {}) =>
   token(id, name, type, disposition, { position: { x, y }, showHpBar: true, ...extra } as Partial<Token>);
-/** ?art: the picture of the one big figure. */
-const ART = Q.get('art');
 const TABLE_TOKENS: Token[] = [
   tk('aria', 'Aria', 5, 6, TokenType.PLAYER, TokenDisposition.FRIENDLY, { characterId: 'char-aria', hp: { current: 27, max: 31, temp: 0 } } as Partial<Token>),
   tk('borin', 'Borin', 6, 8, TokenType.PLAYER, TokenDisposition.FRIENDLY, { characterId: 'char-borin', hp: { current: 38, max: 44, temp: 5 } } as Partial<Token>),
@@ -303,13 +303,13 @@ const TOKENS = SCENE ? SCENE.tokens : ENCOUNTER ? [
   ...TABLE_TOKENS.filter((t) => t.type === TokenType.PLAYER).map((t) => ({ ...t, conditions: [] })),
   ...encounterTokens(ENCOUNTER).filter(([id]) => !PLAYER || !keptFromPlayers(ENCOUNTER, id)).map(([id, name, x, y]) => tk(id, name, x, y, TokenType.NPC, TokenDisposition.HOSTILE, { showHpBar: false, visible: !keptFromPlayers(ENCOUNTER, id) })),
   ...(PLAYER && ENCOUNTER === 'several' ? [tk('owl', 'Owl', 3, 6, TokenType.NPC, TokenDisposition.FRIENDLY), tk('bear', 'Brown Bear', 5, 4, TokenType.NPC, TokenDisposition.FRIENDLY)] : []),
-] : ART ? TABLE_TOKENS.map((t) => (t.id === 'ogre' ? { ...t, name: Q.get('name') ?? 'Bandit Captain', imageUrl: tokenArt(ART), position: { x: 8, y: 6 }, size: { width: 1, height: 1 }, conditions: [], hp: { current: 52, max: 65, temp: 0 }, showHpBar: true } as Token : t)) : !SHEET ? TABLE_TOKENS : TABLE_TOKENS.map((t, i) => {
+] : ART && !SHEET ? TABLE_TOKENS.map((t) => (t.id === 'ogre' ? { ...t, name: Q.get('name') ?? 'Bandit Captain', imageUrl: tokenArt(ART), position: { x: 8, y: 6 }, size: { width: 1, height: 1 }, conditions: [], hp: { current: 52, max: 65, temp: 0 }, showHpBar: true } as Token : t)) : !SHEET ? TABLE_TOKENS : TABLE_TOKENS.map((t, i) => {
   const its = SHEETS[i];
   if (!its) return t;
   const { hp } = its.data as unknown as { hp: { current: number; maximum: number; temporary: number } };
   // ?target: a square to the side, so that Maren's name plate does not lie on Aldric's temporary hit points.
   const position = Q.has('target') && its.name === 'Maren' ? { ...t.position, x: t.position.x + 1 } : t.position;
-  return { ...t, position, name: its.name, characterId: its.id, conditions: [], hp: { current: hp.current, max: hp.maximum, temp: hp.temporary } };
+  return { ...t, position, name: its.name, characterId: its.id, ...(its.tokenImageUrl && { imageUrl: its.tokenImageUrl }), conditions: [], hp: { current: hp.current, max: hp.maximum, temp: hp.temporary } };
 });
 
 const area = (id: string, over: Partial<MapArea>): MapArea => ({
