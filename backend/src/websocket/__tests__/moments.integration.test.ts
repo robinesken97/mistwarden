@@ -379,6 +379,15 @@ describe('a hit that reaches a second creature', () => {
     }
   });
 
+  it('one with a price is the table\'s to do outside a fight, also where the hit killed the first', async () => {
+    await store([onMoment('Test Arc', { on: 'hit', second: 5, cost: { from: 'Test Arc' }, action: { damage: 4, type: 'lightning' } }, { uses: { max: 1, used: 0, recharge: 'long' } })]);
+    await place(foe('orc', 2, { hp: { current: 1, max: 30, temp: 0 } }), foe('ogre', 3, full));
+    await strike();
+    await eventually(() => tokenHp('orc'), (n) => n === 0);
+    await settled();
+    expect([await tokenHp('ogre'), (await hero()).featuresAndTraits[0].uses?.used, offers.length]).toEqual([30, 0, 0]);
+  });
+
   it('a hidden one beside the only one in sight changes nothing its player could notice', async () => {
     await store([arc()]);
     await place(foe('orc', 2, full), foe('ogre', 3, full), { ...foe('lurker', 3, { ...full, visible: false }), position: { x: 3, y: 2 } });
@@ -542,6 +551,21 @@ describe('a feature or an action used', () => {
     await eventually(rows, (r) => r.length === 2);
     expect(await call(player, 'effect.end', { id: done.applied[0], undo: true })).toMatchObject({ ok: true });
     await eventually(rows, (r) => r.length === 0);
+  });
+  it('a state taken back while its card is open leaves nothing to use: no effect, no price', async () => {
+    const stance = feature('Test Stance', { state: { key: 'test-stance', duration: { rounds: 10 } } });
+    const costly = onMoment('Test Shell', { on: 'used', used: 'Test Stance', cost: { from: 'Test Shell' }, action: spend([{ kind: 'bonus', target: 'ac', amount: 1 }]), duration: { rounds: 1 } }, { uses: { max: 1, used: 0, recharge: 'long' } });
+    await store([stance, costly]);
+    fight('hero', 'orc');
+    const done = await call(player, 'effect.apply', { targets: [{ characterId: heroId }], effect: switchableStates(sheet([stance]))[0].effect, sourceCharacterId: heroId }) as Answer & { applied: string[] };
+    const [card] = await eventually(() => offers, (o) => o.length === 1);
+    expect(await call(player, 'effect.end', { id: done.applied[0], undo: true })).toMatchObject({ ok: true });
+    await eventually(rows, (r) => r.length === 0);
+    expect(await call(player, 'reaction.resolve', { id: card.id, choice: 'use' })).toMatchObject({ ok: false });
+    await settled();
+    expect([(await rows()).length, (await hero()).featuresAndTraits[1].uses?.used]).toEqual([0, 0]);
+    // The card is closed with it, for every device.
+    expect(sentToPlayer.some((e) => e.includes('reaction.resolved') && e.includes(card.id))).toBe(true);
   });
 });
 
