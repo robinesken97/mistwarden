@@ -1088,7 +1088,6 @@ select:not([multiple], [size]) {
 @media not all and (min-width: 48rem) {
   .row.row-stack-phone { grid-template-columns: minmax(0, 1fr); row-gap: var(--row-in); }
   .row.row-stack-phone > .row-trail { justify-content: flex-start; }
-  .row.row-stack-phone > .row-trail > button:not([role]) { flex: 1; }
   .row.row-lead.row-stack-phone { grid-template-columns: var(--row-ring) minmax(0, 1fr); }
   .row.row-lead.row-stack-phone > .row-trail { grid-column: 2; }
   .row.row-stack-phone > .row-text:not(:has(> .row-line)) { min-height: 0; }

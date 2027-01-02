@@ -191,17 +191,17 @@ interface SettingsRowProps {
   tag?: string;
   /** A lone row among a form's fields: no row air and no hairline, the form's own gaps space it. */
   bare?: boolean;
-  /** The controls under the text, 12 px apart: at every width (a segment row, a field), or on a phone only (a button whose words would squeeze the text). */
-  stacked?: boolean | 'phone';
+  /** The controls under the text at every width (a segment row, a field), 12 px apart. */
+  stacked?: boolean;
   className?: string;
   children: React.ReactNode;
 }
 
 /** A label at the left and its control at the right: the app's row (ui/Row), nothing of its own. */
 export function SettingsRow({ label, hint, hintId, tag, bare, stacked, className, children }: SettingsRowProps) {
-  return stacked === true
+  return stacked
     ? <Row title={label} line={hint} lineId={hintId} tag={tag} stack="always" flush={bare} className={className}>{children}</Row>
-    : <Row title={label} line={hint} lineId={hintId} tag={tag} flush={bare} stack={stacked || undefined} className={className} trailing={children} />;
+    : <Row title={label} line={hint} lineId={hintId} tag={tag} flush={bare} className={className} trailing={children} />;
 }
 
 /** A label (and an optional grey line) with a segment control under it. */
