@@ -153,7 +153,7 @@ function SheetBody({ content, onOpenLarge, switchTo, end, wide = false, portrait
       {...((viewOnly || mode) && { pill: mode ?? 'View only' })} />
   );
   const fullHead = (
-    <div ref={headBox} data-sheet-head="" tabIndex={-1} className={cn('px-4 outline-hidden', picture ? 'pt-4' : 'pt-3', wide && 'grid grid-cols-[minmax(0,1fr)_27rem] px-6 pb-3')} onClickCapture={holdEarlyPress} onContextMenu={openMenu}>
+    <div ref={headBox} data-sheet-head="" tabIndex={-1} className={cn('px-4 outline-hidden', picture ? 'pt-4' : 'pt-[calc(0.75rem+var(--under-grip,0px))]', wide && 'grid grid-cols-[minmax(0,1fr)_27rem] px-6 pb-3')} onClickCapture={holdEarlyPress} onContextMenu={openMenu}>
       {/* The wide band: who and how well at the left, the abilities and the turn at the right. In the panel both are no boxes. */}
       <div className={wide ? BAND_LEFT : 'contents'}>
       {picture && portrait

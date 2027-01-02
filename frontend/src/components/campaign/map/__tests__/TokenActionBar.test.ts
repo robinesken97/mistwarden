@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { barAtToken, barFits, barPlace, boundsBeside } from '../TokenActionBar';
+import { barAtToken, barFits, barPlace, boundsBeside, boundsUnder } from '../TokenActionBar';
 
 describe('where the token bar stands', () => {
   const bar = { width: 200, height: 44 };
@@ -22,6 +22,18 @@ describe('where the token bar stands', () => {
     const open = { left: 100, top: 60, width: 600, height: 500 };
     expect(barPlace({ x: 120, top: 300, bottom: 340 }, bar, open).left).toBe(108);
     expect(barPlace({ x: 400, top: 100, bottom: 140 }, bar, open).top).toBe(148);
+  });
+
+  it('stays under what covers the top, over a token that lies under it too', () => {
+    expect(barPlace({ x: 400, top: 20, bottom: 60 }, bar, { top: 130, width: 800, height: 600 }).top).toBe(138);
+  });
+
+  it('goes under the notices only where it would reach below them', () => {
+    const notices = { left: 408, foot: 130 };
+    const place = (x: number) => { const at = { x, top: 110, bottom: 150 }; return barPlace(at, bar, boundsUnder(notices, at, bar, { ...bounds, top: 40 })); };
+    expect(place(300)).toEqual({ left: 200, top: 58 });
+    expect(place(301)).toEqual({ left: 201, top: 158 });
+    expect(boundsUnder(undefined, { x: 700, top: 110, bottom: 150 }, bar, bounds)).toBe(bounds);
   });
 
   it('stands over what covers the foot of the map, the token under it or not', () => {

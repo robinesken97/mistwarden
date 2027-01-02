@@ -88,7 +88,7 @@ const TASK_SIZES = { task: { width: 352, height: 100 }, slim: { width: 224, heig
 const RING = 7;
 
 /** What lies on the map: the table's cards (the rail, a creature's sheet, a notice), a folded rail, a picked token's card and a phone's sheet of a tool. */
-const ON_MAP = '[data-table-card], [data-rail-columns], [data-token-card], section[data-rail-card]';
+const ON_MAP = '[data-table-card], [data-rail-columns], [data-token-card]:not([inert]), section[data-rail-card]';
 /** What a press brings and the reader now needs: a notice, a creature's sheet, a tool's card, the bar of a choice, a menu, a dialog or the note of a save. */
 const BROUGHT = '[data-notice-host] [data-table-card], [data-stat-id], [data-rail-card]:not(body), [data-target-bar], [role="menu"], [role="listbox"], [role="dialog"]:not([data-tour-card]), [data-tour~="con-save"]';
 
@@ -428,11 +428,11 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
             aria-expanded={!folded}
             aria-controls={bodyId}
             title={folded ? 'Show the step' : 'Fold the step away'}
-            className={cn('inline-flex size-11 shrink-0 items-center justify-center rounded-ui text-ink-secondary hover:text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand', !folded && '-mr-u8')}
+            className={cn('inline-flex size-11 shrink-0 items-center justify-center rounded-ui text-ink-secondary hover:text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand', !folded && '-my-0.5 -mr-u8')}
           >
             {folded ? <ChevronUp className="h-5 w-5" aria-hidden="true" /> : <ChevronDown className="h-5 w-5" aria-hidden="true" />}
           </button>
-          <button type="button" onClick={end} aria-label="End tour" title="End tour" className={folded ? 'inline-flex size-11 shrink-0 items-center justify-center rounded-ui text-ink-secondary hover:text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand' : CLOSE_BUTTON_IN_ROW}>
+          <button type="button" onClick={end} aria-label="End tour" title="End tour" className={folded ? 'inline-flex size-11 shrink-0 items-center justify-center rounded-ui text-ink-secondary hover:text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand' : cn(CLOSE_BUTTON_IN_ROW, '-my-0.5')}>
             <X className="size-5" aria-hidden="true" />
           </button>
         </div>

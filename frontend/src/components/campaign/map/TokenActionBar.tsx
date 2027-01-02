@@ -5,6 +5,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { TABLE_CARD } from '@/constants/layout';
+import { menuMotion, useMotionRef } from '@/components/ui/slideAway';
 
 export interface BarAction {
   id: string;
@@ -35,7 +36,7 @@ export function barPlace(
   const roof = (bounds.top ?? 0) + GAP;
   const floor = bounds.height - bar.height - GAP;
   // Over a token below the free map (under the prompts at its foot) the bar stands at the free map's foot.
-  const top = above >= roof ? Math.max(roof, Math.min(above, floor)) : Math.min(anchor.bottom + GAP, floor);
+  const top = above >= roof ? Math.max(roof, Math.min(above, floor)) : Math.max(roof, Math.min(anchor.bottom + GAP, floor));
   return { left, top };
 }
 
@@ -57,16 +58,24 @@ export function boundsBeside(card: Box | null, anchor: { x: number; top: number;
   return on ? { ...bounds, left: Math.max(bounds.left ?? 0, card.right) } : bounds;
 }
 
+/** The part of the map the bar has under the notices at its top: all of `bounds` where the bar ends left of them. */
+export function boundsUnder(notices: { left: number; foot: number } | undefined, anchor: { x: number; top: number; bottom: number }, bar: { width: number; height: number }, bounds: BarBounds): BarBounds {
+  return notices && barPlace(anchor, bar, bounds).left + bar.width > notices.left - GAP ? { ...bounds, top: Math.max(bounds.top ?? 0, notices.foot) } : bounds;
+}
+
 /** The bar beside the token at `anchor` (the token's centre x and its top and bottom edges on the map). */
-export function TokenActionBar({ actions, anchor, bounds, label, caption }: {
+export function TokenActionBar({ actions, anchor, bounds, notices, label, caption }: {
   actions: BarAction[];
   anchor: { x: number; top: number; bottom: number };
   bounds: BarBounds;
+  /** The notices over the map (ToastContainer): their left edge and how far down they reach, in the map's pixels. */
+  notices?: { left: number; foot: number };
   label: string;
   /** Shown before the buttons: how many tokens a selection of several holds. */
   caption?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const moved = useMotionRef(menuMotion, ref);
   const [size, setSize] = useState({ width: 0, height: 0 });
   useLayoutEffect(() => {
     const el = ref.current;
@@ -77,16 +86,20 @@ export function TokenActionBar({ actions, anchor, bounds, label, caption }: {
   const [card, setCard] = useState<Box | null>(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- after every render, as the card comes and grows without the bar's knowledge; it sets only a changed box
   useLayoutEffect(() => {
-    const el = ref.current?.offsetParent?.querySelector('[data-token-card]');
+    const el = ref.current?.offsetParent?.querySelector('[data-token-card]:not([inert])');
     const origin = ref.current?.offsetParent?.getBoundingClientRect(), r = el?.getBoundingClientRect();
-    const now = r && origin ? { left: r.left - origin.left, top: r.top - origin.top, right: r.right - origin.left, bottom: r.bottom - origin.top } : null;
+    // Where it comes to rest, also while it still rises: matrix(a, b, c, d, x, y) of its movement (slideAway.ts).
+    const rise = el ? parseFloat(getComputedStyle(el).transform.split(',')[5]) || 0 : 0;
+    const now = r && origin ? { left: r.left - origin.left, top: r.top - rise - origin.top, right: r.right - origin.left, bottom: r.bottom - rise - origin.top } : null;
     if (JSON.stringify(now) !== JSON.stringify(card)) setCard(now);
   });
-  const free = boundsBeside(card, anchor, size, bounds);
+  const under = (free: BarBounds) => boundsUnder(notices, anchor, size, free);
+  const free = under(boundsBeside(card, anchor, size, under(bounds))); // again where the card has moved it to the right
   const place = barPlace(anchor, size, free);
   return (
     <div
-      ref={ref}
+      ref={moved}
+      data-side={place.top < anchor.top ? 'top' : undefined}
       role="toolbar"
       aria-label={label}
       data-token-bar=""

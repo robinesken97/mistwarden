@@ -6,7 +6,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useMotionExit } from '@/utils/motion';
+import { TOAST_EXIT, TOAST_MOVE, useMotionExit } from '@/utils/motion';
 import { useToastStack } from '@/contexts/ToastContext';
 import type { ToastItem } from '@/contexts/ToastContext';
 import { ToastFace } from '@/components/Toast';
@@ -21,7 +21,7 @@ import { setToastHost } from './toastHost';
 // ============================================
 
 function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: string) => void }) {
-  const cardExit = useMotionExit({ opacity: 0, x: 60, scale: 0.9 });
+  const cardExit = useMotionExit(TOAST_EXIT);
   // Auto-dismiss timer. `onDismiss` is the provider's stable dismissToast, so
   // the timer runs once from when the card appears: a fresh function on each
   // draw restarted every card's timer whenever another message arrived.
@@ -33,11 +33,9 @@ function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: str
 
   return (
     <motion.div
-      layout
-      initial={{ opacity: 0, x: 60, scale: 0.95 }}
-      animate={{ opacity: 1, x: 0, scale: 1 }}
+      layout="position"
+      {...TOAST_MOVE}
       exit={cardExit}
-      transition={{ duration: 0.2 }}
     >
       <ToastFace type={toast.type} message={toast.message} action={toast.action} onClose={() => { toast.action?.onClose?.(); onDismiss(toast.id); }} closeLabel="Dismiss notification" />
       {toast.action?.question}
@@ -48,6 +46,9 @@ function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: str
 // ============================================
 // Container
 // ============================================
+
+/** The widest a notice grows to stay on one line (the tour's with its button is 490); a longer one wraps in the column. */
+const LINE_MAX = 512;
 
 export default function ToastContainer() {
   const { toasts, dismissToast } = useToastStack();
@@ -63,6 +64,8 @@ export default function ToastContainer() {
   // At the table a notice stands in the top cards' row when it fits there on one line, else it is the topmost item of the card
   // column (a phone: under the top cards, full width), whose other items start below it (tableChromeStore `toastRoom`).
   const [inRow, setInRow] = useState(false);
+  // A single notice's width on one line, where the column is too narrow for it: it takes that width, as far as there is room (0: the column's).
+  const [line, setLine] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   const ref = useCallback((el: HTMLDivElement | null) => { box.current = el; setToastHost(el); }, []);
   useLayoutEffect(() => {
@@ -71,16 +74,19 @@ export default function ToastContainer() {
     const measure = () => {
       const faces = el.querySelectorAll<HTMLElement>('[role=alert]');
       let one = false;
-      if (faces.length === 1 && header && !phone) {
+      let wide = 0;
+      if (faces.length === 1 && !phone) {
         // Its width with every word on one line, read and put back before anything is painted.
         const face = faces[0];
         const { width, minWidth, maxWidth } = face.style;
         Object.assign(face.style, { width: 'max-content', minWidth: '0', maxWidth: 'none' });
-        one = face.offsetWidth <= header.right - header.left - 16;
+        wide = face.offsetWidth + 1; // offsetWidth rounds, half a pixel short would wrap it
+        one = !!header && wide <= header.right - header.left - 15;
         Object.assign(face.style, { width, minWidth, maxWidth });
       }
       setInRow(one);
-      useTableChrome.setState({ toastRoom: !one && faces.length ? el.offsetHeight + 8 : 0 });
+      setLine(one || wide > LINE_MAX ? 0 : wide);
+      useTableChrome.setState({ toastRoom: !one && faces.length ? el.offsetHeight + 8 : 0, toastLeft: Math.round(el.getBoundingClientRect().left) });
     };
     measure();
     const added = new MutationObserver(measure);
@@ -88,7 +94,7 @@ export default function ToastContainer() {
     const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     sized?.observe(el);
     return () => { added.disconnect(); sized?.disconnect(); useTableChrome.setState({ toastRoom: 0 }); };
-  }, [table, header, phone, inRow, toasts]);
+  }, [table, header, phone, inRow, toasts, coverLeft, coverRight, rail]);
 
   const waits = toasts.some((toast) => toast.duration <= 0);
   useEffect(() => {
@@ -103,7 +109,7 @@ export default function ToastContainer() {
     : phone && !(rail && toasts.some((t) => t.duration === 0))
       ? { top: under, left: 8, right: 8 }
       // Left of the rail, where the column stands (TableNoticeHost, StatBlockCards), and never over an open panel's side.
-      : { top: under, right: coverRight + (rail ? rail + 16 : 8), width: `min(${CARD_COLUMN.rem}rem, calc(100vw - ${coverLeft + coverRight + (rail ? rail + 16 : 8) + 8}px))` };
+      : { top: under, right: coverRight + (rail ? rail + 16 : 8), width: `min(max(${CARD_COLUMN.rem}rem, ${line}px), calc(100vw - ${coverLeft + coverRight + (rail ? rail + 16 : 8) + 8}px))` };
 
   // Away from the table a phone has no room beside the page's top cards: one that stays stands under them and covers nothing.
   const inPage = !table && phone && waits ? slot : null;

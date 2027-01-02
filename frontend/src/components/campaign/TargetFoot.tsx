@@ -43,7 +43,7 @@ export function useTargetFold({ open, over, fold, unfold }: TargetPanel): boolea
   useEffect(() => { if (source) begin(); }, [source]);
   // The bar moves as the panel folds, so it takes the focus where it then stands.
   useEffect(() => {
-    if (source && row.current) document.querySelector<HTMLElement>(`[${TARGET_BAR}]`)?.focus({ preventScroll: true });
+    if (source && row.current) document.querySelector<HTMLElement>(`[${TARGET_BAR}]:not([inert] *)`)?.focus({ preventScroll: true });
   }, [source, open, slot]);
 
   const end = useEffectEvent(() => {

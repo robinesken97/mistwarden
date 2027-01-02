@@ -295,6 +295,7 @@ import { boundsOf, openBeside, openRect, partFit } from './map/mapCover';
 import { ABOVE_PHONE_TABS_CLASS, CARD_COLUMN, TABLE_CARD } from '@/constants/layout';
 import { playedGameSystem } from '@/constants/game-systems';
 import { TITLE_FACE } from '@/components/ui/PanelHeader';
+import { cardMotion } from '@/components/ui/slideAway';
 import { playsSheet, useStandIns } from '@/utils/standIns';
 
 /**
@@ -454,6 +455,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const videoRoom = useTableChrome((st) => st.videoRoom);
   const sheetHeadRoom = useTableChrome((st) => st.sheetHead?.height ?? 0);
   const toastRoom = useTableChrome((st) => st.toastRoom);
+  const toastLeft = useTableChrome((st) => st.toastLeft);
   const sheetUp = useTableChrome((st) => st.sheetUp);
   const toolbarFoot = useTableChrome((st) => st.toolbarFoot);
   // Three stacked canvases. `canvasRef` is the TOP canvas — it
@@ -7004,7 +7006,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             // which is the whole map again where they leave too little of it: then the bar has no room and hides.
             // An upright phone's video stands on the cards, and the bar above it.
             // shortcut: a card dragged elsewhere is not followed; measure the cards once one is in the way.
-            bounds={{ left: openArea.x, top: Math.max(mapCover.top + (tableLayout === 'phone' ? toastRoom : 0), stackFoot), width: openArea.x + openArea.width - besideRailPx(tableLayout === 'phone' ? 0 : Math.max(compact ? 0 : statCards, notices || stackFoot ? 1 : 0)), height: canvasSize.height - Math.max(mapCover.bottom + underNotices, videoRoom && notices && notices + sheetHeadRoom + videoRoom) }}
+            bounds={{ left: openArea.x, top: Math.max(mapCover.top, tableLayout === 'phone' ? stackFoot : 0), width: openArea.x + openArea.width - besideRailPx(tableLayout === 'phone' ? 0 : Math.max(compact ? 0 : statCards, notices || stackFoot ? 1 : 0)), height: canvasSize.height - Math.max(mapCover.bottom + underNotices, videoRoom && notices && notices + sheetHeadRoom + videoRoom) }}
+            notices={toastRoom ? { left: toastLeft, foot: mapCover.top + toastRoom } : undefined}
           />
         );
       })()}
@@ -7135,8 +7138,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {(noTokenNote || rulerNeedsToken) && !compact && (
         <div className="pointer-events-none absolute" style={mapCover}>
           <div className="absolute bottom-19 left-1/2 -translate-x-1/2 w-max max-w-[calc(100%-2rem)] flex flex-col items-center gap-2 pointer-events-none">
-            {noTokenNote && <div className={MAP_NOTE}>{noTokenNote}</div>}
-            {rulerNeedsToken && <div className={MAP_NOTE}>{RULER_NEEDS_TOKEN}</div>}
+            {noTokenNote && <div ref={cardMotion.below} className={MAP_NOTE}>{noTokenNote}</div>}
+            {rulerNeedsToken && <div ref={cardMotion.below} className={MAP_NOTE}>{RULER_NEEDS_TOKEN}</div>}
           </div>
         </div>
       )}
@@ -7263,8 +7266,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             )}
             <div ref={dockStaysRef} className="flex min-h-0 flex-col">
               <div className={`${DOCK_ROW} flex flex-col gap-2 pb-2`}>
-                {noTokenNote && <div className={`self-center ${MAP_NOTE}`}>{noTokenNote}</div>}
-                {rulerNeedsToken && <div className={`self-center ${MAP_NOTE}`}>{RULER_NEEDS_TOKEN}</div>}
+                {noTokenNote && <div ref={cardMotion.below} className={`self-center ${MAP_NOTE}`}>{noTokenNote}</div>}
+                {rulerNeedsToken && <div ref={cardMotion.below} className={`self-center ${MAP_NOTE}`}>{RULER_NEEDS_TOKEN}</div>}
               </div>
               {stripCard && (
                 <RailSlide key={stripCard} from="below" fresh={slide.fresh} leaving={!railCard}>{railCardOf(stripCard, true)}</RailSlide>

@@ -58,7 +58,7 @@ import { useLeavePage } from '@/hooks/useLeaveGuard';
 import { nearestDockSnap, useDockPanel, useWidePanel } from '@/hooks/useWidePanel';
 import { ABOVE_PHONE_TABS_CLASS, DOCK_FOOT, TABLE_CARD, type TableLayout, CARD_COLUMN, PANEL_AWAY } from '@/constants/layout';
 import { useKeyboardInset } from '@/hooks/useKeyboardInset';
-import { useContentFade, useKept, useSlideAway } from '@/components/ui/slideAway';
+import { useContentFade, useKept, useSlideAway, cardMotion, useMotionRef } from '@/components/ui/slideAway';
 import { useServerConfigQuery } from '@/hooks/queries';
 import { TOUCH_ONLY, useMediaQuery } from '@/hooks/useMediaQuery';
 import { useSessionStart } from '@/hooks/useSessionStart';
@@ -102,6 +102,55 @@ import { PLACE_SPELL_AREA_EVENT, PLACE_TELEPORT_EVENT } from '@/utils/spells';
 import { PLACE_CREATURES_EVENT } from '@/utils/summoning';
 import TimeOfDayMenu, { TimeOfDayText } from '@/components/campaign/TimeOfDayMenu';
 
+/**
+ * The campaign's name in its card: one line where there is room, else two, and three smaller ones where the card's height does not
+ * hold it. Only what three do not hold either is cut: WebKit does not trim a clamped text to its capitals, it would stand off the middle.
+ * It adds only 28 px to the card's narrowest width, so it is the first thing a crowded top bar narrows. `wide`: its longest word, so none
+ * breaks (one of more than 20 letters may, it would push the buttons' card off the page), and before the name takes a second line or the buttons' card narrows the scene's conditions give way, the longest first, down to their symbol.
+ * `beside`: what else decides the room, so a change of it measures again.
+ */
+function CampaignName({ name, wide, beside }: { name: string; wide: boolean; beside: string }) {
+  const box = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    const words = box.current!.firstElementChild as HTMLElement;
+    const fit = () => {
+      const over = () => words.offsetHeight > box.current!.parentElement!.clientHeight;
+      delete words.dataset.small;
+      delete words.dataset.cut;
+      const parts = [...box.current!.parentElement!.querySelectorAll<HTMLElement>('[data-scene-part]')];
+      for (const part of parts) part.hidden = false;
+      parts.sort((a, b) => b.offsetWidth - a.offsetWidth);
+      const line = parseFloat(getComputedStyle(words).lineHeight);
+      // Not simply the last child: a card that fades out stands behind it for a moment (ui/slideAway).
+      const buttons = [...box.current!.closest('header')?.querySelectorAll<HTMLElement>(':scope > [data-table-card]') ?? []].pop();
+      for (const part of parts) {
+        const [wraps, width] = [words.offsetHeight > 1.25 * line, buttons?.offsetWidth];
+        part.hidden = true;
+        if (wraps || buttons?.offsetWidth !== width) continue;
+        part.hidden = false;
+        break;
+      }
+      if (over()) words.dataset.small = '';
+      if (over()) words.dataset.cut = '';
+    };
+    fit();
+    // jsdom has none.
+    if (typeof ResizeObserver === 'undefined') return;
+    const sized = new ResizeObserver(fit);
+    sized.observe(box.current!);
+    // Parts that went leave the name as wide as it is when room comes back: the bar and its cards say so.
+    const bar = box.current!.closest('header');
+    if (wide && bar) for (const el of [bar, ...bar.children]) sized.observe(el);
+    return () => sized.disconnect();
+  }, [name, wide, beside]);
+  const whole = wide && !/\S{21}/.test(name);
+  return (
+    <h1 ref={box} className={cn('ml-1 grid', whole ? 'grid-cols-[minmax(min-content,1fr)]' : wide ? 'grid-cols-[minmax(9rem,1fr)]' : 'min-w-0 grid-cols-[minmax(1.75rem,1fr)]')} title={name}>
+      <span className={cn('font-body text-base leading-5 font-bold text-ink [text-box:trim-both_cap_alphabetic] data-small:text-sm data-small:leading-4 data-cut:line-clamp-3', !whole && '[overflow-wrap:anywhere]')}>{name}</span>
+    </h1>
+  );
+}
+
 interface DesktopTableProps {
   /** Which arrangement to draw; the wide one by default. */
   layout?: TableLayout;
@@ -114,6 +163,9 @@ interface DesktopTableProps {
   /** Told when the member has left the campaign from Campaign info. */
   onLeft: (revoked: AccessRevoked) => void;
 }
+
+/** The fold button's symbol: the size and stroke of the dialogs' X (ui/Modal CLOSE_BASE). */
+const FOLD_ICON = 'size-5 [stroke-width:1.92]';
 
 /** The thin line between two groups of a top card. */
 const BAR_LINE_CLASS = 'h-5 w-px shrink-0 bg-ink/20';
@@ -542,6 +594,8 @@ export default function DesktopTable({
   const targetsInPanel = targeting && panelShown && (drawn.part !== 'sheet' || !!creatureBar);
   const targetsOnMap = targeting && !panelShown;
   const targetCard = useRef<HTMLDivElement>(null);
+  const targetMoved = useMotionRef(cardMotion.below, targetCard);
+  const bannerMoved = useMotionRef(cardMotion.above, floatingBanner);
   /** Where the sheet ends at the top: under the top cards, and under the cards' lines while it is held in front of them. */
   const sheetTop = held === 'sheet' && stackFoot ? Math.max(underTopCards, stackFoot + 8) : underTopCards;
   /** The panel's height at each snap, in px, from the screen's height and the room under the bar. */
@@ -657,7 +711,7 @@ export default function DesktopTable({
       const head0 = useTableChrome.getState().sheetHead;
       if (head0?.foot !== head?.foot || head0?.height !== head?.height) useTableChrome.setState({ sheetHead: head });
       // The room between the two top cards, where a notice stands if it fits on one line (ToastContainer): on the wide layout from the travel pace's card on.
-      const cards = bar && (bar.children.length === 2 || layout === 'wide') ? [...bar.querySelectorAll(':scope > [data-table-card], [aria-label="Travel pace"]')].map((c) => c.getBoundingClientRect()).slice(-2) : null;
+      const cards = bar && (bar.querySelectorAll(':scope > :not([inert])').length === 2 || layout === 'wide') ? [...bar.querySelectorAll(':scope > [data-table-card], [aria-label="Travel pace"]:not([inert])')].map((c) => c.getBoundingClientRect()).slice(-2) : null;
       const headerRoom = cards?.length === 2 ? { top: cards[0].top, left: cards[0].right, right: cards[1].left } : null;
       const room0 = useTableChrome.getState().headerRoom;
       if (room0?.top !== headerRoom?.top || room0?.left !== headerRoom?.left || room0?.right !== headerRoom?.right) useTableChrome.setState({ headerRoom });
@@ -803,9 +857,9 @@ export default function DesktopTable({
         inSheet ? 'hit-44 size-8 rounded-lg' : 'size-11 rounded-xl focus-visible:outline-offset-2')}
     >
       {/* A phone's sheet and a tablet's go down; a phone's head has the sketch's X. */}
-      {layout === 'phone' ? <X className="size-4" aria-hidden="true" />
-        : docked ? <ChevronDown className="size-4" aria-hidden="true" />
-          : <PanelLeftClose className="size-4" aria-hidden="true" />}
+      {layout === 'phone' ? <X className={FOLD_ICON} aria-hidden="true" />
+        : docked ? <ChevronDown className={FOLD_ICON} aria-hidden="true" />
+          : <PanelLeftClose className={FOLD_ICON} aria-hidden="true" />}
     </button>
   );
   // The tab's icon, name and line, what its panel puts in the header slot, and the fold button: the Library's tall header.
@@ -865,14 +919,16 @@ export default function DesktopTable({
         e.preventDefault();
         toggleDockSize();
       }}
-      // 20 px in the panel; a finger's 44 reach down over the header's middle, clear of its buttons.
+      // 12 px in the panel, where its bar ends: the head's 16 px of air count from there. A finger's 44 reach down over the header's middle, clear of its buttons.
       // A phone's takes 12 px, its bar 6 px down: the rest of its 44 lies in the head's top air (UNDER_HANDLE).
-      // The character sheet's head stands 4 px lower than beside the map (bogen-final); its rings leave the grip 20 px, so it is wider.
+      // The character sheet's rings leave the grip 20 px, so it is wider; its head's 16 px count from the bar too (--under-grip).
+      // With the Library's head slid away rows lie under the grip: it keeps to its strip.
       className={cn('relative z-10 mx-auto flex shrink-0 cursor-grab touch-none items-start justify-center',
+        'pointer-coarse:group-has-data-collapsed/panel:-mb-3 pointer-coarse:group-has-data-collapsed/panel:h-6',
         layout === 'phone' && !(inSheet && library === null)
           ? cn('-mb-8 h-11 w-32 pt-1.5', HANDLE_BAR_RING)
-          : cn('h-5 pt-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
-            inSheet && library === null ? '-mb-4 w-48 group-has-data-side-edge/panel:-mb-5' : 'w-32 pointer-coarse:-mb-6 pointer-coarse:h-11'))}
+          : cn('pt-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
+            inSheet && library === null ? '-mb-4 h-5 w-48 group-has-data-side-edge/panel:-mb-5' : '-mb-2 h-5 w-32 pointer-coarse:-mb-8 pointer-coarse:h-11'))}
     >
       <span data-handle-bar="" className="h-1 w-9 rounded-full bg-ink/30 group-has-data-side-edge/panel:bg-ink group-has-data-side-edge/panel:ring-2 group-has-data-side-edge/panel:ring-surface/60" aria-hidden="true" />
     </div>
@@ -893,7 +949,7 @@ export default function DesktopTable({
       data-holds={cardsLie ? 'sheet' : undefined}
       onClick={peek ? (e) => { if (!(e.target as HTMLElement).closest('button')) holdNotices('sheet'); } : undefined}
       style={drawnStyle}
-      className={cn(TABLET_SHEET, layout === 'tablet' && TABLET_SHEET_WIDTH, 'group/panel z-40', pictured, drawnPeek && 'cursor-pointer', !dockHeld && dockDrag === null && 'invisible')}
+      className={cn(TABLET_SHEET, layout === 'tablet' && TABLET_SHEET_WIDTH, 'group/panel z-40 [--under-grip:0.5rem]', pictured, drawnPeek && 'cursor-pointer', !dockHeld && dockDrag === null && 'invisible')}
     >
       {sheetEdge}
       {grip}
@@ -916,7 +972,7 @@ export default function DesktopTable({
         data-dock-size={dock.size}
         // The dock's size and grip.
         style={dockStyle(dragHeight)}
-        className={cn(TABLET_SHEET, layout === 'tablet' && TABLET_SHEET_WIDTH, 'z-[42]')}
+        className={cn(TABLET_SHEET, layout === 'tablet' && TABLET_SHEET_WIDTH, 'group/panel z-[42]')}
       >
         {grip}
         <div ref={librarySlot.ref} className="finger-controls flex min-h-0 flex-1 flex-col overflow-y-auto" />
@@ -1050,28 +1106,20 @@ export default function DesktopTable({
 
   // Asking first about work the page holds, such as Paint not saved.
   const toDashboard = () => leavePage('/dashboard');
-  // The name adds only an ellipsis' room to its card's narrowest width (the
-  // grid's column), so it is the first thing a crowded top bar shortens. A
-  // phone's takes a second line first.
-  const title = (box: string, look: string) => (
-    <h1 className={cn('grid min-w-0 grid-cols-[minmax(1.75rem,1fr)]', box)} title={campaign.name}>
-      <span className={cn('font-bold', layout === 'phone' ? 'line-clamp-2 leading-5 [overflow-wrap:anywhere]' : 'truncate', look)}>{campaign.name}</span>
-    </h1>
-  );
   // Only while not connected: connecting, offline, or an error with Retry.
   const connection = status !== 'connected' && <ConnectionStatus />;
 
   const topCards = (
     <header ref={titleBar} className={cn('pointer-events-none absolute top-2 z-[41] flex justify-between gap-2', EDGE_LEFT, EDGE_RIGHT)}>
-      {/* On the wide layout the title card ends where the panel does, open or not.
+      {/* On the wide layout the title card ends where the panel does, open or not, or past it.
+          On the others the back button's 44 px begin at its edge, so the arrow has 19 px on both sides.
           Short of room, the name gives way first, then the buttons' track. Under
           768 px a lost connection is its symbol and Retry, without the word. */}
       <div
         data-table-card
         className={cn(
-          TABLE_CARD, 'pointer-events-auto flex h-13 min-w-min shrink-[1000] items-center gap-2 pl-[0.1875rem] pr-4 max-md:[&_[role=status]_span]:sr-only',
-          // With Start session in it the card grows past the panel: the name would have no room left beside a long time of day.
-          layout === 'wide' && (isGM && !connection && !sessionRuns(campaign.status) ? 'min-w-[29.375rem] max-w-[42rem]' : 'w-[29.375rem]'),
+          TABLE_CARD, 'pointer-events-auto flex h-13 min-w-min shrink-[1000] items-center gap-2 pr-4 max-md:[&_[role=status]_span]:sr-only',
+          layout === 'wide' && 'max-w-[42rem] pl-[0.1875rem]',
           // A phone's fills the row up to the buttons' card; under 375 px it draws closer.
           // Where a second button narrows it, the time of day is its symbol alone, so the name keeps its room.
           layout === 'phone' && '@container flex-1 max-[375px]:gap-1 max-[375px]:pr-3',
@@ -1079,34 +1127,37 @@ export default function DesktopTable({
           layout === 'phone-landscape' && '[&_[role=status]_span]:sr-only',
         )}
       >
-        <button
-          type="button"
-          onClick={toDashboard}
-          aria-label={layout === 'wide' ? undefined : 'Back to the dashboard'}
-          title="Dashboard"
-          className={cn(
-            'inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-xl text-base font-semibold text-ink-secondary hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
-            layout === 'wide' && 'px-2',
-          )}
-        >
-          <ChevronLeft className="size-5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-          {layout === 'wide' && <span className="[text-box:trim-both_cap_alphabetic]">Dashboard</span>}
-        </button>
-        {layout === 'wide' && BAR_LINE}
-        {/* Two lines on a phone: 6 px of padding under them would show the top of a third. */}
-        {title('ml-1', `${layout === 'phone' ? 'py-1' : 'py-1.5'} font-body text-base text-ink [text-box:trim-both_cap_alphabetic]`)}
-        {connection}
-        {/* At the card's right end, behind a line where anything stands here. */}
-        <span data-table-state className={cn('flex shrink-0 items-center gap-2', STATE_LINE, layout === 'wide' && !isGM && 'pr-0.5')}>
-          {/* A phone's card has room for the dot only. None while the connection is lost: a green dot would contradict it. */}
-          {!connection && (isGM && layout !== 'phone' ? <StatusButton status={campaign.status} starting={starting} onStart={() => void start()} onOpen={openSession} /> : <StatusChip status={campaign.status} plain dot={layout === 'phone'} />)}
-          <SceneLine conditions={viewedMap?.sceneConditions} narrowHidden={isGM} />
-          {/* A phone on its side has no room for it beside the campaign's whole name. */}
-          {layout !== 'phone-landscape' && (isGM || campaign.currentVibe) && TIME_LINE}
-          {isGM ? (
-            <TimeOfDayMenu campaign={campaign} phone={phone} wide={layout === 'wide'} dockTab={layout === 'phone' && panel.open ? activeTab : null} onFoldDock={fold} className="-mr-[11px] @max-[20rem]:-mr-2.5" />
-          ) : campaign.currentVibe && <TimeOfDayText period={campaign.currentVibe} />}
-        </span>
+        {/* On the wide layout as wide as the panel, or wider for its parts (Start session, a long name or time of day): in a box of its own,
+            as the card has one narrowest width only, `min-w-min`, without which its parts would run out of it. */}
+        <div data-title-parts="" className={cn('flex h-full flex-1 items-center gap-[inherit]', layout === 'wide' ? 'min-w-[calc(28.1875rem-2px)]' : 'min-w-0')}>
+          <button
+            type="button"
+            onClick={toDashboard}
+            aria-label={layout === 'wide' ? undefined : 'Back to the dashboard'}
+            title="Dashboard"
+            className={cn(
+              'inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-xl text-base font-semibold text-ink-secondary hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
+              layout === 'wide' ? '-mr-1.25 px-2' : 'bare-back -mr-3 max-[375px]:-mr-2', // the name starts where the button ends: as much air right of the arrow as left
+            )}
+          >
+            <ChevronLeft className="size-5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            {layout === 'wide' && <span className="[text-box:trim-both_cap_alphabetic]">Dashboard</span>}
+          </button>
+          {layout === 'wide' && BAR_LINE}
+          <CampaignName name={campaign.name} wide={layout === 'wide'} beside={`${campaign.status} ${campaign.currentVibe} ${paceCard} ${JSON.stringify(viewedMap?.sceneConditions ?? '')}`} />
+          {connection}
+          {/* At the card's right end, behind a line where anything stands here. */}
+          <span data-table-state className={cn('flex shrink-0 items-center gap-2', STATE_LINE, layout === 'wide' && !isGM && 'pr-0.5')}>
+            {/* A phone's card has room for the dot only. None while the connection is lost: a green dot would contradict it. */}
+            {!connection && (isGM && layout !== 'phone' ? <StatusButton status={campaign.status} starting={starting} onStart={() => void start()} onOpen={openSession} /> : <StatusChip status={campaign.status} plain dot={layout === 'phone'} />)}
+            <SceneLine conditions={viewedMap?.sceneConditions} narrowHidden={isGM} parts={layout === 'wide'} />
+            {/* A phone on its side has no room for it beside the campaign's whole name. */}
+            {layout !== 'phone-landscape' && (isGM || campaign.currentVibe) && TIME_LINE}
+            {isGM ? (
+              <TimeOfDayMenu campaign={campaign} phone={phone} wide={layout === 'wide'} dockTab={layout === 'phone' && panel.open ? activeTab : null} onFoldDock={fold} className="-ml-1 -mr-2.25 @max-[20rem]:-mr-2.5" />
+            ) : campaign.currentVibe && <TimeOfDayText period={campaign.currentVibe} />}
+          </span>
+        </div>
       </div>
       {layout === 'phone-landscape' && tabs}
       {isGM && layout === 'wide' && <PaceCard inRow />}
@@ -1128,7 +1179,7 @@ export default function DesktopTable({
         {isGM && layout !== 'wide' && <PaceCard inRow={false} />}
         {/* Under the top cards, between the panel and the map's tools. */}
         {(paused || ended) && (
-          <div ref={floatingBanner} data-table-card className={cn(TABLE_CARD, 'absolute top-17 z-[31] overflow-hidden', EDGE_RIGHT)} style={{ left: coverLeft + 8 }}>
+          <div ref={bannerMoved} data-table-card className={cn(TABLE_CARD, 'absolute top-17 z-[31] overflow-hidden', EDGE_RIGHT)} style={{ left: coverLeft + 8 }}>
             {paused ? <SessionPausedBanner spectator={userRole === 'SPECTATOR'} />
               : <NoSessionBanner role={userRole!} starting={starting} onStart={() => void start()} onClose={() => setBannerClosed(true)} />}
           </div>
@@ -1142,7 +1193,7 @@ export default function DesktopTable({
         {docked && dockSection}
         {targetsOnMap && (
           <TargetFoot
-            ref={targetCard}
+            ref={targetMoved}
             style={docked ? { bottom: dockFoot } : { left: coverLeft + 8 }}
             className={docked
               ? cn(TABLET_SHEET, layout === 'tablet' && TABLET_SHEET_WIDTH, 'z-40')

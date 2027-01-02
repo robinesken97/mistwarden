@@ -25,6 +25,7 @@ import { useStatBlockCards } from './map/statCardSlots';
 import { cn } from '@/utils/cn';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { YOUTUBE_HOST, YouTubeSync, YT_STATE, loadYouTubeApi } from './youtubePlayer';
+import { cardMotion, useMotionRef } from '@/components/ui/slideAway';
 
 export const YOUTUBE_PLAYER_SIZE = 200;
 
@@ -122,11 +123,12 @@ export default function AtmosphereYouTube({ fromGM }: { fromGM: boolean }) {
     syncRef.current?.update(nowPlaying, clockOffset);
   }, [nowPlaying, clockOffset]);
 
+  const moved = useMotionRef(cardMotion.below, card);
   if (!shown) return null;
 
   return (
     <aside
-      ref={card}
+      ref={moved}
       aria-label="YouTube player"
       className={`fixed z-35 w-[216px] rounded-2xl border border-float-edge bg-paper/95 p-2 shadow-lg ${VIDEO_CARD_CLASS}`}
       style={place}
