@@ -46,7 +46,7 @@ import ClassSpells from './ClassSpells';
 import { openChoices } from './openChoices';
 import { leftOutNote, withPicks } from '@/utils/featureChoices';
 import { classSpells, openSpells } from '@/utils/rules/classSpells';
-import { spellKey, spellTask } from '@/utils/spellTask';
+import { leftWords, spellKey, spellTask } from '@/utils/spellTask';
 import { sheetChoices } from '@/utils/rules/effects';
 import { Marks, PROSE } from './lists';
 import { AbilitiesSymbol, ClassSymbol, SpellsSymbol } from '../stepSymbols';
@@ -58,6 +58,9 @@ import { withSubclassCasting } from '@/utils/levelUp';
 type StepId = 'species' | 'class' | 'background' | 'abilities' | 'skills' | 'equipment' | 'spells' | 'details';
 
 const MAYBE = 'This character may have been created already. Look in your characters before you create it again.';
+
+/** What no number reads: typing it must not work the sheet and the spells out again. */
+const WORDS: ReadonlySet<string> = new Set<keyof BuilderState>(['name', 'portraitUrl', 'alignment', 'personality', 'backstory', 'appearance']);
 
 const stepIcon = (d: string) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
 
@@ -169,10 +172,13 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
   // Read for the create: what the class itself gives (Domain Spells) is written as the library holds it.
   const spellQuery = useCampaignSpellsQuery(campaignId, true);
 
+  /** The choices as the numbers last read them. */
+  const [read, setRead] = useState(state);
+  if (read !== state && Object.entries(state).some(([key, v]) => !WORDS.has(key) && v !== read[key as keyof BuilderState])) setRead(state);
   // The proficiencies and expertise the chosen features offer, worked out from the sheet the choices would build.
-  const preview = useMemo(() => previewBuild(state, {
+  const preview = useMemo(() => previewBuild(read, {
     species: speciesRow, background: backgroundRow, cls: detail, subclass, library: classRows, feats: optionsQuery.data?.feats, edition: campaign?.edition, mappings: mappingsQuery.data, items: itemNames,
-  }), [state, speciesRow, backgroundRow, detail, subclass, classRows, optionsQuery.data?.feats, campaign?.edition, mappingsQuery.data, itemNames]);
+  }), [read, speciesRow, backgroundRow, detail, subclass, classRows, optionsQuery.data?.feats, campaign?.edition, mappingsQuery.data, itemNames]);
   const grantOffers = preview.offers;
   // The sheet's choices the features bring, on the sheet with the picks so far (utils/featureChoices).
   const mappingList = useMemo(() => mappingsQuery.data ?? [], [mappingsQuery.data]);
@@ -181,14 +187,19 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
   const spellRows = spellQuery.data;
   const spells = useMemo(() => {
     // The 2024 rules have no list of their own here yet: their step stays the library beside what is chosen.
-    if (!spellRows || !made.sheet || !state.cls || campaign?.edition === '2024') return null;
+    if (!spellRows || !made.sheet || !read.cls || campaign?.edition === '2024') return null;
     const { classes, others } = openSpells(made.sheet, spellRows, spellRulesOf({ cls: detail, subclass, library: classRows, mappings: mappingList, edition: campaign?.edition }));
-    const cls = classes.find((c) => c.listed && sameName(c.name, state.cls!.name));
+    const cls = classes.find((c) => c.listed && sameName(c.name, read.cls!.name));
     if (!cls) return null;
-    const taughtBy = (lessons: typeof preview.lessons) => new Set(lessons.flatMap((l) => lessonSpells(l, state).map((s) => spellKey(s.name))));
-    const taught = { all: taughtBy(preview.lessons), beside: taughtBy(preview.lessons.filter((l) => !l.pick?.withinKnown)) };
-    return { cls, others, taught, task: spellTask(cls, taught), sheet: made.sheet };
-  }, [spellRows, made.sheet, state, preview, detail, subclass, classRows, mappingList, campaign?.edition]);
+    const taughtBy = (lessons: typeof preview.lessons) => new Set(lessons.flatMap((l) => lessonSpells(l, read).map((s) => spellKey(s.name))));
+    const open = { cantrips: 0, within: 0, beside: 0 };
+    for (const { key, pick } of preview.lessons) if (pick) open[pick.level === 0 ? 'cantrips' : pick.withinKnown ? 'within' : 'beside'] += Math.max(0, pick.count - (read.lessons?.[key]?.spells.length ?? 0));
+    const taught = { all: taughtBy(preview.lessons), beside: taughtBy(preview.lessons.filter((l) => !l.pick?.withinKnown)), within: open.within };
+    const task = spellTask(cls, taught);
+    /** With what a species, a feat or a feature lets one choose on a card of its own. */
+    const left = { ...task.left, cantrips: task.left.cantrips + open.cantrips, spells: task.left.spells + open.within + open.beside };
+    return { cls, others, taught, task, left, sheet: made.sheet };
+  }, [spellRows, made.sheet, read, preview, detail, subclass, classRows, mappingList, campaign?.edition]);
   useEffect(() => {
     // A species, a feat or a mapping may add a spell to the class's list, so they come first; mappings that cannot be read hold nothing up.
     if (!spellsOpen || !gone || mappingsQuery.isLoading || !spellRows || !detail || !made.sheet || !state.cls) return;
@@ -225,7 +236,7 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
   const roll = () => {
     const six = Array.from({ length: 6 }, () => rollAbility()).sort((a, b) => b - a);
     setRolls(six);
-    set({ base: { strength: six[0], dexterity: six[1], constitution: six[2], intelligence: six[3], wisdom: six[4], charisma: six[5] } });
+    set(methodPatch('roll', six));
   };
 
   const create = async () => {
@@ -306,15 +317,9 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
   ];
 
   const open = openChoices(state, numbers, prog, grantOffers, (backgroundRow?.data.languageChoices ?? 0) + (numbers.languageChoices ?? 0), choices, preview.lessons, itemRows);
-  /** What a species, a feat or a feature lets one choose beside the class's own spells. */
-  const lessonsOpen = preview.lessons.reduce((n, l) => n + Math.max(0, (l.pick?.count ?? 0) - (state.lessons?.[l.key]?.spells.length ?? 0)), 0);
-  /** The spells step's footer: what the count in its head leaves out. */
-  const stillOpen = (cantrips: number, lessons: number) => {
-    const n = cantrips + lessons;
-    return n ? `${n} ${lessons ? 'choice' : 'cantrip'}${n === 1 ? '' : 's'}` : '';
-  };
-  const unspent = state.method === 'pointBuy' && visited.has('abilities') ? POINT_BUY_BUDGET - pointBuySpent(state.base) : 0;
-  const openAt: Partial<Record<StepId, number>> = { abilities: unspent > 0 ? 1 : 0, skills: open.skills, equipment: open.gear, spells: spells ? spells.task.open + lessonsOpen : open.spells };
+  // Open before the step was seen, too: "Create as it is" would keep the six 8s.
+  const unspent = state.method === 'pointBuy' ? POINT_BUY_BUDGET - pointBuySpent(state.base) : 0;
+  const openAt: Partial<Record<StepId, number>> = { abilities: unspent > 0 ? 1 : 0, skills: open.skills, equipment: open.gear, spells: spells ? spells.left.cantrips + spells.left.spells + spells.left.prepare : open.spells };
   const differsAt: Partial<Record<StepId, number>> = { spells: spells?.task.notes.length };
   const byPlace = (counts: Partial<Record<StepId, number>>) => Object.fromEntries(shown.map((i, place) => [place, counts[STEPS[i].id] ?? 0]));
   // The steps that choose one thing are done once it is chosen, the others once they were seen.
@@ -338,13 +343,14 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
   const missing = stillGone(gone ?? [], state).map((g) => g.name).join(', ');
   const title = useBookTitle(campaignId);
   const elsewhere = stillMoved(moved, state).map((m) => `${m.name} (${title(m.source)})`).join(', ');
+  const pointsLeft = unspent > 0 && `You have ${unspent} ability ${unspent === 1 ? 'point' : 'points'} left. `;
   const close = () => { if (saving) return; if (chosen()) setLeaving(true); else onClose(); };
 
   return (
     <EditionContext.Provider value={campaign?.edition}>
     <BooksOf.Provider value={campaignId}>
       <StepFrame title="New character" icon={User} steps={shown.map((i) => named[i])} index={at} marks={shown.map((i) => marks[i])}
-        open={byPlace(openAt)} differs={byPlace(differsAt)} left={step.id === 'abilities' ? '' : step.id === 'spells' && spells ? stillOpen(spells.task.apart, lessonsOpen) : undefined} facts={facts} onStep={go} onNext={next} onSkip={skip}
+        open={byPlace(openAt)} differs={byPlace(differsAt)} left={step.id === 'abilities' ? '' : step.id === 'spells' && spells ? leftWords(spells.left) : undefined} facts={facts} onStep={go} onNext={next} onSkip={skip}
         finish="Create character" finishing="Creating" busy={saving} onCreateNow={() => setLeaving(true)} toTable={toTable} onClose={close} note={[maybe && !problem && MAYBE, missing && `No longer in the library, choose again: ${missing}.`, elsewhere && `Now from another book, check the choices: ${elsewhere}.`, leftOutNote([...made.leftOut, ...spellsLeft.filter((name) => !state.spells.some((s) => sameName(s.name, name))).map((name) => `${name} is left out.`)])].filter(Boolean).join(' ') || undefined}>
         {loadProblem ? <p role="alert" className="pt-4 text-sm text-danger-ink">{loadProblem}</p>
           : loading ? <p className={cn(PROSE, 'mt-4')}>Loading the {campaign ? 'campaign' : 'library'}&apos;s options.</p>
@@ -379,8 +385,8 @@ export default function CharacterBuilder({ campaign, join = true, draft, onClose
             </div>
           )}>
           {keeps
-            ? <p className={PROSE}>A draft keeps these choices on this device, and Create character brings you back to them. Create as it is makes the character now, and you fill in the rest on its sheet with Edit.{(pictureFile || writing.current) && ' A picture and unfinished AI text are not kept in the draft.'}</p>
-            : <p className={PROSE}>{state.name.trim() || 'This character'} is not saved yet. Create it as it is and fill in the rest on its sheet with Edit. You cannot come back to these steps.</p>}
+            ? <p className={PROSE}>{pointsLeft}A draft keeps these choices on this device, and Create character brings you back to them. Create as it is makes the character now, and you fill in the rest on its sheet with Edit.{(pictureFile || writing.current) && ' A picture and unfinished AI text are not kept in the draft.'}</p>
+            : <p className={PROSE}>{pointsLeft}{state.name.trim() || 'This character'} is not saved yet. Create it as it is and fill in the rest on its sheet with Edit. You cannot come back to these steps.</p>}
         </Modal>
       )}
     </BooksOf.Provider>

@@ -30,13 +30,12 @@ export default function ClassSpells({ state, set, campaignId, cls, others, task,
   const write = (after: Picks, suggested?: boolean) => { setLast({ before: state.spells, after, suggested }); set({ spells: after }); };
   const is = (name: string) => (s: { name: string }) => spellKey(s.name) === spellKey(name);
   const without = (name: string) => state.spells.filter((s) => !is(name)(s));
-  const pick = (s: SpellSummary) => ({ ...fromLibrary(s), ...(book && s.level > 0 && { prepared: false }) });
-  const add = (s: Picks[number]) => { if (!state.spells.some(is(s.name))) write([...state.spells, s]); };
-
-  const toggle = (s: OpenSpell<SpellSummary>) => { if (state.spells.some(is(s.name))) write(without(s.name)); else if (s.spell) add(pick(s.spell)); };
-  // A draft from before the two rings has no mark yet: what the sheet shows prepared is marked with the press.
+  // A draft from before the two rings has no mark yet: what the sheet shows prepared is marked with every press.
   const ready = new Set(cls.levels.flatMap((l) => l.spells.filter((s) => s.state === 'prepared').map((s) => spellKey(s.name))));
   const marked = (spells: Picks, names: ReadonlySet<string>) => spells.map((s) => (s.level > 0 ? { ...s, prepared: names.has(spellKey(s.name)) } : s));
+  const keep = (spells: Picks) => write(book ? marked(spells, ready) : spells);
+  const add = (s: Picks[number]) => { if (!state.spells.some(is(s.name))) keep([...state.spells, s]); };
+  const toggle = (s: OpenSpell<SpellSummary>) => { if (state.spells.some(is(s.name))) keep(without(s.name)); else if (s.spell) add(fromLibrary(s.spell)); };
   const prepare = (s: OpenSpell<SpellSummary>) => {
     const names = new Set(ready);
     if (!names.delete(spellKey(s.name))) names.add(spellKey(s.name));
@@ -44,7 +43,7 @@ export default function ClassSpells({ state, set, campaignId, cls, others, task,
   };
   const idea = task.open ? suggestSpells(cls, taught) : null;
   const suggest = idea && (idea.add.length || idea.prepare.length) ? () => {
-    const all = [...state.spells, ...idea.add.flatMap((s) => (s.spell ? [pick(s.spell as SpellSummary)] : []))];
+    const all = [...state.spells, ...idea.add.flatMap((s) => (s.spell ? [fromLibrary(s.spell as SpellSummary)] : []))];
     write(book ? marked(all, new Set([...ready, ...idea.prepare])) : all, true);
   } : undefined;
   const undo = last && last.after === state.spells ? () => { set({ spells: last.before }); setLast(null); } : undefined;
@@ -69,7 +68,7 @@ export default function ClassSpells({ state, set, campaignId, cls, others, task,
       {before && (
         <SpellPicker subtitle={pickerSubtitle(state.name, { class: state.cls?.name, level: state.cls?.level })} campaignId={campaignId} maxLevel={9}
           rowState={(s) => (state.spells.some(is(s.name)) ? { chosen: true } : taught.all.has(spellKey(s.name)) ? { disabled: true, action: 'Given' } : {})}
-          toggles={{ onUnpick: (s) => write(without(s.name)) }} onPick={(s) => { add(pick(s)); return `Added ${s.name}.`; }}
+          toggles={{ onUnpick: (s) => keep(without(s.name)) }} onPick={(s) => { add(fromLibrary(s)); return `Added ${s.name}.`; }}
           onClose={() => { set({ spells: before }); setBefore(null); }} onDone={() => setBefore(null)} />
       )}
     </ClassSpellList>

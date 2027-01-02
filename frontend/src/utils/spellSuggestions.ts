@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2027-01-02.
 /** A first set of spells for each casting class, for somebody who does not know them yet: fills what is open, never changes a choice. SRD 5.1 names only. */
-import { listName, spellKey, spellTask, type Taught } from '@/utils/spellTask';
+import { givenCantrip, listName, spellKey, spellTask, type Taught } from '@/utils/spellTask';
 import type { OpenClassSpells, OpenSpell } from '@/utils/rules/classSpells';
 
 /** By spell level, cantrips first, the most useful ones first. */
@@ -30,16 +30,14 @@ export function suggestSpells(c: OpenClassSpells, taught?: Taught): { add: OpenS
   if (!table) return null;
   const task = spellTask(c, taught);
   const free = (spells: readonly OpenSpell[], level: number) => {
-    // A spell on the sheet, one a lesson teaches and one of a school the class rarely learns are not suggested.
-    const open = spells.filter((s) => s.state === 'open' && s.spell && !s.otherSchool && !taught?.all.has(spellKey(s.name)));
-    const named = (table[level] ?? []).flatMap((name) => open.find((s) => spellKey(s.name).replace(/’/g, "'") === spellKey(name).replace(/’/g, "'")) ?? []);
+    // A spell on the sheet, one given or taught beside the list and one of a school the class rarely learns are not suggested.
+    const open = spells.filter((s) => s.state === 'open' && s.spell && !s.otherSchool && !givenCantrip(s) && !taught?.all.has(spellKey(s.name)));
+    const named = (table[level] ?? []).flatMap((name) => open.find((s) => spellKey(s.name) === spellKey(name)) ?? []);
     return [...named, ...open.filter((s) => !named.includes(s))];
   };
-  const openOf = (limit: number | undefined, count: number) => Math.max(0, (limit ?? 0) - count);
-  const counter = task.counters[0];
-  const spells = inTurn(c.levels.map((l) => free(l.spells, l.level)), openOf(counter?.limit, counter?.count ?? 0));
-  const add = [...free(c.cantripSpells, 0).slice(0, openOf(task.cantrips.limit, task.cantrips.count)), ...spells];
+  const spells = inTurn(c.levels.map((l) => free(l.spells, l.level)), task.left.spells);
+  const add = [...free(c.cantripSpells, 0).slice(0, task.left.cantrips), ...spells];
   if (c.way !== 'book') return { add, prepare: [] };
   const inBook = [...c.levels.flatMap((l) => l.spells.filter((s) => s.state === 'book')), ...spells];
-  return { add, prepare: inBook.slice(0, openOf(task.counters[1].limit, task.counters[1].count)).map((s) => spellKey(s.name)) };
+  return { add, prepare: inBook.slice(0, task.left.prepare).map((s) => spellKey(s.name)) };
 }

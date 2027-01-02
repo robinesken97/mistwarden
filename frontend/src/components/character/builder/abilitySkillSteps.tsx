@@ -66,11 +66,12 @@ const HIGHEST = 30;
 
 const SPLITS: Array<[NonNullable<BuilderState['flexibleSplit']>, string]> = [['two', '+2 and +1'], ['three', '+1 to three']];
 
-/** What choosing a method sets: Standard array and Point buy start the scores over. */
-export const methodPatch = (m: AbilityMethod): Partial<BuilderState> =>
+/** What choosing a method sets: Standard array and Point buy start the scores over, Roll places its results in order. */
+export const methodPatch = (m: AbilityMethod, rolls: readonly number[] = []): Partial<BuilderState> =>
   m === 'standard' ? { method: m, base: { strength: 15, dexterity: 14, constitution: 13, intelligence: 12, wisdom: 10, charisma: 8 } }
     : m === 'pointBuy' ? { method: m, base: { strength: 8, dexterity: 8, constitution: 8, intelligence: 8, wisdom: 8, charisma: 8 } }
-      : { method: m };
+      : m === 'roll' && rolls.length === 6 ? { method: m, base: { strength: rolls[0], dexterity: rolls[1], constitution: rolls[2], intelligence: rolls[3], wisdom: rolls[4], charisma: rolls[5] } }
+        : { method: m };
 
 /** The scores of a character that is edited, as they stand: each opens what it is made of (`details`) beside them. Nothing is worked out here. */
 export function StoredAbilities({ totals, details }: { totals: Record<Ability, number>; details: (ability: Ability) => ReactNode }) {
@@ -132,7 +133,8 @@ export function AbilitiesStep({ state, set, numbers, speciesName, className: cls
 
   const offered = methods?.length ? METHODS.filter(([m]) => methods.includes(m)) : METHODS;
   const method = (m: AbilityMethod) => {
-    set(methodPatch(m));
+    if (m === state.method) return; // pressed again: what is placed stays
+    set(methodPatch(m, rolls));
     if (m === 'roll' && rolls.length === 0) onRoll();
   };
   const set6 = state.method === 'standard' ? [...STANDARD_ARRAY] : rolls;

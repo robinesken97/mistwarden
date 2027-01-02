@@ -25,7 +25,7 @@ import { PROSE } from '@/components/character/builder/lists';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { RING_TONE } from '@/utils/spellKinds';
 import { rangeInBrief } from '@/utils/libraryRowContent';
-import { listName, ordinalLevel, spellKey } from '@/utils/spellTask';
+import { givenCantrip, listName, ordinalLevel, spellKey } from '@/utils/spellTask';
 import { cn } from '@/utils/cn';
 import type { OpenClassSpells, OpenSpell } from '@/utils/rules/classSpells';
 import type { SpellSummary } from '@/types/spells';
@@ -89,7 +89,7 @@ export default function ClassSpellList({ cls, others = [], campaignId, sheet, ta
   const rows = sheet.spellcasting?.spells ?? [];
 
   const teacher = (s: Entry) => taught?.get(spellKey(s.name));
-  const given = (s: Entry) => s.state === 'always' || s.state === 'given' || teacher(s) !== undefined;
+  const given = (s: Entry) => s.state === 'always' || s.state === 'given' || teacher(s) !== undefined || givenCantrip(s);
   const inBook = (s: Entry) => s.state === 'book' || s.state === 'prepared';
   const on = (s: Entry) => (book && s.level > 0 ? inBook(s) : s.state === 'known' || s.state === 'prepared');
   const standing = (s: Entry) => (s.level === 0 || cls.way === 'known' ? 'Always known' : s.state === 'always' ? 'Always prepared' : 'Given');

@@ -576,7 +576,7 @@ export function openSpells<S extends LibrarySpell>(data: unknown, library: reado
       for (const entry of spells) {
         // Kept prepared by a feature, though the sheet's own row of it was prepared before that.
         if (entry.state === 'always' || isArcanum(way.name, entry.level) || (entry.level === 0 && given.has(keyOf(entry.name)))) entry.counts = false;
-        if (arcanumReached(way, entry.level) && entry.state === 'known') entry.rule ??= 'once without a slot, back after a long rest';
+        if (arcanumReached(way, entry.level) && entry.state === 'known') entry.rule ??= 'Mystic Arcanum, once without a slot, back after a long rest';
         const known = index.byKey.get(keyOf(entry.name));
         entry.found = { ids: known?.ids ?? [], classes: known?.classes ?? [], rows: entry.rows.map((i) => refOf(rows[i], i)) };
         entry.castable ||= ['always', 'prepared', 'known'].includes(entry.state);

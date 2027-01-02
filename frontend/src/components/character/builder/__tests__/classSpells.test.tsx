@@ -9,6 +9,7 @@ import { openSpells } from '@/utils/rules/classSpells';
 import { spellTask } from '@/utils/spellTask';
 import type { LibraryClass } from '@/utils/levelUp';
 import type { SpellSummary } from '@/types/spells';
+import type { SpeciesRow } from '@/types/characterOptions';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 import srd from '@/utils/__tests__/fixtures/srdLibrary.json';
 import ClassSpells from '../ClassSpells';
@@ -19,16 +20,18 @@ vi.mock('@/services/api', () => ({ api, default: api }));
 const LIBRARY = [...Array.from({ length: 5 }, (_, i) => [`Spark ${i}`, 0] as const), ...Array.from({ length: 8 }, (_, i) => [`Rune ${i}`, 1] as const)]
   .map(([name, level]) => ({ id: name, name, source: 'srd', level, school: 'evocation', castingTime: '1 action', range: '60 feet', classes: ['Cleric', 'Wizard'], updatedAt: '1' })) as unknown as SpellSummary[];
 const FOREIGN = { ...LIBRARY[5], id: 'Odd', name: 'Odd Hymn', classes: ['Bard'] } as SpellSummary;
+const THAUMATURGY = { ...LIBRARY[0], id: 'Thaumaturgy', name: 'Thaumaturgy', classes: ['Cleric'] } as SpellSummary;
+const TIEFLING = { id: 'tiefling', name: 'Tiefling', source: 'srd', description: '', featureTexts: {}, data: { size: 'Medium', speed: 30, abilityBonuses: [], skills: [], languages: [], proficiencies: [], traits: ['Infernal Legacy'], subspecies: [] } } as unknown as SpeciesRow;
 
 const classOf = (name: string) => ({ source: 'srd', updatedAt: '1', ...srd.classes.find((c) => c.name === name) }) as unknown as LibraryClass;
 
 let now: BuilderState;
-function Step({ name }: { name: string }) {
-  const [state, setState] = useState<BuilderState>(() => ({ ...emptyBuilderState(), cls: { name, level: 1, hitDie: 8 }, base: { strength: 10, dexterity: 10, constitution: 10, intelligence: 16, wisdom: 16, charisma: 10 } }));
+function Step({ name, start, species }: { name: string; start?: Partial<BuilderState>; species?: SpeciesRow }) {
+  const [state, setState] = useState<BuilderState>(() => ({ ...emptyBuilderState(), cls: { name, level: 1, hitDie: 8 }, base: { strength: 10, dexterity: 10, constitution: 10, intelligence: 16, wisdom: 16, charisma: 10 }, ...start }));
   now = state;
-  const ctx = { cls: classOf(name) };
+  const ctx = { cls: classOf(name), species };
   const { sheet, lessons } = previewBuild(state, ctx);
-  const { classes, others } = openSpells(sheet!, [...LIBRARY, FOREIGN], spellRulesOf(ctx));
+  const { classes, others } = openSpells(sheet!, [...LIBRARY, FOREIGN, THAUMATURGY], spellRulesOf(ctx));
   const names = new Set(lessons.flatMap((l) => lessonSpells(l, state).map((s) => s.name.toLowerCase())));
   const taught = { all: names, beside: names };
   return (
@@ -108,5 +111,27 @@ describe("the builder's spell list", () => {
     expect(screen.getByText(/Odd Hymn is not on the Cleric spell list/)).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Take back Odd Hymn' }));
     expect(picked()).toEqual([]);
+  });
+
+  it("keeps what an older draft's book shows prepared, whatever is added or taken out", () => {
+    render(<Step name="Wizard" start={{ spells: [0, 1, 2].map((i) => ({ name: `Rune ${i}`, level: 1 })) }} />);
+    expect(ring('Prepare Rune 2')).toBeChecked();
+    fireEvent.click(ring('Rune 3: in the book'));
+    expect(now.spells.map((s) => [s.name, s.prepared])).toEqual([['Rune 0', true], ['Rune 1', true], ['Rune 2', true], ['Rune 3', false]]);
+    fireEvent.click(ring('Rune 0: in the book'));
+    expect(now.spells.map((s) => [s.name, s.prepared])).toEqual([['Rune 1', true], ['Rune 2', true], ['Rune 3', false]]);
+  });
+
+  it('takes a name written with other punctuation for the same spell', () => {
+    render(<Step name="Cleric" start={{ spells: [{ name: 'Rune-0', level: 1 }] }} />);
+    fireEvent.click(ring('Prepare Rune 0'));
+    expect(picked()).toEqual([]);
+  });
+
+  it("shows a cantrip the species gives as given, and suggests others", () => {
+    render(<Step name="Cleric" species={TIEFLING} start={{ species: { name: 'Tiefling', id: 'tiefling' } }} />);
+    expect(screen.queryByRole('checkbox', { name: 'Choose Thaumaturgy' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Suggest for a Cleric' }));
+    expect(now.spells.filter((s) => s.level === 0).map((s) => s.name)).toEqual(['Spark 0', 'Spark 1', 'Spark 2']);
   });
 });

@@ -5,7 +5,7 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import { openSpells, type LibrarySpell, type SpellClassRow } from '../rules/classSpells';
 import type { MappingRow } from '../rules/effects/resync';
 import { SUGGESTED_SPELLS, suggestSpells } from '../spellSuggestions';
-import { spellTask, type Taught } from '../spellTask';
+import { leftWords, spellTask, type Taught } from '../spellTask';
 import srd from './fixtures/srdLibrary.json';
 
 const RULES = { classes: srd.classes as unknown as SpellClassRow[], subclasses: [] };
@@ -28,18 +28,18 @@ const names = (level: number, n: number, prepared = true): Pick[] => Array.from(
 
 describe('what the spell step asks for', () => {
   it.each([
-    ['Cleric', 3, 'Choose 3 cantrips and prepare 6 spells', 9, 3],
-    ['Bard', 1, 'Choose 2 cantrips and 4 spells', 6, 2],
-    ['Paladin', 2, 'Prepare 4 spells', 4, 0],
-    ['Wizard', 1, 'Choose 3 cantrips and 6 spells for your book, then prepare 4', 13, 3],
-  ])('%s %i: %s', (name, level, title, left, apart) => {
+    ['Cleric', 3, 'Choose 3 cantrips and prepare 6 spells', 9, [3, 6, 0]],
+    ['Bard', 1, 'Choose 2 cantrips and 4 spells', 6, [2, 4, 0]],
+    ['Paladin', 2, 'Prepare 4 spells', 4, [0, 4, 0]],
+    ['Wizard', 1, 'Choose 3 cantrips and 6 spells for your book, then prepare 4', 13, [3, 6, 4]],
+  ])('%s %i: %s', (name, level, title, all, [cantrips, spells, prepare]) => {
     const task = spellTask(open(name, level));
-    expect([task.title, task.open, task.apart, task.notes]).toEqual([title, left, apart, []]);
+    expect([task.title, task.open, task.left, task.notes]).toEqual([title, all, { cantrips, spells, prepare }, []]);
   });
 
   it('counts what is chosen, and says nothing once it is enough', () => {
     const task = spellTask(open('Cleric', 3, [...names(0, 3), ...names(1, 6)]));
-    expect(task).toMatchObject({ open: 0, apart: 0, notes: [], cantrips: { count: 3, limit: 3 }, counters: [{ word: 'Prepared', count: 6, limit: 6, over: false }] });
+    expect(task).toMatchObject({ open: 0, notes: [], cantrips: { count: 3, limit: 3 }, counters: [{ word: 'Prepared', count: 6, limit: 6, over: false }] });
   });
 
   it('warns of too many, each once, with the reason and what to do', () => {
@@ -59,6 +59,30 @@ describe('what the spell step asks for', () => {
   it('leaves out of the count what a lesson teaches on top', () => {
     const taught: Taught = { all: new Set(['cleric 0 spell 0']), beside: new Set(['cleric 0 spell 0']) };
     expect(spellTask(open('Cleric', 1, names(0, 4)), taught)).toMatchObject({ cantrips: { count: 3 }, notes: [] });
+  });
+
+  // SRD 5.1, Magical Secrets: two of a Bard's 14 spells known at level 10, picked on a card of their own.
+  it("leaves room for a lesson's open picks that the number holds already, but warns by the whole number", () => {
+    const taught: Taught = { all: new Set(), beside: new Set(), within: 2 };
+    const bard = (n: number) => open('Bard', 10, Array.from({ length: n }, (_, i) => ({ name: `bard 1 spell ${i}`, level: 1 })));
+    expect(spellTask(bard(0), taught).left).toEqual({ cantrips: 4, spells: 12, prepare: 0 });
+    expect(suggestSpells(bard(0), taught)!.add).toHaveLength(16);
+    expect(suggestSpells(bard(12), taught)!.add).toHaveLength(4);
+    expect(spellTask(bard(14), taught)).toMatchObject({ open: 4, notes: [] });
+    expect(spellTask(bard(15), taught).notes.map((n) => n.id)).toEqual(['spells']);
+  });
+
+  it("says that a warlock's 6th level spell is the Mystic Arcanum, which Spells Known does not count", () => {
+    const warlock = open('Warlock', 11, [{ name: 'True Seeing', level: 6 }]);
+    expect(warlock.levels.flatMap((l) => l.spells).find((s) => s.name === 'True Seeing')?.rule).toBe('Mystic Arcanum, once without a slot, back after a long rest');
+    expect(spellTask(warlock).counters[0].count).toBe(0);
+  });
+
+  it('names everything that is open, for the footer', () => {
+    expect(leftWords({ cantrips: 2, spells: 4, prepare: 0 })).toBe('2 cantrips and 4 spells');
+    expect(leftWords({ cantrips: 1, spells: 0, prepare: 0 })).toBe('1 cantrip');
+    expect(leftWords({ cantrips: 3, spells: 1, prepare: 4 })).toBe('3 cantrips, 1 spell and 4 to prepare');
+    expect(leftWords({ cantrips: 0, spells: 0, prepare: 0 })).toBe('');
   });
 });
 

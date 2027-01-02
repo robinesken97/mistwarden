@@ -1,9 +1,12 @@
 // Added for Mistwarden on 2027-01-02.
 /** What a class's spell step asks for, in words: its title and sentence, how far it is, what is open, and what goes past the rules. Every choice past them stays allowed. */
+import { nameKey } from '@/utils/onePerName';
 import type { OpenClassSpells, OpenSpell } from '@/utils/rules/classSpells';
 
 /** Something that differs from the rules, with its reason and what to do about it. Never a stop. */
 export interface RuleNote { id: string; text: string; advice: string }
+
+export interface SpellsLeft { cantrips: number; spells: number; prepare: number }
 
 export interface SpellTask {
   title: string;
@@ -11,22 +14,27 @@ export interface SpellTask {
   cantrips: { count: number; limit?: number };
   /** Beside "Suggest": how many are prepared, known or in the book. */
   counters: Array<{ word: string; count: number; limit?: number; over: boolean }>;
-  /** Choices still open, and those of them no counter shows: the cantrips. */
+  /** Choices still open, and what they are. `prepare`: only a book's, whose `spells` are the ones to write into it. */
   open: number;
-  apart: number;
+  left: SpellsLeft;
   notes: RuleNote[];
 }
 
 /**
  * What lessons teach (species, feats, class features), by lower-cased name: in the builder each has a card of its own. `beside`: what
  * stands only there, so the step asks for the class's own number. Without it (sheet, level-up) the numbers hold what features add.
+ * `within`: spells still to pick on a card though the class's number holds them (Magical Secrets), which the list leaves room for.
  */
-export interface Taught { all: ReadonlySet<string>; beside: ReadonlySet<string> }
+export interface Taught { all: ReadonlySet<string>; beside: ReadonlySet<string>; within?: number }
 
 const ORDINALS = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
-export const spellKey = (name: string) => name.trim().toLowerCase();
+/** As the class's list tells two spells apart: an iPad's curly apostrophe makes no second one. */
+export const spellKey = (name: string) => nameKey({ name }).trim();
 export const ordinalLevel = (level: number) => `${ORDINALS[level]} level`;
 const counted = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+/** "2 cantrips and 4 spells": what is open, in words. */
+export const leftWords = ({ cantrips, spells, prepare }: SpellsLeft) =>
+  [cantrips && counted(cantrips, 'cantrip'), spells && counted(spells, 'spell'), prepare && `${prepare} to prepare`].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1');
 export const levelsUpTo = (highest: number) => (highest <= 1 ? '1st level' : highest === 2 ? '1st and 2nd level' : `1st to ${ordinalLevel(highest)}`);
 /** Whose list the class chooses from: a Fighter's casting subclass has the Wizard's. */
 export const listName = (c: Pick<OpenClassSpells, 'lists'>) => c.lists[c.lists.length - 1];
@@ -37,6 +45,8 @@ const takeAway = (n: number) => (n === 1 ? 'Take one away, or keep it if your DM
 export const aClass = (name: string) => `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`;
 const orWords = (words: readonly string[]) => words.map((w) => w.toLowerCase()).join(' or ');
 
+/** A cantrip a species or feat gives already: nobody chooses it again. */
+export const givenCantrip = (s: OpenSpell) => s.level === 0 && s.state === 'open' && s.sources.some((x) => x.kind === 'given');
 const held = (s: OpenSpell) => s.state === 'prepared' || s.state === 'known' || s.state === 'book';
 
 export function spellTask(c: OpenClassSpells, taught?: Taught): SpellTask {
@@ -90,15 +100,15 @@ export function spellTask(c: OpenClassSpells, taught?: Taught): SpellTask {
   const openOf = (limit: number | undefined, count: number) => Math.max(0, (limit ?? 0) - count);
   const openCantrips = openOf(known, cantrips);
   const openBook = c.way === 'book' ? openOf(c.book, book) : 0;
-  const openReady = openOf(max, ready);
-  const open = openCantrips + openBook + openReady;
+  const openReady = openOf(max, ready + (taught?.within ?? 0));
   return {
-    title, text, notes, open,
+    title, text, notes,
+    open: openCantrips + openBook + openReady,
+    left: c.way === 'book' ? { cantrips: openCantrips, spells: openBook, prepare: openReady } : { cantrips: openCantrips, spells: openReady, prepare: 0 },
     cantrips: { count: cantrips, limit: known },
     counters: c.highest ? [
       ...(c.way === 'book' ? [{ word: 'Book', count: book, limit: c.book, over: over(book, c.book) }] : []),
       { word: c.way === 'known' ? 'Known' : 'Prepared', count: ready, limit: max, over: over(ready, max) },
     ] : [],
-    apart: openCantrips,
   };
 }
