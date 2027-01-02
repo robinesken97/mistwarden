@@ -81,7 +81,7 @@ export interface OriginChange {
   keepGear?: boolean;
 }
 
-export type ChangedKind = 'feature' | 'feat' | 'skill' | 'expertise' | 'save' | 'attack' | 'armor' | 'weapons' | 'tools' | 'languages' | 'spell' | 'item' | 'score' | 'choice'
+export type ChangedKind = 'feature' | 'feat' | 'ownText' | 'skill' | 'expertise' | 'save' | 'attack' | 'armor' | 'weapons' | 'tools' | 'languages' | 'spell' | 'item' | 'score' | 'choice'
   | 'hitPoints' | 'hitDie' | 'hitPointRoll' | 'armorClass' | 'speed' | 'darkvision' | 'slots';
 
 /** One line of what a change does. */
@@ -1153,6 +1153,15 @@ function changedRows(was: Sheet, now: Sheet, old: Built, next: Built, scope: Sco
   const features = (sheet: Sheet, feat_: boolean) => rows(sheet.featuresAndTraits).filter((f) => isFeat(f) === feat_).map(nameOf);
   diff('feature', features(was, false), features(now, false));
   diff('feat', features(was, true), features(now, true));
+  // What the person wrote on a feature or spell that goes: nothing but the Undo brings it back.
+  const wrote = (f: string | FeatureEntry) => {
+    const from = typeof f === 'string' ? undefined : rows(gives.sheet.featuresAndTraits).find((g) => baseFeatureName(nameOf(g)) === baseFeatureName(f.name));
+    const text = (entry: unknown) => ((entry as FeatureEntry).description ?? '').replace(/\s+/g, ' ').trim();
+    return !!from && ((!!text(f) && text(f) !== text(from)) || Object.values((f as FeatureEntry).blocksMode ?? {}).includes('manual'));
+  };
+  const stays = (list: readonly unknown[], entry: unknown) => list.some((e) => nameOf(e as FeatureEntry) === nameOf(entry as FeatureEntry));
+  for (const f of rows(was.featuresAndTraits)) if (wrote(f) && !stays(rows(now.featuresAndTraits), f)) out.push({ group: 'taken', what: 'ownText', name: nameOf(f) });
+  for (const s of rows(was.spellcasting?.spells)) if (s.description?.trim() && !stays(rows(now.spellcasting?.spells), s)) out.push({ group: 'taken', what: 'ownText', name: s.name });
   const skilled = (sheet: Sheet, n: number) => SKILLS.filter((s) => rank(sheet.skills?.[s.key]) >= n).map((s) => s.label);
   diff('skill', skilled(was, 1), skilled(now, 1));
   diff('expertise', skilled(was, 2), skilled(now, 2));

@@ -6,8 +6,9 @@ import type { BackgroundRow, SpeciesRow } from '@/types/characterOptions';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { buildCharacter, emptyBuilderState, previewBuild, type BuilderState } from '../characterBuilder';
 import { levelUp, type LibraryClass, type LibrarySubclass } from '../levelUp';
-import { planChange, type ChangeLibrary, type OriginChange } from '../originChange';
+import { planChange, storedState, type ChangeLibrary, type OriginChange } from '../originChange';
 import { changedSince, gearStays, wentBack } from '../originUndo';
+import { readProficiencyGroups } from '../proficiencies';
 import { settleDerivedStats } from '../sheetMechanics';
 import srdLibrary from './fixtures/srdLibrary.json';
 
@@ -257,5 +258,57 @@ describe('undo after a later save: what was changed since is named, and the shee
   it('a field from elsewhere is named too, the DM’s own mark on conditions is not', () => {
     expect(changedSince({ notes: 'new' } as never, {} as never)).toEqual(['Other notes']);
     expect(changedSince({ hiddenConditions: ['charmed'] } as never, {} as never)).toEqual([]);
+  });
+});
+
+// Numbers from a seed: a sheet that fails fails again.
+const random = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+/** What a sheet holds, its lists by what is in them: a change puts a row back at another place, and the boxes' entries one by one. */
+const holds = (sheet: Sheet) => {
+  const { levelUps: _l, originPicks: _o, hp: _h, proficienciesAndLanguages: _p, proficiencies: _b, ...rest } = sheet as Any;
+  const order = (list: Any[]) => [...list].sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
+  const words = Object.values(readProficiencyGroups(sheet)).join().split(',').map((x) => x.trim().toLowerCase().replace(/^and /, '')).filter(Boolean).sort();
+  return { ...rest, words, featuresAndTraits: order(rest.featuresAndTraits), spellcasting: { ...rest.spellcasting, spells: order(rest.spellcasting?.spells ?? []), cantrips: order(rest.spellcasting?.cantrips ?? []) } };
+};
+describe('random characters, another class, race or background', () => {
+  const cases = Array.from({ length: 60 }, (_, i) => {
+    const r = random(i + 1), any = <T,>(list: readonly T[]): T => list[Math.floor(r() * list.length)];
+    const level = 1 + Math.floor(r() * 20), from = any(LIBRARY.classes).name, species = any(RACES), background = any(LIBRARY.backgrounds).name, what = any(['class', 'species', 'background'] as const);
+    const change = what === 'class' ? toClass(any(LIBRARY.classes.filter((c) => c.name !== from)).name, level)
+      : what === 'species' ? { what, state: { species: any(RACES.filter((x) => x !== species)) } } : { what, state: { background: { name: any(LIBRARY.backgrounds.filter((b) => b.name !== background)).name } } };
+    return { seed: i + 1, what, change: change as OriginChange, made: () => build(from, level, { species, background: { name: background } }) };
+  });
+
+  it.each(cases)('$seed: a played one loses nothing of its own that the page does not name, and the undo brings all of it', ({ change, made }) => {
+    const before = played(made()), plan = planChange(before, change, LIBRARY), saved = stored(plan.sheet);
+    expect(back(saved, saved, before)).toEqual(before);
+    const told = (...kinds: string[]) => plan.rows.filter((row) => row.group === 'taken' && kinds.includes(row.what)).map((row) => row.name);
+    const left = (sheet: Sheet) => new Set(names(sheet));
+    for (const f of before.featuresAndTraits as Any[]) if (!left(saved).has(f.name)) {
+      expect(told('feature', 'feat')).toContain(f.name);
+      if (f.description?.endsWith('My own words.')) expect(told('ownText')).toContain(f.name);
+    }
+    for (const s of before.spellcasting!.spells!) if (!saved.spellcasting?.spells?.some((x) => x.name === s.name)) expect(told('spell')).toContain(s.name);
+    for (const s of before.spellcasting!.cantrips!) if (!saved.spellcasting?.cantrips?.includes(s)) expect(told('spell')).toContain(s);
+    for (const item of before.inventory!) if (!saved.inventory!.some((x) => x.name === item.name)) expect(told('item')).toContain(item.name);
+    // Typed by hand, of no origin.
+    for (const key of ['backstory', 'notes', 'conditions'] as const) expect((saved as Any)[key]).toEqual((before as Any)[key]);
+    expect(names(saved)).toContain('Scar of the old war');
+    expect(saved.inventory).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'Silver key', notes: 'To what?' }), expect.objectContaining({ name: 'Healing herbs', quantity: 5 })]));
+    expect(saved.attacks).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'Old knife' })]));
+    expect(saved.spellcasting!.spells).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'Song of the marsh', notes: 'For the front row' })]));
+  });
+
+  it.each(cases)('$seed: a new one changed there and back by hand holds what it held', ({ what, change, made }) => {
+    const before = stored(made()), { improvements: _raised, ...picks } = storedState(before, LIBRARY);
+    const fields = { class: picks, species: { species: picks.species, languages: picks.languages, grantPicks: picks.grantPicks, lessons: picks.lessons, speciesSkills: picks.speciesSkills, speciesChoices: picks.speciesChoices, speciesFeats: picks.speciesFeats }, background: { background: picks.background, backgroundSkills: picks.backgroundSkills, languages: picks.languages, grantPicks: picks.grantPicks, lessons: picks.lessons } };
+    const again = changedBy(changedBy(before, change), { what, state: fields[what] } as OriginChange);
+    expect(holds(again)).toEqual(holds(before));
+    // The dice rolled with the old class are told as gone.
+    if (what !== 'class') expect(again.hp).toEqual(before.hp);
+  });
+
+  it('a feature with the library’s own text goes without a word about texts', () => {
+    expect(planChange(stored(build('Fighter', 5)), toClass('Wizard', 5), LIBRARY).rows.filter((row) => row.what === 'ownText')).toEqual([]);
   });
 });

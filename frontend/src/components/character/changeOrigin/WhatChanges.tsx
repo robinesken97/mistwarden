@@ -28,6 +28,7 @@ const glyph = (what: 'armor' | 'weapon' | 'tool' | 'language') => { const Icon =
 const KINDS: ReadonlyArray<readonly [ChangedKind, string, ReactNode]> = [
   ['feature', 'Features', <Feather aria-hidden="true" />],
   ['feat', 'Feats', <Award aria-hidden="true" />],
+  ['ownText', 'Texts of your own', <PenLine aria-hidden="true" />],
   ['choice', 'Choices', <CheckCheck aria-hidden="true" />],
   ['save', 'Saving throws', <ShieldCheck aria-hidden="true" />],
   ['skill', 'Skills', <CircleCheckBig aria-hidden="true" />],
