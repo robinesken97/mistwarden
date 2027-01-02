@@ -411,7 +411,7 @@ export default function RulesSettings({ rule: wanted }: { rule?: string } = {}) 
         {books2024.length > 0 && (
           <BookGroup title="2024 books" note={policy === '2014-only' ? 'Not with 2014 only' : allowedNote(books2024)} sources={books2024} disabled={policy === '2014-only'} onToggle={onSource} />
         )}
-        <p className="pt-1 pb-3 text-sm text-ink-muted">A new book is allowed by itself when its edition is listed.</p>
+        <p className="hint mt-1 mb-3 text-sm text-ink-muted">A new book is allowed by itself when its edition is listed.</p>
       </UnfoldRow>
     ));
   }

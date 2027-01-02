@@ -143,8 +143,6 @@ function Stat({ icon, label, said, name, nameNote, children }: { icon: React.Rea
 const KIND_INK: Readonly<Record<StateKind, string>> = { harmful: 'text-danger-ink', beneficial: 'text-success-ink', neutral: 'text-info-ink' };
 
 /** An 18 px state symbol before its word in a line of parts, centred on the word's capitals. */
-const STATE_SYMBOL = 'ink-gap mr-1.5 inline-block [vertical-align:calc(.35em-9px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-9px)]';
-
 /** A section: a group head over its content. */
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
   return <RowGroup as="div" title={label} className="min-w-0 text-center">{children}</RowGroup>;
@@ -433,9 +431,9 @@ export default function GmCharacterOverviewModal({
                     {states.length > 0 ? (
                       <p className="flex flex-wrap justify-center gap-x-4 gap-y-3 text-sm text-ink capitalize">
                         {states.map((state) => (
-                          <span key={state.key} className="whitespace-nowrap">
-                            <StateIcon name={state.icon} size={18} className={cn(STATE_SYMBOL, KIND_INK[state.kind])} />
-                            {state.name}
+                          <span key={state.key} className="flex items-center gap-1.5 whitespace-nowrap">
+                            <StateIcon name={state.icon} size={18} className={cn('ink-gap', KIND_INK[state.kind])} />
+                            <span className={TRIM}>{state.name}</span>
                           </span>
                         ))}
                       </p>

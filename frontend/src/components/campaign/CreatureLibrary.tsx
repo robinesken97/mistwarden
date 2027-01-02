@@ -70,8 +70,7 @@ import { LibraryFilterRow, LibrarySearch, LibraryStatus, OpenedRowActions } from
 import { FolderHead, LIST_SCROLL, NONE, RowMore, useRowMenu } from './panelList';
 import type { MenuAction } from '@/components/ui/menu';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
-import NoticeText from '@/components/common/NoticeText';
-import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
+import SrdCredit from '@/components/common/SrdCredit';
 import AssetPicker from '@/components/assets/AssetPicker';
 import { extractAssetId } from '@/utils/assetUrl';
 import { useAutofocusMark } from '@/hooks/useFocusTrap';
@@ -90,7 +89,7 @@ import FoldHead from './npcEditor/FoldHead';
 import { FieldLabel, SCENE_SEG } from '@/components/ui/SettingsBlocks';
 import FramedPicture from '@/components/assets/FramedPicture';
 import { Select } from '@/components/ui/Input';
-import { Block, Hint } from '@/components/ui/Block';
+import { Block } from '@/components/ui/Block';
 
 // ============================================
 // Constants
@@ -106,22 +105,6 @@ const shortKind = (kind: string) => kind.replace(/^Swarm of .*/i, 'Swarm');
 
 /** The game system the SRD import seeds, whatever the campaign's. */
 const SRD_SYSTEM_LABEL = GAME_SYSTEM_SHORT_LABELS[GameSystem.FIFTH_EDITION];
-
-/**
- * The sentence the SRD 5.1's licence, CC BY 4.0, asks for wherever its
- * material is shown, and the line saying it was changed: beside the
- * import, and at the foot of the library whenever it may list an SRD
- * creature. GAME_CONTENT_NOTICES.md has the full notices, and About Mistwarden
- * shows every system's credits.
- */
-function SrdCredit({ className }: { className?: string }) {
-  return (
-    <Block className={className}>
-      <Hint as="div"><NoticeText text={SRD_ATTRIBUTION} /></Hint>
-      <Hint as="div"><NoticeText text={SRD_MODIFIED} /></Hint>
-    </Block>
-  );
-}
 
 // ============================================
 // Props
@@ -625,7 +608,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         )}
       </div>
       {mayListSrdCreature && (
-        <SrdCredit className="border-t border-hairline p-4" />
+        <SrdCredit />
       )}
       </LibraryScroll>
     </SlideOver>

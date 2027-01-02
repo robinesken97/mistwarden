@@ -16,7 +16,7 @@ export function SpellSlotStrip({ spellcasting }: { spellcasting: FifthEditionSpe
         const left = total - expended;
         return (
           <div key={label} data-slot-chip={pact ? 'Pact' : level} role="img" aria-label={`${pact ? 'Pact level' : 'Level'} ${level} slots: ${left} of ${total} left`} className="flex shrink-0 items-center gap-1.5">
-            <span className="text-sm text-ink"><span className={CAP}>{pact ? 'Pact ' : ''}{ORDINAL[level - 1]}</span></span>
+            <span className={cn('text-sm text-ink', CAP)}>{pact ? 'Pact ' : ''}{ORDINAL[level - 1]}</span>
             {/* Four dots beside a level, two beside "Pact"; more are the number. */}
             {total <= (pact ? 2 : 4) ? (
               <span className="flex shrink-0 items-center gap-1.25">
@@ -25,7 +25,7 @@ export function SpellSlotStrip({ spellcasting }: { spellcasting: FifthEditionSpe
                 ))}
               </span>
             ) : (
-              <span className="text-[13px] whitespace-nowrap lining-nums tabular-nums"><span className={CAP}><b className="font-semibold text-ink">{left}</b><span className="text-ink-secondary">/{total}</span></span></span>
+              <span className={cn('text-[13px] whitespace-nowrap lining-nums tabular-nums', CAP)}><b className="font-semibold text-ink">{left}</b><span className="text-ink-secondary">/{total}</span></span>
             )}
           </div>
         );

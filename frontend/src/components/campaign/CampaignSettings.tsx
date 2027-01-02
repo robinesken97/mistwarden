@@ -592,7 +592,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                       placeholder="My Campaign"
                     />
                   </SettingsField>
-                  <SettingsField label="Description" htmlFor="cs-description" grow className="fields-mid" hint={<span className="flex justify-between gap-4"><span>Everyone in the campaign can read this.</span><span className="shrink-0">{description.length} of {CAMPAIGN_LIMITS.maxDescriptionLength}</span></span>}>
+                  <SettingsField label="Description" htmlFor="cs-description" grow className="fields-mid" hint={<span className="flex justify-between gap-4"><span className="hint">Everyone in the campaign can read this.</span><span className="hint shrink-0">{description.length} of {CAMPAIGN_LIMITS.maxDescriptionLength}</span></span>}>
                     <Textarea
                       id="cs-description"
                       value={description}
