@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addToRoute, cutLastStretch, hoursWords, isTravelMap, milesWords, openedAround, planRoute, routeCells, stepsWords, stoppedHours, waySide } from '../travelRoute';
+import { addToRoute, cutLastStretch, hoursWords, isTravelMap, milesWords, openedAlong, planRoute, routeCells, stepsWords, stoppedHours, waySide } from '../travelRoute';
 import { hexDistance } from '../tokenCentre';
 
 const HEX = { width: 40, height: 30, gridSize: 50, gridType: 'hexPointy', gridOffsetX: 0, gridOffsetY: 0 } as const;
@@ -61,11 +61,18 @@ describe('travelRoute', () => {
   });
 
   it('opens the fog only up to the ground of a hidden place', () => {
-    const cell = { x: 10, y: 5 };
-    expect(openedAround(cell, [], 4, SQUARE)).toBe(4);
-    expect(openedAround(cell, [{ x: 30, y: 5, ground: 1 }], 4, SQUARE)).toBe(4);
-    expect(openedAround(cell, [{ x: 13, y: 5, ground: 1 }], 4, SQUARE)).toBe(1.5);
-    expect(openedAround(cell, [{ x: 10, y: 5, ground: 3 }], 4, SQUARE)).toBe(0);
+    const opened = (...hidden: Array<{ x: number; y: number; ground: number }>) => openedAlong([{ x: 10, y: 5 }], hidden, 4, SQUARE)[0];
+    expect(opened()).toBe(4);
+    expect(opened({ x: 30, y: 5, ground: 1 })).toBe(4);
+    expect(opened({ x: 13, y: 5, ground: 1 })).toBe(1.5);
+    expect(opened({ x: 10, y: 5, ground: 3 })).toBe(0);
+  });
+
+  it('draws the fog in before a hidden place and lets it out again after it', () => {
+    const open = openedAlong(way(24), [{ x: 12, y: 0, ground: 1 }], 4, SQUARE);
+    expect(open[12]).toBe(0);
+    expect([open[0], open[24]]).toEqual([4, 4]);
+    for (let i = 1; i < open.length; i++) expect(Math.abs(open[i]! - open[i - 1]!)).toBeLessThan(0.71);
   });
 
   it('counts the hours that were not walked, over midnight too', () => {

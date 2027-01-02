@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2027-01-01.
 import { encounterCells, hiddenPlaces, hoursAt, hoursOpen, morningAfter, openedCells, reached, routeProblem, todayOn, travelSentTo, walksOn, type MapTravel } from '../travelMap';
 import { cellCentre } from '../tokenCentre';
+import { fogHexes } from '../tokenFog';
 
 /** A quarter mile to the cell. */
 const map = { width: 40, height: 40, gridSize: 50, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0, feetPerSquare: 1320 };
@@ -104,6 +105,18 @@ describe('openedCells', () => {
     const open = [...openedCells(trail, hiddenPlaces([place({ hiddenGround: ground })]), map)];
     expect(Math.min(...open.map((c) => far(c, { x: 20, y: 24 })))).toBeGreaterThan(ground);
     expect(open.length).toBeGreaterThan(0);
+  });
+  it('opens only what belongs to the cells asked for', () => {
+    const trail = Array.from({ length: 20 }, (_, i) => ({ x: 8 + i, y: 20 }));
+    const all = openedCells(trail, [], map), [before, after] = [openedCells(trail, [], map, 0, 10), openedCells(trail, [], map, 10)];
+    expect(new Set([...before, ...after])).toEqual(all);
+    expect(Math.min(...[...after].map((c) => c % 40))).toBeGreaterThan(Math.min(...[...before].map((c) => c % 40)) + 5);
+  });
+  it('opens on a hex map only squares whose hexes are all in reach', () => {
+    const hex = { ...map, gridType: 'hexPointy' }, at = { x: 20, y: 20 }, c = cellCentre(at, hex);
+    const open = [...openedCells([at], [], hex)], hexes = fogHexes(hex);
+    expect(open.length).toBeGreaterThan(90);
+    for (const h of open.flatMap((i) => hexes[i]!)) expect(Math.hypot(h.x - c.x, h.y - c.y)).toBeLessThanOrEqual(6.5 * 50);
   });
   it('knows no hidden place in a shown one, a creature or the party', () => {
     expect(hiddenPlaces([place({ visible: true }), place({ type: 'npc' }), place({ party: true })])).toEqual([]);

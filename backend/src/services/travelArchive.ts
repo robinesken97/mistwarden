@@ -43,6 +43,7 @@ const ImportTravelSchema = z.object({
     }).strip().optional().catch(undefined),
     placeTokenId: ref.optional().catch(undefined),
     night: z.boolean().optional().catch(undefined),
+    at: GameDateSchema.optional().catch(undefined),
   }).strip().nullable().optional().catch(null),
   today: z.object({ hours: z.number().min(0).max(1000), miles: z.number().min(0).max(100000), began: GameDateSchema.optional().catch(undefined) }).strip().optional().catch(undefined),
   lastSceneId: ref.optional().catch(undefined),
@@ -59,11 +60,12 @@ export function importedTravel(raw: unknown, party: { x: number; y: number } | u
   const { trail, route, stop, today, lastSceneId } = parsed.data;
   const place = stop?.placeTokenId && tokenOf(stop.placeTokenId);
   const scene = sceneOf(lastSceneId);
-  const kept = stop && { ...(stop.encounter && { encounter: stop.encounter }), ...(place && { placeTokenId: place }), ...(stop.night && { night: true }) };
+  const why = stop && { ...(stop.encounter && { encounter: stop.encounter }), ...(place && { placeTokenId: place }), ...(stop.night && { night: true }) };
+  const kept = why && Object.keys(why).length > 0 ? { ...why, ...(stop?.at && { at: stop.at }) } : null;
   return {
     trail: trail.filter((c) => cellOnMap(c, map)),
     ...(route && party && !routeProblem(route, party, map) && { route }),
-    stop: kept && Object.keys(kept).length > 0 && sameCell(trail[trail.length - 1], party) ? kept : null,
+    stop: kept && sameCell(trail[trail.length - 1], party) ? kept : null,
     ...(today && { today }), canTakeBack: false, ...(scene && { lastSceneId: scene }),
   };
 }

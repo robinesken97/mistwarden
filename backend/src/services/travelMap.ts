@@ -171,12 +171,12 @@ async function writeWalk(tx: Prisma.TransactionClient, campaignId: string, mapId
   const last = travel.trail[travel.trail.length - 1];
   const trail = [...travel.trail, ...walked.slice(sameCell(last, walked[0]) ? 1 : 0)].slice(-ROUTE_CELLS_MAX);
   const next: MapTravel = {
-    trail, ...(ahead.length > 1 && { route: ahead }), stop, canTakeBack: false, ...(travel.battleFeet && { battleFeet: travel.battleFeet }), ...(travel.lastSceneId && { lastSceneId: travel.lastSceneId }),
+    trail, ...(ahead.length > 1 && { route: ahead }), stop: stop && { ...stop, ...(arrived && { at: arrived }) }, canTakeBack: false, ...(travel.battleFeet && { battleFeet: travel.battleFeet }), ...(travel.lastSceneId && { lastSceneId: travel.lastSceneId }),
     today: { ...today, hours: Math.round((today.hours + hours) * 1e6) / 1e6, miles: today.miles + miles, fed: [...new Set([...today.fed, ...asked.characterIds])] },
   };
   const tokens = readTokens(was.tokens).map((t) => (t.party ? { ...t, position: walked[end]! } : t));
   const fog = was.fogEnabled && fogFits(was) ? loadFogState(was, was.fogData as FogState | null) : null;
-  const revealed = fog && openRound(fog, walked, hiddenPlaces(tokens), was);
+  const revealed = fog && openRound(fog, [...travel.trail, ...route], travel.trail.length, end + 1, hiddenPlaces(tokens), was);
 
   const day: WalkedDay = { hours, minutes, miles, walkedBefore: today.hours, fed: today.fed, timePassed: passes };
   await tx.travelWalk.updateMany({ where: { mapId }, data: { undo: Prisma.DbNull } });
@@ -186,9 +186,9 @@ async function writeWalk(tx: Prisma.TransactionClient, campaignId: string, mapId
   return { was, now, date: arrived, calendar, day };
 }
 
-/** The fog with the ground round these cells of the trail open, up to that of the places still hidden. */
-function openRound(fog: FogState, trail: readonly { x: number; y: number }[], hidden: ReturnType<typeof hiddenPlaces>, map: WalkMap): FogState {
-  const open = openedCells(trail, hidden, map);
+/** The fog with the ground round `count` cells of the way from `first` on open, up to that of the places still hidden. */
+function openRound(fog: FogState, way: readonly { x: number; y: number }[], first: number, count: number, hidden: ReturnType<typeof hiddenPlaces>, map: WalkMap): FogState {
+  const open = openedCells(way, hidden, map, first, first + count);
   return { ...fog, revealed: fog.revealed.map((shown, i) => shown || open.has(i)) };
 }
 
@@ -259,10 +259,10 @@ export async function walkRoute(campaignId: string, userId: string, mapId: strin
 }
 
 /** No hour of the march is left: nobody walks, and the DM is offered the night. */
-async function nightFalls(campaignId: string, userId: string, mapId: string, asked: MapTravelRequest, { route, today }: Plan): Promise<object> {
+async function nightFalls(campaignId: string, userId: string, mapId: string, asked: MapTravelRequest, { route, today, now }: Plan): Promise<object> {
   await withMapsLocked([mapId], async (tx) => {
     const travel = readTravel((await tx.map.findUnique({ where: { id: mapId }, select: { travel: true } }))?.travel) ?? { trail: [] };
-    await tx.map.update({ where: { id: mapId }, data: { travel: toJson({ ...travel, route, stop: { night: true }, today }) }, select: { id: true } });
+    await tx.map.update({ where: { id: mapId }, data: { travel: toJson({ ...travel, route, stop: { night: true, ...(now && { at: now }) }, today }) }, select: { id: true } });
     await dropUndo(campaignId, mapId, tx);
   });
   await tellGmsTravel(campaignId, mapId);
@@ -354,14 +354,14 @@ export async function forgetScene(campaignId: string, sceneId: string): Promise<
 export async function backFromFight(tx: Prisma.TransactionClient, campaignId: string, mapId: string, leftId: string): Promise<boolean> {
   const map = await tx.map.findUnique({ where: { id: mapId }, select: { travel: true, tokens: true } });
   const travel = readTravel(map?.travel);
-  const encounter = travel?.stop?.encounter;
+  const { encounter, at: stoppedAt } = travel?.stop ?? {};
   if (!travel || !encounter || encounter.fought || !travel.setups?.some((s) => s.sceneId === leftId)) return false;
   // At the very end of the way the place they have reached is there too.
   const at = travel.trail[travel.trail.length - 1];
   const place = travel.route ? undefined : readTokens(map!.tokens).find((t) => !t.party && t.type === 'object' && sameCell(t.position, at));
   await tx.map.update({
     where: { id: mapId },
-    data: { travel: toJson({ ...travel, stop: { encounter: { ...encounter, fought: true }, ...(place && { placeTokenId: place.id }) } }) },
+    data: { travel: toJson({ ...travel, stop: { encounter: { ...encounter, fought: true }, ...(place && { placeTokenId: place.id }), ...(stoppedAt && { at: stoppedAt }) } }) },
     select: { id: true },
   });
   await dropUndo(campaignId, mapId, tx);

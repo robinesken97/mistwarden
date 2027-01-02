@@ -3,6 +3,7 @@
 //   &s=empty (default) the morning, no route yet; route, stopped, back (from the fight), arrived: the same day further on
 //   &s=prepare, fight  the fight's own scene, open for the DM alone, then with everyone on it
 //   &s=night  a longer way, where the day's march has ended
+//   &s=shown  arrived at a place the players know already and that has no scene
 //   &player  what the server would send a player: no route, no stop, no hidden place
 // The server's part (POST .../maps/:id/travel) is answered here, so the whole walk can be pressed through. Names are invented.
 
@@ -14,7 +15,7 @@ import { TokenDisposition, TokenType, type CampaignMap, type Token } from '@/typ
 import type { MapTravel, MapTravelRequest, TravelApplied, TravelForecast, TravelNumbers, TravelPreview, TravelRequest, TravelResult, TravelSceneRequest } from '@/types/travel';
 import { advanceDate, dayOf, type GameDate } from '@/utils/calendar';
 import { cellAt, cellCentre, type GridFrame } from '@/utils/tokenCentre';
-import { FEET_PER_MILE, fiveMinutes, MILES_PER_HOUR, openedAround, planRoute, routeCells, type RoutePoint } from '@/utils/travelRoute';
+import { FEET_PER_MILE, fiveMinutes, MILES_PER_HOUR, openedAlong, planRoute, routeCells, type RoutePoint } from '@/utils/travelRoute';
 import { PLAYER, token } from '../panelHarness';
 import { PARTY, type ReadmeScene } from './readmeScenes';
 import meadow from './meadow.svg?url';
@@ -24,6 +25,8 @@ import mill from './valley-mill.webp';
 import stones from './valley-stones.webp';
 import village from './valley-village.webp';
 import valley from './valley.json';
+
+const Q = new URLSearchParams(window.location.search);
 
 const CELL = 70;
 const MILES_PER_CELL = 0.25;
@@ -43,7 +46,7 @@ const PLACES = [
   object('village', 'Ashford', START, village, { sceneId: 'ashford' }),
   object('castle', 'Greywatch Keep', END, castle, { sceneId: 'greywatch', visible: false }),
   object('mill', 'The Old Mill', cellOf(valley.mill), mill, { visible: false }),
-  object('stones', 'Standing Stones', cellOf(valley.stones), stones, { visible: false }),
+  object('stones', 'Standing Stones', cellOf(valley.stones), stones, { visible: Q.get('s') === 'shown' }),
 ];
 
 const PEOPLE = [['corvin', 'Corvin', 6], ['maren', 'Maren', 4], ['tamsin', 'Tamsin', 5], ['pell', 'Pell', 3]] as const;
@@ -91,26 +94,29 @@ const MOMENTS: Record<string, () => Omit<Journey, 'table' | 'prepared'> & Partia
   empty: () => morning(),
   route: () => morning(WAY),
   stopped: () => ({
-    travel: { trail: bare(WAY.slice(0, WOLVES_AT + 1)), route: WAY.slice(WOLVES_AT), stop: WOLVES, today: { hours: 1, miles: 3, began: MORNING }, lastSceneId: 'pond', canTakeBack: true },
+    travel: { trail: bare(WAY.slice(0, WOLVES_AT + 1)), route: WAY.slice(WOLVES_AT), stop: { ...WOLVES, at: advanceDate(MORNING, 60) }, today: { hours: 1, miles: 3, began: MORNING }, lastSceneId: 'pond', canTakeBack: true },
     date: advanceDate(MORNING, 60), at: WAY[WOLVES_AT]!, last: morning(WAY),
   }),
   prepare: () => { putInto('pond', ['corvin', 'maren', 'tamsin', 'pell'], WOLVES.encounter!.creatures); return { ...MOMENTS.stopped!(), prepared: 'pond' }; },
   fight: () => ({ ...MOMENTS.prepare!(), table: 'pond', prepared: null }),
-  back: () => { const now = MOMENTS.stopped!(); return { ...now, date: advanceDate(now.date, 70), travel: { ...now.travel, stop: { encounter: { ...WOLVES.encounter!, fought: true } }, canTakeBack: false } }; },
+  back: () => { const now = MOMENTS.stopped!(); return { ...now, date: advanceDate(now.date, 70), travel: { ...now.travel, stop: { ...now.travel.stop, encounter: { ...WOLVES.encounter!, fought: true } }, canTakeBack: false } }; },
   night: () => {
     const end = planRoute(LONG, { milesPerCell: MILES_PER_CELL, milesPerHour: MILES_PER_HOUR.normal, hoursToday: 8, hoursADay: 8 }).days[0]!;
     return {
-      travel: { trail: bare(LONG.slice(0, end + 1)), route: LONG.slice(end), stop: { night: true }, today: { hours: 8, miles: end * MILES_PER_CELL, began: MORNING }, lastSceneId: 'pond', canTakeBack: true },
+      travel: { trail: bare(LONG.slice(0, end + 1)), route: LONG.slice(end), stop: { night: true, at: advanceDate(MORNING, 480) }, today: { hours: 8, miles: end * MILES_PER_CELL, began: MORNING }, lastSceneId: 'pond', canTakeBack: true },
       date: advanceDate(MORNING, 480), at: LONG[end]!, last: morning(LONG),
     };
   },
   arrived: () => ({
-    travel: { trail: bare(WAY), stop: { placeTokenId: 'castle' }, today: { hours: hoursOf(WAY), miles: (WAY.length - 1) * MILES_PER_CELL, began: MORNING }, canTakeBack: true },
+    travel: { trail: bare(WAY), stop: { placeTokenId: 'castle', at: advanceDate(MORNING, 70 + fiveMinutes(hoursOf(WAY))) }, today: { hours: hoursOf(WAY), miles: (WAY.length - 1) * MILES_PER_CELL, began: MORNING }, canTakeBack: true },
     date: advanceDate(MORNING, 70 + fiveMinutes(hoursOf(WAY))), at: END, last: morning(WAY),
   }),
+  shown: () => {
+    const way = routeCells([START, { ...cellOf(valley.stones), hard: true }], FRAME), date = advanceDate(MORNING, fiveMinutes(hoursOf(way)));
+    return { travel: { trail: bare(way), stop: { placeTokenId: 'stones', at: date }, today: { hours: hoursOf(way), miles: (way.length - 1) * MILES_PER_CELL, began: MORNING }, canTakeBack: true }, date, at: way[way.length - 1]!, last: morning(way) };
+  },
 };
 
-const Q = new URLSearchParams(window.location.search);
 export const useJourney = create<Journey>(() => ({ table: null, prepared: null, ...(MOMENTS[Q.get('s') ?? 'empty'] ?? MOMENTS.empty!)() }));
 
 /** A player is sent the trail alone. */
@@ -139,11 +145,13 @@ export const sceneSwitch = {
 };
 
 /** What the party has seen: a mile and a half around the trail and the place they left, bar the ground of the places still hidden. */
-export const seenOnTheWay = (x: number, y: number): boolean => {
+export const seenOnTheWay = (): ((x: number, y: number) => boolean) => {
   const { travel } = useJourney.getState();
   const shown = useGameStore.getState().tokens;
   const hidden = PLACES.filter((t) => !(shown[t.id] ?? valleyTokens.find((v) => v.id === t.id) ?? t).visible).map((t) => ({ ...t.position, ground: t.hiddenGround ?? 1 }));
-  return [START, ...travel.trail].some((c) => { const p = cellCentre(c, FRAME); return Math.hypot(p.x - x, p.y - y) <= openedAround(c, hidden, 6.5, FRAME) * CELL; });
+  const way = [START, ...travel.trail], open = openedAlong([...way, ...(travel.route ?? [])], hidden, 6.5, FRAME);
+  const round = way.map((c, i) => ({ ...cellCentre(c, FRAME), far: open[i]! * CELL }));
+  return (x, y) => round.some((p) => p.far > 0 && Math.hypot(p.x - x, p.y - y) <= p.far);
 };
 
 const party = token('party', 'The party', TokenType.PLAYER, TokenDisposition.FRIENDLY, { icon: 'party', party: true, position: useJourney.getState().at, size: { width: 2, height: 2 }, showHpBar: false, controlledBy: null } as Partial<Token>);
@@ -185,7 +193,7 @@ async function travelOnMap(_campaign: string, _map: string, request: MapTravelRe
     at: end, date: advanceDate(date, fiveMinutes(hours)),
     travel: {
       trail: [...travel.trail, ...bare(walked.slice(travel.trail.length ? 1 : 0))], ...(ahead.length > 1 && { route: ahead }),
-      stop: wolves ? WOLVES : place ? { placeTokenId: place.id } : ahead.length > 1 ? { night: true } : null,
+      stop: { ...(wolves ? WOLVES : place ? { placeTokenId: place.id } : ahead.length > 1 ? { night: true } : {}), at: advanceDate(date, fiveMinutes(hours)) },
       lastSceneId: travel.lastSceneId, canTakeBack: true,
       today: { ...today, hours: today.hours + hours, miles: today.miles + to * MILES_PER_CELL },
     },
@@ -223,7 +231,7 @@ export function answerTravel(): void {
       const back = id === 'keep' && table !== null && !!travel.stop?.encounter;
       useJourney.setState({
         table: id === 'keep' ? null : id,
-        ...(back && { date: advanceDate(date, 70), travel: { ...travel, stop: { encounter: { ...travel.stop!.encounter!, fought: true } } } }),
+        ...(back && { date: advanceDate(date, 70), travel: { ...travel, stop: { ...travel.stop, encounter: { ...travel.stop!.encounter!, fought: true } } } }),
       });
     },
     getMap: async (_campaign: string, id: string) => sceneOf(id) ?? campaignScenes[0],

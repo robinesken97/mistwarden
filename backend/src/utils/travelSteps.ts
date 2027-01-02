@@ -23,15 +23,21 @@ export const fiveMinutes = (hours: number): number => Math.round((hours * 60) / 
 /** The sight round one cell of the trail in cells: past the rim of the cell they stand in. */
 export const sightCells = (feetPerSquare: number): number => (SEEN_MILES * FEET_PER_MILE) / feetPerSquare + 0.5;
 
+/** How much further than round a cell of the way the fog may open round the next one, for each cell between their middles. */
+const OPENS_PER_CELL = 0.7;
+
 /**
- * How far round one cell of the trail the fog opens, in cells. Names and castles are often printed in the map's picture, so the
- * ground of a place still hidden (`ground` cells round it) stays covered: each cell of the trail opens only up to it. The edge
- * bends past it over the whole sight, so no round hole stands in the open ground and points to it.
+ * How far round each cell of a way the fog opens, in cells. Names and castles are often printed in the map's picture, so the
+ * ground of a place still hidden (`ground` cells round it) stays covered: each cell opens only up to it. The edge draws in and
+ * out again bit by bit along the way, so neither a round hole nor a narrow notch stands in the open ground and points to it.
  */
-export function openedAround(cell: { x: number; y: number }, hidden: ReadonlyArray<{ x: number; y: number; ground: number }>, sight: number, frame: GridFrame): number {
-  const at = cellCentre(cell, frame);
-  return hidden.reduce((open, place) => {
-    const p = cellCentre(place, frame);
-    return Math.max(0, Math.min(open, Math.hypot(p.x - at.x, p.y - at.y) / frame.gridSize - place.ground - 0.5));
-  }, sight);
+export function openedAlong(way: readonly { x: number; y: number }[], hidden: ReadonlyArray<{ x: number; y: number; ground: number }>, sight: number, frame: GridFrame): number[] {
+  const at = way.map((cell) => cellCentre(cell, frame));
+  const between = (p: { x: number; y: number }, q: { x: number; y: number }) => Math.hypot(p.x - q.x, p.y - q.y) / frame.gridSize;
+  const places = hidden.map((place) => ({ ...cellCentre(place, frame), ground: place.ground }));
+  const open = at.map((cell) => places.reduce((far, p) => Math.max(0, Math.min(far, between(p, cell) - p.ground - 0.5)), sight));
+  const noFurtherThan = (i: number, beside: number) => { open[i] = Math.min(open[i]!, open[beside]! + OPENS_PER_CELL * between(at[i]!, at[beside]!)); };
+  for (let i = 1; i < open.length; i++) noFurtherThan(i, i - 1);
+  for (let i = open.length - 2; i >= 0; i--) noFurtherThan(i, i + 1);
+  return open;
 }

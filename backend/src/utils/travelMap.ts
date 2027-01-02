@@ -9,8 +9,9 @@
 
 import { MAP_LIMITS } from '../validators/mapLimits';
 import { MINUTES_PER_DAY, advanceDate, type GameDate } from './calendar';
-import { cellCentre, cellOnMap, squareOrigin, type GridFrame } from './tokenCentre';
-import { FEET_PER_MILE, openedAround, routeSteps, sightCells, type RoutePoint } from './travelSteps';
+import { cellCentre, cellOnMap, isHexGrid, squareOrigin, type GridFrame } from './tokenCentre';
+import { fogHexes } from './tokenFog';
+import { FEET_PER_MILE, openedAlong, routeSteps, sightCells, type RoutePoint } from './travelSteps';
 
 type Cell = { x: number; y: number };
 
@@ -21,7 +22,8 @@ export interface TravelEncounter {
   /** The table has been to the fight's scene and is back. */
   fought?: boolean;
 }
-export interface TravelStop { encounter?: TravelEncounter; placeTokenId?: string; night?: boolean }
+/** `at`: the calendar as they stopped. */
+export interface TravelStop { encounter?: TravelEncounter; placeTokenId?: string; night?: boolean; at?: GameDate }
 /** What is walked of the calendar day they are on. `fed`: the characters who have had its food and water, the server's own note. */
 export interface TravelToday { hours: number; miles: number; began?: GameDate; fed?: string[] }
 
@@ -166,19 +168,24 @@ interface PlaceToken { type?: string; visible: boolean; position: Cell; hiddenGr
 export const hiddenPlaces = (tokens: readonly PlaceToken[]): Array<Cell & { ground: number }> =>
   tokens.filter((t) => t.type === 'object' && t.visible === false && !t.party).map((t) => ({ x: t.position.x, y: t.position.y, ground: t.hiddenGround ?? 1 }));
 
-/** The fog squares the trail opens, by their index in the map's fog (utils/tokenFog.ts). */
-export function openedCells(trail: readonly Cell[], hidden: ReadonlyArray<Cell & { ground: number }>, map: GridFrame & { feetPerSquare: number }): Set<number> {
+/** The fog squares a way opens from its cell `first` up to `end`, by their index in the map's fog (utils/tokenFog.ts). The cells before and after them only shape the edge. */
+export function openedCells(way: readonly Cell[], hidden: ReadonlyArray<Cell & { ground: number }>, map: GridFrame & { feetPerSquare: number }, first = 0, end = way.length): Set<number> {
   const sight = sightCells(map.feetPerSquare), from = squareOrigin(map), g = map.gridSize;
+  const inside = (at: Cell) => at.x > 0 && at.y > 0 && at.x < map.width * g && at.y < map.height * g;
+  const hexes = isHexGrid(map) ? fogHexes(map).map((of) => of.filter(inside)) : [];
+  // A fog square of a hex map is drawn as its hexes: all of them must be in reach.
+  const middles = (row: number, col: number) => { const of = hexes[row * map.width + col]; return of?.length ? of : [{ x: from.x + (col + 0.5) * g, y: from.y + (row + 0.5) * g }]; };
   const open = new Set<number>();
-  for (const cell of trail) {
-    const far = openedAround(cell, hidden, sight, map) * g;
+  for (const [i, cells] of openedAlong(way, hidden, sight, map).entries()) {
+    if (i < first || i >= end) continue;
+    const far = cells * g;
     // In the midst of a hidden place's ground nothing opens, the square they stand in neither: the party's token is seen over the fog.
     if (far <= 0) continue;
-    const c = cellCentre(cell, map);
+    const c = cellCentre(way[i]!, map);
     const [x, y] = [c.x - from.x, c.y - from.y];
     for (let row = Math.max(0, Math.floor((y - far) / g)); row < map.height && row * g <= y + far; row++) {
       for (let col = Math.max(0, Math.floor((x - far) / g)); col < map.width && col * g <= x + far; col++) {
-        if (Math.hypot((col + 0.5) * g - x, (row + 0.5) * g - y) <= far) open.add(row * map.width + col);
+        if (middles(row, col).every((m) => Math.hypot(m.x - c.x, m.y - c.y) <= far)) open.add(row * map.width + col);
       }
     }
   }

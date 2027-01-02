@@ -299,7 +299,7 @@ describe('an encounter', () => {
 describe('the fog', () => {
   it('opens round the trail and stays shut round a hidden place until it is shown', async () => {
     await walk(east(12));
-    expect([await openAt(10, 30), await openAt(10, 35), await openAt(10, 40)]).toEqual([true, true, false]);
+    expect([await openAt(10, 30), await openAt(10, 27), await openAt(10, 40)]).toEqual([true, true, false]);
     // Two squares round the stones at (15, 33).
     for (const [x, y] of [[15, 33], [14, 32], [15, 31], [17, 33]]) expect([x, y, await openAt(x!, y!)]).toEqual([x, y, false]);
     await agents.gm.put(`/api/campaigns/${campaignId}/maps/${valley}/tokens/stones`).send({ visible: true });
@@ -382,7 +382,7 @@ describe('the scene', () => {
     expect((await travel()).stop!.encounter!.fought).toBeUndefined();
     await setCurrent(pond);
     await setCurrent(valley);
-    expect((await travel()).stop).toMatchObject({ encounter: { name: 'Wolves', fought: true } });
+    expect((await travel()).stop).toMatchObject({ encounter: { name: 'Wolves', fought: true }, at: expect.objectContaining({ day: expect.any(Number) }) });
     expect((await sentTo('gm')).travel.canTakeBack).toBe(false);
   });
   it('deleted, is the place\'s no more and is offered no more', async () => {
