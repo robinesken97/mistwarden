@@ -37,7 +37,7 @@ const [windowWidth, windowHeight] = [window.innerWidth, window.innerHeight];
 beforeEach(() => {
   vi.useFakeTimers();
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { return box(rects.get(this) ?? [0, 0, 0, 0]); });
-  useGameStore.setState({ tokens: { t1: { id: 't1', controlledBy: ['u1'] } as Partial<Token> as Token } });
+  useGameStore.setState({ tokens: { t1: { id: 't1', controlledBy: 'u1' } as Partial<Token> as Token } });
 });
 afterEach(() => {
   cleanup();
