@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-22.
 import { it, expect, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { BookOpen, Sparkles, User } from 'lucide-react';
 import { sheetTabPanel } from '@/components/character-sheets/SheetTabs';
@@ -278,4 +278,32 @@ it('gives a name that does not fit beside the figures its own line, the figures 
   expect(head()).toHaveClass('pt-4');
   expect(head().querySelector('[data-shrunk-figures]')).toHaveClass('h-2.5');
   top.mockRestore();
+});
+
+it('takes the same width for the buttons in both layouts, so the measured answer stays (it swapped in every frame)', () => {
+  const rem = (classes: string, pattern: RegExp) => Number(classes.match(pattern)?.[1] ?? 0) * 4;
+  const slotWidth = (slot: Element) => {
+    const sized = [...slot.querySelectorAll('span')].map((span) => span.className).join(' ');
+    return (rem(sized, /_button\]:size-([\d.]+)!/) || 32) + 2 * rem(sized, /_button\]:mx-([\d.]+)/);
+  };
+  const measures: (() => void)[] = [];
+  vi.stubGlobal('ResizeObserver', class { constructor(run: () => void) { measures.push(run); } observe() {} disconnect() {} });
+  const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.matches('[data-head-slot]') ? slotWidth(this) : this.matches('.library-row-parts > *') ? 100 : 0;
+  });
+  // A 100 px part, 8 px of air and a 32 px button take 140 px. At 139 a 28 px button alone would fit again.
+  let room = 139;
+  const client = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => room);
+  const { container } = render(<HeadName name="Aldric" type={['Human']} buttons={<button type="button">Close</button>} />);
+  const wide = () => container.querySelector('[data-head-slot]')!.className.includes('row-span-2') === false;
+  const again = () => act(() => measures[measures.length - 1]());
+  expect(wide()).toBe(true);
+  again();
+  expect(wide()).toBe(true);
+  room = 140;
+  again();
+  expect(wide()).toBe(false);
+  width.mockRestore();
+  client.mockRestore();
+  vi.unstubAllGlobals();
 });

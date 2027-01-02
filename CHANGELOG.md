@@ -181,6 +181,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- A character sheet whose species and class only just fit beside the head's buttons no longer trembles: the head measured itself again in every frame, which also cost battery.
 - **A creature no longer lies under its own stat block.** When you press a token, the map moves where the block would cover it, so the creature and those beside it stay in sight to be chosen as a target. A phone shows the block's head alone and stays where it is.
 - Where the guides were right and the app was not: a **Hunting Trap** and a **Climber's Kit** are used on yourself without asking for a creature, **Esc** puts the **Measure** tool away, **Cancel** in a sheet's editor asks before it drops unsaved changes, and rolls from a 5E sheet's own page reach the table during a pause. Players see no wall lines while **Dynamic lighting** is off, only the doors and windows. **Import book** says why it refused the first three entries, and **Export campaign** says before the download starts that the files are over the limit, with their size. **Travel day** and **Days of downtime** open without a wait.
 - The **View** and **⋯** menus at the top of the table, and the cards beside the map's tools such as **DM tools** and **Grid**, open in front of the table's cards, which could cover them.
