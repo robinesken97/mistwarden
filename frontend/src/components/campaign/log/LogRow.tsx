@@ -75,7 +75,7 @@ function State({ state, at, line = false }: { state: LogState; at: number; line?
         // Beside the name it keeps its full width, else the measure reads a squeezed one.
         !line && 'relative top-[calc(-1cap/14)] max-w-full shrink-0',
         // 6 to the name, 12 between two states.
-        !line && at > 0 && 'ml-1.5',
+        !line && '[[data-state]+&]:ml-1.5',
         'text-sm leading-5 font-normal',
         down && !pending ? 'text-danger-ink' : 'text-ink-muted',
       )}
@@ -114,11 +114,12 @@ function Title({ name, states, below }: { name: LogName; states: readonly LogSta
 
 /** The states with no room beside the name's last word, filled in their order: their places. */
 export function statesBelow(room: number, name: number, widths: readonly number[], gap: number): number[] {
-  let used = name;
+  let used = name, before = gap;
   return widths.flatMap((width, i) => {
     // The sketch lets "Warlord, Down" hang 1 px over the column, into the gap before the line.
-    if (used + gap + width > room + 1.5) return [i];
-    used += gap + width;
+    if (used + before + width > room + 1.5) return [i];
+    used += before + width;
+    before = gap * 2;
     return [];
   });
 }
@@ -136,7 +137,7 @@ function useStatesBelow(states: readonly LogState[]) {
       // A hidden log measures nothing: the states stay where they are until it is shown.
       if (!room) return;
       const widths = states.map((_, i) => width(column.querySelector(`[data-state-at="${i}"]`)));
-      const gap = parseFloat(getComputedStyle(document.documentElement).fontSize) / 2;
+      const gap = parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.375;
       setBelow(statesBelow(room, width(column.querySelector('[data-log-last-word]')), widths, gap).join());
     };
     place();

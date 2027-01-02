@@ -627,7 +627,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
           )}
           fill={menu?.key === map.id ? 'before:bg-fill' : 'hover:before:bg-ink/[.06]'}
           trailing={(
-            <span className="relative z-10 -my-0.5 flex items-center gap-1">
+            <span className={cn('relative z-10 flex items-center gap-1', !end && '-my-0.5')}>
               {end}
               {openingId === map.id || switchingToId === map.id
                 ? <span className="grid size-11 place-items-center">{spinner}</span>

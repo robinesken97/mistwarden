@@ -31,8 +31,8 @@ export function ToastFace({ type, message, action, onClose, closeLabel }: { type
       <Icon data-tone={type} className={cn('size-5 shrink-0', tone)} aria-hidden="true" />
       {action ? (
         // Beside the words where they keep 12 rem, else under them (a phone).
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2 py-1">
-          <p className="min-w-48 flex-1 text-sm wrap-break-word">{message}</p>
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3 py-3">
+          <p className="min-w-48 flex-1 text-sm wrap-break-word [text-box:trim-both_cap_alphabetic]">{message}</p>
           <Button variant="soft" className="shrink-0" onClick={() => { onClose(); action.onClick(); }}>{action.label}</Button>
         </div>
       ) : <p className="min-w-0 flex-1 text-sm wrap-break-word">{message}</p>}
