@@ -642,11 +642,11 @@ export function SavesDueCard({ told, socket, atTable, onClose }: { told: Array<[
                   name={name}
                   parts={[due.name, ...(due.count > 0 ? [<DcPart key="dc" dc={due.dc} ability={abilityOf(due.ability)} save />] : []), ...(due.count > 1 ? [`${due.count} saves`] : []), ...(typeof due.total === 'number' ? [`Rolled ${due.total}`] : []), ...(due.hidden ? [<HiddenMark key="hidden" />] : [])]}
                   slots={[inSlot(due.count > 0 && !due.byHand
-                    ? <Button variant="soft" aria-label={`Roll ${who}`} disabled={busy} onClick={() => void run(() => roll(key, due))}>Roll</Button>
+                    ? <Button variant="soft" className="w-full" aria-label={`Roll ${who}`} disabled={busy} onClick={() => void run(() => roll(key, due))}>Roll</Button>
                     : due.count === 0 && due.passed !== undefined && <OutcomeWord outcome={due.passed ? 'success' : 'fail'} />)]}>
                   {due.text && <Hint className="pb-3 pl-13">{due.text}</Hint>}
                   {due.count > 0 && (atTable || due.byHand) && (
-                    <div className="flex flex-wrap items-center gap-2 pb-3 pl-13">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-3 pb-3 pl-13">
                       <Hint className="min-w-0 basis-full sm:flex-1 sm:basis-0">{due.byHand ? 'The app cannot roll this one.' : 'Rolled at the table?'}</Hint>
                       <Button variant="soft" className="flex-1 sm:flex-none" aria-label={`Success, ${who}`} disabled={busy} onClick={() => void run(() => roll(key, due, 'success'))}>Success</Button>
                       <Button variant="soft" className="flex-1 sm:flex-none" aria-label={`Fail, ${who}`} disabled={busy} onClick={() => void run(() => roll(key, due, 'failure'))}>Fail</Button>
