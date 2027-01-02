@@ -1,9 +1,10 @@
 // Added for Mistwarden on 2026-12-14.
 /**
  * The optional rules (rules/optionalRules.ts, rules/targetContext.ts attackSituation): the switches and their
- * defaults, range on a weapon attack, cover from walls and creatures, and flanking on a square grid.
+ * defaults, range on a weapon attack, cover from walls and creatures, and flanking, on squares and on hexes.
  */
 import { describe, expect, it } from 'vitest';
+import { cellCentre, hexNeighbours, type GridFrame } from '../tokenCentre';
 import {
   COVER_BONUS, coverFrom, coverLabel, OPTIONAL_RULE_DEFAULTS, oppositeAcross, optionalRulesOf,
   type GridMap, type GridToken, type MapWall, type OptionalRules,
@@ -13,7 +14,7 @@ import { attackIgnores, attackReach, spellIgnores, type SourcedModifier } from '
 import { applyRollMode } from '../rollModes';
 
 // A 20 by 20 square map, 50 px squares: square (X, Y) counted from the bottom left.
-const FRAME: GridMap = { width: 20, height: 20, gridSize: 50, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 };
+const FRAME: GridFrame & GridMap = { width: 20, height: 20, gridSize: 50, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 };
 /** A wall between two grid points given in squares (y upward), stored in pixels (y down) as the map keeps it. */
 const wall = (x1: number, y1: number, x2: number, y2: number, type = 'wall'): MapWall => ({ x1: x1 * 50, y1: (20 - y1) * 50, x2: x2 * 50, y2: (20 - y2) * 50, type });
 const at = (id: string, x: number, y: number, size = 1): GridToken => ({ id, position: { x, y }, size: { width: size, height: size } });
@@ -171,8 +172,26 @@ describe('cover', () => {
     expect(coverFrom({ point: origin }, target, FRAME, [wall(3, -5, 3, 10)], [])).toBe('total');
   });
 
-  it('is not worked out on a hex map', () => {
-    expect(coverFrom({ token: archer }, target, { ...FRAME, gridType: 'hexPointy' }, [], [])).toBeNull();
+  it.each(['hexPointy', 'hexFlat'])('is traced to the six corners of the target\'s hex on a hex map (%s)', (gridType) => {
+    const hex = { ...FRAME, gridType };
+    const from = at('archer', 1, 5);
+    const to = at('orc', 7, 5);
+    const c = cellCentre(to.position, hex);
+    const beside = c.x - 32;
+    const px = (y1: number, y2: number): MapWall => ({ x1: beside, y1, x2: beside, y2, type: 'wall' });
+    expect(coverFrom({ token: from }, to, hex, [], [])).toBe('none');
+    expect(coverFrom({ token: from }, to, hex, [px(0, 1000)], [])).toBe('total');
+    // The lower half of the hex behind a low wall, then all but a slit at its corner nearest the archer.
+    const slit = c.y + (gridType === 'hexFlat' ? 0 : 50 / Math.sqrt(3) / 2);
+    expect(coverFrom({ token: from }, to, hex, [px(c.y + 5, 1000)], [])).toBe('half');
+    expect(coverFrom({ token: from }, to, hex, [px(0, slit - 3), px(slit + 3, 1000)], [])).toBe('threeQuarters');
+    expect(coverFrom({ point: cellCentre(from.position, hex) }, to, hex, [px(0, 1000)], [])).toBe('total');
+  });
+
+  it('is half with a creature between on a hex map, whatever its size, and none with one aside', () => {
+    const hex = { ...FRAME, gridType: 'hexPointy' };
+    expect(coverFrom({ token: at('archer', 1, 5) }, at('orc', 5, 5), hex, [], [at('ogre', 3, 5, 2)])).toBe('half');
+    expect(coverFrom({ token: at('archer', 1, 5) }, at('orc', 5, 5), hex, [], [at('ogre', 3, 3, 2)])).toBe('none');
   });
 
   it('is said and counted on an attack: +2 and +5 to AC, total stops it, a feature ignores the partial ones', () => {
@@ -206,6 +225,15 @@ describe('flanking', () => {
     expect(flank(friend('a', 4, 5), foe('t', 5, 5), [friend('b', 6, 6)])).toEqual([]);
     expect(flank(friend('a', 4, 5), foe('t', 5, 5), [friend('b', 5, 6)])).toEqual([]);
     expect(flank(friend('a', 4, 5), foe('t', 5, 5), [foe('c', 6, 5)])).toEqual([]);
+  });
+
+  it('on a hex map needs the ally on the hex directly opposite', () => {
+    const t = foe('t', 5, 5, { size: { width: 2, height: 2 } });
+    const hex = (b: ContextToken) => { const a = friend('a', 4, 5); return attackSituation(a, t, { ...board([a, t, b]), gridType: 'hexPointy' }, SWORD, rules({ flanking: true })).reasons; };
+    expect(hex(friend('b', 6, 5))).toEqual(ADV);
+    const beside = hexNeighbours({ x: 5, y: 5 }, { ...FRAME, gridType: 'hexPointy' }).filter((c) => c.y !== 5);
+    expect(beside).toHaveLength(4);
+    for (const c of beside) expect(hex(friend('b', c.x, c.y))).toEqual([]);
   });
 
   it('needs the ally able to act, and a melee attack', () => {

@@ -23,6 +23,7 @@ import type { AuthenticatedSocket } from '../websocket/auth';
 import { settleIncapacitated } from '../services/bindingConditions';
 import { dropMootOpportunities } from '../services/reactions';
 import { rescaleSizes, throughForm, withoutSizes } from '../services/effectSize';
+import { withoutAway } from '../services/planes';
 import { allInTrueForm, backFromCreature, creatureAtZero, formEndedAtZero, formEndedByEdit, isStatBlockCreature, rescaledForm } from '../services/creatureCombat';
 import { endConcentrationOf } from '../services/concentration';
 import { creatureHurt } from '../services/creatureConcentration';
@@ -1466,9 +1467,12 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
     if (difficultCells !== undefined) {
       const cells = DifficultCellsSchema.safeParse(difficultCells);
       if (!cells.success) return res.status(400).json({ error: 'Validation Error', message: `difficultCells: ${cells.error.issues[0]?.message ?? 'invalid'}` });
-      const across = typeof updateData.width === 'number' ? updateData.width : existingMap.width;
-      const down = typeof updateData.height === 'number' ? updateData.height : existingMap.height;
-      if (cells.data.some((c) => c.x >= across || c.y >= down)) return res.status(400).json({ error: 'Validation Error', message: 'difficultCells: every square must be on the map' });
+      const sized = (key: 'width' | 'height' | 'gridSize' | 'gridOffsetX' | 'gridOffsetY'): number => (typeof updateData[key] === 'number' ? updateData[key] as number : existingMap[key]);
+      const grid = {
+        width: sized('width'), height: sized('height'), gridSize: sized('gridSize'), gridOffsetX: sized('gridOffsetX'), gridOffsetY: sized('gridOffsetY'),
+        gridType: typeof updateData.gridType === 'string' ? updateData.gridType : existingMap.gridType,
+      };
+      if (!cells.data.every((c) => cellOnMap(c, grid))) return res.status(400).json({ error: 'Validation Error', message: 'difficultCells: every square must be on the map' });
       updateData.difficultCells = toJson([...new Map(cells.data.map((c) => [`${c.x},${c.y}`, c])).values()]);
     }
 
@@ -1668,9 +1672,8 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
           if (remapped) updateData.fogData = toJson(remapped);
           fogMoved.fog = true;
           // Painted difficult terrain stays on the picture as fog does, unless this edit sends its own list.
-          // shortcut: a hex map counts none, so its stored squares are left alone until both grids are square.
           const painted = Array.isArray(current.difficultCells) ? (current.difficultCells as DifficultCells) : [];
-          if (difficultCells === undefined && painted.length && !isHexGrid(current) && !isHexGrid(grid)) {
+          if (difficultCells === undefined && painted.length) {
             updateData.difficultCells = toJson(remapCells(painted, current, grid, kx, ky).slice(0, DIFFICULT_CELLS_MAX));
           }
           await lockMemories(tx, campaignId, id);
@@ -1939,7 +1942,7 @@ export async function copyMapLocked(tx: Prisma.TransactionClient, campaignId: st
   // A plain copy is what its source is: a template's copy is a template.
   const isTemplate = kind === 'saveAsTemplate' || (kind === 'duplicate' && source.isTemplate);
   const battleFeet = readTravel(source.travel)?.battleFeet;
-  const tokens = options.tokens ? await withFormSight(tx, campaignId, copiedTokens(await withoutSizes(tx, campaignId, readTokens(source.tokens)), kind === 'duplicate', source), source.feetPerSquare) : [];
+  const tokens = options.tokens ? await withFormSight(tx, campaignId, copiedTokens(await withoutSizes(tx, campaignId, withoutAway(readTokens(source.tokens))), kind === 'duplicate', source), source.feetPerSquare) : [];
   const walls = Array.isArray(source.wallSegments) ? source.wallSegments : [];
   const lights = Array.isArray(source.lights) ? source.lights : [];
   // A map stored over a cap before it existed is not copied past it.

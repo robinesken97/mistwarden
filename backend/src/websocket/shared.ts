@@ -114,6 +114,8 @@ export interface Token {
   ignoresMagicalDarkness?: boolean;
   /** The special senses of the form its character is in, in place of its own (utils/visibilityRule.ts formSensed). */
   formSight?: FormSight;
+  /** On another plane through an effect, or out of the world in a zone without magic: what took it, how many squares it sees of the world it left and where it left it (services/planes.ts). Sent to no player, and written only by the server. */
+  away?: { by: string; sees: number; from: { x: number; y: number }; /** It was shown, and is hidden while it is gone. */ hid?: true };
   /** Never stored: what a player is sent in place of hit points they may not see; see utils/tokenMask.ts. */
   down?: boolean;
   /**
@@ -491,6 +493,7 @@ export const SOCKET_CEILINGS = {
     windows: [{ limit: 20, windowMs: SECOND }],
     refusal: 'Too many marks moved at once. Wait a moment, then try again.',
   },
+  'effect.defied': gmEvent('geas damage dealt'),
   'effect.giveBack': {
     windows: [{ limit: 20, windowMs: SECOND }],
     refusal: 'Too many creatures given back at once. Wait a moment, then try again.',
@@ -573,6 +576,7 @@ export const SOCKET_CEILINGS = {
   'stealth.roll.group': gmEvent('Stealth rolls'),
   'stealth.ask.party': gmEvent('checks asked for'),
   'stealth.clear': gmEvent('Stealth totals cleared'),
+  'antimagic.list': gmEvent('lists of paused magic'),
   'stealth.compare': gmEvent('Stealth comparisons'),
   'surprise.suggest': gmEvent('surprise checks'),
   // An encounter in sight, and the players asked for initiative (services/encounters.ts).

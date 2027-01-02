@@ -22,6 +22,7 @@ import {
   type AreaActor, type AreaOutcome, type AreasStateBroadcast,
 } from '../../services/mapAreas';
 import { fireTrigger, openTriggers, resolveTrigger, TRIGGER_NOT_FOUND, TRIGGER_NOT_WAITING } from '../../services/areaTriggers';
+import { antimagicList } from '../../services/antimagic';
 
 export function registerAreaHandlers(io: Server, socket: AuthenticatedSocket): void {
   const actorOf = (data: unknown): AreaActor => ({
@@ -107,6 +108,24 @@ export function registerAreaHandlers(io: Server, socket: AuthenticatedSocket): v
       if (socket.role === 'GM') for (const card of await openTriggers(socket.campaignId, mapId)) socket.emit('trigger.fired', card);
     } catch (error) {
       logger.error('areas:request failed', { err: error });
+    }
+  });
+
+  /**
+   * antimagic.list — The DM asks what pauses in each area where no magic works (services/antimagic.ts).
+   * Takes `{}`. Answered `{ ok: true, fields }`; `antimagic.state` brings the same to the GMs when it changes.
+   */
+  socket.on('antimagic.list', async (_data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    const refuse = (message: string) => refuseRequest(socket, ack, message);
+    try {
+      if (!socket.campaignId) return refuse('Not authenticated to a campaign');
+      if (socket.role !== 'GM') { refuse('Only the GM can list what pauses'); return; }
+      if (!withinCeiling(socket, 'antimagic.list', ack)) return;
+      ack?.({ ok: true, ...(await antimagicList(socket.campaignId)) });
+    } catch (error) {
+      logger.error('antimagic.list failed', { err: error });
+      refuse('Failed to list what pauses');
     }
   });
 

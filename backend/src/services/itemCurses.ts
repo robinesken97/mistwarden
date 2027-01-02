@@ -20,6 +20,7 @@ import { prisma } from '../config/database';
 import { toJson } from '../utils/prisma-json';
 import { holdCharacter } from '../utils/memberCharacters';
 import { curseBroken, itemKey, withStoredCurses, type RowCurse } from '../utils/rules/itemUse';
+import { withStoredLore } from '../utils/rules/itemLore';
 import { CurseRefSchema, GiveCursedSchema, LiftCurseSchema, RevealCurseSchema, SetCurseSchema, type Curse, type CurseRef, type GiftCurse } from '../validators/itemSecrets';
 import { issueMessages } from '../validators/issueMessages';
 import type { AuthenticatedFields } from '../websocket/auth';
@@ -51,6 +52,9 @@ export function curseOf(secret: Pick<ItemSecret, 'trueRow'>): Curse | null {
 
 /** The curse as a row shows it: when it shows itself is no longer a question. */
 export const shownCurse = ({ text, bindsAttunement, bindsWearing }: Curse): RowCurse => ({ text, bindsAttunement, bindsWearing });
+
+/** Every entry but a lore's (services/itemLore.ts), which goes by rules of its own. */
+const NOT_LORE = { kind: { not: 'lore' } };
 
 /** Whether an entry may be about a row: a curse's by name and library item, an unidentified item's by the name alone (its row links to what it looks like). */
 function means(secret: ItemSecret, row: Row): boolean {
@@ -96,7 +100,7 @@ export async function takeCurseOf(tx: Tx, campaignId: string, characterId: strin
 
 /** The entries that would be taken for one of the rows just given, for the DM's answer: left over from an item that is gone, or of one just like it. */
 export async function entriesTakenFor(campaignId: string, characterId: string, rows: readonly unknown[], except?: string) {
-  const entries = await prisma.itemSecret.findMany({ where: { campaignId, characterId, ...(except && { id: { not: except } }) }, orderBy: { createdAt: 'asc' } });
+  const entries = await prisma.itemSecret.findMany({ where: { campaignId, characterId, ...NOT_LORE, ...(except && { id: { not: except } }) }, orderBy: { createdAt: 'asc' } });
   return entries.filter((s) => rows.some((row) => means(s, rec(row)))).map(({ id, kind, visibleName }) => ({ id, kind, visibleName }));
 }
 
@@ -159,7 +163,7 @@ async function changeCurse(
     const held = await holdCharacter(tx, characterId);
     if (held?.campaignId !== campaignId) return outcome(404, 'Not Found', 'Character not found');
     const { inventory } = sheetInventory((await tx.character.findUniqueOrThrow({ where: { id: characterId }, select: { data: true } })).data);
-    const entries = await tx.itemSecret.findMany({ where: { campaignId, characterId }, orderBy: { createdAt: 'asc' } });
+    const entries = await tx.itemSecret.findMany({ where: { campaignId, characterId, ...NOT_LORE }, orderBy: { createdAt: 'asc' } });
     if ('secretId' in ref) {
       const entry = entries.find((s) => s.id === ref.secretId);
       if (!entry) return outcome(404, 'Not Found', CURSE_NOT_FOUND);
@@ -287,7 +291,7 @@ export async function cursesOnSave(
 ): Promise<CursesOnSave> {
   const [had, sent] = [rowsOf(before), rowsOf(after)];
   const free = dm || campaignId === null;
-  const inventory = withStoredCurses(had, sent, free);
+  const inventory = withStoredCurses(had, free ? sent : withStoredLore(had, sent), free);
   const told: Told[] = [];
   const revealed: ItemSecret[] = [];
   const broken = free ? null : curseBroken(had, sent);

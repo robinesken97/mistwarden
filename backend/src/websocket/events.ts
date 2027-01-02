@@ -42,6 +42,7 @@ import { registerItemUseHandlers } from './handlers/itemUse';
 import { registerItemSecretHandlers } from './handlers/itemSecrets';
 import { registerFeatureHealHandlers } from './handlers/featureHeal';
 import { registerFogCrossing } from '../services/fogChange';
+import { registerPlanes } from '../services/planes';
 import { registerPlaceMoves } from '../services/travelMap';
 import { registerWeatherHooks } from '../services/sceneWeather';
 import { registerReactionHooks } from '../services/reactions';
@@ -86,6 +87,7 @@ import { registerFormHooks } from '../services/transform';
 export function registerEventHandlers(io: Server): void {
   // First, so that a token gone under the painted fog has left the players' order before anything else follows its move; each hooked once per process.
   registerFogCrossing();
+  registerPlanes();
   registerPlaceMoves();
   registerWeatherHooks();
   // Opportunity attacks and grapple ends follow token moves (services/reactions.ts).

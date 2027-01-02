@@ -43,6 +43,8 @@ import { readEffects } from '../utils/rules/effects/model';
 import { collectSheetFeatures } from '../utils/featureEntries';
 import { sheetWithoutHiddenConditions } from '../utils/sheetConditions';
 import logger from '../utils/logger';
+// A cycle (planes.ts imports this file), used at call time only.
+import { endBlinks } from './planes';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { formOfToken } from '../utils/creatureState';
 import { withMapsLocked } from '../utils/mapTokens';
@@ -1483,6 +1485,7 @@ export async function endCombat(io: Server, actor: InitiativeActor, data: Initia
   clearCombatState(actor.campaignId);
   // An order that never started is only called off: who sneaked up is still sneaking when they meet again.
   if (active) await bestEffort('stealth.end', () => endAllStealth(actor.campaignId));
+  if (active) await endBlinks(io, actor.campaignId);
   await forgetEncounters(io, actor.campaignId, 'ended');
   await dropFlurryMarks(actor.campaignId, combatants);
   // The turn's open crossing cards go with the fight (services/areaTriggers.ts).

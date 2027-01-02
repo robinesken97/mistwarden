@@ -151,6 +151,7 @@ src/
 │   ├── campaignInventory.ts The GM gives a character an item from the library
 │   ├── campaignItemSecrets.ts Items their player does not know: the GM's list, Identify
 │   ├── campaignItemCurses.ts Curses on items: the GM sets, reveals, lifts and removes them
+│   ├── campaignItemLore.ts Sentient items and artifacts: what the GM keeps, what the row shows, the contest with the owner
 │   ├── campaignLibraryTables.ts The library's random tables for a campaign's GM: read, roll, copy
 │   ├── adminLibraryTables.ts An administrator stores a source's random tables
 │   ├── campaignLoot.ts Coins and items to several characters in one transaction

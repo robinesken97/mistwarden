@@ -65,7 +65,10 @@ import { formulaValue } from '../utils/rules/effects/formula';
 import { pointWard, readEffects, type Effect } from '../utils/rules/effects/model';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { counting, isRunningSpell } from '../utils/rules/effects/evaluate';
-import { playerSource } from '../utils/afflictions';
+import { isPoisonOrDisease, playerSource } from '../utils/afflictions';
+// Cycles (each imports this file), used at call time only.
+import { diseaseImmunity } from './afflictions';
+import { startPlanes } from './planes';
 import { auraHolderOf } from '../utils/rules/effects/aura';
 import type { RollTerm } from '../utils/rules/effects/rollTerms';
 import { tempHpAfterEffectEnds, tempHpGrantOf } from '../utils/rules/effects/tempHp';
@@ -379,7 +382,7 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     const theirCreature = owns(row.targetCharacterId) || (!!row.targetTokenId && seen.controlled.has(row.targetTokenId));
     const heldSide = mine || theirCreature;
     const canEnd = player && !byArea && !isSuffocating(row) && (isSpellForm(row) ? grappler : isHold(row, effect) ? grappler || (heldSide && heldEnds(row)) : owns(row.sourceCharacterId) || heldSide);
-    const { hooks: _hooks, trigger: _trigger, once: _once, markTargetId, spellLevel, escape, ...shown } = sourceKnown ? effect : unnamedAura(effect);
+    const { hooks: _hooks, trigger: _trigger, once: _once, tallied: _tallied, markTargetId, spellLevel, escape, ...shown } = sourceKnown ? effect : unnamedAura(effect);
     if (!sourceKnown && auraHolderOf(effect) && shown.modifiers.length === 0 && tellsOnly(effect)) continue;
     // The DC of an escape: their own creature's, else as any target number; a spell's save DC only as one.
     const escapeTold = !!escape && (levels.numbers || (!escape.ofSave && theirCreature));
@@ -844,6 +847,13 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
 
   const resolved = await resolveTargets(member, data.targets);
   if (!resolved.ok) return resolved;
+  // A disease a spell puts on (Contagion) finds no hold on who is immune to one.
+  if (isPoisonOrDisease(data.effect) && data.effect.source.kind === 'spell') {
+    for (const t of resolved.targets) {
+      const by = await diseaseImmunity(member.campaignId, 'characterId' in t ? { characterId: t.characterId } : { tokenId: t.tokenId });
+      if (by) return refuse(member.role === 'GM' ? `Immune to disease (${by})` : 'That creature cannot have this disease');
+    }
+  }
   // One controlling effect at a time on a creature, so its tokens go back to the one they came from.
   if (data.control && (await prisma.activeEffect.count({
     where: { ...inForce(member.campaignId), control: { not: Prisma.DbNull }, OR: resolved.targets.map((t) => ('characterId' in t ? { targetCharacterId: t.characterId } : { targetTokenId: t.tokenId })) },
@@ -967,6 +977,7 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
 /** An effect in force that gives an aura (a generic aura from a spell), or a state an aura waits for, starts it at once (services/areaZones.ts); a Silence ends the states it silences. */
 export const startAuras = (io: Server, campaignId: string, ids: readonly string[]): Promise<void> => bestEffort('areas.auras', async () => {
   if (ids.length === 0) return;
+  await startPlanes(io, campaignId, ids);
   const rows = await prisma.activeEffect.findMany({ where: { campaignId, id: { in: [...ids] } }, select: { targetCharacterId: true, targetTokenId: true, effect: true, hidden: true } });
   for (const { targetCharacterId, targetTokenId, effect, hidden } of rows) {
     if (!isSilence((effect ?? {}) as { name?: unknown })) continue;

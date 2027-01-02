@@ -41,6 +41,7 @@ import { inBackground } from '../utils/backgroundWork';
 import { bestEffort, emitCharacterUpdated, getSocketInstance, onCharacterUpdated } from '../websocket/utils';
 import { coveredFrame } from './areaZones';
 import { castComponents, castsWithoutComponents, spokenProblem, voiceOf } from './castComponents';
+import { MINDLESS, mindOf } from './spellResults';
 import { preparedProblem } from './combatCosts';
 import { castConcentration, concentrationModeOf, type CastConcentration } from './creatureConcentration';
 import { mapOfToken } from './creatureCombat';
@@ -140,7 +141,9 @@ async function voiceFor(actor: EconomyActor, token: Token, known: Known, spell: 
   const table = entry && await isSpoken(campaignId, spell, known.sheet?.data) ? await tableMap(campaignId, entry.mapId) : null;
   if (!table) return { ok: true };
   const voice = await voiceOf(campaignId, table.map.id, token, known.sheet?.data, await coveredFrame(prisma, table.map), gm ? null : actor.userId);
-  const { refusal, warning, forDm } = spokenProblem(spell.name, voice, { effects: await campaignEffectsMode(campaignId), gm });
+  const mind = spokenProblem(spell.name, await mindOf(campaignId, token, known.sheet?.data), { effects: await campaignEffectsMode(campaignId), gm }, MINDLESS);
+  if (mind.refusal) return refuse(mind.refusal);
+  const { refusal, warning = mind.warning, forDm } = spokenProblem(spell.name, voice, { effects: await campaignEffectsMode(campaignId), gm });
   if (refusal) return refuse(refusal);
   return { ok: true, ...(warning && { warning }), cast: async () => {
     if (forDm) void tellGms(campaignId, spell.name, `${token.name} cast ${spell.name} aloud where it cannot speak, by something its player does not know of.`, token.id);
