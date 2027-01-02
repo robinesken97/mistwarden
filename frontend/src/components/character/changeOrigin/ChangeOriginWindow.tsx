@@ -284,7 +284,7 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
         <StepColumns wide aside={bonus?.kind === 'abilities' && (
           <RowGroup title={`Bonuses of ${now}`} count={`${bonus.chosen.length} of ${bonus.values.length}`} icon={<AbilitiesSymbol />} as="div">
             {numbers.flexibleAbilities ? <FlexibleBonus state={shown} set={set} />
-              : <div className="fields-mid field-row grid grid-cols-2 gap-2">{bonus.values.map((_, i) => <FreeBonus key={i} state={shown} set={set} at={i} />)}</div>}
+              : <div className="fields-mid field-row grid grid-cols-2 gap-2">{bonus.values.map((_, i) => <FreeBonus key={i} state={shown} set={set} numbers={numbers} at={i} />)}</div>}
           </RowGroup>
         )}>
           <RowGroup title="Ability scores" count={`As ${now}`} as="div"><ScoreTiles totals={Object.fromEntries(ABILITIES.map((a) => [a, plan.preview.stats?.[a]?.score ?? 10])) as Record<Ability, number>} /></RowGroup>

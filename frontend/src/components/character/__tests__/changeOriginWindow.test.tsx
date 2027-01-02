@@ -49,7 +49,7 @@ const row = (name: string) => SRD_CLASSES.find((c) => c.name === name)!;
 function made(className: string, level: number): Sheet {
   const cls = row(className), subclass = level >= cls.progression.subclassLevel ? SRD_SUBCLASSES.find((s) => s.className === className) : undefined;
   return buildCharacter(STARTER, {
-    ...emptyBuilderState(), name: 'Mira', species: { name: 'Elf', id: 'elf', subspecies: 'High Elf' }, background: { name: 'Acolyte', id: 'acolyte' },
+    ...emptyBuilderState(), base: { strength: 15, dexterity: 14, constitution: 13, intelligence: 12, wisdom: 10, charisma: 8 }, name: 'Mira', species: { name: 'Elf', id: 'elf', subspecies: 'High Elf' }, background: { name: 'Acolyte', id: 'acolyte' },
     cls: { name: className, level, hitDie: cls.progression.hitDie, ...(subclass && { subclass: subclass.name }) }, languages: ['Draconic', 'Dwarvish', 'Giant'], classSkills: ['Athletics', 'History'],
   }, { species: SRD_SPECIES.find((s) => s.name === 'Elf'), background: SRD_BACKGROUNDS.find((b) => b.name === 'Acolyte'), cls, subclass, library: SRD_CLASSES, feats: [], mappings: [], spellLibrary: [] });
 }
@@ -116,7 +116,7 @@ it('shows the scores as the new species has them, a placed bonus counted at once
   fireEvent.click(button(/^Abilities/));
   const strength = before.stats!.strength!.score!;
   expect(await within(dialog()).findByRole('img', { name: new RegExp(`^Strength ${strength},`) })).toBeInTheDocument();
-  chooseOption(within(dialog()).getByRole('combobox', { name: 'Free +1, number 1' }), '+1 STR');
+  chooseOption(within(dialog()).getByRole('combobox', { name: 'Free +1, number 1' }), 'Strength');
   expect(await within(dialog()).findByRole('img', { name: new RegExp(`^Strength ${strength + 1},`) })).toBeInTheDocument();
 });
 
@@ -611,8 +611,8 @@ it('cannot be saved before the ability scores are chosen, other choices may wait
   expect(within(dialog()).getByText(/First make the 2 choices/)).toHaveTextContent('Nothing is saved yet. First make the 2 choices under Abilities. Only your DM can set ability scores later.');
   expect(dialog()).not.toHaveTextContent('Press Change to Half-Elf');
   fireEvent.click(button(/^Abilities/));
-  chooseOption(await within(dialog()).findByRole('combobox', { name: 'Free +1, number 1' }), '+1 STR');
-  chooseOption(within(dialog()).getByRole('combobox', { name: 'Free +1, number 2' }), '+1 CON');
+  chooseOption(await within(dialog()).findByRole('combobox', { name: 'Free +1, number 1' }), 'Strength');
+  chooseOption(within(dialog()).getByRole('combobox', { name: 'Free +1, number 2' }), 'Constitution');
   await toLastPage();
   expect(button('Change to Half-Elf')).toBeEnabled();
   expect(dialog()).toHaveTextContent('Press Change to Half-Elf');
