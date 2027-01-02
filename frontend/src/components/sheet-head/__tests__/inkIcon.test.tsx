@@ -12,7 +12,7 @@ const Symbol = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" strokeWidth="2
 const shape = (svg: Element | null) => [svg?.getAttribute('viewBox'), (svg as SVGElement).style.width, (svg as SVGElement).style.height];
 
 describe('InkIcon', () => {
-  it('reads a drawing once for each size and cut, and cuts every copy alike', () => {
+  it('reads a drawing once, and cuts every copy alike at any size', () => {
     const read = vi.fn(() => ({ x: 4, y: 2, width: 16, height: 20 }) as DOMRect);
     svgs.getBBox = read;
     const row = <><InkIcon size={12} cut="all"><Symbol d="M1 1" /></InkIcon><InkIcon size={12} cut="all"><Symbol d="M1 1" /></InkIcon></>;
@@ -23,10 +23,9 @@ describe('InkIcon', () => {
     expect(one!.getAttribute('viewBox')).not.toBe('0 0 24 24');
     rerender(row);
     expect(read).toHaveBeenCalledTimes(1);
-    render(<InkIcon size={12} cut="ends"><Symbol d="M1 1" /></InkIcon>);
-    render(<InkIcon size={14} cut="all"><Symbol d="M1 1" /></InkIcon>);
+    expect(shape(render(<InkIcon size={24} cut="all"><Symbol d="M1 1" /></InkIcon>).container.querySelector('svg'))[2]).toBe(`${parseFloat(shape(one!)[2]!) * 2}rem`);
     render(<InkIcon size={12} cut="all"><Symbol d="M2 2" /></InkIcon>);
-    expect(read).toHaveBeenCalledTimes(4);
+    expect(read).toHaveBeenCalledTimes(2);
   });
 
   it('reads again one that had no box yet', () => {

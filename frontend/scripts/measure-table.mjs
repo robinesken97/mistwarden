@@ -147,14 +147,15 @@ async function rows() {
   const table = await openTable();
   const { page } = table;
   const lists = {
-    Items: ['#session-tab-library', '#library-tab-items', '[data-table-part="library"] [data-row-item] button[aria-expanded]'],
+    Items: ['#session-tab-library', '#library-tab-items', '[data-table-part="library"] [data-row-item] button[aria-expanded]:not([aria-haspopup])'],
     Creatures: ['#session-tab-library', '#library-tab-creatures', '[data-table-part="library"] [data-row-item] button[aria-expanded], [data-table-part="library"] .row button[aria-expanded]:not([aria-haspopup])'],
     Spells: ['#session-tab-library', '#library-tab-spells', '[data-table-part="library"] [data-row-item] button[aria-expanded], [data-table-part="library"] .row button[aria-expanded]:not([aria-haspopup])'],
-    "Sheet's inventory": ['#session-tab-sheet', '#wide-panel [role=tab][id$="-tab-inventory"]', '[data-sheet-tab="inventory"] [data-row-item] button[aria-expanded]'],
-    "Sheet's spells": ['#session-tab-sheet', '#wide-panel [role=tab][id$="-tab-spells"]', '[data-sheet-tab="spells"] [data-row-item] button[aria-expanded]'],
+    "Sheet's inventory": ['#session-tab-sheet', '#wide-panel [role=tab][id$="-tab-inventory"]', '[data-sheet-tab="inventory"] [data-row-item] button[aria-expanded]:not([aria-haspopup])'],
+    "Sheet's spells": ['#session-tab-sheet', '#wide-panel [role=tab][id$="-tab-spells"]', '[data-sheet-tab="spells"] [data-row-item] button[aria-expanded]:not([aria-haspopup])'],
   };
   for (const [name, [panel, tab, row]] of Object.entries(lists)) {
-    await page.locator(panel).click(); await page.waitForTimeout(700);
+    // A second press would fold the panel.
+    if ((await page.locator(panel).getAttribute('aria-selected')) !== 'true') { await page.locator(panel).click(); await page.waitForTimeout(700); }
     await page.locator(tab).first().click(); await page.waitForTimeout(1800);
     const all = page.locator(row);
     const at = Math.min(5, (await all.count()) - 1);
@@ -275,16 +276,46 @@ async function hours() {
   await table.context.close();
 }
 
-// ── A turn in a fight: from the press of Attack until the damage is off the token ──
+// ── A turn in a fight: from the press of an attack until the damage is off the token ──
+/** Where the scene stands on a page of 1440 by 900 as it opens: the left of its first square, the foot of its first row, a square. */
+const SCENE = { left: 526, foot: 805, square: 21.67 };
 async function fight() {
-  const spell = 'Fire Bolt';
-  const hero = `Speed ${Date.now()}`;
-  const made = await dm.api.post(`${mapPath}/tokens`, { data: { name: hero, position: { x: 12, y: 12 }, size: { width: 1, height: 1 }, type: 'pc', characterId: caster.id, visible: true } });
-  if (!made.ok()) { console.error(`fight: ${made.status()} ${await made.text()}`); return; }
-  const own = (await made.json()).token;
-  const { map: now } = await (await dm.api.get(mapPath)).json();
-  const target = now.tokens.find((t) => t.type === 'npc' && t.visible !== false);
-  void spell; void own; void target;
+  const tell = async (answer, what) => { if (!(await answer).ok()) throw new Error(`fight: ${what} ${(await answer).status()} ${await (await answer).text()}`); return (await answer).json().catch(() => null); };
+  const { map: before } = await (await dm.api.get(mapPath)).json();
+  const old = before.tokens.find((t) => t.name === 'Speed caster');
+  const own = old ?? (await tell(dm.api.post(`${mapPath}/tokens`, { data: { name: 'Speed caster', imageUrl: '', position: { x: 20, y: 14 }, size: { width: 1, height: 1 }, type: 'player', characterId: caster.id, visible: true, controlledBy: null, displayMode: 'pog', disposition: 'friendly' } }), 'token')).token;
+  const far = (t) => Math.hypot(t.position.x - 20, t.position.y - 14);
+  const foe = before.tokens.filter((t) => t.type === 'npc' && t.visible).sort((x, y) => far(x) - far(y))[0];
+  // Hit by nearly every roll.
+  await tell(dm.api.put(`${mapPath}/tokens/${foe.id}`, { data: { statBlock: { ...foe.statBlock, ac: 1 }, hp: { current: 20, max: 20, temp: 0 } } }), 'target');
+  const order = `${C}/initiative`;
+  await dm.api.post(`${order}/end`);
+  for (const [t, value] of [[own, 30], [foe, 1]]) {
+    await tell(dm.api.post(`${order}/combatants`, { data: { tokenId: t.id, mapId: campaign.currentMapId } }), 'order');
+    await tell(dm.api.put(`${order}/combatants/${t.id}`, { data: { mapId: campaign.currentMapId, value } }), 'initiative');
+  }
+  await tell(dm.api.post(`${order}/start`), 'start');
+  const table = await openTable();
+  const { page } = table;
+  try {
+    await page.locator('#session-tab-sheet').click(); await page.waitForTimeout(1500);
+    // A result left open by an earlier run.
+    for (const done = page.locator('section[aria-label="Attack, result"] button:has-text("Done"), section[aria-label="Attack, result"] button:has-text("Apply")').first(); await done.count();) { await done.click(); await page.waitForTimeout(800); }
+    const attack = page.locator('[data-attack-entry="Fire Bolt"] button').first();
+    note('fight', 'Attack pressed, target asked for', await press(page, attack, `() => [...document.querySelectorAll('#wide-panel button')].some((b) => b.textContent === 'Without target')`));
+    await page.evaluate(() => window.__table.until(`() => !!document.querySelector('section[aria-label="Attack, result"]')`));
+    await page.mouse.click(SCENE.left + (foe.position.x + 0.5) * SCENE.square, SCENE.foot - (foe.position.y + 0.5) * SCENE.square);
+    await page.waitForFunction(() => window.__table.shown !== null, null, { timeout: 15_000 });
+    await page.waitForTimeout(600);
+    note('fight', 'Target pressed, result shown', await page.evaluate(() => ({ done: window.__table.shown - window.__table.at, blocked: window.__table.blocked(window.__table.at) })));
+    const apply = page.locator('section[aria-label="Attack, result"] button:has-text("Apply")');
+    if (await apply.count()) note('fight', 'Apply pressed, damage taken', await press(page, apply, `() => !document.querySelector('section[aria-label="Attack, result"]')`));
+  } finally {
+    await table.context.close();
+    await dm.api.post(`${order}/end`);
+    await dm.api.put(`${mapPath}/tokens/${foe.id}`, { data: { statBlock: foe.statBlock, hp: foe.hp } });
+    await dm.api.delete(`${mapPath}/tokens/${own.id}`);
+  }
 }
 
 const PARTS = { load, fight, rows, log, map, player, hours };
