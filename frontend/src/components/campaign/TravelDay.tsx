@@ -248,7 +248,7 @@ function TravelWindow({ campaignId, day, onDay, onClose, way }: DayProps & { cam
     setDone({ applied, request, preview, checkRefused: await ask(applied) });
   });
 
-  if (done) return <TravelOutcome campaignId={campaignId} {...done} after={{ passTime: draft.passTime, announce: draft.announce }} onAsk={() => ask(done.applied)} onUnsure={setUnsure} onClose={onClose} />;
+  if (done) return <TravelOutcome campaignId={campaignId} {...done} onMap={!!way} after={{ passTime: draft.passTime, announce: draft.announce }} onAsk={() => ask(done.applied)} onUnsure={setUnsure} onClose={onClose} />;
 
   const refused = query.isError && settled === now ? apiErrorMessage(query.error) ?? 'The day could not be worked out.' : null;
   const changes = shown ? forecastRows(shown.preview, shown.request) : null;
@@ -363,10 +363,12 @@ const isOpen = (c: TravelResult) => !!c.after && (c.status === 'waiting' || c.st
 const partlyWritten = (results: readonly TravelResult[]) => results.some(isOpen) && results.some((c) => WRITTEN.includes(c.status));
 
 /** What the day did, or, where it waits for the DM, what Apply writes. */
-export function TravelOutcome({ campaignId, applied, request, preview, after, checkRefused, onAsk, onUnsure, onClose }: {
+export function TravelOutcome({ campaignId, applied, request, preview, after, checkRefused, onMap, onAsk, onUnsure, onClose }: {
   campaignId: string; applied: TravelApplied; request: TravelRequest; preview: TravelPreview; after: TravelAfter;
   /** Why the Survival check was not asked. */
   checkRefused: string | null;
+  /** A walk on a travel map, which may have stopped before the hours asked for: the map's card says when. */
+  onMap?: boolean;
   /** Asks for it again, and answers the refusal, or null. */
   onAsk: () => Promise<string | null>;
   /** Whether some of the sheets may have the day while others do not. */
@@ -442,7 +444,7 @@ export function TravelOutcome({ campaignId, applied, request, preview, after, ch
               : `${rolled ? 'The saves are rolled and the' : 'The'} sheets are written.`,
     open.some((c) => c.present) && 'A sheet changed since the day was worked out, so look at its numbers.',
     rows.length > 0 && tired.length + hungry.length === 0 && 'No level changes.',
-    after.passTime && request.hours > 0 && (timePassed ? `${plural(request.hours, 'hour')} passed.`
+    after.passTime && request.hours > 0 && (timePassed ? onMap ? 'The time passed.' : `${plural(request.hours, 'hour')} passed.`
       : open.length > 0 && written.length === 0 ? 'The time passes with Apply.'
         : (timePassed === false || manual || written.length === 0) && 'The time did not pass, let it pass from Pass time.'),
   ].filter(Boolean).join(' ');

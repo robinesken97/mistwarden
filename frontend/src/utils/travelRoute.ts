@@ -4,18 +4,22 @@
  * each day ends. The day itself (rations, saves, weather) is the server's (travelDay); this only says how long the way is.
  */
 import { MAP_LIMITS } from '@/constants/mapLimits';
-import { cellAt, cellCentre, type GridFrame } from '@/utils/tokenCentre';
+import { cellAt, cellCentre, cellOnMap, type GridFrame } from '@/utils/tokenCentre';
 import { FEET_PER_MILE, fiveMinutes, routeSteps as steps, type RoutePoint } from '@/utils/travelSteps';
 import type { TravelPace } from '@/types/travel';
 import type { GameDate } from '@/utils/calendar';
 
 // What the server counts with too, the same file there.
-export { FEET_PER_MILE, fiveMinutes, openedAround, type RoutePoint } from '@/utils/travelSteps';
+export { FEET_PER_MILE, fiveMinutes, hoursOpen, MARCH_HOURS, openedAlong, routeSteps, type RoutePoint } from '@/utils/travelSteps';
 /** As the travel day's pace (backend utils/travelDay.ts). */
 export const MILES_PER_HOUR: Record<TravelPace, number> = { fast: 4, normal: 3, slow: 2 };
 
 /** A square wider than any battle map's is a travel map's: no second setting that could say otherwise. */
 export const isTravelMap = (map: { feetPerSquare?: number } | null | undefined): boolean => (map?.feetPerSquare ?? 0) > MAP_LIMITS.maxBattleFeetPerSquare;
+
+/** Along the map's edge the other of the two hexes between: every second one lies half outside. */
+const inside = ({ x, y }: RoutePoint, frame: GridFrame): RoutePoint =>
+  [{ x, y }, { x: x - 1, y }, { x: x + 1, y }, { x, y: y - 1 }, { x, y: y + 1 }].find((cell) => cellOnMap(cell, frame)) ?? { x, y };
 
 /** Every cell of the way, the first point included: the straight line of cells between two bends. */
 export function routeCells(points: readonly RoutePoint[], frame: GridFrame): RoutePoint[] {
@@ -26,7 +30,7 @@ export function routeCells(points: readonly RoutePoint[], frame: GridFrame): Rou
     const [a, b] = [cellCentre(from, frame), cellCentre(to, frame)];
     for (let s = 1; s <= n; s++) {
       // A hair off the line: one that runs along the edge between two hexes always falls to the same side.
-      const at = s === n ? to : cellAt({ x: a.x + ((b.x - a.x) * s) / n + 1e-3, y: a.y + ((b.y - a.y) * s) / n + 1e-3 }, frame);
+      const at = s === n ? to : inside(cellAt({ x: a.x + ((b.x - a.x) * s) / n + 1e-3, y: a.y + ((b.y - a.y) * s) / n + 1e-3 }, frame), frame);
       cells.push({ x: at.x, y: at.y, ...(to.hard && { hard: true }) });
     }
   }
@@ -53,7 +57,30 @@ export function cutLastStretch(points: readonly RoutePoint[]): RoutePoint[] {
   return points.slice(0, end + 1);
 }
 
-/** Where the way runs as seen from a place on it, one long: its name stands on the other side, the party's marker on this one. Null where none comes near. */
+/** How far the party's marker stands from the middle of a place it has reached, in its own widths. */
+const PARTY_ASIDE = 0.7;
+
+/** Where the party's marker stands beside a place: on the trail that led there, or at the start of the route, whose line begins at `from` with the marker. */
+export interface PartyAside { at: { x: number; y: number }; on: 'trail' | 'route' | null; from: number }
+
+/** Null where the marker stands on no place: then it keeps to its own cell. */
+export function partyAside(tokens: ReadonlyArray<{ party?: boolean; position: { x: number; y: number }; size: { width: number } }>, trail: readonly { x: number; y: number }[], route: readonly { x: number; y: number }[], frame: GridFrame): PartyAside | null {
+  const party = tokens.find((t) => t.party);
+  const here = (c: { x: number; y: number } | undefined) => !!c && !!party && c.x === party.position.x && c.y === party.position.y;
+  if (!party || !tokens.some((t) => !t.party && here(t.position))) return null;
+  const place = cellCentre(party.position, frame), far = PARTY_ASIDE * party.size.width * frame.gridSize;
+  for (const [on, way] of [['trail', here(trail[trail.length - 1]) ? [...trail].reverse() : []], ['route', here(route[0]) ? route : []]] as const) {
+    const points = way.map((c) => cellCentre(c, frame));
+    const from = points.findIndex((p) => Math.hypot(p.x - place.x, p.y - place.y) >= far);
+    if (from < 1) continue;
+    const [a, b] = [points[from - 1]!, points[from]!].map((p) => Math.hypot(p.x - place.x, p.y - place.y)) as [number, number];
+    const part = (far - a) / (b - a);
+    return { at: { x: points[from - 1]!.x + (points[from]!.x - points[from - 1]!.x) * part, y: points[from - 1]!.y + (points[from]!.y - points[from - 1]!.y) * part }, on, from };
+  }
+  return { at: { x: place.x + far * Math.SQRT1_2, y: place.y - far * Math.SQRT1_2 }, on: null, from: 0 };
+}
+
+/** Where the way runs as seen from a place on it, one long: its name stands on the other side. Null where none comes near. */
 export function waySide(place: { x: number; y: number }, way: readonly { x: number; y: number }[], frame: GridFrame): { x: number; y: number } | null {
   const at = cellCentre(place, frame);
   let [x, y] = [0, 0];

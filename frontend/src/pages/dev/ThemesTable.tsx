@@ -165,11 +165,11 @@ const listen = (key: string, cb: (data: unknown) => void) => { (handlers[key] ??
 const unlisten = (key: string, cb?: (data: unknown) => void) => { handlers[key] = cb ? (handlers[key] ?? []).filter((f) => f !== cb) : []; };
 const fire = (key: string, data: unknown) => (handlers[key] ?? []).forEach((f) => f(data));
 
-const FOG_COLS = Math.ceil((COLUMNS * CELL) / 32), FOG_ROWS = Math.ceil((ROWS * CELL) / 32);
+const FOG_PX = TRAVEL ? CELL : 32, FOG_COLS = Math.ceil((COLUMNS * CELL) / FOG_PX), FOG_ROWS = Math.ceil((ROWS * CELL) / FOG_PX);
 /** The lower right corner and the edge are still hidden. */
-const fogState = () => ({
-  fogCols: FOG_COLS, fogRows: FOG_ROWS, cellPx: 32,
-  revealed: Array.from({ length: FOG_COLS * FOG_ROWS }, (_, i) => { const x = i % FOG_COLS, y = Math.floor(i / FOG_COLS); if (TRAVEL) return seenOnTheWay((x + 0.5) * 32, (y + 0.5) * 32); if (SCENE) return true; return x >= 1 && y >= 1 && !(x >= 27 && y >= 15); }),
+const fogState = (seen = TRAVEL && seenOnTheWay()) => ({
+  fogCols: FOG_COLS, fogRows: FOG_ROWS, cellPx: FOG_PX,
+  revealed: Array.from({ length: FOG_COLS * FOG_ROWS }, (_, i) => { const x = i % FOG_COLS, y = Math.floor(i / FOG_COLS); if (seen) return seen((x + 0.5) * FOG_PX, (y + 0.5) * FOG_PX); if (SCENE) return true; return x >= 1 && y >= 1 && !(x >= 27 && y >= 15); }),
 });
 const rawSocket = {
   on: (ev: string, cb: (data: unknown) => void) => listen(ev, cb),
@@ -178,7 +178,7 @@ const rawSocket = {
     if (ev === 'fog:request_state') setTimeout(() => {
     const state = fogState();
     // As the server sends it: the DM the whole fog grid, a player the grid squares they may see (by their middles).
-    const seen = (square: number) => state.revealed[Math.floor(((Math.floor(square / COLUMNS) + 0.5) * CELL) / 32) * FOG_COLS + Math.floor((((square % COLUMNS) + 0.5) * CELL) / 32)];
+    const seen = (square: number) => state.revealed[Math.floor(((Math.floor(square / COLUMNS) + 0.5) * CELL) / FOG_PX) * FOG_COLS + Math.floor((((square % COLUMNS) + 0.5) * CELL) / FOG_PX)];
     if (PLAYER) fire('fog:cells', { mapId: 'keep', revealedCells: Array.from({ length: COLUMNS * ROWS }, (_, i) => i).filter(seen) });
     else fire('fog:updated', { mapId: 'keep', fogState: state });
   }, 50); },
