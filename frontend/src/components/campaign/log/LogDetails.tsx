@@ -238,7 +238,7 @@ function RollDetails({ of, roll, notes, label, shown, more }: { of: keyof typeof
     );
   }
   return (
-    <div className={cn(DETAIL, !!more && 'flex-row items-start gap-0')}>
+    <div className={cn(DETAIL, !roll && !!more && 'flex-row items-start gap-0')}>
       <div className="flex min-w-0 flex-auto flex-wrap items-center gap-x-3 gap-y-2">
         {roll && (
           <div data-log-formula="" className="flex min-w-0 flex-auto flex-wrap items-center gap-x-1 gap-y-2 text-sm text-ink lining-nums">
@@ -247,14 +247,15 @@ function RollDetails({ of, roll, notes, label, shown, more }: { of: keyof typeof
               ? <span className={CAP}>{faces.join(' + ')}{bonus !== 0 && ` ${signed(bonus)}`}</span>
               : roll.expression && <DiceTerm groups={[{ expression: roll.expression }]} tap={false} fontSpace className={CAP} />}
             {total}
+            {more && <span className={MORE_SPOT}>{more}</span>}
           </div>
         )}
         {faces.length === 0 && dice.length > 0 && (
-          <div data-log-dice="" className={cn(dice.every((d) => d.faces === 6) ? '-mb-1' : '-mb-px', '-mx-[0.1875rem] flex max-w-[calc(100%+0.375rem)] flex-wrap items-center gap-1.5 @max-[23.125rem]/log:gap-1')}><Dice dice={dice} size={32} /></div>
+          <div data-log-dice="" className={cn(dice.every((d) => d.faces === 6) ? '-mb-1' : '-mb-px', !!more && 'basis-full', '-mx-[0.1875rem] flex max-w-[calc(100%+0.375rem)] flex-wrap items-center gap-1.5 @max-[23.125rem]/log:gap-1')}><Dice dice={dice} size={32} /></div>
         )}
         <Sentences notes={notes} lines={extras(roll)} className="basis-full [text-box:trim-end_cap_alphabetic]" />
       </div>
-      {more && <span className={MORE_SPOT}>{more}</span>}
+      {!roll && more && <span className={MORE_SPOT}>{more}</span>}
     </div>
   );
 }

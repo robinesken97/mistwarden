@@ -51,7 +51,7 @@ const EFFECTS: EffectView[] = [
   effect('plague', 'dragon', affliction('aff:sewer-plague;x=1;i', 'Sewer Plague'), { hidden: true }),
   effect('rot', 'dragon', affliction('aff:sight-rot;p=2;d=1', 'Sight Rot'), { hidden: true }),
   effect('mucus', 'dragon', affliction('aff:crawler-mucus;s=0', 'Crawler Mucus'), { remainingRounds: 8 }),
-  effect('ward', 'ottilie', { name: 'Test Aegis', source: { kind: 'feature', name: 'Test Aegis' }, modifiers: [{ kind: 'absorb', points: 14, stays: true }], duration: { until: 'long' }, absorbed: 5, tone: 'beneficial' }),
+  effect('ward', 'ottilie', { name: 'Guardian Light', source: { kind: 'feature', name: 'Guardian Light' }, modifiers: [{ kind: 'absorb', points: 14, stays: true }], duration: { until: 'long' }, absorbed: 5, tone: 'beneficial' }),
   effect('fly', 'ilse', { name: 'Fly', source: { kind: 'spell', name: 'Fly' }, modifiers: [{ kind: 'set', target: 'speed.fly', value: 60 }], tone: 'beneficial' }, { remainingRounds: 90, canEnd: false }),
 ];
 const COMBAT = {

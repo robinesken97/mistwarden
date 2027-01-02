@@ -46,7 +46,7 @@ import { useWeatherStore } from '@/stores/weatherStore';
 import type { WeatherKind } from '@/utils/weather';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
-import { itemSymbol, spellSymbol } from '@/utils/libraryRowContent';
+import { classPicture, itemSymbol, spellSymbol } from '@/utils/libraryRowContent';
 import { chooseTargets, pressTarget, type TargetNeed } from '@/stores/targetStore';
 import { useCombatEvents } from '@/stores/combatEventsStore';
 import { SpellAreaCampaign } from '@/utils/spells';
@@ -307,7 +307,9 @@ const TOKENS = SCENE ? SCENE.tokens : ENCOUNTER ? [
   const its = SHEETS[i];
   if (!its) return t;
   const { hp } = its.data as unknown as { hp: { current: number; maximum: number; temporary: number } };
-  return { ...t, name: its.name, characterId: its.id, conditions: [], hp: { current: hp.current, max: hp.maximum, temp: hp.temporary } };
+  // ?target: a square to the side, so that Maren's name plate does not lie on Aldric's temporary hit points.
+  const position = Q.has('target') && its.name === 'Maren' ? { ...t.position, x: t.position.x + 1 } : t.position;
+  return { ...t, position, name: its.name, characterId: its.id, conditions: [], hp: { current: hp.current, max: hp.maximum, temp: hp.temporary } };
 });
 
 const area = (id: string, over: Partial<MapArea>): MapArea => ({
@@ -380,7 +382,7 @@ const seed = () => {
 const TARGET_NEEDS: Record<string, [name: string, need: TargetNeed, near: number | null, side?: 'ally' | 'foe']> = {
   one: ['Glaive', { kind: 'one' }, 10],
   ally: ['Battle Call', { kind: 'one' }, 60, 'ally'],
-  foe: ['Test Gaze', { kind: 'one' }, 30, 'foe'],
+  foe: ['Daunting Gaze', { kind: 'one' }, 30, 'foe'],
   several: ['Bless', { kind: 'several', max: 3 }, 30],
   rays: ['Scorching Ray', { kind: 'rays', count: 3 }, 120],
   area: ['Fireball', { kind: 'area', area: { shape: 'sphere', sizeFt: 10 } }, null],
@@ -388,7 +390,7 @@ const TARGET_NEEDS: Record<string, [name: string, need: TargetNeed, near: number
 const chooseSample = () => {
   const [name, need, near, side] = TARGET_NEEDS[Q.get('target') ?? ''] ?? [];
   if (!name || !need) return;
-  chooseTargets({ mapId: 'keep', actorTokenId: 'aria', secret: false, source: { key: name, name, symbol: <SymbolGlyph src={need.kind === 'one' ? itemSymbol('weapon', { name }).src : spellSymbol({ name }).src!} />, sheet: SHEET ? 'Aldric' : undefined }, need, mode: need.kind === 'one' && !side ? 'normal' : undefined, side, reachFt: near ? { near } : null, self: need.kind === 'several', send: async () => ({ ok: true, eventIds: [] }), without: side === 'ally' ? null : noop });
+  chooseTargets({ mapId: 'keep', actorTokenId: 'aria', secret: false, source: { key: name, name, symbol: <SymbolGlyph src={side ? classPicture({ name: 'Paladin' })! : need.kind === 'one' ? itemSymbol('weapon', { name }).src : spellSymbol({ name }).src!} />, sheet: SHEET ? 'Aldric' : undefined }, need, mode: need.kind === 'one' && !side ? 'normal' : undefined, side, reachFt: near ? { near } : null, self: need.kind === 'several', send: async () => ({ ok: true, eventIds: [] }), without: side === 'ally' ? null : noop });
   for (const id of Q.get('marks')?.split(',') ?? []) pressTarget(id);
 };
 

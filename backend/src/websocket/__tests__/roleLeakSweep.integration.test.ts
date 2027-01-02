@@ -14695,7 +14695,7 @@ describe('the forms, the picks, the table and the companion of a creature nobody
       expect(await ask('gm', 'effect.apply', { targets: [{ characterId: hiddenSheetId }], sourceCharacterId: hiddenSheetId, effect: { name: effect.name, source: effect.source, modifiers: [], duration: { rounds: 10 }, inState: { key } } })).toMatchObject({ ok: true });
     }
     await until(() => JSON.stringify(heard.gm).includes(`${SURGE} row`), 'the table');
-    await until(() => /pick one on the sheet|which one\?/.test(JSON.stringify(heard.gm)), 'the pick');
+    await until(() => /pick one on the sheet|which (one|weapon)\?/.test(JSON.stringify(heard.gm)), 'the pick');
     sockets.gm.emit('initiative.add', { tokenId: HOUND, mapId });
     await until(() => JSON.stringify(heard.gm).includes('"follows"'), 'the order');
     for (const who of WHO) sockets[who].emit('effects.request_state');
