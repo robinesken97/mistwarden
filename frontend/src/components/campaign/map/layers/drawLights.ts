@@ -21,7 +21,8 @@ import { releaseCanvas } from '../paint/blankPicture';
 import { holdsMark, LOOK_EVERY_MS, markCanvas } from '../canvasMark';
 import { BRIGHT, DIM, sensesOf } from '@/utils/visibilityRule';
 import { pointInArea, sightTest, traceArea, type AreaOutline, type Pt } from '@/utils/areaGeometry';
-import { isPointVisible } from '@/utils/raycasting';
+import { insidePolygon } from '@/utils/raycasting';
+import { flickers, paintGlow, placeFlames, type Flame } from './fireGlow';
 
 /** Mutable holder for a persistent offscreen canvas (a React ref works). */
 export interface CanvasHolder {
@@ -99,6 +100,10 @@ export interface LightingDrawState {
    * so unlit ground stays readable. Never set for a player.
    */
   gmPreview?: boolean;
+  /** The layer of the flickering fire light (fireGlow.ts); without one every glow is drawn still. */
+  flames?: HTMLElement | null;
+  /** Reduced motion: no light flickers. */
+  still?: boolean;
 }
 
 type Size = { width: number; height: number };
@@ -138,8 +143,8 @@ export interface LightingComposite {
   explored: MemoryPicture | null;
   /** The map's width and height in squares, its grid size, and its grid type (0 square, 1 pointy, 2 flat) and offset. */
   map: readonly number[];
-  /** Worked out with it, not compared: the lights whose glow is drawn over it. */
-  glowing?: readonly LightSource[];
+  /** Worked out with it, not compared: which of the enabled lights' glows are drawn over it. By place in the list, so a light's new colour shows at once. */
+  glowing?: readonly boolean[];
   /** What each quarter of the remembered ground was last drawn from, not compared: empty until it comes on screen. */
   quarters?: Array<{ canvas: HTMLCanvasElement; ground: PaintGround; zoom: number } | undefined>;
   /** When its canvases were last found to hold it (performance.now), not compared either; undefined asks for a look. */
@@ -300,12 +305,12 @@ function fogShadows(from: Pt, fog: readonly AreaOutline[], far: number): Pt[][] 
   return fog.some((o) => pointInArea(o, from)) ? 'all' : fog.map((o) => darknessShadow(from, o, far));
 }
 
-/** The lights that glow on the map as this viewer has it: with fog, only those whose middle one of the viewers sees past it. */
-function glowingLights(state: LightingDrawState): readonly LightSource[] {
+/** Which lights glow on the map as this viewer has it: with fog, only those whose middle one of the viewers sees past it. */
+function glowingLights(state: LightingDrawState): readonly boolean[] | undefined {
   const { fog = [] } = state;
-  if (fog.length === 0) return state.enabledLights;
+  if (fog.length === 0) return undefined;
   const between = sightTest([], fog.map((outline) => ({ outline })))?.fogBetween;
-  return state.enabledLights.filter((l) => state.tokenSight.some(({ poly, cx, cy }) => poly.points.length >= 3 && isPointVisible({ x: l.x, y: l.y }, poly) && !between?.({ x: cx, y: cy }, l)));
+  return state.enabledLights.map((l) => state.tokenSight.some(({ poly, cx, cy }) => poly.points.length >= 3 && insidePolygon({ x: l.x, y: l.y }, poly) && !between?.({ x: cx, y: cy }, l)));
 }
 
 /** A shadow narrower than this, in map pixels, is not drawn: a wall seen edge-on would lay a dark line over lit ground as far as sight goes. */
@@ -488,6 +493,21 @@ export function drawDynamicLighting(
   state: LightingDrawState,
   viewport: Viewport
 ): boolean {
+  const flames: Flames = { list: [], clip: () => {}, seen: [] };
+  const lit = drawLighting(ctx, state, viewport, flames);
+  // No flame where the map went dark.
+  if (state.flames) placeFlames(state.flames, lit ? flames.list : [], viewport.gridSize, flames.clip, flames.seen);
+  return lit;
+}
+
+/** The glows drawDynamicLighting leaves to the flame layer, and the clip they are painted in. */
+interface Flames {
+  list: Flame[];
+  clip: (ctx: CanvasRenderingContext2D) => void;
+  seen: readonly unknown[];
+}
+
+function drawLighting(ctx: CanvasRenderingContext2D, state: LightingDrawState, viewport: Viewport, flames: Flames): boolean {
   const { w: mapWidthPx, h: mapHeightPx } = mapSizePx(viewport);
 
   // Nobody on the map to look through: full darkness, whatever the lights.
@@ -564,59 +584,57 @@ export function drawDynamicLighting(
   //
   // Under the remembered ground and the darkness, so it fades out with their soft
   // edge: over them it ended in a bright line where sight does.
+  const clipGlows = (c: CanvasRenderingContext2D) => {
+    c.beginPath();
+    let clipped = false;
+    for (const { poly } of state.tokenSight) {
+      if (poly.points.length < 3) continue;
+      c.moveTo(poly.points[0].x, poly.points[0].y);
+      for (let i = 1; i < poly.points.length; i++) c.lineTo(poly.points[i].x, poly.points[i].y);
+      c.closePath();
+      clipped = true;
+    }
+    // No viewer tokens means no line of sight at all, so no light is seen either.
+    if (!clipped) c.rect(0, 0, 0, 0);
+    c.clip();
+    // Nor into fog: a glow there would tell that something in it shines.
+    for (const outline of state.fog ?? []) {
+      traceArea(c, outline);
+      c.rect(0, 0, mapWidthPx, mapHeightPx);
+      c.clip('evenodd');
+    }
+  };
   ctx.save();
-  ctx.beginPath();
-  let clipped = false;
-  for (const { poly } of state.tokenSight) {
-    if (poly.points.length < 3) continue;
-    ctx.moveTo(poly.points[0].x, poly.points[0].y);
-    for (let i = 1; i < poly.points.length; i++) ctx.lineTo(poly.points[i].x, poly.points[i].y);
-    ctx.closePath();
-    clipped = true;
-  }
-  // No viewer tokens means no line of sight at all, so no light is seen either.
-  if (!clipped) ctx.rect(0, 0, 0, 0);
-  ctx.clip();
-  // Nor into fog: a glow there would tell that something in it shines.
-  for (const outline of state.fog ?? []) {
-    traceArea(ctx, outline);
-    ctx.rect(0, 0, mapWidthPx, mapHeightPx);
-    ctx.clip('evenodd');
-  }
+  clipGlows(ctx);
 
   ctx.globalCompositeOperation = 'lighter';
-  for (const light of state.compositeCache.current?.glowing ?? state.enabledLights) {
-    const brightPx = light.brightRadius * viewport.gridSize;
-    const dimPx = light.dimRadius * viewport.gridSize;
-    const r = parseInt(light.color.slice(1, 3), 16);
-    const g = parseInt(light.color.slice(3, 5), 16);
-    const b = parseInt(light.color.slice(5, 7), 16);
-
-    if (brightPx > 0) {
-      const brightGlow = ctx.createRadialGradient(
-        light.x, light.y, 0, light.x, light.y, brightPx
-      );
-      brightGlow.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.12)`);
-      brightGlow.addColorStop(0.7, `rgba(${r}, ${g}, ${b}, 0.06)`);
-      brightGlow.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
-      ctx.fillStyle = brightGlow;
-      ctx.beginPath();
-      ctx.arc(light.x, light.y, brightPx, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    if (dimPx > brightPx) {
-      const dimGlow = ctx.createRadialGradient(
-        light.x, light.y, brightPx * 0.8, light.x, light.y, dimPx
-      );
-      dimGlow.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.05)`);
-      dimGlow.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
-      ctx.fillStyle = dimGlow;
-      ctx.beginPath();
-      ctx.arc(light.x, light.y, dimPx, 0, Math.PI * 2);
-      ctx.fill();
-    }
+  // A glow outside the box of every sight polygon is clipped away whole: no canvas for its flame.
+  const boxes = state.tokenSight.filter(({ poly }) => poly.points.length >= 3).map(({ poly }) => {
+    const xs = poly.points.map((p) => p.x);
+    const ys = poly.points.map((p) => p.y);
+    return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+  });
+  const inSight = ({ x, y, brightRadius, dimRadius }: LightSource) =>
+    boxes.some((b) => Math.hypot(x - Math.max(b.left, Math.min(x, b.right)), y - Math.max(b.top, Math.min(y, b.bottom))) < Math.max(brightRadius, dimRadius) * viewport.gridSize);
+  const glowing = state.compositeCache.current?.glowing;
+  for (const [i, light] of state.enabledLights.entries()) {
+    if (glowing && !glowing[i]) continue;
+    if (state.flames && !state.still && flickers(light)) {
+      // In the GM's preview the flames lie over the darkness, not under it: none shows past a wall.
+      // One smothered in magical darkness has none, as drawCoverage lights nothing from it.
+      if (inSight(light) && !state.darkness?.some((o) => pointInArea(o, light))) flames.list.push({ light, reach: state.gmPreview ? state.lightVision[i]?.poly.points : undefined });
+    } else paintGlow(ctx, light, viewport.gridSize);
   }
+  // A flame lies over the darkness canvas, so it is kept out of magical darkness here, as drawCoverage keeps the light.
+  flames.clip = (c) => {
+    clipGlows(c);
+    for (const outline of state.darkness ?? []) {
+      traceArea(c, outline);
+      c.rect(0, 0, mapWidthPx, mapHeightPx);
+      c.clip('evenodd');
+    }
+  };
+  flames.seen = [...state.tokenSight.map((source) => source.poly), ...(state.fog ?? []), state.darkness];
   ctx.globalCompositeOperation = 'source-over';
   ctx.restore(); // the sight clip around the light glows
 

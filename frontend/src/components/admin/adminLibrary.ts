@@ -1,9 +1,10 @@
 // Added for Mistwarden on 2026-12-11.
 /**
  * What Administration › Library shows of the server's books: their order,
- * names and tags, the names two books share, and the counts after those.
+ * names and tags, the names several books share, and the counts after those.
  */
 
+import { originWords } from '@/utils/originWords';
 import { Backpack, GraduationCap, ScrollText, Skull, Sparkles, Star, Users, type LucideIcon } from 'lucide-react';
 import { sourceAbbreviation } from '@/utils/sourceAbbreviation';
 import type { LibraryDuplicate, LibrarySource, LibrarySourceCounts } from '@/types/librarySources';
@@ -13,9 +14,12 @@ export type LibraryKind = keyof LibrarySourceCounts;
 
 export const LIBRARY_KINDS: readonly LibraryKind[] = ['creatures', 'spells', 'items', 'classes', 'subclasses', 'species', 'backgrounds', 'feats'];
 
+/** The server's books are of both editions, and no campaign decides. */
+const WORDS = originWords();
+
 export const KIND_LABELS: Record<LibraryKind, string> = {
   creatures: 'Creatures', spells: 'Spells', items: 'Items', classes: 'Classes',
-  subclasses: 'Subclasses', species: 'Species', backgrounds: 'Backgrounds', feats: 'Feats',
+  subclasses: 'Subclasses', species: WORDS.Many, backgrounds: 'Backgrounds', feats: 'Feats',
 };
 
 /** Each kind's symbol in a row's ring (design rules 5), the ones the app uses for it elsewhere. */
@@ -26,12 +30,12 @@ export const KIND_ICONS: Record<LibraryKind, LucideIcon> = {
 
 const ONE: Record<LibraryKind, string> = {
   creatures: 'creature', spells: 'spell', items: 'item', classes: 'class',
-  subclasses: 'subclass', species: 'species', backgrounds: 'background', feats: 'feat',
+  subclasses: 'subclass', species: WORDS.one, backgrounds: 'background', feats: 'feat',
 };
 
 /** "12 classes", "1 background". */
 export function countOf(kind: LibraryKind, n: number): string {
-  return `${n} ${n === 1 ? ONE[kind] : kind}`;
+  return `${n} ${n === 1 ? ONE[kind] : KIND_LABELS[kind].toLowerCase()}`;
 }
 
 /** A source's short tag: SRD, XGtE for "custom:xgte", the key as stored for an unknown one (abc), Homebrew for the bare "custom". */
@@ -60,9 +64,9 @@ export function totalCounts(sources: LibrarySource[]): LibrarySourceCounts {
   return total;
 }
 
-/** The totals as the lists show them: each name shared by two books counted once. */
+/** The totals as the lists show them: each name shared by several books counted once, and its DM only entries beside it. */
 export function afterDuplicates(total: LibrarySourceCounts, duplicates: LibraryDuplicate[]): LibrarySourceCounts {
-  const hidden = (kind: string) => duplicates.filter((d) => d.kind === kind).reduce((n, d) => n + d.sources.length - d.shown.length, 0);
+  const hidden = (kind: string) => duplicates.filter((d) => d.kind === kind).reduce((n, d) => n + d.sources.filter((s) => !d.shown.includes(s) && !d.dmOnly?.includes(s)).length, 0);
   return Object.fromEntries(Object.entries(total).map(([kind, n]) => [kind, n - hidden(kind)])) as unknown as LibrarySourceCounts;
 }
 

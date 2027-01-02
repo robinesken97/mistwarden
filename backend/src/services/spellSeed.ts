@@ -43,10 +43,33 @@ interface Open5eSpell {
 /** The classes of the SRD 5.1 with a spell list; anything else Open5e puts in `dnd_class` is not a class. */
 export const SRD_SPELL_CLASSES = ['Bard', 'Cleric', 'Druid', 'Paladin', 'Ranger', 'Sorcerer', 'Warlock', 'Wizard'] as const;
 
-/** The SRD class lists in an Open5e `dnd_class` ("Bard, Ritual Caster, Wizard" gives Bard and Wizard). */
-export function spellClassesFromOpen5e(value: string | undefined): string[] {
+/**
+ * The cleric's spell list of the SRD 5.1, cantrips first, then by level.
+ * Open5e names the cleric for every spell some domain grants, too (Burning
+ * Hands, Charm Person), and every cleric was offered those. A domain's own
+ * come from its feature (rules/effects/srdFeatures.subclass.ts, or the
+ * `listSpells` of one's own books).
+ */
+export const SRD_CLERIC_SPELLS: readonly string[] = [
+  'Guidance', 'Light', 'Mending', 'Resistance', 'Sacred Flame', 'Spare the Dying', 'Thaumaturgy',
+  'Bane', 'Bless', 'Command', 'Create or Destroy Water', 'Cure Wounds', 'Detect Evil and Good', 'Detect Magic', 'Detect Poison and Disease', 'Guiding Bolt', 'Healing Word', 'Inflict Wounds', 'Protection from Evil and Good', 'Purify Food and Drink', 'Sanctuary', 'Shield of Faith',
+  'Aid', 'Augury', 'Blindness/Deafness', 'Calm Emotions', 'Continual Flame', 'Enhance Ability', 'Find Traps', 'Gentle Repose', 'Hold Person', 'Lesser Restoration', 'Locate Object', 'Prayer of Healing', 'Protection from Poison', 'Silence', 'Spiritual Weapon', 'Warding Bond', 'Zone of Truth',
+  'Animate Dead', 'Beacon of Hope', 'Bestow Curse', 'Clairvoyance', 'Create Food and Water', 'Daylight', 'Dispel Magic', 'Glyph of Warding', 'Magic Circle', 'Mass Healing Word', 'Meld into Stone', 'Protection from Energy', 'Remove Curse', 'Revivify', 'Sending', 'Speak with Dead', 'Spirit Guardians', 'Tongues', 'Water Walk',
+  'Banishment', 'Control Water', 'Death Ward', 'Divination', 'Freedom of Movement', 'Guardian of Faith', 'Locate Creature', 'Stone Shape',
+  'Commune', 'Contagion', 'Dispel Evil and Good', 'Flame Strike', 'Geas', 'Greater Restoration', 'Hallow', 'Insect Plague', 'Legend Lore', 'Mass Cure Wounds', 'Planar Binding', 'Raise Dead', 'Scrying',
+  'Blade Barrier', 'Create Undead', 'Find the Path', 'Forbiddance', 'Harm', 'Heal', "Heroes' Feast", 'Planar Ally', 'True Seeing', 'Word of Recall',
+  'Conjure Celestial', 'Divine Word', 'Etherealness', 'Fire Storm', 'Plane Shift', 'Regenerate', 'Resurrection', 'Symbol',
+  'Antimagic Field', 'Control Weather', 'Earthquake', 'Holy Aura',
+  'Astral Projection', 'Gate', 'Mass Heal', 'True Resurrection',
+];
+
+/** The SRD class lists in an Open5e `dnd_class` ("Bard, Ritual Caster, Wizard" gives Bard and Wizard), without the cleric for a spell `name` that is not on the cleric's own list. */
+export function spellClassesFromOpen5e(value: string | undefined, name: string): string[] {
   const names = (value ?? '').split(',').map((n) => n.trim().toLowerCase());
-  return SRD_SPELL_CLASSES.filter((c) => names.includes(c.toLowerCase()));
+  const cleric = SRD_CLERIC_SPELLS.some((s) => s.toLowerCase() === name.trim().toLowerCase());
+  const named = SRD_SPELL_CLASSES.filter((c) => names.includes(c.toLowerCase()));
+  // The only class named stays: a spell without one is on no list.
+  return cleric || named.length === 1 ? named : named.filter((c) => c !== 'Cleric');
 }
 
 // v1 has no area fields; v2 has them for 49 spells, some wrong (spellAreaText.ts).
@@ -102,7 +125,7 @@ export function transformSpell(s: Open5eSpell) {
     damageAddsUp: override.damageAddsUp,
     scaledDamage: override.scaledDamage,
     saveEffect: override.saveEffect,
-    classes: spellClassesFromOpen5e(s.dnd_class),
+    classes: spellClassesFromOpen5e(s.dnd_class, s.name),
   });
 }
 

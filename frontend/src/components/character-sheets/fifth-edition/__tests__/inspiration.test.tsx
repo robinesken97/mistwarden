@@ -33,7 +33,7 @@ describe('inspirationCount and adjustInspiration', () => {
 describe('inspiration on the sheet', () => {
   it('without points: a kept count reads as one, with no number', () => {
     render(<WideSheet character={withInspiration(3)} onUseInspiration={vi.fn()} />);
-    expect(screen.getByRole('button', { name: 'Heroic Inspiration' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Inspiration' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Use Inspiration' })).toBeTruthy();
     expect(screen.queryByText(/points/)).toBeNull();
   });
@@ -50,7 +50,7 @@ describe('rulesPreset', () => {
 
 describe('Inspiration in the roll popup: a Situation switch, advantage, spent with the roll', () => {
   const OPTION = 'Inspiration';
-  const openMenu = () => fireEvent.contextMenu(screen.getByText('Stealth'), { clientX: 40, clientY: 40 });
+  const openMenu = () => fireEvent.contextMenu(screen.getByText('Stealth', { selector: '[data-skill-row] span' }), { clientX: 40, clientY: 40 });
 
   it.each([
     ['advantage', 1, true, true],

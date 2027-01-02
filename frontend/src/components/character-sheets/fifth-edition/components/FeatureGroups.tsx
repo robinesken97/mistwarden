@@ -15,6 +15,7 @@
  * nothing to open (a name typed by hand) has no chevron.
  */
 
+import { useOriginWords } from '@/hooks/useOriginWords';
 import { useId, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Award, ChevronDown, ChevronRight, Feather } from 'lucide-react';
 import Markdown from '@/components/common/Markdown';
@@ -31,7 +32,7 @@ import type { SheetChoices } from '@/hooks/useCharacterChoices';
 import { mappingName, type ChoiceLearnView, type ChoiceView } from '@/utils/rules/effects';
 import { cn } from '@/utils/cn';
 import { usesNotBegun, type FeatureEntry, type FeatureUses } from '@/utils/featureEntries';
-import type { FeatureGroup, OriginKind } from '@/utils/featureGroups';
+import { kindWord, type FeatureGroup } from '@/utils/featureGroups';
 import { CREATED_SLOT_COST, type GrantOption, type PoolView } from '@/utils/featureBlocks';
 import { remainingSlots, type SlotPool } from '@/utils/sheetMechanics';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
@@ -336,12 +337,9 @@ function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretol
   );
 }
 
-/** What a group's header says at its right where it has no library chip. */
-const NOTE: Partial<Record<OriginKind, string>> = { Feat: 'Feat', Other: 'Typed by hand' };
-
 /**
- * An origin's group head: its symbol, its name and a class's level (the muted count), then the ghost button that opens
- * the origin's description, or a plain note.
+ * An origin's group head: its symbol, its name and a class's level (the muted count), then the info sign that opens
+ * the origin's description; what was typed by hand says so.
  */
 function GroupHeader({ group, campaignId }: { group: FeatureGroup; campaignId: string | null }) {
   const [open, setOpen] = useState(false);
@@ -349,14 +347,14 @@ function GroupHeader({ group, campaignId }: { group: FeatureGroup; campaignId: s
   const readable = useLibraryReadable(campaignId);
   const origin = useOriginSymbol(campaignId);
   const symbol = group.kind === 'Other' ? undefined : HEAD_SYMBOL[group.kind];
-  // The chip only where there is a library entry this sheet can read; else the kind in plain words.
+  // The sign only where there is a library entry this sheet can read.
   const chip = !!group.library && group.kind !== 'Feat' && readable;
   return (
     <>
       <BlockHeader tone="sub" as="h4" className="[--sub-has:var(--row-air)] [overflow-wrap:anywhere]" count={group.level || undefined}
         end={chip
-          ? <OriginLink campaignId={campaignId} library={group.library!} owner={group.name} kind={group.kind} open={open} onToggle={() => setOpen(!open)} panelId={panelId} />
-          : <span className={GROUP_NOTE}>{NOTE[group.kind] ?? group.kind}</span>}>
+          ? <OriginLink campaignId={campaignId} library={group.library!} owner={group.name} open={open} onToggle={() => setOpen(!open)} panelId={panelId} />
+          : group.kind === 'Other' && <span className={GROUP_NOTE}>Typed by hand</span>}>
         {symbol ? <OriginGlyph kind={symbol} name={group.kind === 'Subclass' ? group.ofClass ?? '' : group.name} symbol={symbol === 'species' ? origin('species', group.name) : undefined}>{group.name}</OriginGlyph> : group.name}
       </BlockHeader>
       {open && chip && <div id={panelId} className={cn('mt-3 mb-2.5 text-sm leading-5 text-ink', PROSE_INK)}><PointerText campaignId={campaignId} library={group.library!} owner={group.name} sentence={`See ${group.name} in the ${group.library}.`} /></div>}
@@ -424,12 +422,13 @@ export function optionSymbolOfFeature(list: readonly ChoiceView[], feature: Feat
 }
 
 export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, onSetUses, pools = [], gifts, poolActions, spellcasting, choices, onChoose, subtitle }: GroupsProps) {
+  const words = useOriginWords();
   // Font of Magic and Sorcery Points are one pool: the first of them on the sheet counts and pays (rules/effects/dice.ts).
   const [, ...pooledAbove] = pools.filter((p) => isSorcery(p.name)).map((p) => p.index);
   return (
     <div>
       {groups.map((group, i) => (
-        <div key={group.key} role="group" aria-label={group.kind === 'Other' ? 'Other features' : group.kind === 'Feat' ? 'Feats' : `${group.kind}: ${group.name}`}>
+        <div key={group.key} role="group" aria-label={group.kind === 'Other' ? 'Other features' : group.kind === 'Feat' ? 'Feats' : `${kindWord(group.kind, words)}: ${group.name}`}>
           <GroupHeader group={group} campaignId={campaignId} />
           {/* The last group's list ends the section (SHEET_ROWS gives its last row's air back); the others end at the next group's header. */}
           <ul className={i === groups.length - 1 ? SHEET_ROWS : undefined}>

@@ -41,7 +41,8 @@ import { bestEffort, emitCharacterUpdated } from '../websocket/utils';
 import { changeCharacterHitPoints, grantCharacterTemporaryHp } from '../websocket/handlers/characters';
 import { healToken } from '../websocket/handlers/damage';
 import { getState as getCombatState } from '../websocket/initiativeState';
-import { FOLLOW_UPS_MAX, actionFollowUps, costText, gainsText, missingPlainDamage, triggerFollowUps, type HitFacts, type PlannedFollowUp } from '../utils/hitFollowUps';
+import { rowsInPlay, mappingsOnSheet } from './featureMappings';
+import { FOLLOW_UPS_MAX, actionFollowUps, asPull, costText, gainsText, missingPlainDamage, triggerFollowUps, type HitFacts, type PlannedFollowUp } from '../utils/hitFollowUps';
 import { collectModifiers, collectTriggers, type SourcedModifier, type SourcedTrigger } from '../utils/rules/effects/evaluate';
 import { SRD_FEATURES } from '../utils/rules/effects/srdFeatures';
 import { isNet } from '../utils/rules/worldRules';
@@ -60,6 +61,7 @@ import type { GridType } from '../utils/tokenCentre';
 import type { Token } from '../websocket/shared';
 import { frameOf } from './areaZones';
 import { creatureTypeOf, knownTypeOf } from './areaTriggers';
+import { sizeEffectsOn } from './effectSize';
 import { tellGms } from './falls';
 import { giveLasting } from './lastingChanges';
 import { sheetReadByAll } from './sheetHp';
@@ -67,9 +69,10 @@ import { gmRoller, rollForMember } from './dice';
 import { NAMED, applyEffect, campaignEffectsMode, endRows, resendEffects, sentToItsPlayers } from './effects';
 import { endOffer, offerOpen, offerReaction, reactionTimeoutMs, type EventCardClose, type OfferWords, type ReactionOffer } from './reactions';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
-import { auraHolderTag, playerController, rollRowSave, saveTags } from './effectClock';
+import { playerController, rollRowSave, saveTags } from './effectClock';
 import { say } from './featureTurn';
 import { claimNextHits } from './markedFoes';
+import { takeCoats } from './weaponStates';
 import { flaskPlans } from './thrownFlasks';
 import { forceMove, playersSeeing, sightAudience, sightNamed } from './forcedMove';
 import { formCreatureOf, formOf } from './transform';
@@ -95,6 +98,19 @@ export async function attackerModifiers(campaignId: string, actor: Pick<Token, '
 export const characterModifiers = (campaignId: string, characterId: string | null | undefined): Promise<SourcedModifier[]> =>
   attackerModifiers(campaignId, characterId ? { id: '', characterId } : undefined);
 
+/** What makes a critical hit on a creature a normal one (`noCriticals`), by name: `open` of what players may know of, `hidden` of an effect they are not shown, which stays out of a roll they read. */
+export async function bluntingOf(campaignId: string, token: Pick<Token, 'id' | 'characterId'>): Promise<{ open?: string; hidden?: string }> {
+  const sheet = (await sheetOf(campaignId, token))?.data;
+  const held = await heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id });
+  const by = (on: typeof held) => collectModifiers({ sheet, applied: on.map((h) => h.effect), mind: formOf(sheet)?.mind }).find(({ modifier: m }) => m.kind === 'knack' && m.does === 'noCriticals')?.source.name;
+  const open = by(held.filter((h) => !h.hidden));
+  return open ? { open } : { hidden: by(held) };
+}
+
+/** The GMs are told of such a hidden effect left out: what it makes a normal hit. */
+export const tellBluntKept = (campaignId: string, name: string, token: Pick<Token, 'id'>, who: string): Promise<void> =>
+  tellGms(campaignId, name, `${name}: the critical hit on ${who} would be a normal hit, which is left out: the effect is hidden from players who read it. Count it by hand.`, token.id);
+
 /** Whether damage dealt with these modifiers gives disadvantage on the save that keeps a concentration (model.ts `concentrationHinder`). */
 export const hindersConcentration = (attacker: readonly SourcedModifier[]): boolean => attacker.some((m) => m.modifier.kind === 'concentrationHinder');
 
@@ -115,6 +131,25 @@ const onceIn = (campaignId: string, plan: PlannedFollowUp): string | undefined =
   return plan.firstRound ? turns?.[0]?.turnId ?? turnId : plan.oncePerTurn ? turnId : undefined;
 };
 
+/** Who hit whom in the turn that runs, by campaign. shortcut: forgotten with a restart, as `usedInTurn` is. */
+const hitsOfTurn = new Map<string, { turn: string; /** By event, so that one made a miss later is none. */ hits: Map<string, string> }>();
+/** An attack's hit, as it stands now; of an attack of an earlier turn nothing is kept. */
+export function noteHit(campaignId: string, event: CombatEvent): void {
+  const { turnId, round, currentTokenId } = getCombatState(campaignId);
+  const [target] = event.targets;
+  if (!turnId || event.against?.kind !== 'ac' || !event.actor || !target || event.round !== round || (event.turn && event.turn.tokenId !== currentTokenId)) return;
+  const kept = hitsOfTurn.get(campaignId);
+  const now = kept?.turn === turnId ? kept : { turn: turnId, hits: new Map<string, string>() };
+  hitsOfTurn.set(campaignId, now);
+  if (target.outcome === 'hit') now.hits.set(event.id, `${event.actor.tokenId}:${target.creature.tokenId}`);
+  else now.hits.delete(event.id);
+}
+/** Whether an attack of this creature has hit that one already in the turn that runs. */
+export const hitBefore = (campaignId: string, attackerId: string, targetId: string): boolean => {
+  const now = hitsOfTurn.get(campaignId);
+  return !!now && now.turn === getCombatState(campaignId).turnId && [...now.hits.values()].includes(`${attackerId}:${targetId}`);
+};
+
 /** What an attack event tells of its hit. */
 const factsOf = (event: CombatEvent): HitFacts => ({ critical: event.targets[0]?.critical === true, dealt: event.damage?.parts.filter((p) => p.amount > 0).map((p) => p.type) ?? [] });
 
@@ -128,7 +163,9 @@ async function plansOf(campaignId: string, actor: Token, by: { hit: boolean; mel
   const fight = getCombatState(campaignId);
   const triggers = by.hit ? triggerFollowUps(collectTriggers({ sheet, applied: await heldBy(campaignId, actor), mind: form?.mind }, 'hit'), sheet, by.spell ? undefined : by.entry, by.melee, by.opportunity, by.bonus, { ...by.facts, ownTurn: !fight.active || fight.currentTokenId === actor.id, firstRound: fight.active && fight.round === 1 }) : [];
   if (by.hit && !by.spell && entry.length === 0 && by.entry && isNet(by.entry) && !triggers.some((t) => t.name === 'Net') && !netSwitchedOff(sheet)) triggers.push(...triggerFollowUps(NET_TRIGGERS, sheet, undefined));
-  return [...entry, ...triggers.filter((p) => { const once = onceIn(campaignId, p); return !once || usedInTurn.get(turnKey(campaignId, actor, p)) !== once; })].slice(0, FOLLOW_UPS_MAX);
+  // A feature of the attacker's may pull where its trigger pushes (srdFeatures.ts `pulls`).
+  const pulls = new Set(sheet && triggers.some((p) => p.push) ? mappingsOnSheet(sheet, await rowsInPlay(campaignId, sheet), (m) => !!m.pulls).map((m) => m.name) : []);
+  return [...entry, ...triggers.filter((p) => { const once = onceIn(campaignId, p); return !once || usedInTurn.get(turnKey(campaignId, actor, p)) !== once; }).map((p) => asPull(p, pulls))].slice(0, FOLLOW_UPS_MAX);
 }
 
 /** Whether a request is a melee weapon attack: its range says so (up to 10 ft), as for the extra dice of a critical hit. */
@@ -148,18 +185,18 @@ export async function withPlainDamage(campaignId: string, actor: Token | null, r
 const SIZE_ORDER: readonly CreatureSize[] = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
 
 /** A creature's size as the map and its sheet, form or stat block tell it. */
-async function sizeOn(mapId: string, token: Token, beside: Token, sheet: unknown): Promise<CreatureSize | null | undefined> {
+async function sizeOn(campaignId: string, mapId: string, token: Token, beside: Token, sheet: unknown): Promise<CreatureSize | null | undefined> {
   const map = await prisma.map.findUnique({ where: { id: mapId } });
   const form = sheet ? await formCreatureOf(sheet) : null;
   const line = String(form?.creatureType ?? ((form?.statBlock ?? token.statBlock) as { creatureType?: unknown } | null | undefined)?.creatureType ?? '');
-  return map && targetContext(beside, { ...token, ...(!form && { species: (sheet as { race?: unknown } | null | undefined)?.race }), ...(line && { statBlock: { creatureType: line } }) } as Token, { ...frameOf(map), gridType: map.gridType as GridType, tokens: [] }).size;
+  return map && targetContext(beside, { ...token, ...(!form && { species: (sheet as { race?: unknown } | null | undefined)?.race }), ...(line && { statBlock: { creatureType: line } }) } as Token, { ...frameOf(map), gridType: map.gridType as GridType, tokens: [] }, await sizeEffectsOn(campaignId, token)).size;
 }
 
 /** Whether the text's "Large or smaller", "creature other than an elf or undead" holds for this target; the word for what is not known. */
 async function fits(campaignId: string, plan: PlannedFollowUp, event: CombatEvent, actor: Token, target: Token, sheet: unknown): Promise<boolean | 'size' | 'type'> {
   const { maxSize, targetFilter: who, only } = plan;
   if (only) {
-    const type = creatureTypeOf(target);
+    const type = creatureTypeOf(target, sheet);
     return type ? only.includes(type) : 'type';
   }
   const form = sheet ? await formCreatureOf(sheet) : null;
@@ -168,16 +205,16 @@ async function fits(campaignId: string, plan: PlannedFollowUp, event: CombatEven
   if (plan.needsForm && (target.type === 'object' || (Array.isArray(block?.traits) && block.traits.some((t) => typeof t?.name === 'string' && /^\s*amorphous\b/i.test(t.name))))) return false;
   const line = String(form?.creatureType ?? block?.creatureType ?? '');
   if (maxSize) {
-    const size = await sizeOn(event.targets[0].creature.mapId, target, actor, sheet);
+    const size = await sizeOn(campaignId, event.targets[0].creature.mapId, target, actor, sheet);
     if (!size) return 'size';
-    const own = maxSize === 'oneLarger' ? await sizeOn(event.targets[0].creature.mapId, actor, target, (await sheetOf(campaignId, actor))?.data) : undefined;
+    const own = maxSize === 'oneLarger' ? await sizeOn(campaignId, event.targets[0].creature.mapId, actor, target, (await sheetOf(campaignId, actor))?.data) : undefined;
     if (maxSize === 'oneLarger' && !own) return 'size';
     if (SIZE_ORDER.indexOf(size) > (own ? SIZE_ORDER.indexOf(own) + 1 : SIZE_ORDER.indexOf(maxSize as CreatureSize))) return false;
   }
   if (!who) return true;
   if (target.type === 'object') return false;
   if (!who.not?.length && who.is !== 'humanoid') return true;
-  const type = creatureTypeOf(form ? { ...target, characterId: null, type: 'npc', statBlock: { creatureType: line } } as unknown as Token : target);
+  const type = creatureTypeOf(form ? { ...target, characterId: null, type: 'npc', statBlock: { creatureType: line } } as unknown as Token : target, sheet);
   if (!type) return 'type';
   if (who.is === 'humanoid' && type !== 'humanoid') return false;
   const race = (sheet as { race?: unknown } | null | undefined)?.race;
@@ -193,8 +230,8 @@ export async function isDead(campaignId: string, token: Token, /** The caller's 
   return !!now && !now.form && now.hp.max > 0 && now.hp.current <= 0 && (await zeroRuleOf(campaignId, token, db)) === 'monster';
 }
 
-/** Who reads a save of this creature that an event asks beside its own, as a zone's (areaZones.ts): who is sent the creature, a plain creature's the DMs and its controller. */
-export async function saveReaders(campaignId: string, event: CombatEvent, token: Token) {
+/** Who reads a save of this creature that an event asks beside its own, or a hook (effectClock.ts hookReaders), as a zone's (areaZones.ts): who is sent the creature, a plain creature's the DMs and its controller. */
+export async function saveReaders(campaignId: string, event: Pick<CombatEvent, 'secret'>, token: Token) {
   const sight = event.secret ? null : await playersSeeing(campaignId, token.id);
   if (!sight || sight.every) return { namedTo: sightNamed(sight) };
   return {
@@ -208,7 +245,7 @@ async function rollSaveOf(io: Server, campaignId: string, event: CombatEvent, to
   const { ability, dc } = plan.save!;
   const row = { targetCharacterId: token.characterId ?? null, targetTokenId: token.id, hidden: event.secret };
   return rollRowSave(io, campaignId, row, ability, 'Save', dc, undefined, {
-    tags: { ...saveTags({ damage: plan.damage.map((d) => d.type), effect: plan.effect ?? undefined }), ...(event.actor && (await auraHolderTag(campaignId, row, [event.actor.tokenId]))) },
+    tags: saveTags({ damage: plan.damage.map((d) => d.type), effect: plan.effect ?? undefined }), ...(event.actor && { askers: [event.actor.tokenId] }),
     ...(await saveReaders(campaignId, event, token)),
   });
 }
@@ -270,11 +307,11 @@ async function run(io: Server, campaignId: string, event: CombatEvent, actor: To
 
   const conditions = conditionsOf(plan);
   const by = await sheetOf(campaignId, actor);
-  const immune = new Set(immuneConditions(conditions, { sheet, statBlock: token.statBlock, applied: await heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id }), from: knownTypeOf(actor, !!by && (await sheetReadByAll(campaignId, by))) }).map((i) => i.condition));
+  const immune = new Set(immuneConditions([...conditions, ...(plan.failedBy5 ? [plan.failedBy5] : [])], { sheet, statBlock: token.statBlock, applied: await heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id }), from: knownTypeOf(actor, !!by && (await sheetReadByAll(campaignId, by))) }).map((i) => i.condition));
   const left = conditions.filter((c) => !immune.has(c));
   // Immune to every condition: none of the effect goes on, as none of a spell's does (proposeSpellEffect).
   // Nor any of it where it all hangs on one the creature is immune to ("until this poison ends, the target is unconscious").
-  const effect = (conditions.length > 0 && left.length === 0) || (plan.hangsOn && immune.has(plan.hangsOn)) ? null : plan.effect;
+  let effect = (conditions.length > 0 && left.length === 0) || (plan.hangsOn && immune.has(plan.hangsOn)) ? null : plan.effect;
   if (plan.effect && !effect && plan.damage.length === 0) return nothing('immune');
 
   let passed = false;
@@ -283,6 +320,11 @@ async function run(io: Server, campaignId: string, event: CombatEvent, actor: To
     if (!saved || saved.passed === null) return nothing('byHand', 'Its saving throw could not be rolled: roll it by hand.');
     passed = saved.passed;
     if (saved.rollId && saved.total !== null) said.save!.roll = { rollId: saved.rollId, total: saved.total, face: saved.face ?? null, ...(saved.secret && { secret: true as const }) };
+  }
+  // Failed by 5 or more.
+  if (effect && plan.failedBy5 && !passed && !immune.has(plan.failedBy5) && (said.save?.roll?.total ?? Infinity) <= plan.save!.dc - 5) {
+    left.push(plan.failedBy5);
+    effect = { ...effect, modifiers: [...effect.modifiers, { kind: 'condition', condition: plan.failedBy5 }] };
   }
   let dealt: HitPart[] = [];
   let unrolled: string | null = null;
@@ -295,13 +337,15 @@ async function run(io: Server, campaignId: string, event: CombatEvent, actor: To
   }
   if (unrolled) said.notes = [unrolled, ...plan.notes].slice(0, 12);
   if (passed) return { said: { ...said, result: 'saved' }, proposed: [], dealt };
-  if (plan.push) return { said: { ...said, result: 'takes', push: plan.push }, proposed: [{ kind: 'moved', feet: plan.push, status: 'proposed' }], dealt };
+  if (plan.push) return { said: { ...said, result: 'takes', push: plan.push, ...(plan.pull && { pull: true }) }, proposed: [{ kind: 'moved', feet: plan.push, status: 'proposed' }], dealt };
   if (plan.lasting) {
     const given = await lastingFor(io, campaignId, event, actor, sheet, plan.lasting, dealt, rollsDamage);
     if ('byHand' in given) return { said: { ...said, notes: [given.byHand, ...plan.notes].slice(0, 12) }, proposed: [], dealt };
     const readByAll = await sheetReadByAll(campaignId, (await sheetOf(campaignId, token))!);
     return { said: { ...said, result: 'takes', lasting: given }, proposed: [{ kind: 'effect', name: lastingLabel(given), status: 'proposed', ...(!readByAll && { hidden: true as const }) }], dealt };
   }
+  // Worked out once the damage has landed (giveGains).
+  if (plan.gains && 'dealt' in plan.gains) return { said: { ...said, result: 'takes', gains: { amount: 0, ...plan.gains } }, proposed: [], dealt };
   if (plan.gains) {
     const { expression, temp } = plan.gains;
     const rolled = !/d/.test(expression) ? null : rollsDamage ? await rollDamageOf(io, campaignId, event, actor, [{ expression, type: null }], temp ? 'Temporary hit points' : 'Healing') : undefined;
@@ -415,20 +459,28 @@ export async function proposeFollowUps(io: Server, campaignId: string, event: Co
   // Of a target the hit killed, only what the attacker gets goes on.
   const alive = (t: CombatTarget) => !t.consequences?.some(killed);
   const stays = (p: PlannedFollowUp) => !!p.gains && !p.save;
+  noteHit(campaignId, event);
+  // A coated piece of ammunition that missed is shot all the same. A secret attack's coat stands: its end would show the table one was made.
+  if (hit && caught.length === 0 && mode !== 'manual' && !event.secret && !event.spell) await takeCoats(io, campaignId, { id: event.actor.tokenId, characterId: event.actor.characterId }, event.weapon?.name, false);
   if (caught.length === 0 || (!hit && !event.action)) return;
   const tokens = await eventTokens(campaignId, event);
   const actor = tokens.find((t) => t.id === event.actor!.tokenId);
   if (!actor) return;
   // What it could decide on and was not asked about: no card is offered outside a fight.
   const unasked = hit && mode !== 'manual' && !getCombatState(campaignId).active ? await payable(campaignId, event, actor, event.offered?.map((o) => o.name)) : null;
-  const plans = [...(hit ? flaskPlans(event) : []), ...(await plansOf(campaignId, actor, {
+  const all = [...(hit ? flaskPlans(event) : []), ...(await plansOf(campaignId, actor, {
     hit, melee: event.melee, opportunity: event.opportunity, bonus: event.bonusAttack, entry: hit ? event.weapon?.name : event.action?.name, spell: !!event.spell, facts: factsOf(event),
     ...(event.against.kind === 'dc' && { save: { ability: event.against.ability, dc: event.against.dc } }),
   // Its plain damage is in the attack's roll already: nothing more to say.
   })).map((p) => (unasked && p.name === unasked.name ? { ...p, notes: [`Not offered: no fight is running. Ask the attacker${unasked.price ? `, and spend ${unasked.price} by hand` : ' which one'}.`, ...p.notes] } : p)).filter((p) => p.effect || p.push || p.lasting || p.gains || p.damage.length > 0 || p.notes.length > 0 || p.from === 'feature')
-    .filter((p) => stays(p) || caught.some(alive))
     // What costs something follows only once that is spent, one of several only once picked; by hand, it is said.
     .filter((p) => (!p.cost && !p.option) || mode === 'manual' || p.name === unasked?.name || event.offered?.some((o) => o.spent && o.name === p.name && o.option === p.option))];
+  // What a coat does goes with the use it takes: where another hit took the last one, it does nothing. The hit that delivers it takes it, also one that kills.
+  const coated = all.some((p) => p.coat);
+  const planned = all.filter((p) => stays(p) || caught.some(alive));
+  let coats = coated && mode !== 'manual' && !event.secret ? await takeCoats(io, campaignId, actor, event.weapon?.name, true) : Infinity;
+  const byHand = coated && coats === Infinity ? ['It is not counted here: end it on the weapon by hand.'] : [];
+  const plans = planned.filter((p) => !p.coat || coats-- > 0).map((p) => (p.coat ? { ...p, notes: [...p.notes, ...byHand] } : p));
   if (!hit && plans.length === 0) return;
   for (const p of mode === 'manual' ? [] : plans) {
     const once = onceIn(campaignId, p);
@@ -478,7 +530,7 @@ const waits = (target: CombatTarget, at: number) => target.consequences?.some((c
  */
 async function pushTarget(io: Server, campaignId: string, event: CombatEvent, gm: { userId: string }, i: number, at: number): Promise<boolean> {
   const { creature, followUps } = event.targets[i];
-  const { name, push } = followUps![at];
+  const { name, push, pull } = followUps![at];
   const write = (feet: number) => prisma.$transaction((tx) => landed(tx, event.id, (stored) => {
     const target = stored.targets[i];
     target.consequences = target.consequences!.flatMap((c) => (c.followUp !== at ? [c] : feet > 0 ? [{ kind: 'moved' as const, feet, status: 'applied' as const, followUp: at }] : []));
@@ -486,11 +538,11 @@ async function pushTarget(io: Server, campaignId: string, event: CombatEvent, gm
   if (await step(campaignId, event, 'push', () => write(push!))) return true;
   await step(campaignId, event, 'push', async () => {
     const moved = await forceMove(io, { campaignId, userId: gm.userId, role: 'GM' }, {
-      mapId: creature.mapId, tokenId: creature.tokenId, fromTokenId: event.actor!.tokenId, feet: push!, direction: 'away', source: name,
+      mapId: creature.mapId, tokenId: creature.tokenId, fromTokenId: event.actor!.tokenId, feet: push!, direction: pull ? 'toward' : 'away', source: name,
     }, { from: event.secret });
     const feet = moved.ok ? moved.result.movedFt : 0;
     if (feet !== push) await write(feet);
-    if (!moved.ok) await emitToTokenPeople(io, campaignId, [], 'effect.hook', { effect: name, text: `${name}: ${creature.realName ?? creature.name} is pushed ${push} feet away. Move the token: ${moved.error}`, tokenId: creature.tokenId });
+    if (!moved.ok) await emitToTokenPeople(io, campaignId, [], 'effect.hook', { effect: name, text: `${name}: ${creature.realName ?? creature.name} is ${pull ? `pulled ${push} feet closer` : `pushed ${push} feet away`}. Move the token: ${moved.error}`, tokenId: creature.tokenId });
   });
   return false;
 }
@@ -558,23 +610,29 @@ async function putLasting(io: Server, campaignId: string, event: CombatEvent, to
  * DMs alone. The DM's to apply: temporary ones of a creature without a sheet, all of a secret attack, which the attacker's hit
  * points would tell of, those of an attacker that is down by now, and what could not be written. True where the event could not be.
  */
-async function giveGains(io: Server, campaignId: string, event: CombatEvent, actor: Token, failed: ReadonlySet<string>): Promise<boolean> {
+async function giveGains(io: Server, campaignId: string, event: CombatEvent, actor: Token, failed: ReadonlySet<string>, objects: ReadonlySet<string>): Promise<boolean> {
   let missed = false;
   for (let i = 0; i < event.targets.length; i++) {
     if (failed.has(event.targets[i].creature.tokenId)) continue;
     for (let at = 0; at < (event.targets[i].followUps?.length ?? 0); at++) {
       const { name, gains, gained } = event.targets[i].followUps![at];
       if (!gains || gained) continue;
+      const taken = event.targets[i].damage;
+      // Of a creature alone: an object has no life to take.
+      const dealt = !gains.dealt ? null : taken?.applied && !objects.has(event.targets[i].creature.tokenId) ? Math.floor(takenOf(taken, gains.type) / (gains.dealt === 'half' ? 2 : 1)) : 0;
       if (await step(campaignId, event, 'hit points', () => prisma.$transaction((tx) => landed(tx, event.id, (stored) => {
         const mine = stored.targets[i].followUps![at];
         if (mine.gained) throw new Error('those hit points are given already');
         mine.gained = true;
+        if (dealt !== null) mine.gains!.amount = dealt;
       })))) {
         missed ||= !event.targets[i].followUps![at].gained;
         continue;
       }
       await bestEffort('combat.gains', async () => {
-        const { amount, temp } = gains;
+        const { temp } = gains;
+        const amount = dealt ?? gains.amount;
+        if (amount <= 0) return;
         const words = gainsText(amount, temp);
         let character: Awaited<ReturnType<typeof sheetOf>> = null;
         /** What was given, in words; null where that is the DM's to do. */
@@ -583,7 +641,9 @@ async function giveGains(io: Server, campaignId: string, event: CombatEvent, act
           character = await sheetOf(campaignId, actor);
           const now = await hitPointsOf(campaignId, actor);
           const down = !!now && !now.form && now.hp.max > 0 && now.hp.current <= 0;
-          if (!event.secret && !down && !(await isDead(campaignId, actor))) {
+          // What only the DM knows of lessened the damage: the number would tell of it.
+          const telling = dealt !== null && taken?.secret === true;
+          if (!event.secret && !telling && !down && !(await isDead(campaignId, actor))) {
             if (!character) given = !temp && !actor.characterId && (await healToken(io, campaignId, actor.id, amount)) ? words : null;
             else if (temp) {
               const got = await grantCharacterTemporaryHp(io, campaignId, character.id, amount);
@@ -616,7 +676,7 @@ export async function putFollowUpsOn(io: Server, campaignId: string, event: Comb
   const tokens = await eventTokens(campaignId, event);
   const actor = tokens.find((t) => t.id === event.actor?.tokenId);
   if (!gm || !event.actor || !actor) return false;
-  let missed = await giveGains(io, campaignId, event, actor, failed);
+  let missed = await giveGains(io, campaignId, event, actor, failed, new Set(tokens.filter((t) => t.type === 'object').map((t) => t.id)));
   for (let i = 0; i < event.targets.length; i++) {
     const { creature, followUps = [] } = event.targets[i];
     const token = tokens.find((t) => t.id === creature.tokenId);

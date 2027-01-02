@@ -235,6 +235,32 @@ describe('a move on the creature\'s own turn', () => {
     }
   });
 
+  it('costs a feature\'s holder nothing more on one kind of difficult ground alone', async () => {
+    const had = (await prisma.character.findUniqueOrThrow({ where: { id: charId } })).data as object;
+    const freed = (terrain: object) => prisma.character.update({ where: { id: charId }, data: { data: toJson({ ...had, featuresAndTraits: [{ name: 'Test Skates', effects: [{ name: 'Test Skates', source: { kind: 'feature', name: 'Test Skates' }, modifiers: [{ kind: 'terrain', ...terrain }] }] }] }) } });
+    const ground = await prisma.mapArea.create({ data: { mapId, shape: 'cube', anchorX: 175, anchorY: 925, sizeFt: 5, label: 'Black ice', difficultTerrain: true } });
+    const cost = async (terrain: object) => {
+      await freed(terrain);
+      fight('brann');
+      await patchToken('brann', { position: { x: 1, y: 1 } });
+      expect(await drop(player, 'brann', { x: 3, y: 1 })).toBeNull();
+      return moved('brann');
+    };
+    try {
+      expect(await cost({ ignores: 'named', named: ['ice'] })).toBe(10);
+      // Another name, no part of a word, and a kind it is not.
+      for (const terrain of [{ ignores: 'named', named: ['mud'] }, { ignores: 'named', named: ['lack'] }, { ignores: 'magical' }, { ignores: 'creatures' }]) expect(await cost(terrain)).toBe(15);
+      await prisma.mapArea.update({ where: { id: ground.id }, data: { label: 'Web' } });
+      expect(await cost({ ignores: 'magical' })).toBe(10);
+      // Painted ground is of no kind.
+      await prisma.map.update({ where: { id: mapId }, data: { difficultCells: toJson(band(3)) } });
+      expect(await cost({ ignores: 'magical' })).toBe(15);
+    } finally {
+      await prisma.mapArea.delete({ where: { id: ground.id } });
+      await prisma.character.update({ where: { id: charId }, data: { data: toJson(had) } });
+    }
+  });
+
   it('costs a feature\'s holder nothing more on difficult ground on a turn it dashes, an area\'s included', async () => {
     const feature = { name: 'Test Runner', effects: [{ name: 'Test Runner', source: { kind: 'feature', name: 'Test Runner' }, modifiers: [{ kind: 'terrain', ignores: 'dashing' }] }] };
     const had = (await prisma.character.findUniqueOrThrow({ where: { id: charId } })).data as object;
@@ -526,5 +552,37 @@ describe('a token update over REST', () => {
   it('lets the DM put the token anywhere, uncounted', async () => {
     expect((await put('gm', 'brann', { position: { x: 30, y: 1 } })).status).toBe(200);
     expect([moved('brann'), heard]).toEqual([0, ['brann put']]);
+  });
+});
+
+describe('a diagonal past a wall corner', () => {
+  // The wall ends at the point the squares (1,1), (2,1), (1,2) and (2,2) share: squares of 50 px on a map 20 high.
+  const wall = (type: string) => prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([{ id: 'w', x1: 100, y1: 900, x2: 100, y2: 950, type }]) } });
+  afterAll(() => prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([]) } }));
+
+  it('counts two squares, and one past an open door', async () => {
+    await patchToken('wolf', { position: { x: 5, y: 5 } });
+    await wall('wall');
+    expect(await drop(gm, 'brann', { x: 2, y: 2 })).toBeNull();
+    expect(moved('brann')).toBe(10);
+    clearState(campaignId);
+    fight('brann');
+    await patchToken('brann', { position: { x: 1, y: 1 } });
+    await wall('door-open');
+    expect(await drop(gm, 'brann', { x: 2, y: 2 })).toBeNull();
+    expect(moved('brann')).toBe(5);
+  });
+
+  it.each([
+    ['Incorporeal Movement', { speed: '30 ft.', traits: [{ name: 'Incorporeal Movement', description: 'It can move through other creatures and objects.' }] }],
+    ['a flying speed in the air', { speed: '0 ft., fly 30 ft.' }],
+  ])('costs nothing extra with %s', async (_name, statBlock) => {
+    await wall('wall');
+    await patchToken('wolf', { position: { x: 1, y: 1 }, statBlock });
+    await patchToken('brann', { position: { x: 8, y: 8 } });
+    clearState(campaignId);
+    fight('wolf');
+    expect(await drop(gm, 'wolf', { x: 2, y: 2 })).toBeNull();
+    expect(moved('wolf')).toBe(5);
   });
 });

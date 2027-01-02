@@ -27,11 +27,14 @@ import { TokenSymbolAvatar } from './TokenSymbol';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import FramedPicture from '@/components/assets/FramedPicture';
 import Button from '@/components/ui/Button';
+import IconButton from '@/components/ui/IconButton';
 import { CLOSE_BUTTON, SCROLL_TO_EDGE_CARD } from '@/components/ui/Modal';
 import { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
+import { INK } from '@/components/sheet-head/types';
 import { cn } from '@/utils/cn';
 import { TABLE_CARD } from '@/constants/layout';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
+import PortraitHead, { usePortrait } from './TokenPortrait';
 import ApplyEffectDialog from './ApplyEffectDialog';
 import { BlockStack } from '@/components/ui/Block';
 import ActionsSlot from './tokenCard/ActionsSlot';
@@ -135,7 +138,8 @@ function Sections({ slot, className, onEnd, onAccept, onHide }: { slot: TokenCar
   );
 }
 
-export default function TokenDetailsCard({ token, hp, imageSrc, mayMove, formSpeeds, onClose, docked = false, above, terrain, onRoll, onEndEffect, onAcceptEffect, onHideEffect, gmView = false }: TokenDetailsCardProps) {
+export default function TokenDetailsCard({ token, hp, imageSrc: drawn, mayMove, formSpeeds, onClose, docked = false, above, terrain, onRoll, onEndEffect, onAcceptEffect, onHideEffect, gmView = false }: TokenDetailsCardProps) {
+  const [imageSrc, pictureFailed] = usePortrait(drawn);
   // `undefined` means "not in the turn order": the row is left out rather
   // than shown blank. `null` means it is, but nothing has rolled.
   const initiative = useTokenInitiative(token.id);
@@ -188,30 +192,42 @@ export default function TokenDetailsCard({ token, hp, imageSrc, mayMove, formSpe
   const heart = <Heart {...SYMBOL} />;
 
   // The head, one for both layouts: the symbol, the name over its hit points and state, Close.
-  const head = (size: string) => (
+  const name = tokenDisplayName(token);
+  const facts = [
+    hp && (
+      <span key="hp" className="whitespace-nowrap">
+        <span className="sr-only">HP </span><b className="text-[1rem] font-semibold text-ink tabular-nums">{heart}{(hp.form ?? hp).current} / {(hp.form ?? hp).max}</b>
+        {hp.temp > 0 && <span className="text-info-ink"> +{hp.temp}</span>}
+      </span>
+    ),
+    hp?.form && <span key="own" className="whitespace-nowrap">Own <b className="text-[1rem] font-semibold text-ink tabular-nums">{heart}{hp.current} / {hp.max}</b></span>,
+    down && <span key="down">{downPill}</span>,
+    bloodied && <span key="bloodied">{bloodiedPill}</span>,
+    inTurnOrder && (
+      <span key="initiative" className="whitespace-nowrap">
+        <Zap {...SYMBOL} />Initiative <b className="text-[1rem] font-semibold text-ink tabular-nums">{initiative === null ? '—' : initiative}</b>
+      </span>
+    ),
+    !docked && above && <span key="above">{above}</span>,
+    terrain && <span key="terrain">{terrain}</span>,
+  ].filter(Boolean);
+  const locked = !mayMove && 'Not yours to move';
+
+  // The pressed token's picture large over its name; the hover card stays small.
+  const banner = !!imageSrc && !!onClose;
+  const head = (size: string) => banner ? (
+    <PortraitHead src={imageSrc} name={name} token={token} gmView={gmView} onFail={pictureFailed} buttons={<IconButton ghost size="hit" icon={X} label="Close details" title="Close details" onClick={onClose} />}>
+      <h2 className={cn('font-body text-xl leading-6 font-bold break-words text-ink', INK)}>{name}</h2>
+      {/* The rows' line of parts, a short hairline between two; 12 px of ink over each line, the hit points' 16 px figures too, which rise over its 14 px trim. */}
+      {facts.length > 0 && <div className="parts-line mt-[0.8125rem] text-sm [--row-l2:.75rem]"><div className="library-row-parts">{facts}</div></div>}
+      {locked && <p className={cn('mt-3 text-sm text-ink-muted', INK)}>{locked}</p>}
+    </PortraitHead>
+  ) : (
     <div className="flex items-center gap-3">
       {symbol(size)}
       <div className="min-w-0 flex-1">
-        <div className="truncate text-base leading-5 font-semibold text-ink">{tokenDisplayName(token)}</div>
-        <div className="mt-0.75 flex flex-wrap items-baseline gap-x-3 text-[0.8125rem] leading-5 text-ink-muted">
-          {hp && (
-            <span className="whitespace-nowrap">
-              <span className="sr-only">HP </span><b className="text-[1rem] font-semibold text-ink tabular-nums">{heart}{(hp.form ?? hp).current} / {(hp.form ?? hp).max}</b>
-              {hp.temp > 0 && <span className="text-info-ink"> +{hp.temp}</span>}
-            </span>
-          )}
-          {hp?.form && <span className="whitespace-nowrap">Own <b className="text-[1rem] font-semibold text-ink tabular-nums">{heart}{hp.current} / {hp.max}</b></span>}
-          {down && downPill}
-          {bloodied && bloodiedPill}
-          {inTurnOrder && (
-            <span className="whitespace-nowrap">
-              <Zap {...SYMBOL} />Initiative <b className="text-[1rem] font-semibold text-ink tabular-nums">{initiative === null ? '—' : initiative}</b>
-            </span>
-          )}
-          {!docked && above}
-          {terrain && <span>{terrain}</span>}
-          {!mayMove && <span>Not yours to move</span>}
-        </div>
+        <div className="truncate text-base leading-5 font-semibold text-ink">{name}</div>
+        <div className="mt-0.75 flex flex-wrap items-baseline gap-x-3 text-[0.8125rem] leading-5 text-ink-muted">{facts}{locked && <span>{locked}</span>}</div>
       </div>
       {onClose && (
         // The modal's ghost X (rules §3): its glyph 16 px from the card's edge, as far as the symbol's on the other side, centred on the symbol's row.
@@ -227,7 +243,7 @@ export default function TokenDetailsCard({ token, hp, imageSrc, mayMove, formSpe
   // while a held token has moved), and Close; the sections under it.
   if (!docked) {
     return (
-      <div data-token-card={onClose ? '' : undefined} className={`absolute bottom-2 left-2 z-20 flex w-max max-w-[calc(100%-1rem)] max-h-[calc(100%-1rem)] flex-col p-4 ${TABLE_CARD} pointer-events-none`}>
+      <div data-token-card={onClose ? '' : undefined} className={`absolute bottom-2 left-2 z-20 flex ${onClose ? 'w-96' : 'w-max'} max-w-[calc(100%-1rem)] max-h-[calc(100%-1rem)] flex-col p-4 ${TABLE_CARD} pointer-events-none`}>
         {head('w-11 h-11')}
         {actions}
         {sections('w-[24rem] min-w-[calc(100%+1.25rem)] max-w-[calc(100%+1.25rem)]')}

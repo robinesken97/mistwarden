@@ -22,7 +22,7 @@
 import type { BreakdownTerm } from '../fifthEdition';
 import { distantRange } from './castingOptions';
 import { formulaValue } from './formula';
-import type { DamageType, SpellMod } from './model';
+import type { DamageType, Effect, SpellMod } from './model';
 import { sourceTerm, type SourcedModifier } from './evaluate';
 import { ancestryDamageType } from './res';
 import { baseFeatureName } from './srdFeatures';
@@ -138,9 +138,39 @@ export const maximizesHealing = (mods: readonly SourcedModifier[], targetDown = 
 export const cantripSaveHalf = (mods: readonly SourcedModifier[], level: number): string | undefined =>
   (level === 0 ? spellModsOf(mods).find(({ mod }) => mod.do === 'saveHalf')?.source.name : undefined);
 
+/** The name of the feature that gives others disadvantage on saves against its holder's spells, or undefined. */
+export const spellSaveHinder = (mods: readonly SourcedModifier[]): string | undefined => spellModsOf(mods).find(({ mod }) => mod.do === 'saveHinder')?.source.name;
+
+/** Whether the holder casts the spell of this name without concentration. */
+export const castsFreely = (mods: readonly SourcedModifier[], name: string): boolean => spellModsOf(mods).some(({ mod }) => mod.do === 'noConcentration' && same(mod.spell, name));
+
+/** A spell's effect as such a cast puts it on: nothing holds it, and one that would last as long as the concentration lasts until it is ended. */
+export function withoutConcentration(effect: Effect): Effect {
+  const { concentration: _held, ...rest } = effect;
+  return rest.duration && 'until' in rest.duration && rest.duration.until === 'concentration' ? { ...rest, duration: { until: 'manual' } } : rest;
+}
+
 /** A dice expression with every die at its highest: "2d8+3" → "16+3". */
 export const maximizeDice = (expression: string): string => expression.replace(/(\d+)d(\d+)/gi, (_, count, sides) => String(Number(count) * Number(sides)));
 
 /** The range of a spell that makes an attack roll, in the library's words: twice as far where a feature says so; touch stays touch. */
 export const attackSpellRange = (range: string | null | undefined, mods: readonly SourcedModifier[]): string | null | undefined =>
   (/^\s*\d/.test(range ?? '') && spellModsOf(mods).some(({ mod }) => mod.do === 'doubleRange') && distantRange(range)) || range;
+
+/** The feet a library range reaches from the caster; null where it names no distance. */
+export function rangeFeet(range: string | null | undefined): number | null {
+  const text = (range ?? '').trim();
+  if (/^touch$/i.test(text)) return 5;
+  const feet = /^(\d+)\s*(?:feet|foot|ft\.?)$/i.exec(text);
+  if (feet) return Number(feet[1]);
+  const miles = /^(\d+)\s*miles?$/i.exec(text);
+  return miles ? Number(miles[1]) * 5280 : null;
+}
+
+/** A spell's range as its caster's features make it, in the library's words: a fixed longer one for the spell of that name, then the twofold one of an attack spell. */
+export function spellRangeOf(spell: { name: string; range?: string | null; attackType?: string | null }, mods: readonly SourcedModifier[]): string | null | undefined {
+  const own = rangeFeet(spell.range);
+  const fixed = own === null ? 0 : Math.max(0, ...spellModsOf(mods).flatMap(({ mod }) => (mod.do === 'range' && same(mod.spell, spell.name) ? [mod.feet] : [])));
+  const range = own !== null && fixed > own ? `${fixed} feet` : spell.range;
+  return spell.attackType ? attackSpellRange(range, mods) : range;
+}

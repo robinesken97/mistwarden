@@ -11,18 +11,20 @@ import { TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
 import { ToastProvider } from '@/contexts/ToastContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableCards } from '@/stores/tableCardsStore';
+import { useOpenSheet } from '@/stores/openSheetStore';
 import type { Token } from '@/types';
 import type { CheckPrompt, CheckState, LairNotice, UndeadTurnCard } from '@/types/tableCards';
 
 const rollCampaignTable = vi.hoisted(() => vi.fn());
 const getCharacter = vi.hoisted(() => vi.fn());
-vi.mock('@/services/api', async (original) => ({ ...(await original<object>()), api: { rollCampaignTable, getCharacter } }));
+const applyTableResult = vi.hoisted(() => vi.fn());
+vi.mock('@/services/api', async (original) => ({ ...(await original<object>()), api: { rollCampaignTable, getCharacter, applyTableResult } }));
 
 import { lairOptions, TableCards, type TableCardSocket } from '../TableCards';
 
 type Answer = { ok: true; [key: string]: unknown } | { ok: false; error: string };
 const send = () => vi.fn(async (..._: unknown[]): Promise<Answer> => ({ ok: true }));
-const socket = { requestCheck: send(), answerCheck: send(), closeCheck: send(), closeEventPrompt: send(), markLairAction: send(), resolveTurning: send() };
+const socket = { requestCheck: send(), answerCheck: send(), closeCheck: send(), declineRest: send(), closeEventPrompt: send(), markLairAction: send(), resolveTurning: send() };
 const store = () => useTableCards.getState();
 const show = (isGm: boolean, dice: 'app' | 'table' = 'app') => render(
   <ToastProvider><ToastContainer /><TableNoticeHost /><TableCards socket={socket as unknown as TableCardSocket} isGm={isGm} campaignId="c1" automation={{ dice }} /></ToastProvider>,
@@ -50,6 +52,69 @@ beforeEach(() => {
   store().reset(true);
   useGameStore.getState().clearGameState();
   useGameStore.setState({ tokens: { wight: { id: 'wight', name: 'Wight', type: 'npc' } as unknown as Token, cleric: { id: 'cleric', name: 'Ilse', type: 'player' } as unknown as Token } });
+});
+
+describe('creatures a feature of their summoner would change', () => {
+  const ARRIVED = { id: 'b1', labels: ['Lantern Warden'], who: { name: 'Ash Hound', tokenId: 'hound', mapId: 'm1' }, note: '+8 hit points, +1 to hit', boons: { mapId: 'm1', tokenIds: ['hound'] } };
+
+  it.each([['Apply', ['b1', true]], ['Leave as it is', ['b1']]])('says what it gives, and %s closes it', async (name, sent) => {
+    store().eventArrived(ARRIVED);
+    show(true);
+    expect(screen.getByRole('region', { name: 'Summoned creatures: Ash Hound' })).toHaveTextContent('Lantern Warden changes Ash Hound');
+    expect(screen.getByText('+8 hit points, +1 to hit')).toBeInTheDocument();
+    await press(name);
+    expect(socket.closeEventPrompt).toHaveBeenCalledExactlyOnceWith(...sent);
+    expect(cards()).toHaveLength(0);
+  });
+
+  it('stays where the server refuses', async () => {
+    socket.closeEventPrompt.mockResolvedValue({ ok: false, error: 'Failed to close it' });
+    store().eventArrived(ARRIVED);
+    show(true);
+    await press('Apply');
+    expect(cards()).toHaveLength(1);
+  });
+});
+
+describe('the DM\'s rest', () => {
+  const OFFER = { offerId: 'o1', characterId: 'brann', name: 'Brann', rest: 'long' as const };
+
+  it('opens the rest window of the character\'s own sheet, and stays until the rest is taken', async () => {
+    store().restOffered(OFFER);
+    show(false);
+    const card = screen.getByRole('region', { name: 'Long rest' });
+    expect(card).toHaveTextContent('The party takes a long rest. Does Brann rest too?');
+    await press('Long rest');
+    expect(useOpenSheet.getState()).toMatchObject({ asked: { characterId: 'brann' }, resting: 'brann' });
+    expect(cards()).toHaveLength(1);
+    act(() => store().restOver('o1'));
+    expect(cards()).toHaveLength(0);
+  });
+
+  it('is put off with Not now', async () => {
+    store().restOffered({ ...OFFER, rest: 'short' });
+    show(false);
+    await press('Not now');
+    expect(socket.declineRest).toHaveBeenCalledExactlyOnceWith('o1');
+    expect(cards()).toHaveLength(0);
+  });
+
+  it('goes where another device answered it, and stays where the answer was lost', async () => {
+    store().restOffered(OFFER);
+    show(false);
+    socket.declineRest.mockResolvedValueOnce({ ok: false, error: 'No answer from the server.' });
+    await press('Not now');
+    expect(cards()).toHaveLength(1);
+    socket.declineRest.mockResolvedValueOnce({ ok: false, error: 'No rest is offered to that character of yours now' });
+    await press('Not now');
+    expect(cards()).toHaveLength(0);
+  });
+
+  it('is no card of the DM\'s', () => {
+    store().restOffered(OFFER);
+    show(true);
+    expect(cards()).toHaveLength(0);
+  });
 });
 
 describe('a check the DM asks for', () => {
@@ -237,11 +302,37 @@ describe('a moment of the DM\'s own rules', () => {
     expect(screen.getByRole('button', { name: 'Asked' })).toBeDisabled();
     rollCampaignTable.mockResolvedValue({ steps: [{ tableName: 'Injuries', roll: 4, result: 'A limp for 3 days' }], truncated: false });
     await press('Roll on table');
-    expect(rollCampaignTable).toHaveBeenCalledExactlyOnceWith('c1', 't1');
+    expect(rollCampaignTable).toHaveBeenCalledExactlyOnceWith('c1', 't1', false, [{ characterId: 'brann' }], 'p1:0');
     expect(await screen.findByText('Injuries, 4: A limp for 3 days')).toBeInTheDocument();
     await press('Close');
     expect(socket.closeEventPrompt).toHaveBeenCalledExactlyOnceWith('p1');
     expect(cards()).toHaveLength(0);
+  });
+
+  it('applies what the table does to the card\'s creature, unless it was done with the roll', async () => {
+    const result = { rollId: 'roll-1', steps: [{ tableName: 'Potions mixed', roll: 1, result: 'It burns' }], truncated: false, damage: [{ amount: 7, type: 'poison' }] };
+    const done = [{ name: 'Brann', done: ['7 poison damage'], problems: [] }];
+    store().eventArrived({ id: 'p1', labels: ['Potions mixed'], who: card.who, tableId: 't1' });
+    show(true);
+    rollCampaignTable.mockResolvedValue(result);
+    applyTableResult.mockResolvedValue(done);
+    await press('Roll on table');
+    expect(await screen.findByText('Brann gets 7 poison damage.')).toBeInTheDocument();
+    await press('Apply');
+    expect(applyTableResult).toHaveBeenCalledExactlyOnceWith('c1', { requestId: 'roll-1', targets: [{ characterId: 'brann' }], damage: result.damage });
+    expect(await screen.findByText('Applied to Brann: 7 poison damage.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
+    // A new roll is applied under its own id, whatever this page has counted since it was loaded.
+    applyTableResult.mockClear();
+    rollCampaignTable.mockResolvedValue({ ...result, rollId: 'roll-2' });
+    await press('Roll on table');
+    await press('Apply');
+    expect(applyTableResult).toHaveBeenCalledExactlyOnceWith('c1', expect.objectContaining({ requestId: 'roll-2' }));
+    rollCampaignTable.mockResolvedValue({ ...result, rollId: 'roll-3', applied: done });
+    await press('Roll on table');
+    expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull();
+    // Done at once, it is not rolled again for this card.
+    expect(screen.getByRole('button', { name: 'Roll on table' })).toBeDisabled();
   });
 
   it('gives each of several entries its own, a creature without a sheet by its token, and says a table that was not rolled', async () => {

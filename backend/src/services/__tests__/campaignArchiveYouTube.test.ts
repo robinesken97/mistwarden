@@ -37,10 +37,10 @@ it('imports a campaign that was playing a YouTube video with nothing playing, an
     where: { id: sourceId },
     data: {
       vibeSettings: {
-        enabled: false,
+        enabled: false, periods: [],
         atmosphereAudio: {
           version: 3, assetId: null, source: 'youtube', videoId: 'Ab3_-xYz012', title: 'Night rain',
-          startedAt: Date.now(), pausedAt: null, volume: 0.6, loop: false, crossfadeSeconds: 4,
+          startedAt: Date.now(), pausedAt: null, volume: 0.6, loop: false, crossfadeSeconds: 4, playersSeeTitles: true,
         },
       },
     },
@@ -52,6 +52,7 @@ it('imports a campaign that was playing a YouTube video with nothing playing, an
   const result = await importCampaign(file, userId);
 
   const imported = await prisma.campaign.findUniqueOrThrow({ where: { id: result.campaignId } });
-  expect(imported.vibeSettings).not.toHaveProperty('atmosphereAudio');
+  // The DM's switch for players seeing titles comes along; nothing of the video does.
+  expect((imported.vibeSettings as { atmosphereAudio?: unknown }).atmosphereAudio).toEqual({ playersSeeTitles: true });
   expect(result.warnings.filter((w) => /ambient|track|YouTube/i.test(w))).toEqual([]);
 });

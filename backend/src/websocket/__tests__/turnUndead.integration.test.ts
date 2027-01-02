@@ -591,3 +591,70 @@ describe('a turning a feature names', () => {
     expect(await by('Grove Rebuke', {}, 'gm')).toEqual({ ok: true, warning: expect.stringContaining('no use of Channel Divinity was taken') });
   });
 });
+
+describe('a feature that turns further creature types', () => {
+  const ward = { kind: 'feat', owner: '*', name: 'test ward' };
+  beforeAll(() => prisma.featureMapping.create({ data: { ...ward, mapping: { turnsAlso: ['fiend'] } } }));
+  afterAll(() => prisma.featureMapping.deleteMany({ where: ward }));
+  const imp = () => ({ ...undead('imp', 'Skeleton', 3, FAILS), statBlock: { ...undead('imp', 'Skeleton', 3, FAILS).statBlock, creatureType: 'Medium fiend' } });
+
+  it('turns them too, destroys none of them, and leaves them to a cleric without it', async () => {
+    // What an earlier test still has on its way is let arrive first.
+    await new Promise((r) => setTimeout(r, 500));
+    await barrier();
+    heard.gm = [];
+    await setSheet(5);
+    await place(imp(), undead('skeleton', 'Skeleton', 2, FAILS));
+    expect(await turn()).toEqual({ ok: true });
+    expect(outcomes((await told()).results)).toEqual({ skeleton: 'destroyed' });
+    await setSheet(5, { featuresAndTraits: [{ name: 'Test Ward', description: '' }] });
+    await place(imp(), undead('skeleton', 'Skeleton', 2, FAILS));
+    heard.gm = [];
+    clearTurnings();
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    expect(await turn()).toEqual({ ok: true });
+    expect(outcomes((await told()).results)).toEqual({ imp: 'turned', skeleton: 'destroyed' });
+  });
+
+  it('turns no player character, whatever kind it adds', async () => {
+    await prisma.featureMapping.update({ where: { kind_owner_name: ward }, data: { mapping: { turnsAlso: ['humanoid'] } } });
+    const friend = await prisma.character.create({ data: { userId: ids.bob, campaignId, name: 'Friend', gameSystem: 'FIFTH_EDITION', data: toJson(sheet(1)) } });
+    try {
+      await new Promise((r) => setTimeout(r, 500));
+      await barrier();
+      clearTurnings();
+      heard.gm = [];
+      await setSheet(5, { featuresAndTraits: [{ name: 'Test Ward', description: '' }] });
+      await place(undead('skeleton', 'Skeleton', 2, FAILS), { ...base, id: 'friend', name: 'Friend', position: { x: 3, y: 1 }, type: 'player', characterId: friend.id, controlledBy: ids.bob, hp: null });
+      expect(await turn()).toEqual({ ok: true });
+      expect(outcomes((await told()).results)).toEqual({ skeleton: 'destroyed' });
+    } finally {
+      await prisma.character.delete({ where: { id: friend.id } });
+    }
+  });
+});
+
+describe('what an undead has against the cleric', () => {
+  const ward = { name: 'Test Ward', source: { kind: 'feature', name: 'Test Ward' }, modifiers: [{ kind: 'bonus', target: 'save.all', dice: { count: 1, sides: 6 }, when: ['vsMarked'] }], inState: { key: 'test-ward', foe: true }, markTargetId: 'cleric' };
+  const dread = { name: 'Test Dread', source: { kind: 'area', name: 'Test Dread', id: 'aura:cleric:cleric:x' }, modifiers: [{ kind: 'roll', on: { kind: 'save' }, mode: 'dis', when: ['vsAuraHolder'] }] };
+  const notices = () => of<{ text: string }>('gm', 'effect.hook').map((e) => e.text).join('\n');
+
+  it('counts in its save, and stays out where the player who reads it is not sent the cleric: the DM is told', async () => {
+    const save = async (shown: boolean) => {
+      clearTurnings();
+      for (const who of WHO) heard[who] = [];
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await prisma.diceRoll.deleteMany({ where: { campaignId } });
+      // Bob's own undead: he reads its save.
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([{ ...cleric(), obscured: !shown }, undead('zombie', 'Zombie', 2, 0, { controlledBy: ids.bob })]) } });
+      await prisma.activeEffect.createMany({ data: [ward, dread].map((effect) => ({ campaignId, targetTokenId: 'zombie', appliedById: ids.gm, effect: toJson(effect) })) });
+      expect(await turn()).toMatchObject({ ok: true });
+      await told();
+      return (await saves())[0].expression;
+    };
+    expect(await save(true)).toMatch(/^2d20kl1.*1d6/);
+    expect(notices()).not.toContain('left out');
+    expect(await save(false)).toMatch(/^1d20(?!.*1d6)/);
+    await until(() => notices().includes('adds dice to this save') && notices().includes('disadvantage on this save'), 'the notices');
+  });
+});

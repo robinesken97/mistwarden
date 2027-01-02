@@ -31,10 +31,12 @@ export interface SignInInvite {
 export default function LoginPage({ invite }: { invite?: SignInInvite }) {
   const { login, authenticated, mfaPending } = useAuth();
   // The page that sent the visitor here, to go back to once signed in.
-  const { search } = useLocation();
+  const { search, state } = useLocation();
 
   // Form state
-  const [email, setEmail] = useState(invite?.draft.email ?? '');
+  // Filled in after a password was chosen from an invitation.
+  const invited: unknown = (state as { email?: unknown } | null)?.email;
+  const [email, setEmail] = useState(invite?.draft.email ?? (typeof invited === 'string' ? invited : ''));
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
 
@@ -192,7 +194,7 @@ export default function LoginPage({ invite }: { invite?: SignInInvite }) {
           <Link to="/auth/forgot-password" className={AUTH_LINK}>Forgot password?</Link>
           {/* Only shown when public registration is enabled */}
           {invite?.onOther && <button type="button" className={AUTH_LINK} onClick={invite.onOther}>Create account</button>}
-          {!invite && registrationAllowed && <Link to="/auth/register" className={AUTH_LINK}>Create account</Link>}
+          {!invite && registrationAllowed && <Link to={keepingReturnPath('/auth/register', search)} className={AUTH_LINK}>Create account</Link>}
         </AuthLinks>
       </form>
     </AuthPage>

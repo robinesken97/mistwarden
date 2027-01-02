@@ -60,7 +60,7 @@ it('asks the server for what is typed in the search box', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Browse assets' }));
   expect(await screen.findByAltText('Goblin')).toBeInTheDocument();
 
-  await userEvent.type(screen.getByRole('textbox', { name: 'Search by name or tag' }), 'ogre');
+  await userEvent.type(screen.getByRole('searchbox', { name: 'Search by name or tag' }), 'ogre');
 
   expect(await screen.findByAltText('Ogre')).toBeInTheDocument();
   expect(api.listAssets).toHaveBeenCalledWith(expect.objectContaining({ type: 'TOKEN', search: 'ogre', usable: true }));

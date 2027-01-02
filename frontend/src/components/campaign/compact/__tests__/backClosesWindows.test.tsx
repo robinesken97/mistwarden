@@ -28,14 +28,14 @@ import { fantasyD20Character } from '@/components/character-sheets/fantasy-d20/_
 import { waitForDialogFocus } from '@/test/dialogFocus';
 import { CampaignStatus } from '@/types';
 import type { Campaign, CampaignMembership, Character } from '@/types';
-import type { SessionToolKey } from '@/components/campaign/SessionToolbar';
+import type { SessionToolKey } from '@/components/campaign/sessionTools';
 import ActionSheet from '../ActionSheet';
 import { BottomSheet } from '../BottomSheet';
 
 // The parts of a roll are the hook's own test (sheetRollTerms.test.ts); here it would read the library.
 vi.mock('@/components/sheet/useSheetRollTerms', () => ({ useSheetRollTerms: () => () => ({}) }));
 vi.mock('react-router', () => ({ useNavigate: () => () => undefined }));
-vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ userRole: 'GM' }) }));
+vi.mock('@/contexts/CampaignContext', () => ({ useOptionalCampaign: () => null, useCampaign: () => ({ userRole: 'GM' }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({
   useWebSocket: () => ({ status: 'connected', error: null, reconnect: () => undefined }),
   useOptionalWebSocket: () => null,
@@ -79,7 +79,7 @@ function MapLibrary({ open, onClose }: { open: boolean; onClose: () => void }) {
     <SlideOver open={open} onClose={onClose}>
       <SlideOverTitle>Map Library</SlideOverTitle>
       <SlideOverClose />
-      <input aria-label="Map name" />
+      <input aria-label="Scene name" />
     </SlideOver>
   );
 }
@@ -491,7 +491,7 @@ describe('a window on the desktop', () => {
       const [open, setOpen] = useState(true);
       return (
         <LayoutProvider compact={false}>
-          <Modal open={open} onClose={() => setOpen(false)} title="Map Library"><input aria-label="Map name" /></Modal>
+          <Modal open={open} onClose={() => setOpen(false)} title="Map Library"><input aria-label="Scene name" /></Modal>
         </LayoutProvider>
       );
     }

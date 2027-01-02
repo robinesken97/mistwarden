@@ -10,12 +10,11 @@
 import type { Server } from 'socket.io';
 import type { CombatEvent } from '../utils/rules/effects/combatEvent';
 import { opposed } from '../utils/rules/effects/aura';
-import { critRangeOf } from '../utils/rules/effects/attacks';
 import { attackResult, d20Mode, keptD20 } from '../utils/rules/combatResolve';
 import { tokenDistanceFt } from '../utils/rules/targetContext';
 import { prisma } from '../config/database';
 import { projectCombatEvent } from './combatEventView';
-import { NOT_MISSED, countOnAttack, eventTokens, ofThisTurn, oneAtATime, readEvent, sendCombatEvent, setCritDice, sheetOf, storeEvent, turnToHit, viewersFor, type CombatMember } from './combatEvents';
+import { NOT_MISSED, countOnAttack, critMinAgainst, eventTokens, ofThisTurn, oneAtATime, readEvent, sendCombatEvent, setCritDice, sheetOf, storeEvent, turnToHit, viewersFor, type CombatMember } from './combatEvents';
 import { say } from './featureTurn';
 import { attackerModifiers } from './hitFollowUps';
 import { sidesOf } from './sides';
@@ -118,7 +117,10 @@ export async function helpAttack<T extends Rolled>(io: Server, member: CombatMem
     if (!dice || event.roll.mode !== 'disadvantage' || event.roll.face !== dice.kept) return refuse(NO_SUCH_ROLL);
     const [target] = event.targets;
     const mods = await attackerModifiers(campaignId, actor);
-    const now = attackResult({ total: event.roll.total - dice.kept + dice.first, face: dice.first }, typeof target?.ac === 'number' ? target.ac : null, critRangeOf(mods, { against: [target?.creature.tokenId, target?.creature.characterId], spell: !!event.spell })?.min, false);
+    const hitOn = (await eventTokens(campaignId, event)).find((t) => t.id === target?.creature.tokenId);
+    const judged = attackResult({ total: event.roll.total - dice.kept + dice.first, face: dice.first }, typeof target?.ac === 'number' ? target.ac : null, hitOn && await critMinAgainst(campaignId, event, actor, hitOn, mods, dice.first), false);
+    // A hit a reaction made a normal one stays that.
+    const now = { ...judged, critical: judged.critical && !target?.reactions?.some((r) => r.normal) };
     if (hit && (!now.critical || target.critical)) return refuse(NOT_MISSED);
     const total = event.roll.total - dice.kept + dice.first;
     const spent = await spend(total);

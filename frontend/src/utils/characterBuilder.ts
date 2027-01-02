@@ -14,6 +14,7 @@
 import type { FeaturePicks } from '@/utils/featureChoices';
 import type { FifthEditionAppearance, FifthEditionCharacterData, FifthEditionInventoryItem, FifthEditionPersonality } from '@/types/game-systems/fifthEdition';
 import type { BackgroundRow, FeatRow, SpeciesNumbers, SpeciesRow } from '@/types/characterOptions';
+import { pickedRow, sameName } from './onePerName';
 import {
   ABILITY_LABELS,
   FIFTH_EDITION_SKILLS,
@@ -33,7 +34,8 @@ import { listEntry } from '@/utils/proficiencies';
 import { addFeaturesWithUses } from '@/utils/featureUses';
 import type { FeatureEntry } from '@/utils/featureEntries';
 import { mappedEntry, type FeatureOrigin, type MappingRow } from '@/utils/rules/effects';
-import { applyGrants, classToolSource, grantOffers, grantSources, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
+import { withScoreBonus, type ScoreBonus, type ScorePartsField } from '@/utils/rules/scoreParts';
+import { applyGrants, classToolSource, grantOffers, grantSources, type GrantOffer, type GrantPicks, boxHas, twiceSource } from '@/utils/profGrants';
 import { ASI_FEATURE, addSpells, learnOffers, offerFromList, offersOf, rowSpellAbility, type AlwaysSpellSource, type LearnOffer, averageHitDie, featureText, levelUp, raisedScore, type Ability, type ClassProgression, type LevelUpChoices, type LibraryClass, type LibrarySubclass } from '@/utils/levelUp';
 
 export const ABILITIES: Ability[] = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
@@ -64,15 +66,15 @@ export type BuilderItem = { name: string; quantity: number; libraryItemId?: stri
 export interface BuilderExtra { name: string; kind: 'skill' | 'tool' | 'language'; source: string }
 
 /** A feat of the campaign's options (`id`), or the player's own; `ability` is the pick where the feat raises one of several. */
-export interface BuilderFeat { id?: string; name: string; description?: string; ability?: Ability }
+export interface BuilderFeat { id?: string; name: string; source?: string; description?: string; ability?: Ability }
 /** What an Ability Score Improvement goes to: +2 to one score, +1 to two, or a feat. */
 export interface Improvement { mode: 'one' | 'two' | 'feat'; abilities: Array<Ability | ''>; feat: BuilderFeat | null }
 
 export interface BuilderState {
   /** Null when skipped; a name without a row is the player's own. */
-  species: { name: string; id?: string; subspecies?: string } | null;
-  cls: { name: string; id?: string; level: number; subclass?: string; hitDie: number } | null;
-  background: { name: string; id?: string } | null;
+  species: { name: string; id?: string; /** The book of its version (utils/onePerName.ts): a draft finds it again after a re-import. */ source?: string; subspecies?: string } | null;
+  cls: { name: string; id?: string; source?: string; level: number; subclass?: string; /** The book of its version, where several say different things (utils/onePerName.ts). */ subclassSource?: string; hitDie: number } | null;
+  background: { name: string; id?: string; source?: string } | null;
   method: AbilityMethod;
   base: Record<Ability, number>;
   /** The abilities the species' free +1s go to; for flexible bonuses, the +2's then the +1's (or the three +1s'). */
@@ -110,6 +112,8 @@ export interface BuilderState {
   weaponPicks?: Record<string, Array<BuilderItem | null>>;
   items: BuilderItem[];
   gold: number | null;
+  /** The starting wealth rolled and taken in place of the equipment of class and background, their gold with it (`startingWealth`); absent: the equipment. */
+  wealth?: number;
   spells: BuilderSpell[];
   name: string;
   portraitUrl?: string;
@@ -130,63 +134,37 @@ export const emptyBuilderState = (): BuilderState => ({
   name: '',
 });
 
-const ownNumbers = (r: SpeciesRow) => !!(r.data.size || r.data.speed || r.data.abilityBonuses.length || r.data.abilityChoices || r.data.flexibleAbilities || r.data.traits.length);
-
-/**
- * One row per species name: a row that only adds subspecies (a book's extra
- * subraces) joins the row with its own numbers (the SRD's first), which keeps
- * its bonuses, speed and traits and gains the others' subspecies, each
- * remembering its own row. The stored rows stay as they are.
- */
-export function mergeSpecies(rows: SpeciesRow[]): SpeciesRow[] {
-  const groups = new Map<string, SpeciesRow[]>();
-  for (const r of rows) {
-    const key = r.name.trim().toLowerCase();
-    groups.set(key, [...(groups.get(key) ?? []), r]);
-  }
-  return [...groups.values()].map((group) => {
-    if (group.length === 1) return group[0];
-    const base = group.find((r) => r.source === 'srd' && ownNumbers(r)) ?? group.find(ownNumbers) ?? group[0];
-    const subspecies = [...base.data.subspecies];
-    let { featureTexts, shorts } = base;
-    for (const other of group.filter((r) => r !== base)) {
-      for (const sub of other.data.subspecies) {
-        if (!subspecies.some((s) => s.name.toLowerCase() === sub.name.toLowerCase())) subspecies.push({ ...sub, from: other });
-      }
-      if (other.featureTexts) featureTexts = { ...other.featureTexts, ...featureTexts };
-      if (other.shorts) shorts = { ...other.shorts, ...shorts };
-    }
-    return { ...base, featureTexts, ...(shorts ? { shorts } : {}), data: { ...base.data, subspecies } };
-  });
-}
-
 /** A trait shown under its group's name without that name again: "Hill Dwarf: Ability Score Increase" under Hill Dwarf. */
 export const traitUnder = (group: string, trait: string) =>
   trait.toLowerCase().startsWith(`${group.toLowerCase()}: `) ? trait.slice(group.length + 2) : trait;
 
-/** The species' numbers with the chosen subspecies' added (its ability bonuses in their place, where it replaces them). */
+/** The species' numbers with the chosen subspecies' added (its ability bonuses and traits in their place, where it replaces them). */
 export function speciesNumbers(row: SpeciesRow | undefined, subspecies: string | undefined): SpeciesNumbers & { size?: string; speed?: number } {
   const own = row?.data;
   const sub = own?.subspecies.find((s) => s.name === subspecies);
   const base = sub?.replacesAbilityBonuses ? undefined : own;
   const join = <T>(a: T[] | undefined, b: T[] | undefined) => [...(a ?? []), ...(b ?? [])];
+  const traded = new Set(sub?.replacesTraits?.map((t) => t.toLowerCase()));
+  // The one species trait whose skill picks are counted beside the trait list (the half-elf's).
+  // shortcut: a traded trait's fixed skill (Keen Senses, Menacing) stays, and the import says so; drop it here when skills are stored by trait.
+  const picking = traded.has('skill versatility') ? undefined : own;
   // Limited only where every choice is: one free choice among them opens all skills.
-  const choosing = [own, sub].filter((n) => n?.skillChoices);
+  const choosing = [picking, sub].filter((n) => n?.skillChoices);
   const skillsFrom = choosing.every((n) => n!.skillsFrom?.length) ? [...new Set(choosing.flatMap((n) => n!.skillsFrom!))] : [];
   return {
     size: own?.size,
     speed: own?.speed,
-    darkvision: sub?.darkvision ?? own?.darkvision,
+    darkvision: sub?.darkvision ?? (traded.has('darkvision') || traded.has('superior darkvision') ? undefined : own?.darkvision),
     abilityBonuses: join(base?.abilityBonuses, sub?.abilityBonuses),
     abilityChoices: (base?.abilityChoices ?? 0) + (sub?.abilityChoices ?? 0) || undefined,
     flexibleAbilities: base?.flexibleAbilities || sub?.flexibleAbilities || undefined,
     skills: join(own?.skills, sub?.skills),
-    skillChoices: (own?.skillChoices ?? 0) + (sub?.skillChoices ?? 0) || undefined,
+    skillChoices: (picking?.skillChoices ?? 0) + (sub?.skillChoices ?? 0) || undefined,
     skillsFrom: skillsFrom.length ? skillsFrom : undefined,
     languages: join(own?.languages, sub?.languages),
     languageChoices: (own?.languageChoices ?? 0) + (sub?.languageChoices ?? 0) || undefined,
     proficiencies: join(own?.proficiencies, sub?.proficiencies),
-    traits: join(own?.traits, sub?.traits),
+    traits: join(own?.traits.filter((t) => !traded.has(t.toLowerCase())), sub?.traits),
     featChoices: (own?.featChoices ?? 0) + (sub?.featChoices ?? 0) || undefined,
   };
 }
@@ -240,7 +218,7 @@ export const chosenSpeciesFeats = (state: BuilderState, numbers: SpeciesNumbers)
 
 /** The score a feat raises: its only one, or the player's pick if the feat offers it. */
 export function featBonus(chosen: BuilderFeat, rows: FeatRow[] | undefined): Partial<Record<Ability, number>> | undefined {
-  const bonus = chosen.id ? rows?.find((f) => f.id === chosen.id)?.data.abilityBonus : undefined;
+  const bonus = chosen.id ? pickedRow(rows, chosen)?.data.abilityBonus : undefined;
   if (!bonus) return undefined;
   const ability = bonus.from.length === 1 ? bonus.from[0] : bonus.from.find((a) => a === chosen.ability);
   return ability && { [ability]: bonus.value };
@@ -280,6 +258,24 @@ export function scoreParts(state: BuilderState, numbers: SpeciesNumbers, prog: C
   return Object.fromEntries(ABILITIES.map((a) => [a, stages
     .map(([from, scores], i) => ({ from, value: scores[a] - (i ? stages[i - 1][1][a] : state.base[a]) }))
     .filter((p) => p.value !== 0)])) as Record<Ability, Array<{ from: string; value: number }>>;
+}
+
+/** The parts a new sheet keeps of its scores before its class's levels: the base, and the bonuses of the species, those added by hand and the feats'. */
+function startingParts(state: BuilderState, numbers: SpeciesNumbers, feats: FeatRow[] | undefined): ScorePartsField {
+  let parts = Object.fromEntries(ABILITIES.map((a) => [a, { base: state.base[a], bonuses: [] }])) as ScorePartsField;
+  const scores = { ...state.base };
+  const add = (a: Ability, amount: number, from: Omit<ScoreBonus, 'amount'>) => {
+    if (amount === 0) return;
+    parts = withScoreBonus(parts, a, scores[a], { ...from, amount });
+    scores[a] += amount;
+  };
+  const species = speciesBonus(state, numbers);
+  for (const a of ABILITIES) add(a, species[a], { kind: 'race', source: state.species?.subspecies || state.species?.name || 'Own choice', what: 'Ability Score Increase' });
+  for (const e of state.abilityExtras) if (e.ability) add(e.ability, e.value, { kind: 'own', source: e.source.trim() || 'Own choice' });
+  for (const f of [...chosenSpeciesFeats(state, numbers), ...chosenExtraFeats(state)]) {
+    for (const [a, n] of Object.entries(featBonus(f, feats) ?? {}) as Array<[Ability, number]>) add(a, raisedScore(scores[a], n) - scores[a], { kind: 'feat', source: f.name.trim(), what: 'Feat' });
+  }
+  return parts;
 }
 
 /** The chosen spells by level, cantrips first, alphabetical inside. */
@@ -337,22 +333,35 @@ export function skillOrigins(state: BuilderState, numbers: SpeciesNumbers, backg
   return out;
 }
 
-/** A row's text for the sheet: its own, or for an imported book's a pointer, so the sheet never hands a book's text to players. */
-function textFor(row: { name: string; source: string; featureTexts: Record<string, string> | null } | undefined, name: string, library: string): string {
+/** A row's text for the sheet: its own, or for an imported book's a pointer, so the sheet never hands a book's text to players. The SRD's text shown in a book's place is written out. */
+function textFor(row: { name: string; source: string; textsOf?: string; featureTexts: Record<string, string> | null } | undefined, name: string, library: string): string {
   if (!row) return '';
-  if (row.source.startsWith(IMPORTED_SPELL_PREFIX)) return `See ${row.name} in the ${library}.`;
-  return featureText(row.featureTexts, name) ?? '';
+  const text = featureText(row.featureTexts, name) ?? '';
+  const book = row.textsOf === 'srd' && !text ? row.source : row.textsOf ?? row.source;
+  return book.startsWith(IMPORTED_SPELL_PREFIX) ? `See ${row.name} in the ${library}.` : text;
 }
+
+/** The book an origin names: none for the player's own entry. */
+const bookOf = (row: { source?: string } | undefined) => (row?.source ? { source: row.source } : {});
 
 /** A feat as the sheet's feature: a library feat's text (by textFor's rule) and uses, or the player's own text. */
 export function feat(chosen: BuilderFeat, rows: FeatRow[] | undefined) {
-  const row = chosen.id ? rows?.find((f) => f.id === chosen.id) : undefined;
+  const row = chosen.id ? pickedRow(rows, chosen) : undefined;
   return {
     name: chosen.name.trim(),
     // A feat's text is its description.
     description: row ? textFor({ ...row, featureTexts: { [row.name]: row.description ?? '' } }, row.name, 'character options') : chosen.description?.trim() ?? '',
     ...(row?.data.uses ? { uses: { max: row.data.uses.max, used: 0, recharge: row.data.uses.recharge } } : {}),
+    ...bookOf(row),
   };
+}
+
+// shortcut: the background's feat raises no score; add its bonus to startingScores when a background gives a feat that does.
+function backgroundFeat(background: BackgroundRow | undefined, rows: FeatRow[] | undefined, chosen: BuilderFeat[]): BuilderFeat[] {
+  const name = background?.data.feat;
+  const same = (f: { name: string }) => sameName(f.name, name);
+  if (!name || chosen.some(same)) return [];
+  return [{ name, id: rows?.find(same)?.id }];
 }
 
 const COUNT_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5 };
@@ -450,16 +459,40 @@ function withPicked({ pick, ...row }: GearRow, picks: ReadonlyArray<BuilderItem 
   return left ? [...rows, { name: `${pick.category === 'simple' ? 'Simple' : 'Martial'}${pick.reach ? ` ${pick.reach}` : ''} weapon`, quantity: left }] : rows;
 }
 
+/** What the class gives on top at the new character's level: its highest `startingAtLevel` entry at or below it. */
+export function startingExtra(prog: LibraryClass['progression'] | undefined, level: number) {
+  return [...(prog?.startingAtLevel ?? [])].filter((e) => e.level <= level).sort((a, b) => b.level - a.level)[0];
+}
+
+/** Whether the starting wealth stands in place of what class and background give. */
+export const takesWealth = (state: BuilderState, prog: LibraryClass['progression'] | undefined): boolean => state.wealth !== undefined && !!prog?.startingWealth;
+
+/** The gold the choices give; what the player typed in its place. */
+export function startingGold(state: BuilderState, prog: LibraryClass['progression'] | undefined, background: BackgroundRow | undefined): number | undefined {
+  if (state.gold !== null) return state.gold;
+  const parts = [takesWealth(state, prog) ? state.wealth : background?.data.gold, startingExtra(prog, state.cls?.level ?? 1)?.gold].filter((g): g is number => typeof g === 'number');
+  return parts.length ? parts.reduce((sum, g) => sum + g, 0) : undefined;
+}
+
+/** Starting wealth as rolled: "5d4" times 10. */
+export function rollWealth(wealth: { dice: string; times?: number }, random: () => number = Math.random): number {
+  const [count, sides] = wealth.dice.split('d').map(Number);
+  return Array.from({ length: count }, () => 1 + Math.floor(random() * sides)).reduce((sum, n) => sum + n, 0) * (wealth.times ?? 1);
+}
+
 /** The chosen starting equipment, a row for each thing. */
 export function startingItems(state: BuilderState, cls: LibraryClass | undefined, background: BackgroundRow | undefined, library?: readonly string[]): BuilderItem[] {
-  const lines = cls?.progression.startingEquipment ?? [];
+  // Wealth taken is in place of the class's lines and the background's things; what the level gives stays.
+  const wealth = takesWealth(state, cls?.progression);
+  const lines = wealth ? [] : cls?.progression.startingEquipment ?? [];
   return [
+    ...(startingExtra(cls?.progression, state.cls?.level ?? 1)?.items ?? []).flatMap((item) => gearRows(item, library).map(({ pick: _pick, ...row }) => row)),
     ...lines.flatMap((options, i) => {
       const option = chosenOption(options, state.equipmentChoices[i]);
       return gearRows(option, library).flatMap((row) => withPicked(row, state.weaponPicks?.[weaponPickKey(i, option)] ?? []));
     }),
     // The pouch of coins is the background's gold, which goes to the purse.
-    ...(background?.data.equipment ?? []).filter((item) => !(background?.data.gold && /\b\d+\s*gp\b/i.test(item))).map((name) => ({ name, quantity: 1 })),
+    ...(wealth ? [] : background?.data.equipment ?? []).filter((item) => !(background?.data.gold && /\b\d+\s*gp\b/i.test(item))).map((name) => ({ name, quantity: 1 })),
   ];
 }
 
@@ -534,7 +567,8 @@ export type Lesson = LearnOffer & { key: string; owner: string; from: 'species' 
 
 /** What a lesson teaches: the cantrips it gives outright and, up to its count, the spells picked for it. */
 export function lessonSpells(lesson: Lesson, state: BuilderState): BuilderState['spells'] {
-  const picked = lesson.pick ? (state.lessons?.[lesson.key]?.spells ?? []).slice(0, lesson.pick.count) : [];
+  const picked = (lesson.pick ? (state.lessons?.[lesson.key]?.spells ?? []).slice(0, lesson.pick.count) : [])
+    .map((s) => (lesson.pick?.alwaysPrepared ? { ...s, alwaysPrepared: true } : s));
   return [...(lesson.cantrips ?? []).map((name) => ({ name, level: 0 })), ...picked];
 }
 
@@ -547,18 +581,19 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
   const ownerOf = (trait: string) => (sub?.from && sub.traits.includes(trait) ? sub.from : species);
   const background = ctx.background;
 
-  const feats = [...chosenSpeciesFeats(state, numbers), ...chosenExtraFeats(state)].map((f) => feat(f, ctx.feats));
+  const picked = [...chosenSpeciesFeats(state, numbers), ...chosenExtraFeats(state)];
+  const feats = [...picked, ...backgroundFeat(background, ctx.feats, picked)].map((f) => feat(f, ctx.feats));
   const features = [
     ...numbers.traits.map((name) => ({ name, description: textFor(ownerOf(name), name, 'character options') })),
     ...(background?.data.feature ? [{ name: background.data.feature, description: textFor(background, background.data.feature, 'character options') }] : []),
-    ...feats,
+    ...feats.map(({ source: _source, ...f }) => f),
   ];
   // Where each came from, in the same order: a species' own trait is the species', a subspecies' its own.
-  const ownTraits = species?.data.traits.length ?? 0;
+  const ownTraits = numbers.traits.length - (sub?.traits.length ?? 0);
   const featureOrigins: FeatureOrigin[] = [
-    ...numbers.traits.map((_, i) => ({ kind: 'species' as const, owner: i < ownTraits || !sub ? species!.name : sub.name })),
-    ...(background?.data.feature ? [{ kind: 'background' as const, owner: background.name }] : []),
-    ...feats.map((f) => ({ kind: 'feat' as const, owner: f.name })),
+    ...numbers.traits.map((_, i) => ({ kind: 'species' as const, owner: i < ownTraits || !sub ? species!.name : sub.name, ...bookOf(i < ownTraits || !sub?.from ? species : sub.from) })),
+    ...(background?.data.feature ? [{ kind: 'background' as const, owner: background.name, ...bookOf(background) }] : []),
+    ...feats.map((f) => ({ kind: 'feat' as const, owner: f.name, ...bookOf(f) })),
   ];
   const languages = [...new Set([
     ...numbers.languages, ...(background?.data.languages ?? []), ...state.languages,
@@ -575,7 +610,7 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
     ...startingItems(state, ctx.cls, background, ctx.items),
     ...state.items.map((i) => ({ ...i })),
   ]);
-  const gold = state.gold ?? background?.data.gold ?? starter.currency?.gp ?? 0;
+  const gold = startingGold(state, ctx.cls?.progression, background) ?? starter.currency?.gp ?? 0;
 
   let sheet: FifthEditionCharacterData = {
     ...starter,
@@ -590,6 +625,8 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
     ...(numbers.speed ? { speed: numbers.speed } : {}),
     ...(numbers.darkvision ? { darkvisionFeet: numbers.darkvision } : {}),
     stats: Object.fromEntries(ABILITIES.map((a) => [a, { score: totals[a], modifier: abilityModifier(totals[a]) }])) as unknown as FifthEditionCharacterData['stats'],
+    // Each level's increases are added as the level is built (prepareLevelUp).
+    scoreParts: startingParts(state, numbers, ctx.feats),
     level: 0,
     class: '',
     classes: [],
@@ -708,13 +745,26 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
   })) as unknown as FifthEditionCharacterData['skills'];
   // What the features give (expertise, a subclass's skills, the Dwarf's tools), added to what the origins above gave; the picks are the player's.
   const tools = ctx.cls && classToolSource(ctx.cls.name, ctx.cls.progression.proficiencies?.tools);
-  const sources = [...grantSources(sheet.featuresAndTraits ?? [], ctx.mappings ?? []), ...(tools ? [tools.source] : [])];
+  // What the species and the background both give is gained twice: another of its kind may be picked in its place.
+  const both = (what: 'skill' | 'tool', given: readonly string[], held: (name: string) => boolean) => given.filter(held).map((name) => twiceSource(what, name));
+  const has = (list: readonly string[]) => (name: string) => list.some((x) => boxHas(x, name));
+  const twice = [
+    ...both('skill', background?.data.skills ?? [], (name) => numbers.skills.includes(name)),
+    ...both('tool', background?.data.tools ?? [], has([...numbers.proficiencies, ...(prog?.proficiencies?.tools && !tools ? [prog.proficiencies.tools] : [])])),
+  ];
+  const sources = [...grantSources(sheet.featuresAndTraits ?? [], ctx.mappings ?? []), ...(tools ? [tools.source] : []), ...twice];
   // The class's own sentence goes once its choice is made.
-  if (tools && grantOffers(sheet, sources, state.grantPicks).some((o) => o.id.startsWith(`${tools.source.id}/`) && o.chosen.length >= o.count)) {
+  // A feature of a row that gives what the row itself wrote gives it once.
+  const carried = {
+    species: [...numbers.skills, ...numbers.proficiencies],
+    background: [...(background?.data.skills ?? []), ...(background?.data.tools ?? [])],
+    class: prog?.proficiencies?.tools && !tools ? [prog.proficiencies.tools] : [],
+  };
+  if (tools && grantOffers(sheet, sources, state.grantPicks, carried).some((o) => o.id.startsWith(`${tools.source.id}/`) && o.chosen.length >= o.count)) {
     sheet.proficienciesAndLanguages = (sheet.proficienciesAndLanguages as string[]).filter((p) => p.toLowerCase() !== tools.sentence.toLowerCase());
   }
-  const offers = grantOffers(sheet, sources, state.grantPicks);
-  sheet = applyGrants(sheet, sources, state.grantPicks);
+  const offers = grantOffers(sheet, sources, state.grantPicks, carried);
+  sheet = applyGrants(sheet, sources, state.grantPicks, carried);
   if (prog && ctx.cls) sheet = withPrepared(sheet, ctx.cls.name, state.spells, ctx.edition);
   sheet.passivePerception = 10 + (sheet.skills as unknown as Record<string, { bonus: number }>).perception.bonus;
   // Without effects: the stored total is read back as the Dexterity modifier plus the other bonus.

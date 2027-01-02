@@ -28,6 +28,7 @@ import {
   FIFTH_EDITION_PROFICIENCY_BOX_MAX,
   FIFTH_EDITION_WEAPON_PROPERTIES_MAX,
   FIFTH_EDITION_WEAPON_PROPERTY_LENGTH_MAX,
+  SCORE_BONUSES_MAX,
   SHEET_ID_MAX,
   SHEET_LIST_MAX,
   SPELL_SLOTS_MAX,
@@ -38,6 +39,7 @@ import { asOneValue, featureEffectFields, modifierSchema } from '../effects';
 import { DAMAGE_TYPES, EFFECT_CONDITIONS, MODIFIERS_PER_EFFECT_MAX } from '../../utils/rules/effects/model';
 import { CHOICE_PICKS_MAX, CHOICE_SPELLS_MAX, CHOICE_TEXT_MAX } from '../../utils/rules/effects/choices';
 import { LASTING_DICE, LASTING_ENDS } from '../../utils/rules/effects/lasting';
+import { SCORE_BONUS_KINDS } from '../../utils/rules/scoreParts';
 import { MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE } from '../../utils/rules/fifthEdition';
 
 /**
@@ -321,6 +323,8 @@ const inventoryItemSchema = z.object({
   quantity: z.number().int().min(0).optional(),
   weight: z.number().min(0).optional(),
   notes: longText.optional(),
+  // Mistwarden (2027-01-01): the name of the container row this one is kept in (utils/rules/tableRules.ts containerLoads).
+  containedIn: shortText.optional(),
   equippable: z.boolean().optional(),
   equipped: z.boolean().optional(),
   requiresAttunement: z.boolean().optional(),
@@ -389,6 +393,8 @@ const inventoryItemSchema = z.object({
   // they use; a Spell Scroll's spell and level where its name does not give them. Set by the server's item.* events or
   // by the owner, never by a migration.
   ammoSpent: z.number().int().min(0).max(ITEM_USE_COUNT_MAX).optional(),
+  // Shots fired from a weapon since it was last reloaded (the house rule `firearms`).
+  shotsFired: z.number().int().min(0).max(ITEM_USE_COUNT_MAX).optional(),
   // Mistwarden (2026-12-25): the weapon a feature names: the warlock's pact weapon, the paladin's Sacred Weapon, the one its wielder chose for a feature; one row each (rules/effects/attacks.ts markedWeapons).
   pactWeapon: z.literal(true).optional(),
   sacredWeapon: z.literal(true).optional(),
@@ -413,6 +419,8 @@ const inventoryItemSchema = z.object({
     attackBonus: z.number().int().min(-10).max(20).optional(),
   }).optional(),
   scroll: z.object({ spell: shortText.min(1), level: z.number().int().min(0).max(9).optional() }).optional(),
+  // Mistwarden (2027-01-01): the DM only spells of the library this item casts, as the server links them where a DM gives it (services/itemLinks.ts linkItemSpells).
+  itemSpellIds: z.array(z.string().min(1).max(100)).max(ITEM_SPELLS_MAX + 1).optional(),
 });
 
 /**
@@ -594,6 +602,22 @@ const activeEffectSchema = z.object({
   gaveCondition: z.enum(EFFECT_CONDITIONS).optional(),
 });
 
+/** What one ability score is made of (utils/rules/scoreParts.ts). The base follows from the total, so it may lie outside what a score may be. */
+const scoreAmount = z.number().int().min(-30).max(30);
+export const scoreBonusSchema = z.object({
+  kind: z.enum(SCORE_BONUS_KINDS),
+  source: shortText.min(1),
+  what: shortText.optional(),
+  amount: scoreAmount,
+  level: z.number().int().min(1).max(20).optional(),
+  standard: scoreAmount.optional(),
+  removed: z.literal(true).optional(),
+});
+const scorePartsEntrySchema = z.object({
+  base: z.number().int().min(-2000).max(2000),
+  bonuses: z.array(scoreBonusSchema).max(SCORE_BONUSES_MAX),
+});
+
 /** One class and its level (Mistwarden, 2026-12-06). */
 const classLevelSchema = z.object({
   name: shortText.min(1),
@@ -658,6 +682,11 @@ export const fifthEditionCharacterDataSchema = z.object({
   stats: statsSchema,
 
   // Optional: Additional details
+  // Mistwarden (2027-01-01): what each score in `stats` is made of, by ability. The total in `stats` counts; a player's save in a campaign changes the base alone (utils/scoreParts.ts).
+  scoreParts: z.object({
+    strength: scorePartsEntrySchema.optional(), dexterity: scorePartsEntrySchema.optional(), constitution: scorePartsEntrySchema.optional(),
+    intelligence: scorePartsEntrySchema.optional(), wisdom: scorePartsEntrySchema.optional(), charisma: scorePartsEntrySchema.optional(),
+  }).optional(),
   playerName: shortText.min(1).optional(),
   // Empty is allowed: these are text boxes on the sheet, and clearing one
   // writes an empty string, which `min(1)` refused along with the whole save.
@@ -666,6 +695,8 @@ export const fifthEditionCharacterDataSchema = z.object({
   experiencePoints: z.number().int().min(0).optional(),
   // A count since 2026-12-07; `true`/`false` from older sheets still read (as 1/0).
   inspiration: z.union([z.boolean(), z.number().int().min(0).max(99)]).optional(),
+  // Fortune dice left, and the level they were counted at (a house rule; frontend utils/fortuneDice.ts).
+  fortuneDice: z.object({ level: z.number().int().min(0).max(100), left: z.number().int().min(0).max(99) }).optional(),
   savingThrows: savingThrowsSchema.optional(),
   skills: skillsSchema.optional(),
   customSkills: z.array(customSkillSchema).max(FIFTH_EDITION_CUSTOM_SKILLS_MAX).optional(),
@@ -727,11 +758,14 @@ export const fifthEditionCharacterDataSchema = z.object({
   // The days between adventures (services/downtime.ts): the ids of the last few applied, and what is learned or made so far.
   downtime: z.object({
     applied: z.array(z.string().max(64)).max(10).optional(),
-    projects: z.array(z.object({ kind: z.enum(['training', 'crafting']), name: z.string().min(1).max(100), days: z.number().int().min(0).max(100000), of: z.number().int().min(1).max(100000) }).strict()).max(20).optional(),
+    projects: z.array(z.object({ kind: z.enum(['training', 'crafting', 'magicItem', 'level']), name: z.string().min(1).max(100), days: z.number().int().min(0).max(100000), of: z.number().int().min(1).max(100000) }).strict()).max(20).optional(),
   }).strict().optional(),
   hitDice: sheetList(hitDiceSchema).optional(),
   // Mistwarden (2026-12-13): a Hit Die spent since the last rest already had the party's Song of Rest die; the next rest clears it.
   songOfRestHeard: z.literal(true).optional(),
+  // A healer's kit was used for the Hit Dice since the last rest, and the ones spent with an action in a fight (rules/hitDiceRules.ts).
+  hitDiceTreated: z.literal(true).optional(),
+  hitDiceAction: z.object({ dice: z.number().int().min(1).max(100), turn: z.string().max(100) }).optional(),
   // Mistwarden (2026-12-18): Overchannel's uses since the last long rest (rules/effects/castingOptions.ts); the second and later hurt the caster.
   overchannelUsed: z.number().int().min(0).max(20).optional(),
   // Mistwarden (2026-12-25): the saves a feature made against 0 hit points since the last rest, by its name (rules/effects/relentless.ts): each raises the next one's DC.

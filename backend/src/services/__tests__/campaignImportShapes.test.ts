@@ -266,7 +266,7 @@ describe('a list longer than an archive may carry', () => {
     const result = await importCampaign(await archive({ templates }), userId);
     expect(result.tokenTemplateCount).toBe(2000);
     expect(result.skipped).toEqual([
-      { kind: 'tokenTemplate', name: '1 token template', reason: 'An archive can carry 2,000 token templates. These were the last in its list.' },
+      { kind: 'tokenTemplate', name: '1 saved token', reason: 'An archive can carry 2,000 saved tokens. These were the last in its list.' },
     ]);
   });
 });

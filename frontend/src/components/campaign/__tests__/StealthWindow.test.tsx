@@ -24,6 +24,8 @@ it('says whether an opponent notices, and what counts', () => {
   expect(outcomeOf(ILSE.opponents[0])).toMatchObject({ word: 'Unaware', value: 8, facts: ['Disadvantage', 'Heavy rain'] });
   expect(outcomeOf(watcher('Wolf', true, { byHearingOnly: true }))).toMatchObject({ word: 'Noticed', value: 12, facts: ['By hearing only'] });
   expect(outcomeOf(watcher('Wolf', false, { unaware: true, mode: 'advantage' }))).toMatchObject({ word: 'Unaware', value: null, facts: ['Unconscious or petrified'] });
+  expect(outcomeOf(watcher('Wolf', false, { inView: true })).facts).toEqual(['Sees it clearly']);
+  expect(outcomeOf(watcher('Wolf', false, { hiddenBy: 'Naturally Stealthy: behind Ogre' })).facts).toEqual(['Naturally Stealthy: behind Ogre']);
   expect(outcomeOf(watcher('Bat', null))).toMatchObject({ word: 'Unclear', value: null, facts: ['Perception unknown'] });
 });
 
@@ -32,7 +34,7 @@ it('lists each with its total, and forgets one or all, reading the list again', 
   const seers = await screen.findByRole('list', { name: 'Who notices Ilse' });
   expect(seers).toHaveTextContent(/Ogre.*Disadvantage.*Heavy rain.*8.*Unaware.*Wolf.*16.*Noticed/);
   expect(screen.getByText('Stealth 14')).toBeInTheDocument();
-  expect(screen.getByText('No opponent on this map.')).toBeInTheDocument();
+  expect(screen.getByText('No opponent on this scene.')).toBeInTheDocument();
   expect(screen.getByText('Storm: disadvantage on Perception by hearing, not counted here.')).toBeInTheDocument();
   socket.compareStealth.mockResolvedValue({ ok: true, hidden: [ODO] });
   await userEvent.click(screen.getByRole('button', { name: 'Clear Ilse' }));
@@ -41,7 +43,7 @@ it('lists each with its total, and forgets one or all, reading the list again', 
   socket.compareStealth.mockResolvedValue({ ok: true, hidden: [] });
   await userEvent.click(screen.getByRole('button', { name: 'Clear all' }));
   expect(socket.clearStealth).toHaveBeenLastCalledWith(undefined);
-  expect(await screen.findByText('No creature on this map has a Stealth total.')).toBeInTheDocument();
+  expect(await screen.findByText('No creature on this scene has a Stealth total.')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Clear all' })).toBeNull();
 });
 

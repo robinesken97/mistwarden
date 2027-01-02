@@ -44,7 +44,7 @@ describe('the level-up on a viewed sheet', () => {
   it('is offered to the DM who does not own the character', () => expect(shown('dm', 'GM')).toBe('level-up offered'));
   it('is offered to the owner', () => expect(shown('owner', 'PLAYER')).toBe('level-up offered'));
   it('is not offered to another player', () => expect(shown('someone', 'PLAYER')).toBe('no level-up'));
-  it('is disabled with its reason outside a campaign', () => expect(shown('owner', 'PLAYER', { ...character, campaignId: null } as unknown as Character)).toBe('level-up disabled: Add the character to a campaign first'));
+  it('is off with its reason outside a campaign', () => expect(shown('owner', 'PLAYER', { ...character, campaignId: null } as unknown as Character)).toBe('level-up disabled: Add the character to a campaign first'));
   it('is disabled with hint for an unapproved player when approval is on', () => {
     expect(shown('owner', 'PLAYER', { ...character, levelUpApproved: false }, true)).toBe('level-up disabled: Waiting for your DM');
   });

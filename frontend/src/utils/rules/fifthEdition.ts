@@ -396,6 +396,8 @@ export interface BreakdownTerm {
   kind?: TermKind;
   key?: string;
   base?: true;
+  /** A whole proficiency bonus a feature gives (effects/evaluate.ts grantedProficiencyTerms). */
+  granted?: true;
 }
 
 /** An ability's term from "dexterity" or "dex": "Dexterity +2", on screen its symbol and short name. Anything else keeps its own words. */
@@ -964,6 +966,9 @@ export interface FifthEditionCustomSkill {
   otherBonus?: number;
 }
 
+/** A name that is a tool's (SRD 5.1, "Tools"), as a skill of the player's own or a proficiency goes by it. */
+export const TOOL_WORD = /\b(tools?|kit|supplies|utensils|set|instruments?|vehicles?|bagpipes|drum|dulcimer|flute|lute|lyre|horn|shawm|viol)\b/i;
+
 /** The modifier a sheet's named ability has, recomputed from its score. */
 export function sheetAbilityModifier(data: unknown, ability: string): number {
   const sheet = data as Record<string, unknown> | null | undefined;
@@ -998,6 +1003,8 @@ export function fifthEditionCustomSkillBreakdown(data: unknown, skill: FifthEdit
     ...proficiencyTerms(data, level),
     { label: 'Other', amount: extra },
     ...grantedProficiencyTerms({ what: 'skill', skill: null, ability: key }, level, mods, data),
+    // Expertise a feature gives in the tools the character is proficient with.
+    ...(level !== 'none' && TOOL_WORD.test(skill.name) ? grantedProficiencyTerms({ what: 'tool', name: skill.name }, level, mods, data) : []),
     ...statTerms([`check.${key}`, 'check.all'], mods, data),
   ]);
 }
@@ -2804,6 +2811,10 @@ export const withGrantedDie = (expression: string, die: number): string => `${ex
 export type RerollRollKind = 'attack' | 'check' | 'save' | 'damage';
 export const REROLL_ROLL_KINDS: readonly RerollRollKind[] = ['attack', 'check', 'save', 'damage'];
 
+/** What a reroll rule may name: those, and `heal`, the dice of a healing roll. A `reroll` only, never an extra d20 or a dice action. */
+export type RerollRuleKind = RerollRollKind | 'heal';
+export const REROLL_RULE_KINDS: readonly RerollRuleKind[] = [...REROLL_ROLL_KINDS, 'heal'];
+
 /** The roll kinds in a stored list, each once, or undefined where there are none. */
 export function readRollKinds(raw: unknown): RerollRollKind[] | undefined {
   const kinds = Array.isArray(raw) ? [...new Set(raw.filter((k): k is RerollRollKind => REROLL_ROLL_KINDS.includes(k as RerollRollKind)))] : [];
@@ -2826,7 +2837,7 @@ export function readRollKinds(raw: unknown): RerollRollKind[] | undefined {
  */
 export interface RerollRule {
   type: 'reroll' | 'extraD20';
-  on: RerollRollKind[];
+  on: RerollRuleKind[];
   atMost?: number;
   weaponOnly?: boolean;
   spellOnly?: true;
@@ -2837,12 +2848,12 @@ export interface RerollRule {
 export function readRerollRule(raw: unknown): RerollRule | undefined {
   const r = recOf(raw);
   if (r.type !== 'reroll' && r.type !== 'extraD20') return undefined;
-  const on = Array.isArray(r.on) ? [...new Set(r.on.filter((k): k is RerollRollKind => REROLL_ROLL_KINDS.includes(k as RerollRollKind)))] : [];
+  const on = Array.isArray(r.on) ? [...new Set(r.on.filter((k): k is RerollRuleKind => REROLL_RULE_KINDS.includes(k as RerollRuleKind)))] : [];
   if (!on.length || (r.atMost !== undefined && !wholeIn(r.atMost, 1, 19))) return undefined;
   if (r.damageType !== undefined && !(DAMAGE_TYPES as readonly unknown[]).includes(r.damageType)) return undefined;
   // What the rule does not use is kept as stored, so a save writes back what it read.
   const kept = { ...(r.atMost !== undefined && { atMost: r.atMost as number }), ...(typeof r.weaponOnly === 'boolean' && { weaponOnly: r.weaponOnly }), ...(r.spellOnly === true && { spellOnly: true as const }), ...(r.damageType !== undefined && { damageType: r.damageType as DamageType }) };
-  if (r.type === 'extraD20') return on.includes('damage') ? undefined : { type: 'extraD20', on, ...kept };
+  if (r.type === 'extraD20') return on.includes('damage') || on.includes('heal') ? undefined : { type: 'extraD20', on, ...kept };
   return r.atMost === undefined ? undefined : { type: 'reroll', on, ...kept };
 }
 
@@ -2862,9 +2873,10 @@ export interface ApplicableReroll {
 export function rerollsFor(features: ReadonlyArray<{ name: string; reroll?: RerollRule }>, kind: string | null | undefined, weapon = false, spell = false): ApplicableReroll[] {
   return features.flatMap(({ name, reroll }): ApplicableReroll[] => {
     // An initiative roll is a Dexterity check (SRD 5.1).
-    if (!reroll || reroll.type !== 'reroll' || !reroll.atMost || !reroll.on.includes((kind === 'initiative' ? 'check' : kind) as RerollRollKind)) return [];
+    if (!reroll || reroll.type !== 'reroll' || !reroll.atMost || !reroll.on.includes((kind === 'initiative' ? 'check' : kind) as RerollRuleKind)) return [];
     if (kind === 'damage') return (reroll.weaponOnly && !weapon) || (reroll.spellOnly && !spell) ? [] : [{ sides: 'any', atMost: reroll.atMost, reason: name, ...(reroll.damageType && { damageType: reroll.damageType }) }];
-    return [{ sides: 20, atMost: reroll.atMost, reason: name }];
+    // Healing dice, of a spell or not: `weaponOnly`, `spellOnly` and `damageType` narrow damage alone.
+    return [{ sides: kind === 'heal' ? 'any' : 20, atMost: reroll.atMost, reason: name }];
   });
 }
 

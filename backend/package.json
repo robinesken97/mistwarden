@@ -80,7 +80,7 @@
   },
   "overrides": {
     "@istanbuljs/load-nyc-config": {
-      "js-yaml": "4.3.2"
+      "js-yaml": "4.3.3"
     },
     "@prisma/config": {
       "effect": "3.22.5"

@@ -3,9 +3,11 @@
  * The builder's class step and the level-up's features step list the subclass's features, and a library's Markdown is
  * shown as formatted text. Every name beyond the SRD's is invented.
  */
+import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { chooseOption, optionLabels } from '@/test/select';
 import { emptyBuilderState, previewBuild } from '@/utils/characterBuilder';
 import { levelUp, subclassFeaturesGained } from '@/utils/levelUp';
 import { classPickerIds } from '@/utils/spells';
@@ -13,7 +15,7 @@ import LevelUpWizard from '@/components/character-sheets/fifth-edition/levelUp/L
 import blank from '@/utils/__tests__/fixtures/blankSheet.json';
 import type { Character } from '@/types';
 import type { ClassDetail, ClassListRow } from '@/types/classes';
-import { ClassStep } from '../originSteps';
+import { ClassDetails, ClassStep } from '../originSteps';
 
 const api = vi.hoisted(() => ({
   listCampaignClasses: vi.fn(), getCampaignClass: vi.fn(), listFeatureMappings: vi.fn(), listCampaignSpells: vi.fn(), listCampaignCharacterOptions: vi.fn(),
@@ -30,7 +32,7 @@ const LIFE = {
   progression: { features: [{ level: 1, name: 'Disciple of Life' }, { level: 2, name: 'Channel Divinity: Preserve Life' }] },
 };
 const DETAIL = {
-  ...CLERIC, description: '**Hit Dice:** 1d8\n\n| Level | Spells |\n|---|---|\n| 1st | bless |', featureTexts: {},
+  ...CLERIC, description: 'A **warden** of light.\n\n| Level | Spells |\n|---|---|\n| 1st | bless |', featureTexts: {},
   subclasses: [{ ...LIFE, description: null, featureTexts: { 'Disciple of Life': 'Your healing is stronger.', 'Channel Divinity: Preserve Life': 'You heal many.' } }],
 } as unknown as ClassDetail;
 
@@ -43,10 +45,78 @@ describe("the builder's class step", () => {
     expect(screen.queryByText('Channel Divinity: Preserve Life')).toBeNull();
   });
 
+  it('tells two editions of a subclass apart, which both stand in the list without a campaign', () => {
+    const late = { ...LIFE, id: 'l24', source: 'custom:late', edition: '2024' };
+    const set = vi.fn();
+    const cls = { name: 'Cleric', id: 'c', level: 1, hitDie: 8, subclass: 'Life Domain', subclassSource: 'custom:late' };
+    render(<ClassStep state={{ ...emptyBuilderState(), cls }} set={set} classes={[CLERIC]} subclasses={[LIFE, late] as never} detail={DETAIL} />);
+    const select = screen.getByLabelText('Subclass');
+    expect(select).toHaveValue('l24');
+    expect(optionLabels(select)).toEqual(['Choose later', 'Life Domain (SRD 5.1)', 'Life Domain (LATE)']);
+    chooseOption(select, 'l');
+    expect(set).toHaveBeenCalledWith(expect.objectContaining({ cls: expect.objectContaining({ subclass: 'Life Domain', subclassSource: 'srd' }) }));
+  });
+
+  it("holds the version of a subclass the player chose, and lists that book's features", () => {
+    const other = { ...LIFE, id: 'l-other', source: 'custom:other', progression: { features: [{ level: 1, name: 'Lantern Oath' }] }, description: null, featureTexts: {} };
+    const shown = { ...LIFE, playersChoose: true, versions: [{ ...other, playersChoose: true }] };
+    const detail = { ...DETAIL, subclasses: [{ ...DETAIL.subclasses[0], versions: [other] }] } as unknown as ClassDetail;
+    function Step() {
+      const [state, setState] = useState({ ...emptyBuilderState(), cls: { name: 'Cleric', id: 'c', level: 1, hitDie: 8, subclass: 'Life Domain' } });
+      return <ClassStep state={state} set={(patch) => setState((s) => ({ ...s, ...patch }) as typeof s)} classes={[CLERIC]} subclasses={[shown] as never} detail={detail} />;
+    }
+    render(<Step />);
+    expect(screen.getByText('Disciple of Life')).toBeInTheDocument();
+    chooseOption(screen.getByLabelText('Version'), 'l-other');
+    expect(screen.getByLabelText('Version')).toHaveValue('l-other');
+    expect(screen.getByLabelText('Subclass')).toHaveValue('l');
+    expect(screen.getByText('Lantern Oath')).toBeInTheDocument();
+    expect(screen.queryByText('Disciple of Life')).toBeNull();
+    expect(screen.getByText('Source:').parentElement).toHaveTextContent('Source: SRD 5.1, OTHER');
+  });
+
   it("shows the class's description formatted, its table too", () => {
     const { container } = show();
     expect(screen.getByRole('table')).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/\*\*|\|---/);
+  });
+});
+
+describe("a class's details", () => {
+  const ROGUE = {
+    ...CLERIC, id: 'r', name: 'Rogue', featureTexts: { 'Sneak Attack': 'You know how to strike subtly. Once per turn, you deal 1d6 more.' }, subclasses: [],
+    progression: { hitDie: 8, savingThrows: ['dexterity', 'intelligence'], casterKind: 'none', subclassLevel: 3, levels: levels({ 1: ['Sneak Attack'] }),
+      proficiencies: { armor: 'Light armor', weapons: 'simple weapons' }, skillChoices: { count: 2, from: ['stealth', 'acrobatics', 'perception'] } },
+  } as unknown as ClassDetail;
+  const show = (second?: [], skills?: string[]) => render(<ClassDetails name="Rogue" hitDie={8} row={ROGUE} detail={ROGUE} level={1} picks={null} second={second} skills={skills} />);
+  const plain = () => document.body.textContent!.replace(/\u00a0/g, ' ');
+
+  it('a first class gives its starting list and its saving throws', () => {
+    show();
+    expect(plain()).toContain('Light armor, simple weapons. Choose 2 of 3 skills.');
+    expect(screen.getByText('Saving Throws').closest('div')).toHaveTextContent(/DEX.*INT/);
+  });
+
+  it('a later class gives what multiclassing gives, and no saving throws', () => {
+    show([]);
+    expect(plain()).toContain("Light armor, thieves' tools. Choose 1 of 3 skills.");
+    expect(plain()).not.toContain('simple weapons');
+    expect(screen.getByText('Saving Throws').closest('div')).toHaveTextContent('None');
+  });
+
+  it('skills chosen already stand by name in place of the choice', () => {
+    show([], ['Stealth']);
+    expect(plain()).toContain("Light armor, thieves' tools, Stealth.");
+    expect(plain()).not.toContain('Choose');
+  });
+
+  it("a feature's closed row says what it does and opens to its whole text", () => {
+    show();
+    expect(plain()).toContain('Once a turn, +1d6 on a finesse or ranged hit');
+    expect(plain()).not.toContain('strike subtly');
+    expect(plain()).not.toContain('Once per turn');
+    fireEvent.click(screen.getByRole('button', { name: /Sneak Attack/ }));
+    expect(plain()).toContain('You know how to strike subtly. Once per turn, you deal 1d6 more.');
   });
 });
 

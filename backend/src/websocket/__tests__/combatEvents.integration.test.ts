@@ -28,7 +28,7 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { clearState, freshEconomy, getState, setState } from '../initiativeState';
 import type { CombatAreaMoment, CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 import { FACE_REFUSAL } from '../../services/typedRolls';
-import { endOpportunity, giveOpportunityBack } from '../../services/reactions';
+import { endOpportunity, giveOpportunityBack, offerReaction } from '../../services/reactions';
 import { pastCombatEvents } from '../../services/combatEvents';
 import { closeUnanswered } from '../../services/unansweredCards';
 import { visibleLog } from '../../services/playerAi';
@@ -311,6 +311,18 @@ describe('a player\'s attack', () => {
       } finally {
         await prisma.session.delete({ where: { id: session.id } });
       }
+    });
+
+    it('closes at once where the whole table is reset: an attack just made, a save with its prompt, and every open reaction', async () => {
+      const attacked = await forDm();
+      const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: 'golem', targetTokenIds: ['pc'], ability: 'dex', dc: 12 });
+      await until(() => heard.alice.some(([e]) => e === 'combat.save.prompt'), 'the prompt');
+      const card = (await offerReaction(server.io, campaignId, { controlledBy: ids.alice }, {
+        kind: 'opportunityAttack', reactorTokenId: 'pc', mapId, reactorName: 'Aldra', triggerTokenId: 'orc', triggerName: 'Orc', text: 'Orc leaves your reach.', mode: 'suggest',
+      }, null))!;
+      await closeUnanswered(new Date(), campaignId, true);
+      await until(() => last('gm', attacked)?.unanswered === true && last('alice', eventId!)?.unanswered === true, 'the closed cards');
+      await until(() => heard.alice.some(([e, p]) => e === 'reaction.resolved' && (p as { id: string }).id === card.id), 'the closed reaction');
     });
 
     /** What a member's log says of the event. */
@@ -650,15 +662,16 @@ describe('a player\'s attack', () => {
     expect(last('alice', eventId!)?.targets[0].damage).toMatchObject({ applied: true, amount: 5 });
   });
 
-  it('a critical hit on a character at 0 hit points is two death save failures, a plain hit one', async () => {
+  it('a critical hit on a character at 0 hit points is two death save failures, a plain hit one, and so is any on who wears adamantine armor', async () => {
     const down = { ...sheet('Aldra'), hp: { maximum: 400, current: 0, temporary: 0 } };
     await place({ pc: { conditions: ['Unconscious'] }, orc: { position: { x: 2, y: 2 } } });
-    for (const [autoCrit, failures] of [[true, 2], [false, 1]] as const) {
-      await prisma.character.update({ where: { id: pcId }, data: { data: toJson(down) } });
+    const armored = { ...down, inventory: [{ name: 'Ring Mail', quantity: 1, equipped: true, armor: { kind: 'heavy', base: 10, adamantine: true } }] };
+    for (const [autoCrit, failures, worn] of [[true, 2, down], [false, 1, down], [true, 1, armored]] as const) {
+      await prisma.character.update({ where: { id: pcId }, data: { data: toJson(worn) } });
       const { eventId } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'orc', targetTokenId: 'pc', autoCrit, damage: { expression: '1d1' } });
       await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
       expect(last('gm', eventId!)?.targets[0]).toMatchObject({ outcome: 'hit' });
-      expect(!!last('gm', eventId!)?.targets[0].critical).toBe(autoCrit);
+      expect(!!last('gm', eventId!)?.targets[0].critical).toBe(failures === 2);
       expect(await ask('gm', 'combat.apply', { eventId })).toMatchObject({ ok: true });
       await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
       const data = (await prisma.character.findUniqueOrThrow({ where: { id: pcId } })).data as { deathSaves: { failures: number } };
@@ -1939,8 +1952,9 @@ describe('the dice effects add to an attack roll', () => {
   });
 
   it('a save inside an event has them already: Bless and Bane on the target', async () => {
-    await on({ targetTokenId: 'orc' }, 'Bless', [die('bonus', 'save.all')]);
+    // Stored the other way round than put on: the database's own order must not decide the dice's.
     await on({ targetTokenId: 'orc' }, 'Bane', [die('minusDice', 'save.all')]);
+    await on({ targetTokenId: 'orc' }, 'Bless', [die('bonus', 'save.all')], { createdAt: new Date(Date.now() - 1000) });
     const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['orc'], ability: 'dex', dc: 39 });
     await until(() => last('gm', eventId!)?.targets[0].roll !== undefined, 'the save');
     expect((await prisma.diceRoll.findUniqueOrThrow({ where: { id: last('gm', eventId!)!.targets[0].roll!.rollId! } })).expression).toBe('1d20+1d4-1d4+1');

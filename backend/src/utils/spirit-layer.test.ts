@@ -7,6 +7,7 @@
  */
 
 import { NO_COVER, filterTokensByLighting, filterMapData, filterTokensByRole, playerSightOnLitMap, tokenSightOnLitMap } from './spirit-layer';
+import { computeVisibility, isPointVisible, insidePolygon } from './raycasting';
 import { darknessOutlines } from './areaGeometry';
 import type { WallSegment } from '../types/walls';
 import type { Map as MapRow } from '@prisma/client';
@@ -555,6 +556,9 @@ describe('filterMapData on a whole map', () => {
       { id: 'ash', label: 'Ashfall', shown: true, effects: ['sightPerceptionDisadvantage'] },
       { id: 'probe', label: 'Hidden Heat', shown: false, effects: ['hotWeather'] },
     ],
+    // Every member draws it: sent to all as stored.
+    weather: { kind: 'rain', wind: 0.5, direction: 180, density: 0.5 },
+    shelteredAreas: [{ id: 'inn', x: 0, y: 0, width: 100, height: 100 }],
     id: 'map-1',
     campaignId: 'campaign-1',
     name: 'The Crypt',
@@ -607,6 +611,8 @@ describe('filterMapData on a whole map', () => {
     pinnedAt: null,
     // The shown one, and not that it is the DM's to hide.
     sceneConditions: [{ id: 'ash', label: 'Ashfall', effects: ['sightPerceptionDisadvantage'] }],
+    // What they see of them is weather:state's to say.
+    shelteredAreas: [],
   };
 
   it('sends the DM the stored map, without its annotations', () => {
@@ -745,5 +751,21 @@ describe('tokenSightOnLitMap: how one creature sees one place', () => {
     const own = { x: 150, y: 450 };
     expect(tokenSightOnLitMap(viewer() as never, [], NO_WALLS, FRAME, [], false)(own)).toBe('dark');
     expect(tokenSightOnLitMap(viewer() as never, [], NO_WALLS, FRAME, [{ id: 'l', x: 250, y: 450, brightRadius: 0, dimRadius: 2, enabled: true }], false)(own)).toBe('dim');
+  });
+});
+
+describe('a polygon asked about often (insidePolygon)', () => {
+  it('has the answers of isPointVisible, on its corners and outside it too', () => {
+    let seed = 7;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const walls = Array.from({ length: 60 }, (_, i) => {
+      const [x1, y1] = [random() * 1000, random() * 1000];
+      return { id: `w${i}`, x1, y1, x2: x1 + random() * 200 - 100, y2: y1 + random() * 200 - 100, type: 'wall' as const };
+    });
+    const sight = computeVisibility({ x: 480, y: 510 }, walls, 1000, 1000);
+    const places = [...sight.points, ...Array.from({ length: 3000 }, () => ({ x: random() * 1200 - 100, y: random() * 1200 - 100 }))];
+    const answers = places.map((p) => insidePolygon(p, sight));
+    expect(answers).toEqual(places.map((p) => isPointVisible(p, sight)));
+    expect(new Set(answers.slice(-2000)).size).toBe(2);
   });
 });

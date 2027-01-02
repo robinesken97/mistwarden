@@ -38,7 +38,7 @@ import { AREA_LIMITS, AREA_SHAPES } from './areaLimits';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH } from './diceLimits';
 import { DAMAGE_AMOUNT_MAX, EFFECT_JSON_MAX, EFFECT_TARGETS_MAX } from './effects';
 import { BONUS_ATTACKS } from '../services/turnCosts';
-import { typedRollFields } from './typedRoll';
+import { typedFaces, typedRollFields } from './typedRoll';
 import { FOLLOW_UP_NOTES_MAX, FOLLOW_UP_TEXT_MAX, FOLLOW_UPS_MAX } from '../utils/hitFollowUps';
 
 const id = z.string().min(1).max(100);
@@ -91,11 +91,12 @@ export type CastFrom = (typeof CAST_FROM)[number];
  * `spend` false keeps the slot in suggest mode, as for `economy.use`. `castFrom`: checked for a ritual, else the client's word.
  * `goesOn`: no new cast but a spell that runs on the caster gone on with (checked); `slot` is what that takes, for a spell
  * services/runningSpells.ts does not know. `anyway`: cast though a material component is missing (services/castComponents.ts).
+ * `beyondRange`: cast though a target is past the spell's range (services/castRange.ts), a question of its own.
  */
-const turnFields = { requestId: id.optional(), spend: z.boolean().optional(), castFrom: z.enum(CAST_FROM).optional(), anyway: z.literal(true).optional(), goesOn: z.object({ slot: z.enum(['action', 'bonus']).optional() }).strict().optional() };
+const turnFields = { requestId: id.optional(), spend: z.boolean().optional(), castFrom: z.enum(CAST_FROM).optional(), anyway: z.literal(true).optional(), beyondRange: z.literal(true).optional(), goesOn: z.object({ slot: z.enum(['action', 'bonus']).optional() }).strict().optional() };
 /** An attack's besides: `bonus`, the bonus attack it is (without it an off-hand row is known by its name); `feature`, with `bonus` 'unlocked', the feature that opened it (economy.open) where several did; `haste`, Haste's extra action pays for it before the action is used up. */
 const attackTurnFields = { ...turnFields, bonus: z.enum(BONUS_ATTACKS).optional(), haste: z.literal(true).optional(), feature: name.optional() };
-export interface TurnFields { requestId?: string; spend?: boolean; castFrom?: CastFrom; anyway?: true; goesOn?: { slot?: 'action' | 'bonus' }; bonus?: (typeof BONUS_ATTACKS)[number]; haste?: true; feature?: string | { index: number; name: string } }
+export interface TurnFields { requestId?: string; spend?: boolean; castFrom?: CastFrom; anyway?: true; beyondRange?: true; goesOn?: { slot?: 'action' | 'bonus' }; bonus?: (typeof BONUS_ATTACKS)[number]; haste?: true; feature?: string | { index: number; name: string } }
 
 const CombatAttackRequestSchema = z.object({
   kind: z.literal('attack'),
@@ -113,6 +114,7 @@ const CombatAttackRequestSchema = z.object({
   weapon: weapon.optional(),
   reaction: z.literal(true).optional(),
   stopAfterHit: z.literal(true).optional(),
+  typed: typedFaces.optional(),
   sweep: name.optional(),
   forgo: name.optional(),
   spell: spell.optional(),
@@ -120,7 +122,8 @@ const CombatAttackRequestSchema = z.object({
   groupId: id.optional(),
   breakdown: breakdown.optional(),
   secret: z.boolean().optional(),
-}).strict();
+}).strict()
+  .refine((r) => !r.typed || /^\s*\d*d20(?!\d)/i.test(r.roll.expression), { error: 'A typed d20 is for a roll that starts with a d20' });
 
 const coordinate = z.number().finite().min(-1_000_000).max(1_000_000);
 /** As a placed area's fields are checked (validators/areas.ts NewAreaSchema). */
@@ -194,6 +197,9 @@ export const CombatDamageAnswerSchema = z.object({
     versus: versus.optional(),
     spend: whole(1, 9).optional(),
   }).strict()).max(7),
+  ask: z.literal(true).optional(),
+  // What the dice can show is checked against the hit's own (services/typedRolls.ts typedDamage).
+  typed: z.array(whole(-DAMAGE_AMOUNT_MAX, DAMAGE_AMOUNT_MAX)).min(1).max(8).optional(),
 }).strict();
 
 /** `combat.resolve` (the GM resolves an event at once, rolling the saves still pending) and `combat.apply` (the GM accepts a resolved event). */
@@ -251,6 +257,7 @@ const reactions = z.array(z.object({
   d20: z.enum(D20_PICKS).optional(),
   disadvantage: z.literal(true).optional(),
   cancels: z.literal(true).optional(),
+  normal: z.literal(true).optional(),
   failed: z.literal(true).optional(),
   rollId: id.optional(),
   hidden: z.literal(true).optional(),
@@ -278,8 +285,9 @@ const followUp = z.object({
   mark: z.literal(true).optional(),
   hidden: z.literal(true).optional(),
   push: whole(5, 1000).optional(),
+  pull: z.literal(true).optional(),
   lasting: lasting.optional(),
-  gains: z.object({ amount, temp: z.literal(true).optional() }).strict().optional(),
+  gains: z.object({ amount, temp: z.literal(true).optional(), dealt: z.enum(['all', 'half']).optional(), type: damageType.optional() }).strict().optional(),
   gained: z.literal(true).optional(),
 }).strict();
 
@@ -307,6 +315,7 @@ const target = z.object({
   reactions: reactions.optional(),
   knockOut: z.literal(true).optional(),
   pending: z.literal(true).optional(),
+  counter: name.optional(),
   added: z.literal(true).optional(),
   passedBy: name.optional(),
   disadvantage: name.optional(),
@@ -327,6 +336,7 @@ const combatHit = z.object({
   empowered: whole(0, 100).optional(),
   overchannel: z.literal(true).optional(),
   critDice: whole(0, 100).optional(),
+  typed: z.literal(true).optional(),
   goesOn: z.literal(true).optional(),
   turnId: id.optional(),
   turnsBegun: whole(0, 1_000_000),
@@ -341,7 +351,7 @@ const announced = z.object({
   empowered: whole(0, 100).optional(),
   overchannel: z.literal(true).optional(),
   frenzy: z.literal(true).optional(),
-  piece: z.object({ characterId: id, row: z.looseObject({ name: z.string() }), ammo: z.literal(true).optional() }).strict().optional(),
+  piece: z.object({ characterId: id, row: z.looseObject({ name: z.string() }), ammo: z.literal(true).optional(), weapon: whole(0, 10_000).optional(), countOnly: z.literal(true).optional() }).strict().optional(),
   empty: z.literal(true).optional(),
   behind: id.optional(),
   stood: z.object({ tokenId: id, x: z.number(), y: z.number(), elevation: z.number().optional() }).strict().optional(),

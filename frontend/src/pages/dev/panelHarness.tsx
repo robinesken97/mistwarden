@@ -96,7 +96,9 @@ const CONDITIONS: CampaignMap['sceneConditions'] = [
   { id: 'rain', label: 'Heavy rain', shown: true, effects: ['sightPerceptionDisadvantage', 'hearingPerceptionDisadvantage'] },
   { id: 'cold', label: 'Cold of the deep', shown: false, effects: [], save: { ability: 'con', dc: 10, everyMinutes: 60 } },
 ];
-const MAPS = sketch ? sketchMaps() : STATE === 'empty' ? [] : STATE === 'long' ? longMaps() : filledMaps();
+/** ?many=334: that many more scenes, for measuring (scripts/measure-library.mjs). */
+const manyMaps = (count: number) => Array.from({ length: count }, (_, i) => map(`many-${i}`, `Scene ${i}`, { folder: i % 3 === 0 ? 'Act I' : i % 3 === 1 ? 'Act II' : null }));
+const MAPS = query.has('many') ? [...filledMaps(), ...manyMaps(Number(query.get('many')))] : sketch ? sketchMaps() : STATE === 'empty' ? [] : STATE === 'long' ? longMaps() : filledMaps();
 export const FOLDERS = sketch ? ['Act I'] : STATE === 'empty' ? [] : ['Act I', 'Act I/Arc C', 'Act II'];
 export const ACTIVE_MAP = MAPS.find((m) => !m.isTemplate) ?? null;
 
@@ -112,7 +114,7 @@ const campaignOf = (status: CampaignStatus): Campaign => ({
   createdAt: '2026-11-20T00:00:00.000Z', rules: {}, automation: {},
   ...(ONLY === 'initiative' && { advancement: 'xp', characters: CHARACTERS.slice(0, 3).map((c) => ({ ...c, gameSystem: 'FIFTH_EDITION' })) }),
   memberships: [member('dm', 'Arlo', CampaignRole.GM), member('p1', 'Ilse', CampaignRole.PLAYER, ['char-aria']), member('p2', 'Tomas', CampaignRole.PLAYER, ['char-borin']), member('p3', 'Mara', CampaignRole.PLAYER, ['char-cael'])],
-  currentVibe: 'Dusk', vibeSettings: { enabled: true, periods: ['Dawn', 'Day', 'Dusk', 'Night'].map((name) => ({ name, hue: '#000000', filter: 'none', audio: null })) },
+  currentVibe: new URLSearchParams(window.location.search).get('vibe') ?? 'Dusk', vibeSettings: { enabled: true, periods: ['Dawn', 'Day', 'Dusk', 'Night'].map((name) => ({ name, hue: '#000000', filter: 'none', audio: null })) },
 }) as unknown as Campaign;
 
 /** Sessions: ended ones with a recap, a long recap, one without notes. */
@@ -203,14 +205,17 @@ const ASKED: Record<string, object> = {
   compareStealth: STATE === 'empty' ? { ok: true, hidden: [] } : {
     ok: true, hints: ['Storm: disadvantage on Perception by hearing, not counted here'],
     hidden: [
-      { tokenId: 'aria', name: 'Aria', total: 17, opponents: [{ tokenId: 'ogre', name: 'Ogre', passive: 8, mode: 'disadvantage', reasons: ['Heavy rain'], notices: false }, { tokenId: 'goblin', name: 'Hobgoblin', passive: null, mode: 'normal', notices: null }] },
-      { tokenId: 'goblin2', name: 'Goblin', total: 9, opponents: [{ tokenId: 'aria', name: 'Aria', passive: 13, mode: 'normal', notices: true }, { tokenId: 'borin', name: 'Borin', passive: 11, mode: 'normal', byHearingOnly: true, notices: true }, { tokenId: 'cael', name: 'Cael', passive: 14, mode: 'normal', unaware: true, notices: false }] },
+      { tokenId: 'aria', name: 'Aria', total: 17, opponents: [{ tokenId: 'ogre', name: 'Ogre', passive: 8, mode: 'disadvantage', reasons: ['Heavy rain'], hiddenBy: 'Naturally Stealthy: behind Cael', notices: false }, { tokenId: 'goblin', name: 'Hobgoblin', passive: null, mode: 'normal', notices: null }] },
+      { tokenId: 'goblin2', name: 'Goblin', total: 9, opponents: [{ tokenId: 'aria', name: 'Aria', passive: 13, mode: 'normal', inView: true, notices: true }, { tokenId: 'borin', name: 'Borin', passive: 11, mode: 'normal', byHearingOnly: true, notices: true }, { tokenId: 'cael', name: 'Cael', passive: 14, mode: 'normal', unaware: true, notices: false }] },
     ],
   },
   clearStealth: { ok: true },
   rollInitiativeGroup: { ok: true, rolls: [] },
   requestCheck: { ok: true, request: { requestId: 'r1', label: 'Wisdom (Perception) Check', creatures: [{}, {}, {}] } },
 };
+/** The moods of the top bar's card, and of Now playing. */
+export const SAMPLE_MOODS = ([['m1', 'Dusk harbour', '#8a5a3c', 'mist', 'pl1'], ['m2', 'Sewer', '#3e5a47', null, 'pl2'], ['m3', 'Storm at sea', '#3b4a6b', 'rain', null], ['m4', 'Lantern night', '#6b5a2a', 'sparkles', null], ['m5', 'Winter road', '#586a78', 'snow', 'pl3']] as const)
+  .map(([id, name, hue, effect, playlistId]) => ({ id, name, hue, effect, playlistId }));
 /** A socket that is never connected: it answers every call and sends nothing. */
 const SOCKET = new Proxy({}, {
   // ?open=skip: the server refuses every pass because a reaction card of the turn is open, which opens the GM's Skip and pass dialog.

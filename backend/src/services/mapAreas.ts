@@ -11,20 +11,21 @@
  * tokens it draws, never here.
  */
 
+import { askedByMember } from './heldEntries';
 import { Prisma, type MapArea } from '@prisma/client';
 import { prisma } from '../config/database';
 import { bestEffort, getSocketInstance, emitToMapReadersAs } from '../websocket/utils';
 import { canDraw, drawRefusal, canEraseDrawing, eraseRefusal, drawingSentTo, canReadMap } from './permissions';
 import { withMapsLocked } from '../utils/mapTokens';
 import { drawingShare } from '../validators/drawings';
-import { AREA_LIMITS, AREA_OUTSIDE_MAP_MESSAGE, AREA_SHARE_FULL, areaOutsideMap, hasAttackFields, hasTrapFields, type NewArea, type TrapAttack } from '../validators/areas';
+import { AREA_LIMITS, AREA_OUTSIDE_MAP_MESSAGE, AREA_SHARE_FULL, areaOutsideMap, hasAttackFields, hasTrapFields, type NewArea, type TrapAttack, type TrapTurn } from '../validators/areas';
 import type { MarkupShare } from '../validators/drawingLimits';
 import { campaignGmId } from './mapDrawings';
 import { SIGHT_EFFECTS, appearSaves, burningSideOf, endAreas, followAnchor, frameOf, syncZones } from './areaZones';
 import { dropStaleCrossings } from './areaTriggers';
 import { areaSpellName, withSpellCondition } from './areaConditions';
 // A cycle (effects.ts imports areaZones.ts, which imports this file), used at call time only.
-import { seenBy } from './effects';
+import { mayName, seenBy } from './effects';
 import { anotherAreaOfSpellLies, concentrationRefusal, endConcentrationOfAreas, spellOfArea } from './areaConcentration';
 import { areaConcentration } from './creatureConcentration';
 import { readTokens } from '../utils/prisma-json';
@@ -112,6 +113,8 @@ export interface AreaSent {
   disabled?: boolean;
   /** What a trap does as it goes off, to the DM alone and on a trigger alone: its attack rolls, a second kind of damage, what a passed save leaves of each. */
   attack?: TrapAttack | null;
+  /** Its place in the initiative order, to the DM alone and on a trigger alone (services/trapTurns.ts). */
+  turnOrder?: TrapTurn | null;
   extraDamage?: string | null;
   extraDamageType?: string | null;
   damageOnSave?: string | null;
@@ -172,11 +175,11 @@ export const AREA_NOT_FOUND = 'Area not found';
 export const AREA_FOLLOW_NOT_FOUND = 'The token to follow is not on this map';
 export const AREA_FOLLOW_NOT_YOURS = 'You can only have an area follow a token you control';
 export const AREA_WALL_GM_ONLY = 'Only the DM can place a wall that blocks sight or movement';
-export const AREA_TRIGGER_GM_ONLY = 'Only the DM can place a trigger';
-export const AREA_TRAP_GM_ONLY = 'Only the DM can say how hard a trigger is to find and disarm';
-export const AREA_ATTACK_GM_ONLY = 'Only the DM can give a trigger attacks, a fall, a second kind of damage, or a condition no save prevents';
+export const AREA_TRIGGER_GM_ONLY = 'Only the DM can place a trap';
+export const AREA_TRAP_GM_ONLY = 'Only the DM can say how hard a trap is to find and disarm';
+export const AREA_ATTACK_GM_ONLY = 'Only the DM can give a trap attacks, a fall, a second kind of damage, or a condition no save prevents';
 export const AREA_HIDDEN_GLYPHS_FULL = `This map holds ${AREA_LIMITS.perShare} glyphs players have hidden already. Ask the DM to clear some.`;
-export const AREA_TRIGGER_DOOR_NOT_FOUND = 'The door that sets the trigger off is not on this map';
+export const AREA_TRIGGER_DOOR_NOT_FOUND = 'The door that sets the trap off is not on this scene';
 
 /**
  * Whether a member of this role is sent this area: as a drawing is
@@ -269,10 +272,10 @@ const TRAP_UNSENT = {
  */
 function withoutTrapRules<A extends object>(area: A, userId: string | undefined): A {
   const {
-    detectDc: _find, disableDc: _disable, magical: _magical, dispelDc: _dispel, disabled: _disabled, attack, extraDamage, extraDamageType, damageOnSave, extraDamageOnSave,
+    detectDc: _find, disableDc: _disable, magical: _magical, dispelDc: _dispel, disabled: _disabled, turnOrder, attack, extraDamage, extraDamageType, damageOnSave, extraDamageOnSave,
     conditionAlways, escapeDc, escapeAbility, fallFt, ...kept
   } = area as Partial<AreaSent>;
-  const deals = [attack, extraDamage, extraDamageType, damageOnSave, extraDamageOnSave, conditionAlways, escapeDc, escapeAbility, fallFt].some((v) => v != null);
+  const deals = [turnOrder, attack, extraDamage, extraDamageType, damageOnSave, extraDamageOnSave, conditionAlways, escapeDc, escapeAbility, fallFt].some((v) => v != null);
   const asPlayersPlace = kept.onceOnly === true && _find == null && _disable == null && _magical == null && _dispel == null && !deals;
   if (kept.kind !== 'trigger' || (!!userId && kept.authorId === userId && asPlayersPlace)) return kept as A;
   const { condition: _c, conditionLasts: _l, conditionRounds: _r, conditionSave: _s, ...shown } = kept;
@@ -326,6 +329,7 @@ export function areaSent(row: MapArea): AreaSent {
     glyphSlotLevel: row.glyphSlotLevel,
     ...(row.kind === 'trigger' && { detectDc: row.detectDc, disableDc: row.disableDc, magical: row.magical, dispelDc: row.dispelDc, disabled: row.disabled }),
     ...(row.kind === 'trigger' && {
+      turnOrder: (row.turnOrder as TrapTurn | null) ?? null,
       attack: (row.attack as TrapAttack | null) ?? null, extraDamage: row.extraDamage, extraDamageType: row.extraDamageType, damageOnSave: row.damageOnSave, extraDamageOnSave: row.extraDamageOnSave,
       conditionAlways: row.conditionAlways, escapeDc: row.escapeDc, escapeAbility: row.escapeAbility, fallFt: row.fallFt,
     }),
@@ -333,8 +337,9 @@ export function areaSent(row: MapArea): AreaSent {
   };
 }
 
+const jsonColumn = (value: unknown) => (value === null ? Prisma.DbNull : (value as Prisma.InputJsonValue));
 /** An area as it is written: a JSON column takes no plain null. */
-export const areaStored = <A extends { attack: unknown }>(area: A) => ({ ...area, attack: area.attack === null ? Prisma.DbNull : (area.attack as Prisma.InputJsonValue) });
+export const areaStored = <A extends { attack: unknown; turnOrder: unknown }>(area: A) => ({ ...area, attack: jsonColumn(area.attack), turnOrder: jsonColumn(area.turnOrder) });
 
 /**
  * An area as a campaign archive carries it, in its map file's `areas`: the
@@ -443,10 +448,15 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea, an
     if (unheld) return typeof unheld === 'string' ? { refused: unheld } : { refused: unheld.ask, anyway: true };
     // An area that follows a token sits on its centre (services/areaZones.ts).
     let placed = area;
+    // A DM only spell this member has on no sheet is no spell of the library to them (services/heldEntries.ts).
+    if (area.spellId && !(await askedByMember(actor.campaignId, { id: area.spellId }, actor.role === 'GM', actor.userId)).id) placed = { ...area, spellId: null };
     if (area.followTokenId) {
       const token = readTokens(map.tokens).find((t) => t.id === area.followTokenId);
-      if (!token) return { refused: AREA_FOLLOW_NOT_FOUND };
-      if (actor.role !== 'GM' && !playsToken(actor.userId, token)) return { refused: AREA_FOLLOW_NOT_YOURS };
+      if (!token || (actor.role !== 'GM' && !playsToken(actor.userId, token))) {
+        // One a player is not sent is answered as one that is not there.
+        const named = await mayName(actor, area.followTokenId);
+        return { refused: token && named ? AREA_FOLLOW_NOT_YOURS : AREA_FOLLOW_NOT_FOUND };
+      }
       placed = { ...area, ...followAnchor(token, frameOf(map)), exact: true };
     } else {
       // A turnEnd area (Flaming Sphere) stands in a square: kept in the middle of the one its anchor lies in, never freely placed.

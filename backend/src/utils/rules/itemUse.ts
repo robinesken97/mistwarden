@@ -46,10 +46,13 @@
 import { srdWeaponByName } from './effects/attacks';
 import { srdChargedItem } from './effects/chargedItems';
 import { sheetTotalLevel } from './effects/formula';
-import type { Effect } from './effects/model';
+import { readEffects, type Effect } from './effects/model';
+import { SRD_FEATURES, itemMappingKey } from './effects/srdFeatures';
 import { SRD_SPELL_NAMES } from './effects/srdSpellNames';
-import { ANTITOXIN, gearKey, GEAR_VIALS, HEALERS_KIT_USES, isBasicPoison } from './gearRules';
+import { SRD_POTION_ROLLS } from './effects/chargedItems';
+import { ANTITOXIN, CLIMBERS_KIT_FT, GEAR_BONDS, GEAR_LIGHTS, gearKey, GEAR_VIALS, HEALERS_KIT_USES, isBasicPoison, lightSquares, type GearLight } from './gearRules';
 import { abilityModifier, sheetAbilityScore, type FifthEditionAbilityName } from './fifthEdition';
+import { withScoreBonus, type ScorePartsField } from './scoreParts';
 import { withStoredTotals } from './storedTotals';
 import { deathSaveStatus, makesDeathSave, sheetIsDead, stabilize, type DeathSaves } from './hitPoints';
 
@@ -57,6 +60,8 @@ import { deathSaveStatus, makesDeathSave, sheetIsDead, stabilize, type DeathSave
 export interface UseRow {
   name: string;
   quantity?: number;
+  /** Shots fired since it was last reloaded (the house rule `firearms`). */
+  shotsFired?: number;
   kind?: string;
   subtype?: string;
   properties?: readonly string[];
@@ -64,6 +69,9 @@ export interface UseRow {
   libraryBonus?: number;
   rarity?: string;
   consumable?: boolean;
+  /** What using it rolls, and whether that is healing (a potion's "2d4+2"). */
+  useRoll?: string;
+  heals?: boolean;
   charges?: { max: number; used: number; recharge: string; rechargeRoll?: string };
   /** Ammunition fired from this row since its last recovery. */
   ammoSpent?: number;
@@ -71,6 +79,8 @@ export interface UseRow {
   itemSpells?: ItemSpellList;
   /** A Spell Scroll's spell, where its row names it. */
   scroll?: { spell: string; level?: number };
+  /** What the item does, as its row holds it; an injury poison's is what it does on a weapon. */
+  effects?: unknown;
 }
 
 export type UseOutcome<T extends object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -442,11 +452,78 @@ export function onClassList(spellClasses: readonly string[], readerClasses: read
 // ---------------------------------------------------------------------------
 
 /** The gear `item.use` knows. */
-export type UsedGear = 'healersKit' | 'antitoxin' | 'basicPoison';
-const USED_GEAR: ReadonlyMap<string, UsedGear> = new Map([["healer's kit", 'healersKit'], ['antitoxin', 'antitoxin']]);
+export type UsedGear = 'healersKit' | 'antitoxin' | 'poison' | 'huntingTrap' | 'climbersKit' | 'hoodedLantern' | GearRestraint;
+/** The gear that binds a creature. */
+export type GearRestraint = 'manacles' | 'rope' | 'chain';
+export const isRestraint = (gear: UsedGear | null): gear is GearRestraint => gear === 'manacles' || gear === 'rope' || gear === 'chain';
+const USED_GEAR: ReadonlyMap<string, UsedGear> = new Map([
+  ["healer's kit", 'healersKit'], ['antitoxin', 'antitoxin'], ['hunting trap', 'huntingTrap'], ["climber's kit", 'climbersKit'],
+  ['hooded lantern', 'hoodedLantern'], ['lantern, hooded', 'hoodedLantern'], ['manacles', 'manacles'], ['chain', 'chain'], ['rope', 'rope'], ['hempen rope', 'rope'], ['silk rope', 'rope'], ['rope, hempen', 'rope'], ['rope, silk', 'rope'],
+]);
 
-/** Which of them a row is, by its name ("Healer's Kit", "Antitoxin (vial)"); null for any other. */
-export const usedGearOf = (row: Pick<UseRow, 'name'>): UsedGear | null => USED_GEAR.get(gearKey(row.name)) ?? (isBasicPoison(row.name) ? 'basicPoison' : null);
+/**
+ * What binding a creature puts on it: restrained until it gets free (services/escape.ts), by the item's DC (rope and chain
+ * burst with Strength; manacles are slipped with Dexterity or broken with Strength, the better of the two).
+ */
+export function restraintEffect(gear: GearRestraint): Effect {
+  const name = { manacles: 'Manacles', rope: 'Rope', chain: 'Chain' }[gear];
+  return {
+    name,
+    source: { kind: 'item', name },
+    modifiers: [{ kind: 'condition', condition: 'restrained' }],
+    duration: { until: 'manual' },
+    escape: gear === 'manacles' ? { dc: GEAR_BONDS.manacles.escape.dc, ofSave: true } : { dc: GEAR_BONDS[gear].burst.dc, ability: 'str', ofSave: true },
+    tone: 'harmful',
+  };
+}
+
+/** How a hooded lantern is left: burning, its hood down (dim light 5 feet), or out. */
+export const LANTERN_MODES = ['lit', 'hooded', 'out'] as const;
+export type LanternMode = (typeof LANTERN_MODES)[number];
+
+/** The light the token of who holds a hooded lantern carries, in grid squares as the map keeps it. */
+export function lanternLight(mode: LanternMode, feetPerSquare: number): { brightRadius: number; dimRadius: number; color: string; enabled: boolean } {
+  const lantern = GEAR_LIGHTS.hoodedLantern;
+  const { bright, dim } = lightSquares(mode === 'hooded' ? lantern.hoodDown : lantern, feetPerSquare > 0 ? feetPerSquare : 5);
+  return { brightRadius: bright, dimRadius: Math.max(0.5, dim), color: '#ffcc66', enabled: mode !== 'out' };
+}
+
+/** What a hand-carried light that is used up is: itself, or the oil it burns. */
+export type BurningGear = 'candle' | 'torch' | 'lamp';
+/** By name, with the word the burning light goes by (rules/gearRules.ts carriedGearLight). */
+export const BURNING_GEAR: Readonly<Record<BurningGear, string>> = { candle: 'Candle', torch: 'Torch', lamp: 'Lamp' };
+/** Which of them a row is, by its name; null for any other, the lanterns too. */
+export const burningGearOf = (row: Pick<UseRow, 'name'>): BurningGear | null => {
+  const key = gearKey(row.name).replace(/^torches$/, 'torch').replace(/s$/, '');
+  return Object.keys(BURNING_GEAR).includes(key) ? (key as BurningGear) : null;
+};
+
+/** The light the token of who holds it carries, in grid squares as the map keeps it. */
+export function burningLight(gear: BurningGear, lit: boolean, feetPerSquare: number): { brightRadius: number; dimRadius: number; color: string; enabled: boolean } {
+  const light: GearLight = GEAR_LIGHTS[gear];
+  const { bright, dim } = lightSquares(light, feetPerSquare > 0 ? feetPerSquare : 5);
+  return { brightRadius: bright, dimRadius: Math.max(0.5, dim), color: '#ffcc66', enabled: lit };
+}
+
+/** What the healing potion of this row rolls: its own roll, else the SRD's by its name; null for a row that is none. */
+export function healingPotionOf(row: Pick<UseRow, 'name' | 'useRoll' | 'heals' | 'charges'>): string | null {
+  const srd = SRD_POTION_ROLLS[lower(row.name)];
+  if (srd) return row.useRoll?.trim() || srd;
+  return row.heals && !row.charges && /\b(potion|elixir)\b/i.test(row.name) ? row.useRoll?.trim() || null : null;
+}
+
+/** What an anchored climber's kit puts on who wears it. */
+export const CLIMBERS_KIT_EFFECT = {
+  name: "Climber's Kit",
+  source: { kind: 'item', name: "Climber's Kit" },
+  modifiers: [],
+  duration: { until: 'manual' },
+  hooks: [{ at: 'turnStart', of: 'target', action: { prompt: `Anchored by a climber's kit: you fall no more than ${CLIMBERS_KIT_FT} feet, and climb no further than that from the anchor. End this to undo the anchor` } }],
+  tone: 'beneficial',
+} satisfies Effect;
+
+/** Which of them a row is, by its name ("Healer's Kit", "Antitoxin (vial)"), a poison by what it does; null for any other. */
+export const usedGearOf = (row: Pick<UseRow, 'name' | 'effects'>): UsedGear | null => USED_GEAR.get(gearKey(row.name)) ?? (poisonOf(row) ? 'poison' : null);
 
 /** The ability each of the SRD's Manuals and Tomes raises. */
 const ABILITY_BOOKS: ReadonlyMap<string, FifthEditionAbilityName> = new Map([
@@ -465,8 +542,9 @@ export const abilityBookOf = (row: Pick<UseRow, 'name'>): FifthEditionAbilityNam
  * beside it (storedTotals.ts). `sheet` in the answer holds the fields that change. Constitution takes the hit
  * points of every level along, as a level-up does: the maximum by the stored score, on which what an item in use adds stands
  * (evaluate.ts hpMaxTerms), the current ones by the score as it counts, and none for the dead. Refused at the sheet's limit.
+ * With `source`, the book's name, the raise is noted among the score's parts (scoreParts.ts).
  */
-export function readAbilityBook(sheet: object, ability: FifthEditionAbilityName): UseOutcome<{ score: number; sheet: object }> {
+export function readAbilityBook(sheet: object, ability: FifthEditionAbilityName, source?: string): UseOutcome<{ score: number; sheet: object }> {
   const { stats, hp } = sheet as { stats?: Record<string, { score?: unknown } | undefined>; hp?: { current?: unknown; maximum?: unknown } };
   const before = stats?.[ability]?.score;
   if (typeof before !== 'number') return { ok: false, error: `The sheet has no ${ability} score` };
@@ -474,7 +552,10 @@ export function readAbilityBook(sheet: object, ability: FifthEditionAbilityName)
   const score = Math.min(SCORE_MAX, before + BOOK_RAISE);
   const raised = { ...stats, [ability]: { ...stats![ability], score, modifier: abilityModifier(score) } };
   const totals = withStoredTotals(sheet, { ...sheet, stats: raised }) as Record<string, unknown>;
-  const changed = Object.fromEntries(TOTAL_FIELDS.filter((field) => totals[field] !== undefined).map((field) => [field, totals[field]]));
+  const changed = {
+    ...Object.fromEntries(TOTAL_FIELDS.filter((field) => totals[field] !== undefined).map((field) => [field, totals[field]])),
+    ...(source && { scoreParts: withScoreBonus((sheet as { scoreParts?: ScorePartsField }).scoreParts, ability, before, { kind: 'item', source, amount: score - before }) }),
+  };
   if (ability !== 'constitution' || typeof hp?.current !== 'number' || typeof hp.maximum !== 'number') return { ok: true, score, sheet: changed };
   const level = sheetTotalLevel(sheet);
   const counts = (of: object, stored: number) => abilityModifier(sheetAbilityScore(of, ability, stored));
@@ -560,26 +641,42 @@ export const OILED_EFFECT = {
   tone: 'harmful',
 } satisfies Effect;
 
+/** The injury poison a row is: the effect it has, or the SRD's its name is built in with. Null for any other item. */
+export function poisonOf(row: Pick<UseRow, 'name' | 'effects'>): Effect | null {
+  const key = isBasicPoison(row.name) ? 'item:*:basic poison' : itemMappingKey(row.name);
+  const effects = readEffects(row.effects) ?? SRD_FEATURES[key]?.effects;
+  return effects?.find((e) => !e.off && !!e.trigger?.coats) ?? null;
+}
+
+/** What a coat is called: with the pieces of ammunition left where it is on some. */
+export const coatName = (poison: string, weapon: string, pieces?: number): string => (pieces === undefined ? `${poison}: ${weapon}` : `${poison}: ${pieces} of ${weapon}`).slice(0, 200);
+
 /**
- * What basic poison puts on who coats `row` with it: a hit with that weapon, or with one that fires that ammunition, asks a
- * save or deals the poison's damage. Why not, for an item it does not go on: only a slashing or piercing weapon, or ammunition of
- * any kind. A weapon that shoots is none: its ammunition is coated, three pieces of it.
+ * What the poison of `vial` puts on who coats `row` with it: a hit with that weapon, or with one that fires that ammunition, asks a
+ * save or does what the poison does. Why not, for an item it does not go on: only a slashing or piercing weapon, or ammunition of
+ * any kind. A weapon that shoots is none: its ammunition is coated, as many pieces as a dose covers.
  */
-export function basicPoisonEffect(row: UseRow, damageType: string | undefined): UseOutcome<{ effect: Effect }> {
+export function coatEffect(vial: Pick<UseRow, 'name' | 'effects'>, row: UseRow, damageType: string | undefined): UseOutcome<{ effect: Effect }> {
+  const poison = poisonOf(vial);
+  const basic = isBasicPoison(vial.name);
+  const says = basic ? 'Basic poison' : vial.name;
+  if (!poison) return { ok: false, error: `${vial.name} is no poison for a weapon` };
   const ammo = ammoKindOf(row);
-  if (!ammo && (weaponAmmoKind(row) || usesAmmunition(row))) return { ok: false, error: `Basic poison goes on the ammunition, not on ${row.name}` };
-  if (!ammo && damageType !== 'slashing' && damageType !== 'piercing') return { ok: false, error: `Basic poison coats a slashing or piercing weapon or ammunition, not ${row.name}` };
-  const { save, damage, minutes, ammunition } = VIALS.basicPoison;
-  const pieces = Math.min(ammunition, quantityOf(row));
-  const [count, sides] = damage.dice.split('d').map(Number);
+  if (!ammo && (weaponAmmoKind(row) || usesAmmunition(row))) return { ok: false, error: `${says} goes on the ammunition, not on ${row.name}` };
+  if (!ammo && damageType !== 'slashing' && damageType !== 'piercing') return { ok: false, error: `${says} coats a slashing or piercing weapon or ammunition, not ${row.name}` };
+  const { coats, ...does } = poison.trigger!;
+  const { minutes, pieces } = coats!;
+  const covered = ammo ? Math.min(pieces, quantityOf(row)) : undefined;
+  const uses = covered ?? (minutes === undefined ? 1 : undefined);
+  const name = basic ? 'Basic Poison' : vial.name.slice(0, 150);
   return {
     ok: true,
     effect: {
-      name: (ammo ? `Basic Poison: ${pieces} of ${row.name} (end it once ${pieces === 1 ? 'it is' : 'they are'} shot)` : `Basic Poison: ${row.name}`).slice(0, 200),
-      source: { kind: 'item', name: 'Basic Poison' },
+      name: coatName(name, row.name, covered),
+      source: { kind: 'item', name },
       modifiers: [],
-      duration: { rounds: minutes * 10 },
-      trigger: { on: 'hit', weapon: row.name, save: { ability: save.ability, dc: save.dc }, action: { damage: { count, sides: sides as 4 }, type: damage.type } },
+      duration: minutes === undefined ? { until: 'manual' } : { rounds: minutes * 10 },
+      trigger: { ...does, weapon: row.name, ...(uses !== undefined && { uses }) },
       tone: 'beneficial',
     },
   };

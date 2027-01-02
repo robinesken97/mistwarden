@@ -6,7 +6,8 @@
  */
 import { optionalStorage } from '@/utils/optionalStorage';
 import { withoutPicksOf } from '@/utils/featureChoices';
-import { emptyBuilderState, type BuilderFeat, type BuilderState } from '@/utils/characterBuilder';
+import { emptyBuilderState, speciesNumbers, type BuilderFeat, type BuilderState } from '@/utils/characterBuilder';
+import { pickedRow, sameName } from '@/utils/onePerName';
 import type { ClassListRow, SubclassListRow } from '@/types/classes';
 import type { BackgroundRow, FeatRow, SpeciesRow } from '@/types/characterOptions';
 
@@ -42,8 +43,6 @@ export function keepDraft(key: string, draft: BuilderDraft): boolean {
 
 export const dropDraft = (key: string) => optionalStorage.removeItem(key);
 
-const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-
 /** A choice taken back, and by which the builder sees that it was made anew. */
 export type Gone = { what: 'species' | 'subspecies' | 'background' | 'class' | 'subclass'; name: string } | { what: 'feat'; name: string; list: 'species' | 'extra' | 'level'; at: number };
 export const stillGone = (gone: Gone[], { species, background, cls, speciesFeats, extraFeats, improvements }: BuilderState) => gone.filter((g) => {
@@ -53,56 +52,92 @@ export const stillGone = (gone: Gone[], { species, background, cls, speciesFeats
   return what === 'species' ? !species : what === 'subspecies' ? !species?.subspecies : what === 'background' ? !background : what === 'class' ? !cls : !cls?.subclass;
 });
 
+/** A choice that is another book's now: its name, and that book. */
+export interface Moved { name: string; source: string }
+/** The moved choices that still stand, one line a name and book. */
+export function stillMoved(moved: Moved[], { species, background, cls, speciesFeats, extraFeats, improvements }: BuilderState): Moved[] {
+  const held = [species?.name, background?.name, cls?.name, cls?.subclass, ...[...speciesFeats, ...extraFeats, ...Object.values(improvements).map((i) => i.feat)].map((f) => f?.name)];
+  return moved.filter((m, i) => held.includes(m.name) && moved.findIndex((o) => o.name === m.name && o.source === m.source) === i);
+}
+
 /**
  * A draft's choices on the library as it is today: a row that was written
- * anew is found by its name, and a choice the library no longer has is taken
- * back with what hangs on it (`gone` names those). The player's own entries
- * have no row and stay.
+ * anew is found by its name and book, and a choice the library no longer has is taken
+ * back with what hangs on it (`gone` names those). Where only another book
+ * still has the name, the choice is that book's now (`moved` names it) without
+ * the picks it does not offer; those of its features' choices withPicks
+ * (utils/featureChoices.ts) leaves out and names. The player's own entries have
+ * no row and stay.
  */
 export function settleDraft(
   state: BuilderState,
   library: { species: SpeciesRow[]; backgrounds: BackgroundRow[]; classes: ClassListRow[]; subclasses: SubclassListRow[]; feats: FeatRow[] },
-): { state: BuilderState; gone: Gone[] } {
+): { state: BuilderState; gone: Gone[]; moved: Moved[] } {
   const gone: Gone[] = [];
+  const moved: Moved[] = [];
   const next = { ...state };
-  const rowOf = <T extends { id: string; name: string }>(rows: T[], chosen: { id?: string; name: string }) => rows.find((r) => r.id === chosen.id) ?? rows.find((r) => same(r.name, chosen.name));
-  const find = <T extends { id: string; name: string }>(what: Exclude<Gone['what'], 'feat'>, rows: T[], chosen: { id?: string; name: string }) => {
-    const row = rowOf(rows, chosen);
+  /** Whether the draft's book is not the one its row is from; a draft from before the book was kept does not say. */
+  const moves = (row: Moved | undefined, source: string | undefined) => {
+    if (!row || !source || row.source === source) return false;
+    moved.push({ name: row.name, source: row.source });
+    return true;
+  };
+  const offered = (from: string[] | undefined) => (skill: string) => !from?.length || from.includes(skill);
+  const find = <T extends { id: string; name: string; source: string }>(what: Exclude<Gone['what'], 'feat'>, rows: T[], chosen: { id?: string; name: string; source?: string }) => {
+    const row = pickedRow(rows, chosen);
     if (!row) gone.push({ what, name: chosen.name });
     return row;
   };
   if (state.species?.id) {
     const { subspecies } = state.species;
     const row = find('species', library.species, state.species);
-    const sub = !subspecies || !!row?.data.subspecies.some((s) => s.name === subspecies);
-    if (row && !sub) gone.push({ what: 'subspecies', name: subspecies });
-    next.species = row ? { ...state.species, id: row.id, ...(sub ? {} : { subspecies: undefined }) } : null;
-    if (!row || !sub) Object.assign(next, { speciesChoices: [], speciesSkills: [], speciesFeats: [], choicePicks: withoutPicksOf(next.choicePicks, 'species') });
+    const sub = row?.data.subspecies.find((s) => sameName(s.name, subspecies));
+    if (row && subspecies && !sub) gone.push({ what: 'subspecies', name: subspecies });
+    next.species = row ? { ...state.species, id: row.id, subspecies: sub?.name } : null;
+    if (!row || (subspecies && !sub)) Object.assign(next, { speciesChoices: [], speciesSkills: [], speciesFeats: [], choicePicks: withoutPicksOf(next.choicePicks, 'species') });
+    if (row && moves(row, state.species.source)) {
+      const { skillChoices, skillsFrom } = speciesNumbers(row, sub?.name);
+      next.species = { ...next.species!, source: row.source };
+      next.speciesSkills = next.speciesSkills.filter(offered(skillsFrom)).slice(0, skillChoices ?? 0);
+    }
   }
   if (state.background?.id) {
     const row = find('background', library.backgrounds, state.background);
     next.background = row ? { ...state.background, id: row.id } : null;
     if (!row) Object.assign(next, { gold: null, backgroundSkills: [] });
+    else if (moves(row, state.background.source)) {
+      const { count = 0, from } = row.data.skillChoices ?? {};
+      next.background = { ...next.background!, source: row.source };
+      // One place per select: a pick taken back leaves its own empty.
+      next.backgroundSkills = state.backgroundSkills.slice(0, count).map((s) => (offered(from)(s) ? s : ''));
+    }
   }
   if (state.cls?.id) {
-    const { subclass } = state.cls;
+    const { subclass, subclassSource } = state.cls;
     const row = find('class', library.classes, state.cls);
     next.cls = row ? { ...state.cls, id: row.id } : null;
     if (!row) Object.assign(next, { classSkills: [], equipmentChoices: [], spells: [], choicePicks: withoutPicksOf(next.choicePicks, 'class', 'subclass') });
-    else if (subclass && !library.subclasses.some((s) => same(s.className, row.name) && s.name === subclass)) {
-      gone.push({ what: 'subclass', name: subclass });
-      next.cls = { ...next.cls!, subclass: undefined };
-      next.choicePicks = withoutPicksOf(next.choicePicks, 'subclass');
+    else if (moves(row, state.cls.source)) {
+      const { hitDie, skillChoices } = row.progression;
+      next.cls = { ...next.cls!, source: row.source, hitDie };
+      // The equipment's options are counted in the old book's lines.
+      Object.assign(next, { classSkills: state.classSkills.filter(offered(skillChoices?.from)).slice(0, skillChoices?.count ?? 0), equipmentChoices: [], wealth: undefined });
+    }
+    if (row && subclass) {
+      const held = find('subclass', library.subclasses.filter((s) => sameName(s.className, row.name)), { name: subclass, source: subclassSource });
+      next.cls = { ...next.cls!, subclass: held?.name, ...(held && moves(held, subclassSource) && { subclassSource: held.source }) };
+      if (!held) next.choicePicks = withoutPicksOf(next.choicePicks, 'subclass');
     }
   }
   const feat = (f: BuilderFeat | null, list: 'species' | 'extra' | 'level', at: number): BuilderFeat | null => {
     if (!f?.id) return f;
-    const row = rowOf(library.feats, f);
-    if (!row) gone.push({ what: 'feat', name: f.name, list, at });
-    return row ? { ...f, id: row.id } : null;
+    const row = pickedRow(library.feats, f);
+    if (!row) { gone.push({ what: 'feat', name: f.name, list, at }); return null; }
+    const { ability } = f;
+    return { ...f, id: row.id, ...(moves(row, f.source) && { source: row.source, ability: ability && row.data.abilityBonus?.from.includes(ability) ? ability : undefined }) };
   };
   next.speciesFeats = next.speciesFeats.map((f, i) => feat(f, 'species', i));
   next.extraFeats = next.extraFeats.map((f, i) => feat(f, 'extra', i));
   next.improvements = Object.fromEntries(Object.entries(next.improvements).map(([level, x]) => [level, { ...x, feat: feat(x.feat, 'level', Number(level)) }]));
-  return { state: next, gone };
+  return { state: next, gone, moved };
 }

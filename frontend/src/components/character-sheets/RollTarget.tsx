@@ -159,7 +159,7 @@ export function RollTargetBlock({ options, targetId, onTarget, read, notes = [] 
         <>
           {/* pb-0.5: the 14 px symbols reach 2 px under the words, 12 px of ink to the note. */}
           <div aria-label="Read from the token" className="pb-0.5">
-            <PartsLine spoken center parts={[
+            <PartsLine spoken plain center parts={[
               ...(read.disposition ? [<span key="side" className={DISPOSITION[read.disposition].tone}><TargetSymbol token={chosen.token} size={14} className={SYMBOL} />{DISPOSITION[read.disposition].word}</span>] : []),
               <span key="far"><Ruler aria-hidden="true" strokeWidth={1.6} className={cn('size-3.5', SYMBOL)} />{`${read.distanceFt} ft`}</span>,
               ...read.conditions.map((c) => <span key={c}>{c in STATE_ICON_GLYPHS && <StateIcon name={c as StateIconName} size={14} className={SYMBOL} />}{capital(c)}</span>),
@@ -188,7 +188,7 @@ export function RollAppliesBlock({ features }: { features: readonly FeatureOnTar
     <Block>
       <BlockHeader tone="sub" as="div">Applies</BlockHeader>
       {applying.map((f) => (
-        <PartsLine key={f.feature} spoken center className="pb-0.5" parts={[
+        <PartsLine key={f.feature} spoken plain center className="pb-0.5" parts={[
           <span key="feature"><GlyphIcon glyph={FEATURE_GLYPH[f.feature]} size={14} className={SYMBOL} />{f.feature}</span>,
           <span key="why">{nameSymbol(f.reason) && <span className={cn('[&>*]:size-3.5', SYMBOL)}>{nameSymbol(f.reason)}</span>}{f.reason}</span>,
         ]} />

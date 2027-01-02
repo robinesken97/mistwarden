@@ -45,7 +45,7 @@ const refused = (message: string): ImportOutcome => ({ status: 400, body: { erro
 export async function importItemMarkdown(input: unknown): Promise<ImportOutcome> {
   const parsed = ImportItemMarkdownSchema.safeParse(input);
   if (!parsed.success) return refused(issueMessages(parsed.error));
-  const { markdown, sourceTag, edition, name, stopAtHeadings, dryRun = false, replaceExisting = false } = parsed.data;
+  const { markdown, sourceTag, edition, name, dmOnly, stopAtHeadings, dryRun = false, replaceExisting = false } = parsed.data;
   const read = readItemMarkdown(markdown, { stopAtHeadings });
   const source = importSource(sourceTag);
 
@@ -74,7 +74,7 @@ export async function importItemMarkdown(input: unknown): Promise<ImportOutcome>
     : await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${ITEM_IMPORT_LOCK_KEY})`;
       const rows = await run(tx);
-      if (rows.some(storedUnder)) await recordLibrarySource(tx, source, edition, { name });
+      if (rows.some(storedUnder)) await recordLibrarySource(tx, source, edition, { name, dmOnly });
       return rows;
     }, { timeout: IMPORT_WRITE_TIMEOUT_MS, maxWait: IMPORT_WRITE_TIMEOUT_MS });
 

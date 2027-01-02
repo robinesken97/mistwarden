@@ -31,11 +31,131 @@
       "modifier": 4
     }
   },
+  "scoreParts": {
+    "strength": {
+      "base": 7,
+      "bonuses": [
+        {
+          "kind": "race",
+          "source": "source 9000",
+          "what": "what 9010",
+          "amount": 1,
+          "level": 1,
+          "standard": 2
+        },
+        {
+          "kind": "own",
+          "source": "source 9020",
+          "amount": 3,
+          "removed": true
+        }
+      ]
+    },
+    "dexterity": {
+      "base": 8,
+      "bonuses": [
+        {
+          "kind": "improvement",
+          "source": "source 9001",
+          "what": "what 9011",
+          "amount": 2,
+          "level": 2,
+          "standard": 3
+        },
+        {
+          "kind": "own",
+          "source": "source 9021",
+          "amount": 3,
+          "removed": true
+        }
+      ]
+    },
+    "constitution": {
+      "base": 9,
+      "bonuses": [
+        {
+          "kind": "feat",
+          "source": "source 9002",
+          "what": "what 9012",
+          "amount": 3,
+          "level": 3,
+          "standard": 4
+        },
+        {
+          "kind": "own",
+          "source": "source 9022",
+          "amount": 3,
+          "removed": true
+        }
+      ]
+    },
+    "intelligence": {
+      "base": 10,
+      "bonuses": [
+        {
+          "kind": "feature",
+          "source": "source 9003",
+          "what": "what 9013",
+          "amount": 4,
+          "level": 4,
+          "standard": 5
+        },
+        {
+          "kind": "own",
+          "source": "source 9023",
+          "amount": 3,
+          "removed": true
+        }
+      ]
+    },
+    "wisdom": {
+      "base": 11,
+      "bonuses": [
+        {
+          "kind": "item",
+          "source": "source 9004",
+          "what": "what 9014",
+          "amount": 5,
+          "level": 5,
+          "standard": 6
+        },
+        {
+          "kind": "own",
+          "source": "source 9024",
+          "amount": 3,
+          "removed": true
+        }
+      ]
+    },
+    "charisma": {
+      "base": 12,
+      "bonuses": [
+        {
+          "kind": "own",
+          "source": "source 9005",
+          "what": "what 9015",
+          "amount": 6,
+          "level": 6,
+          "standard": 7
+        },
+        {
+          "kind": "own",
+          "source": "source 9025",
+          "amount": 3,
+          "removed": true
+        }
+      ]
+    }
+  },
   "playerName": "playerName 3019",
   "background": "background 3020",
   "alignment": "alignment 3021",
   "experiencePoints": 19,
   "inspiration": true,
+  "fortuneDice": {
+    "level": 5,
+    "left": 4
+  },
   "savingThrows": {
     "strength": {
       "proficient": false,
@@ -270,6 +390,11 @@
     }
   ],
   "songOfRestHeard": true,
+  "hitDiceTreated": true,
+  "hitDiceAction": {
+    "dice": 2,
+    "turn": "the turn it was spent"
+  },
   "overchannelUsed": 1,
   "zeroHpSaves": {
     "Relentless Rage": 1
@@ -321,6 +446,7 @@
   "inventory": [
     {
       "name": "name 3107",
+      "containedIn": "containedIn 3108b",
       "quantity": 105,
       "weight": 106,
       "notes": "notes 3110",
@@ -340,6 +466,8 @@
         "max": 7,
         "used": 2,
         "recharge": "dawn",
+        "refill": "empty",
+        "restsLeft": 1,
         "rechargeRoll": "1d6+1"
       },
       "useRoll": "2d4+2",
@@ -381,6 +509,7 @@
       "hands": 2,
       "hand": "off",
       "ammoSpent": 4,
+      "shotsFired": 3,
       "pactWeapon": true,
       "imbued": {
         "feature": "imbued feature",
@@ -425,7 +554,10 @@
       "scroll": {
         "spell": "spell 3921",
         "level": 2
-      }
+      },
+      "itemSpellIds": [
+        "item spell id 9001"
+      ]
     }
   ],
   "proficiencies": {
@@ -451,7 +583,9 @@
       "uses": {
         "max": 3,
         "used": 1,
-        "recharge": "long"
+        "recharge": "long",
+        "refill": "afterRests",
+        "restsLeft": 2
       },
       "foretold": {
         "count": 2
@@ -646,6 +780,9 @@
           "spells": [
             "listSpells group"
           ]
+        },
+        {
+          "list": "listSpells list"
         }
       ],
       "note": {
@@ -655,7 +792,8 @@
       "origin": {
         "kind": "class",
         "owner": "owner 3307",
-        "level": 3
+        "level": 3,
+        "source": "source 3308a"
       },
       "blocksMode": {
         "rider": "manual",

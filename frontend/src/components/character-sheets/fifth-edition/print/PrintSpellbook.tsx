@@ -26,23 +26,23 @@ import { PrintCard } from './PrintCard';
 import { PrintPages, type PrintBlock, type Section } from './PrintPages';
 import { FeatureSymbol } from './PrintFeatures';
 import { Flow } from './PrintFlow';
-import { Ability, Circles, Ico, Parts, PrintPicture } from './PrintSymbol';
+import { Ability, Circles, Ico, Parts, PrintPicture, SpellPicture, paperModifier } from './PrintSymbol';
 import Markdown from '@/components/common/Markdown';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import StateIcon from '@/components/ui/StateIcon';
 import { ORDINAL } from '@/utils/featureUses';
 import {
-  classPreparedMax, fifthEditionPreparedMax, fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, formatModifier,
+  classPreparedMax, fifthEditionPreparedMax, fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC,
   hasSpellcasting, sheetAbilityModifier, slotChips, spellcastingAbilityKey, spellcastingAbilityModifier, spellIsToPrepare,
 } from '@/utils/rules/fifthEdition';
-import { classPicture, spellSymbol } from '@/utils/libraryRowContent';
+import { classPicture } from '@/utils/libraryRowContent';
 import { collectSheetFeatures } from '@/utils/featureEntries';
 import { groupFeatures } from '@/utils/featureGroups';
 import { originSymbol } from '@/utils/optionIcons';
 import { mappingKeyParts } from '@/utils/rules/effects/srdFeatures';
 import { castingClasses, spellClass, withSpellAbility } from '@/utils/rules/spellAbility';
 import { collectPrintSpells, otherCastingSheets, type CardWidth, type PaperSize, type PrintSpellRow } from '@/utils/printSpells';
-import { sheetModifiers } from '@/utils/rules/effects';
+import { sheetModifiers, spellRangeOf } from '@/utils/rules/effects';
 import { spellDamage } from '@/utils/spellDice';
 import { spellFigures } from '@/utils/spellFigures';
 import { spellHeal } from '@/utils/spellHeal';
@@ -61,6 +61,8 @@ export interface PrintSpell {
   figures: RuleFigures;
   /** The server keeps this spell's text from this reader. */
   withheld: boolean;
+  /** The spell's range where the sheet's features change it (rules/effects/spellMods.ts spellRangeOf). */
+  range?: string | null;
   /** What stands at the card's corner: a circle to tick where the class prepares its spells, "Always" for one always prepared. */
   tick?: 'circle' | 'always';
   /** What it is cast with; set on every spell of a sheet with more than one source of spells. */
@@ -152,6 +154,7 @@ export function usePrintSpells(character: Character): { spells: PrintSpell[]; re
       text: full?.description ?? row.description ?? null,
       figures: figuresOf(row, library ?? undefined, sheet),
       withheld: !!full && full.description === null,
+      ...(library && spellRangeOf(library, mods) !== library.range && { range: spellRangeOf(library, mods) }),
       tick: row.level === 0 || row.from ? undefined : row.alwaysPrepared ? 'always' : toPrepare ? 'circle' : undefined,
       cast: several ? {
         name: sources[i],
@@ -174,7 +177,7 @@ function stats(spell: PrintSpell): Array<[string, string]> {
   const { library: lib, row } = spell;
   const all: Array<[string, string | null | undefined]> = [
     ['Casting time', lib?.castingTime ?? row.castingTime],
-    ['Range', lib?.range ?? row.range],
+    ['Range', spell.range ?? lib?.range ?? row.range],
     ['Components', lib?.components ?? row.components],
     ['Duration', lib?.duration ?? row.duration],
   ];
@@ -189,11 +192,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   return <><Glyph aria-hidden="true" className="pp-stat" />{label}</>;
 }
 
-/** The spell's own symbol, as its row in the Spells tab shows it. */
-function SpellMark({ spell }: { spell: PrintSpell }) {
-  const { icon: Icon, src } = spellSymbol(spell.library ?? { name: spell.row.name });
-  return Icon ? <Ico><Icon className="size-full" /></Ico> : <PrintPicture src={src} />;
-}
+const SpellMark = ({ spell }: { spell: PrintSpell }) => <SpellPicture spell={spell.library ?? { name: spell.row.name }} />;
 
 const concentrates = (spell: PrintSpell) => spell.library?.concentration ?? spell.row.concentration;
 const isRitual = (spell: PrintSpell) => spell.library?.ritual ?? spell.row.ritual;
@@ -222,7 +221,7 @@ function CastLine({ cast }: { cast: NonNullable<PrintSpell['cast']> }) {
         cast.name && <strong>{mark}{cast.name}</strong>,
         cast.ability && <Ability name={cast.ability} />,
         cast.dc !== undefined && <><Ico><ShieldCheck /></Ico>DC {cast.dc}</>,
-        cast.attack !== undefined && <><Ico><Crosshair /></Ico>{formatModifier(cast.attack)}</>,
+        cast.attack !== undefined && <><Ico><Crosshair /></Ico>{paperModifier(cast.attack)}</>,
         cast.uses !== undefined && <Circles count={Math.min(cast.uses, 9)} label="uses" />,
         cast.uses !== undefined && cast.per,
       ]} />
@@ -305,7 +304,7 @@ function Casting({ data, spells }: { data: FifthEditionCharacterData; spells: Pr
 /** The casting ability with its modifier ("CHA +4"), as the Spells tab says it. */
 function CastAbility({ sheet, ability }: { sheet: FifthEditionCharacterData; ability: string }) {
   const key = spellcastingAbilityKey(ability);
-  return <><Ability name={ability} />{key && ` ${formatModifier(sheetAbilityModifier(sheet, key))}`}</>;
+  return <><Ability name={ability} />{key && ` ${paperModifier(sheetAbilityModifier(sheet, key))}`}</>;
 }
 
 /** A casting class in tiles, built as the abilities' are: symbol and label, the figure under it. */
@@ -318,10 +317,10 @@ function CastingTiles({ name, ability, sheet, prepared }: { name?: string; abili
     <div className="pp-abilities pp-cast-tiles">
       {name && tile(<PrintPicture src={classPicture({ name })} />, 'Class', <span className="pp-cast-name">{name}</span>)}
       {key
-        ? tile(<AbilityIcon ability={key as ComponentProps<typeof AbilityIcon>['ability']} />, ability.slice(0, 3).toUpperCase(), formatModifier(sheetAbilityModifier(sheet, key)))
+        ? tile(<AbilityIcon ability={key as ComponentProps<typeof AbilityIcon>['ability']} />, ability.slice(0, 3).toUpperCase(), paperModifier(sheetAbilityModifier(sheet, key)))
         : ability.trim() && tile(null, 'Ability', <span className="pp-cast-name">{ability}</span>)}
       {tile(<ShieldCheck />, 'Spell Save DC', fifthEditionSpellSaveDC(sheet))}
-      {tile(<WandSparkles />, 'Spell Attack', formatModifier(fifthEditionSpellAttackBonus(sheet)))}
+      {tile(<WandSparkles />, 'Spell Attack', paperModifier(fifthEditionSpellAttackBonus(sheet)))}
       {prepared !== undefined && tile(<BookOpenCheck />, 'Prepare', prepared)}
     </div>
   );
@@ -341,7 +340,7 @@ function CastingTable({ classes, prepare }: { classes: ReadonlyArray<{ name?: st
             {named && <td className="pp-weapon">{name && <PrintPicture src={classPicture({ name })} />}<strong>{name}</strong></td>}
             <td><CastAbility sheet={sheet} ability={ability} /></td>
             <td>{fifthEditionSpellSaveDC(sheet)}</td>
-            <td>{formatModifier(fifthEditionSpellAttackBonus(sheet))}</td>
+            <td>{paperModifier(fifthEditionSpellAttackBonus(sheet))}</td>
             {some && <td>{prepared[at]}</td>}
           </tr>
         ))}

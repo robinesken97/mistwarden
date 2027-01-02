@@ -10,6 +10,8 @@ import { CampaignRole, CampaignStatus, type Campaign } from '@/types';
 const api = vi.hoisted(() => ({ openPracticeCampaign: vi.fn(), listOwnPlaylists: vi.fn(async () => ({ playlists: [] })), deleteCampaign: vi.fn(async () => undefined) }));
 const state = vi.hoisted(() => ({
   platformRole: 'USER',
+  mayCreate: undefined as boolean | undefined,
+  waiting: 0,
   campaigns: [] as unknown[],
   characters: [] as unknown[],
   failing: null as null | 'campaigns' | 'characters' | 'invitations',
@@ -30,11 +32,12 @@ vi.mock('@/hooks/queries', () => ({
   useCampaignsQuery: () => query('campaigns', state.campaigns),
   useCharactersQuery: () => query('characters', state.characters),
   usePendingInvitationsQuery: () => query('invitations', []),
+  usePendingApprovalsQuery: () => ({ data: state.waiting }),
   queryKeys: { campaigns: ['campaigns'], characters: ['characters'], pendingInvitations: ['invitations'] },
 }));
 vi.mock('@tanstack/react-query', async (original) => ({ ...(await original<object>()), useQueryClient: () => ({ invalidateQueries: vi.fn(), setQueryData: state.setQueryData }) }));
 vi.mock('react-router', () => ({ useNavigate: () => state.navigate }));
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me', displayName: 'Me', platformRole: state.platformRole }, logout: state.logout }) }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me', displayName: 'Me', platformRole: state.platformRole, mayCreateCampaigns: state.mayCreate }, logout: state.logout }) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 vi.mock('@/contexts/ThemeContext', () => ({ useTheme: () => ({ mascotUrl: '' }) }));
 vi.mock('@/services/api', () => ({ default: api, api }));
@@ -56,10 +59,36 @@ const choose = (name: string) => fireEvent.click(screen.getByRole('menuitem', { 
 beforeEach(() => {
   vi.clearAllMocks();
   state.platformRole = 'USER';
+  state.waiting = 0;
+  state.mayCreate = undefined;
   state.failing = null;
   state.pending = null;
   state.characters = [];
   state.campaigns = [campaign('mine', 'My Harbour', 'me', CampaignRole.GM), campaign('theirs', 'Their Winter', 'them', CampaignRole.PLAYER)];
+});
+
+describe('where only administrators create campaigns', () => {
+  const ASK = 'Ask your DM for an invitation.';
+  const offered = () => ['Create campaign', 'Import campaign', 'Practice campaign'].filter((name) => screen.queryAllByRole('button', { name }).length > 0);
+
+  it('says whom to ask in place of the button, and keeps the practice campaign', () => {
+    state.mayCreate = false;
+    const { unmount } = render(<DashboardPage />);
+    expect([screen.queryAllByText(ASK).length, offered()]).toEqual([1, ['Practice campaign']]);
+    expect(screen.queryByRole('button', { name: 'More for Create campaign' })).toBeNull();
+    unmount();
+    state.campaigns = [];
+    render(<DashboardPage />);
+    expect([screen.queryAllByText(ASK).length, offered()]).toEqual([1, ['Practice campaign']]);
+    expect(screen.queryByText(/its Dungeon Master/)).toBeNull();
+  });
+
+  it('changes nothing where creating is allowed', () => {
+    state.mayCreate = true;
+    state.campaigns = [];
+    render(<DashboardPage />);
+    expect([screen.queryByText(ASK), offered()]).toEqual([null, ['Create campaign', 'Import campaign', 'Practice campaign']]);
+  });
 });
 
 describe('a campaign row', () => {
@@ -85,6 +114,7 @@ describe('a campaign row', () => {
     press('More for My Harbour');
     choose('Delete campaign');
     expect(api.deleteCampaign).not.toHaveBeenCalled();
+    expect(screen.getByText(/with everyone’s notes and handouts/)).toBeTruthy();
     press('Delete forever');
     await waitFor(() => expect(state.setQueryData).toHaveBeenCalled());
     expect(api.deleteCampaign).toHaveBeenCalledWith('mine');
@@ -111,9 +141,11 @@ describe('a character row', () => {
 });
 
 describe('the other menus', () => {
-  it('holds import and practice beside "Create campaign"', () => {
+  it('holds import, and practice once it has been opened, beside "Create campaign"', () => {
     api.openPracticeCampaign.mockReturnValue(new Promise(() => {}));
+    state.campaigns = [...state.campaigns, { ...campaign('practice', 'Practice', 'me', CampaignRole.GM), isPractice: true }];
     render(<DashboardPage />);
+    expect(screen.queryByRole('button', { name: 'Practice campaign' })).toBeNull();
     press('More for Create campaign');
     choose('Import campaign');
     expect(screen.getByText('Import window')).toBeTruthy();
@@ -122,18 +154,58 @@ describe('the other menus', () => {
     expect(api.openPracticeCampaign).toHaveBeenCalled();
   });
 
-  it('holds refresh and log out at the top', () => {
+  it('holds refresh and sign out at the top', () => {
     render(<DashboardPage />);
     press('More');
     choose('Refresh');
     expect(state.refetch).toHaveBeenCalledTimes(3);
     press('More');
-    choose('Log out');
+    choose('Sign out');
     expect(state.logout).toHaveBeenCalled();
   });
 });
 
+describe('the practice campaign', () => {
+  it('keeps a row of its own beside other campaigns until it has been opened once', () => {
+    api.openPracticeCampaign.mockReturnValue(new Promise(() => {}));
+    render(<DashboardPage />);
+    press('More for Create campaign');
+    expect(screen.queryByRole('menuitem', { name: 'Practice campaign' })).toBeNull();
+    press('Practice campaign');
+    expect(api.openPracticeCampaign).toHaveBeenCalled();
+  });
+});
+
+describe('the way to the admin area', () => {
+  it('says how many accounts wait for approval', () => {
+    state.platformRole = 'ADMIN';
+    state.waiting = 2;
+    render(<DashboardPage />);
+    expect(screen.getByRole('button', { name: 'Go to Admin Panel. 2 accounts wait for approval.' }).textContent).toBe('2');
+  });
+
+  it('shows no number while none waits', () => {
+    state.platformRole = 'ADMIN';
+    render(<DashboardPage />);
+    expect(screen.getByRole('button', { name: 'Go to Admin Panel' }).textContent).toBe('');
+  });
+});
+
+describe('the foot', () => {
+  it('links both guides', () => {
+    render(<DashboardPage />);
+    expect(screen.getByRole('link', { name: 'Player guide' }).getAttribute('href')).toMatch(/\/docs\/PLAYER_GUIDE\.md$/);
+    expect(screen.getByRole('link', { name: 'DM guide' }).getAttribute('href')).toMatch(/\/docs\/GM_GUIDE\.md$/);
+  });
+});
+
 describe('a new account', () => {
+  it('reads which name to give the DM', () => {
+    state.campaigns = [];
+    render(<DashboardPage />);
+    expect(screen.getByText(/^Playing\?/).textContent).toBe('Playing? Tell your DM your name here: Me. The invitation appears on this page.');
+  });
+
   it('sees all three ways to a campaign as rows', () => {
     state.campaigns = [];
     render(<DashboardPage />);

@@ -92,6 +92,8 @@ export interface MapArea {
   disabled?: boolean;
   /** What a trap does as it goes off, to the DM alone and on a trigger alone: its attack rolls, a second kind of damage, what a passed save leaves of each. */
   attack?: TrapAttack | null;
+  /** Its place in the initiative order and its actions there, the DM's alone: it then stays on the scene. Null: it acts only when it is set off. */
+  turnOrder?: { initiative: number; actions: number } | null;
   extraDamage?: string | null;
   extraDamageType?: string | null;
   damageOnSave?: string | null;
@@ -174,6 +176,8 @@ export interface NewArea {
   disabled?: boolean;
   /** What a trap does as it goes off, from the DM alone and on a trigger alone: its attack rolls, a second kind of damage (dice, or a whole number as `damage` may be on a trigger), what a passed save leaves of each. */
   attack?: TrapAttack | null;
+  /** Its place in the initiative order and its actions there, the DM's alone: it then stays on the scene. Null: it acts only when it is set off. */
+  turnOrder?: { initiative: number; actions: number } | null;
   extraDamage?: string | null;
   extraDamageType?: DamageType | null;
   damageOnSave?: DamageOnSave | null;
@@ -285,6 +289,8 @@ export interface TriggerFiredEvent {
   triggerOn: TriggerOn;
   /** Its burst: this creature was caught in it, whoever set it off. */
   burstFt?: number;
+  /** It acted on its own place in the initiative order: which of its actions this is. */
+  acts?: { action: number; of: number };
   /** The spell it holds (Glyph of Warding's spell glyph): Resolve deals nothing, the DM casts it at this creature. */
   storedSpell?: { id: string | null; name: string; level: number | null };
   /** What else a trap does (services/trapAttacks.ts): its attack rolls, made as it is resolved, its second kind of damage, what a passed save leaves of each. */
@@ -328,7 +334,7 @@ export interface TrapStateEvent { areaId: string; hidden?: boolean; disabled?: b
 export type TrapStateAck = { ok: true; areaId: string; hidden: boolean; disabled: boolean } | { ok: false; error: string };
 
 /** `trap.disarm`: the total of a check against a trap; with `setsOff` a failure sets it off at the creature. */
-export interface TrapDisarmEvent { areaId: string; tokenId: string; total: number; how: 'tools' | 'arcana' | 'dispel'; setsOff?: boolean }
+export interface TrapDisarmEvent { areaId: string; tokenId: string; total: number; how: 'tools' | 'arcana' | 'dispel'; setsOff?: boolean; /** Sent twice with one id it is done once: an asked check's (CheckOutcome). */ requestId?: string }
 export type TrapDisarmAck = { ok: true; areaId: string; disabled: boolean; setOff: boolean; checks: string[] } | { ok: false; error: string };
 
 /** `trap.sense`: Find Traps cast by a creature; `line` is to read out, `traps` for the DM's own view. */

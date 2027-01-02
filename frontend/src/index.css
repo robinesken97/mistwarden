@@ -896,6 +896,44 @@ select:not([multiple], [size]) {
   }
 }
 
+/* A token's picture in the head of its card (campaign/TokenPortrait.tsx). The banner's foot fades into the card, whatever its theme: the
+   mask lets the surface through, so that the name keeps 4.5:1 over white art and black. */
+.portrait-banner {
+  mask-image: linear-gradient(to top, transparent, rgb(0 0 0 / 0.08) 1.75rem, rgb(0 0 0 / 0.26) 3.3rem, rgb(0 0 0 / 0.74) 4.625rem, #000 5.9375rem);
+}
+/* On a light card a dark picture's last trace is a grey band: there it goes out higher and over a longer way. */
+:root[data-scheme='light'] .portrait-banner {
+  mask-image: linear-gradient(to top, transparent 0.75rem, rgb(0 0 0 / 0.03) 1.75rem, rgb(0 0 0 / 0.09) 2.75rem, rgb(0 0 0 / 0.2) 3.75rem, rgb(0 0 0 / 0.37) 4.75rem, rgb(0 0 0 / 0.57) 5.75rem, rgb(0 0 0 / 0.76) 6.75rem, rgb(0 0 0 / 0.9) 7.75rem, #000 9rem);
+}
+/* A figure on nothing stands on the card's own fill, with a breath of its colours. */
+.portrait-ground { container-type: size; background: var(--color-fill); }
+.portrait-ground[data-tone='dark'] { background: color-mix(in srgb, white 58%, var(--color-fill)); }
+.portrait-ground[data-tone='light'] { background: color-mix(in srgb, black 24%, var(--color-fill)); }
+/* Stretched over the width, so each side goes on in the colours of its own edge. */
+.portrait-blur { position: absolute; inset: 0; overflow: hidden; scale: 1.25; filter: blur(1.75rem); }
+.portrait-blur > img { position: absolute; max-width: none; object-fit: fill; }
+[data-cut='clear'] > .portrait-blur { opacity: 0.3; }
+/* The picture's edges that lie inside the banner run out into the ground: its sides (--side), its foot and its head. --l --r --t --b: what is not drawn at each
+   side, a painted frame or all outside the part the DM framed. --disc: a round token's own edge. */
+.portrait-picture {
+  position: absolute; width: auto; max-width: none;
+  mask-image: var(--disc, linear-gradient(#000, #000)),
+    linear-gradient(to right, transparent var(--l), #000 calc(var(--l) + var(--side)), #000 calc(100% - var(--r) - var(--side)), transparent calc(100% - var(--r))),
+    linear-gradient(to top, transparent var(--b), #000 calc(var(--b) + var(--foot))), linear-gradient(to bottom, transparent var(--t), #000 calc(var(--t) + var(--head)));
+  mask-composite: intersect;
+  /* Where an edge falls between two pixels the mask leaves a hair of it. */
+  clip-path: inset(var(--t) max(1px, var(--r)) var(--b) max(1px, var(--l)));
+}
+/* Pin and Close over a picture stand on the card's own ground, so they read on a light one and a dark one. */
+.portrait-buttons > button {
+  /* 32 px wide like any head button's fill, whatever the hit area around it. */
+  background: radial-gradient(circle, rgb(var(--rgb-bg-surface) / 0.78) 0.96875rem, transparent 1rem);
+  color: rgb(var(--rgb-ink));
+}
+.portrait-buttons > button:hover {
+  background: radial-gradient(circle, var(--color-fill) 0.96875rem, transparent 1rem);
+}
+
 /* The rail cards' slider (map/cardParts.tsx): a 4 px track filled in the
    brand colour up to the thumb (--fill), a 20 px thumb, the whole 40 or 44 px
    row its hit area. Drawn by us, as Safari 17 draws no filled part itself. */
@@ -1047,6 +1085,8 @@ select:not([multiple], [size]) {
 @media not all and (min-width: 48rem) {
   .row.row-stack-phone { grid-template-columns: minmax(0, 1fr); row-gap: var(--row-in); }
   .row.row-stack-phone > .row-trail { justify-content: flex-start; }
+  .row.row-lead.row-stack-phone { grid-template-columns: var(--row-ring) minmax(0, 1fr); }
+  .row.row-lead.row-stack-phone > .row-trail { grid-column: 2; }
   .row.row-stack-phone > .row-text:not(:has(> .row-line)) { min-height: 0; }
 }
 /* Stacked, a one-line text block has nothing beside it to line up with: its ink, so the row's 12 px of air hold (Inspiration effect). */
@@ -1076,6 +1116,24 @@ select:not([multiple], [size]) {
    row, data-row-item) draws it over its row. */
 :is(.row, [data-row]):not(.row-flush) + :is(.row, [data-row]):not(.row-flush),
 [data-row-item] + [data-row-item] > :first-child { border-top: 1px solid var(--row-rule); }
+/* The atmosphere card lies over the side panel; what would show under its foot is hidden while it is open. */
+body:has([data-hides-panel]) #wide-panel { visibility: hidden; }
+
+/* Two rows beside each other (the top bar's card; data-row on the pair, which a hairline parts from the rows round it): equal halves
+   in every pair, whatever stands in them, 12 px to each side of the hairline between them, which runs 12 px clear of the lines above
+   and below. In a container under 26rem they stand under each other. */
+.row-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1.5rem; }
+.row-pair > .row:not(.row-flush) + .row:not(.row-flush) { position: relative; border-top: 0; }
+.row-pair > .row + .row::after { content: ''; position: absolute; left: -.75rem; inset-block: var(--row-air); border-left: 1px solid var(--row-rule); translate: -50%; }
+/* A pair's segments: under the word where the pair is side by side, beside it, one width for both, where it is not. */
+.row-pair-segments > .row { grid-template-columns: minmax(0, 1fr); row-gap: var(--row-in); }
+.row-pair-segments > .row > .row-trail > * { flex: 1; }
+@container (width < 26rem) {
+  .row-pair { display: block; }
+  .row-pair > .row:not(.row-flush) + .row:not(.row-flush) { border-top: 1px solid var(--row-rule); }
+  .row-pair > .row + .row::after { content: none; }
+  .row-pair-segments > .row { grid-template-columns: minmax(0, 1fr) 15rem; }
+}
 /* A list whose rows are each one select (ui/Select row, the sheet's equipment places). Symbol, text and chevron ink stand on the
    list's lines; the rounded highlight reaches 12 px past them, and the menu is as wide as it. The highlight stands in for the
    hairlines beside it, unless the row holds a question under its select (.select-ask). */
@@ -1121,7 +1179,7 @@ select:not([multiple], [size]) {
 .row-sub.group-head { --row-sub: 1cap; display: flex; align-items: center; gap: .75rem; height: auto; min-height: var(--row-sub); margin-top: calc(var(--grp-head) - var(--sub-above, 0rem) - var(--sub-air, 0rem)); margin-bottom: calc(var(--sub-gap) - var(--sub-has, 0rem)); }
 .group-line { flex: 1 1 0; min-width: 1.5rem; height: 1px; background: var(--row-rule); }
 /* Beside an opened row, which stands 8 px past the text lines on each side, the head runs as wide (§1: stacked boxes share their edges). */
-.group-head:has(+ [data-open], + * > [data-open]:first-child), [data-open] + .group-head, .row-group:has(> [data-open]:last-child) + .row-group > .group-head:first-child { margin-inline: -.5rem; }
+.group-head:has(+ [data-open], + * > [data-open]:first-child), [data-open] + .group-head, .row-group:has(> [data-open]:last-child, > :last-child > [data-open]:last-child) + .row-group > .group-head:first-child { margin-inline: -.5rem; }
 /* A group head with buttons beside it, or one that is pressed: the row takes the head's air. */
 .group-head-row { display: flex; align-items: center; gap: .75rem; margin-top: calc(var(--grp-head) - var(--sub-above, 0rem)); margin-bottom: var(--sub-gap); }
 .group-head-row > .row-sub.group-head { flex: 1; margin: 0; }
@@ -1170,14 +1228,10 @@ select:not([multiple], [size]) {
 [data-sheet-block] + [data-sheet-block] > [data-inventory-tab] > p:first-child:empty + .row-group > .group-head:first-child { --sub-air: var(--row-air); }
 /* The figures' line box starts above their ink. */
 [data-sheet-block='spells'] [data-spells-tab] > .grid:first-child { margin-top: -.125rem; }
-/* The sheet's columns are no boxes in the panel: what a head keeps from the row above crosses them as it would without. */
-[data-sheet-col='flat']:has(> .row-group:last-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):last-child, > .row-group:last-child > :not(.row-list):last-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):last-child) + [data-sheet-col] > .row-group:first-child > .group-head:first-child { --sub-air: var(--row-air); }
-[data-sheet-col='flat']:has(> .row-group:last-child > [data-open]:last-child) + [data-sheet-col] > .row-group:first-child > .group-head:first-child { margin-inline: -.5rem; }
 /* The sheet's own page on a wide screen (brief 56): each tab's groups side by side, each in a cell of its own, so that an
    opened row pushes down and its neighbours stay. Spells and the carried things run across in columns under one head. */
-/* A column's group head keeps one line: its rules shrink first, then the chip's kind word goes (Features.tsx useOneLineHead). */
+/* A column's group head keeps one line: its rules shrink first. */
 [data-sheet-wide] .group-line { min-width: .5rem; }
-[data-sheet-wide] .group-head[data-short] .group-word > :last-child button > span { display: none; }
 [data-sheet-wide] :is([data-spells-tab] > .row-group, [data-inventory-group='carried']) { display: grid; grid-template-columns: repeat(var(--sheet-cols, 3), minmax(0, 1fr)); align-items: start; column-gap: 1.5rem; }
 [data-sheet-wide] :is([data-spells-tab] > .row-group, [data-inventory-group='carried']) > :not([data-row-item], .row) { grid-column: 1 / -1; }
 /* The first line of rows has no hairline over it: the head's own line is there. */
@@ -1191,6 +1245,32 @@ select:not([multiple], [size]) {
 @media (min-width: 1700px) {
   [data-sheet-wide] [data-spells-tab] > .row-group { --sheet-cols: 4; }
   [data-sheet-wide] [data-spells-tab] > .row-group > .group-head + [data-row-item] + [data-row-item] + [data-row-item] + [data-row-item] > :first-child { border-top: 0; }
+}
+/* The row under an opened one is a whole line further on here, and has no hairline either. The one beside it keeps its own, which
+   SheetRow.tsx takes from whatever follows an opened row: in `base`, since only an earlier layer's !important wins over a utility's. */
+@media (max-width: 1699.98px) {
+  [data-sheet-wide] [data-spells-tab] > .row-group > :is([data-open], [data-aiming]) + * + * + [data-row-item] > :first-child { border-top: 0; }
+  @layer base {
+    [data-sheet-wide] [data-spells-tab] > .row-group > :is([data-open], [data-aiming]) + [data-row-item]:not([data-open], [data-aiming]):nth-child(n+5) > :first-child { border-top-width: 1px !important; }
+  }
+}
+@media (min-width: 1700px) {
+  [data-sheet-wide] [data-spells-tab] > .row-group > :is([data-open], [data-aiming]) + * + * + * + [data-row-item] > :first-child { border-top: 0; }
+  @layer base {
+    [data-sheet-wide] [data-spells-tab] > .row-group > :is([data-open], [data-aiming]) + [data-row-item]:not([data-open], [data-aiming]):nth-child(n+6) > :first-child { border-top-width: 1px !important; }
+  }
+}
+@media (max-width: 1149.98px) {
+  [data-sheet-wide] [data-inventory-group='carried'] > :is([data-open], [data-aiming]) + * + * + [data-row-item] > :first-child { border-top: 0; }
+  @layer base {
+    [data-sheet-wide] [data-inventory-group='carried'] > :is([data-open], [data-aiming]) + [data-row-item]:not([data-open], [data-aiming]):nth-child(n+5) > :first-child { border-top-width: 1px !important; }
+  }
+}
+@media (min-width: 1150px) {
+  [data-sheet-wide] [data-inventory-group='carried'] > :is([data-open], [data-aiming]) + * + * + * + [data-row-item] > :first-child { border-top: 0; }
+  @layer base {
+    [data-sheet-wide] [data-inventory-group='carried'] > :is([data-open], [data-aiming]) + [data-row-item]:not([data-open], [data-aiming]):nth-child(n+6) > :first-child { border-top-width: 1px !important; }
+  }
 }
 /* The numbers and the filter in one row over the spells. */
 [data-sheet-wide] [data-spells-tab]:has(> .grid) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 28rem); column-gap: 1.5rem; }
@@ -1206,16 +1286,17 @@ select:not([multiple], [size]) {
    row had them (--row-tall: the highest trailing control, 2.0625rem: a title and one line of facts). */
 [data-sheet-wide] :is([data-spells-tab] > .row-group, [data-inventory-group='carried']) > [data-row-item] > .row { --row-tall: 2.75rem; align-items: flex-start; }
 [data-sheet-wide] [data-inventory-tab] > [data-inventory-group='carried'] > [data-row-item] > .row { --row-tall: 2.5rem; }
+/* An opened row's buttons reach 2 px past the ring only where the row is centred (SheetRow.tsx). */
+[data-sheet-wide] :is([data-spells-tab] > .row-group, [data-inventory-group='carried']) > [data-row-item][data-open] > .row > .row-trail { margin-block: 0; }
 [data-sheet-wide] :is([data-spells-tab] > .row-group, [data-inventory-group='carried']) > [data-row-item] > .row > .row-ring { margin-top: calc((var(--row-tall) - 2.5rem) / 2); }
 [data-sheet-wide] :is([data-spells-tab] > .row-group, [data-inventory-group='carried']) > [data-row-item] > .row > .row-text:has(> .row-line) { margin-top: calc((var(--row-tall) - 2.0625rem) / 2); }
-/* The class features run across their columns in one box: a line in each gap there too, like those between the boxes (Robin 26.12.). */
-[data-sheet-wide] [data-sheet-col]:is(.grid-cols-2, .grid-cols-3) { position: relative; }
-[data-sheet-wide] [data-sheet-col]:is(.grid-cols-2, .grid-cols-3)::before, [data-sheet-wide] [data-sheet-col].grid-cols-3::after { content: ''; position: absolute; inset-block: 0; width: 1px; background: var(--color-hairline); }
-[data-sheet-wide] [data-sheet-col].grid-cols-2::before { left: calc(50% + .75rem); }
-[data-sheet-wide] [data-sheet-col].grid-cols-3::before { left: calc(100% / 3 - .5rem); }
-[data-sheet-wide] [data-sheet-col].grid-cols-3::after { left: calc(200% / 3 + .5rem); }
-/* Every column's first row of the Sheet tab as high as one with a button (12 + 44 + 12): their rings start on one line. */
-[data-sheet-wide] :is([data-sheet-col] > .row-group:first-child, [data-sheet-col].grid-cols-2 > .row-group:nth-child(2), [data-sheet-col].grid-cols-3 > .row-group:nth-child(-n+3)) > .group-head + * .row:has(> .row-ring) { min-height: 4.25rem; }
+/* The Sheet tab's columns (brief 88), 48 px apart with a hairline in the middle of each gap: every group keeps its place in
+   the DOM and is set into its column; which one and how far down is tab-sheet/columns.ts. */
+[data-sheet-columns] { background: linear-gradient(to left, transparent calc(1.5rem - .5px), var(--color-hairline) 0 calc(1.5rem + .5px), transparent 0) 0 0 / calc((100% + 3rem) / var(--columns)) 100%; }
+[data-sheet-columns] > [data-column] { position: absolute; left: calc(var(--column) * (100% + 3rem) / var(--columns)); width: calc((100% + 3rem) / var(--columns) - 3rem); }
+/* An opened last row keeps 28 px to the next head, as where their margins meet. */
+[data-sheet-columns] > [data-column] > [data-open]:last-child { margin-bottom: .75rem; }
+[data-sheet-columns] [data-column-start] > .group-head:first-child { --sub-air: 1.5rem !important; }
 /* Columns side by side stand on one grid, 48 px apart: the hairline in the middle of the gap, 24 px under the tabs
    (tab-sheet/index.tsx draws the same for the Sheet tab). */
 [data-sheet-wide] [data-inventory-tab] > [data-inventory-group='carried'] { column-gap: 3rem; }
@@ -1264,7 +1345,12 @@ select:not([multiple], [size]) {
 .block-col > .row-sub, [data-card-body] > .row-sub { --sub-has: var(--row-in); margin-bottom: calc(var(--sub-gap) - var(--sub-has)); }
 /* [data-under-head]: a panel that opens between a head and its rows brings the air itself, so the head does not move. */
 .row-group > :is(.row-sub, .group-note):has(+ :is(.row:not(.row-flush), [data-row], [data-row-item], .select-rows), + :not(.row-list) > :is(.row:not(.row-flush), [data-row], [data-row-item]):first-child, + [data-under-head]) { --sub-has: var(--row-air); }
+/* A line of parts with a symbol: it rises 1.5 px over the capitals, and 16 are to the highest ink. */
+.row-group > .row-sub:has(+ .parts-line .ink-gap) { --sub-has: -.09375rem; }
 .block-col > .row-sub:has(+ :is(.row:not(.row-flush), [data-row], [data-row-item]), + :not(.row-list) > :is(.row:not(.row-flush), [data-row], [data-row-item]):first-child, + [data-under-head]) { --sub-has: calc(var(--row-in) + var(--row-air)); }
+/* A box that fills the width right under a head ([data-box]: segments, tiles, a text area): the eye measures from the head's line, so 16 px
+   from it, as from the box to a hairline after it. Text, labels and rows keep 16 from the word, which is their neighbour. */
+.group-head:has(+ :is([data-box], textarea), + * > [data-box]:first-child, + [data-unfold] > * > :first-child > [data-box]:first-child) { --sub-gap: .68rem; }
 /* A group's empty state (a Hint with .group-empty right under the sub-header): 12 px of ink under it, as a note. */
 .row-group > .row-sub:has(+ .group-empty) { margin-bottom: var(--row-note); }
 /* A group's own note (RowGroup note): 12 px under the sub-header, then 24 to its first ink, as any note to its first row (--head-gap). */
@@ -1615,6 +1701,13 @@ select:not([multiple], [size]) {
 :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts > * {
   display: block; position: relative; max-width: 100%; box-sizing: border-box; padding-left: calc(1rem + 1px); overflow-wrap: anywhere; text-box: trim-both cap alphabetic;
 }
+/* A value beside its symbol looks as an ability's code does (AbilityWord VALUE_WORD; Robin 1.1.2027, B), in every line of parts at once. Left as they are: a sentence of
+   rules text (RuleText), the terms a number adds up (TermParts) and what says so itself (data-plain: a roll's result, a phrase, a line of names). In a layer, so that a part's own colour (danger, spirit) wins. */
+@layer base {
+  :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line:not(.parts-ink)) > .library-row-parts:not([data-plain]) > :has(.ink-gap):not(:has([data-rule-term], [data-plain])) {
+    font-weight: 700; color: var(--color-ink-secondary);
+  }
+}
 /* The hairline, as tall as the capitals, 8 px of air on each side (sketches); centred on the 20 px line, or on the capitals where the parts are cap-trimmed (@supports below). */
 :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts > *::before {
   content: ''; position: absolute; left: .5rem; top: .3125rem; width: 1px; height: .625rem; background: var(--color-hairline);
@@ -1696,3 +1789,20 @@ select:not([multiple], [size]) {
 /* useLibraryColumns' hidden copy of the cells it measures. */
 .library-row-probe { position: absolute; visibility: hidden; pointer-events: none; display: flex; flex-direction: column; align-items: flex-start; }
 .library-row-probe > .library-row-l2 { display: flex; }
+
+/* The map's flickering fire light (map/layers/fireGlow.ts): brightness and a hair of radius, on the compositor alone.
+   Laid in map pixels, moved with the view. Under reduced motion none are made (drawLights.ts). */
+.map-flames { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }
+/* On the ground (the GM's preview) a glow adds its light to the map, as the still one drawn with 'lighter' does. */
+.map-flames-ground { mix-blend-mode: plus-lighter; }
+.map-flames > canvas { position: absolute; max-width: none; animation: map-flame 2.2s ease-in-out infinite; will-change: transform, opacity; }
+@keyframes map-flame {
+  0%, 100% { opacity: 0.72; transform: scale(1); }
+  11% { opacity: 0.9; transform: scale(1.02); }
+  19% { opacity: 0.6; transform: scale(0.985); }
+  34% { opacity: 0.85; transform: scale(1.01); }
+  47% { opacity: 0.55; transform: scale(0.975); }
+  58% { opacity: 1; transform: scale(1.025); }
+  71% { opacity: 0.65; transform: scale(0.99); }
+  86% { opacity: 0.8; transform: scale(1.012); }
+}

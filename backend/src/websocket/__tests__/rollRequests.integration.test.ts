@@ -516,3 +516,101 @@ it('a reconnect sends the open prompts again, and the GM the open requests', asy
   expect(await told('bob')).toEqual([]);
   expect(await told('spec')).toEqual([]);
 });
+
+describe('the optional check rules', () => {
+  const rules = (value: object) => prisma.campaign.update({ where: { id: campaignId }, data: { rules: value } });
+  afterEach(() => rules({}));
+
+  it('refuses another ability where the campaign does not use it', async () => {
+    await rules({ skillOtherAbility: false });
+    expect((await call('gm', 'check.request', { targets: [{ characterId: aliceId }], check: FORCE })).error).toMatch(/own ability/);
+    await ask([{ characterId: aliceId }], { kind: 'skill', skill: 'intimidation' });
+  });
+
+  it('rolls a die for the proficiency bonus', async () => {
+    await rules({ proficiencyDie: true });
+    expect(await expressionOf(await answer('alice', await ask([{ characterId: aliceId }], FORCE), aliceId))).toBe('1d20+1d6+4');
+    expect(await expressionOf(await answer('alice', await ask([{ characterId: aliceId }], { kind: 'save', ability: 'dex' }), aliceId))).toBe('1d20+1d6+1');
+  });
+
+  it('passes an easy check with no roll where the DC is shown', async () => {
+    await rules({ autoSuccess: true });
+    const request = await ask([{ characterId: aliceId }], STRENGTH, { dc: 13, showDc: true });
+    expect(await answer('alice', request, aliceId)).toEqual({ ok: true, creatureId: aliceId, total: null, success: true, automatic: true });
+  });
+
+  it('rolls as ever where the DC is hidden, and tells the DM alone', async () => {
+    await rules({ autoSuccess: true });
+    const request = await ask([{ characterId: aliceId }], STRENGTH, { dc: 13 });
+    const rolled = await showing(2, () => answer('alice', request, aliceId));
+    expect(rolled).toEqual({ ok: true, creatureId: aliceId, total: 6, rollId: expect.any(String) });
+    expect((await told('gm')).at(-1)![1]).toMatchObject({ successes: 1, creatures: [{ result: { total: 6, success: true, byRule: true } }] });
+    expect((await told('alice')).find(([e]) => e === 'check.answered')![1]).toEqual({ requestId: request.requestId, creatureId: aliceId, total: 6 });
+  });
+});
+
+describe('a check that needs sight, of a blinded creature', () => {
+  const SEE = { kind: 'skill', skill: 'perception', sight: true };
+  const blind = { conditions: ['Blinded'] };
+  const hooks = async (who: Who) => { await told(who); return heard[who].flatMap(([e, p]) => (e === 'effect.hook' ? [p.text] : [])); };
+  const place = async (extra: object) => {
+    const { tokens } = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson((tokens as Array<{ id: string }>).map((t) => (t.id === 'orc' ? { ...t, conditions: [], hiddenConditions: [], ...extra } : t))) } });
+  };
+  afterEach(async () => {
+    await place({});
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  });
+
+  it('fails with no roll, by its condition or an effect that gives it, with real dice too', async () => {
+    await sheet(aliceId, blind);
+    const request = await ask([{ characterId: aliceId }], SEE, { dc: 5 });
+    expect((await told('alice'))[0][1]).toMatchObject({ check: { kind: 'skill', skill: 'perception', ability: 'wis', sight: true } });
+    expect(await answer('alice', request, aliceId, { typed: { total: 25 } })).toEqual({ ok: true, creatureId: aliceId, total: null, success: false, automatic: true });
+    await sheet(aliceId);
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: aliceId, appliedById: ids.gm, effect: toJson({ name: 'Ash', source: { kind: 'manual', name: 'Ash' }, modifiers: [{ kind: 'condition', condition: 'blinded' }] }) } });
+    expect(await answer('alice', await ask([{ characterId: aliceId }], SEE), aliceId)).toMatchObject({ total: null, success: false });
+    await place(blind);
+    expect(await answer('gm', await ask([{ tokenId: 'orc' }], { kind: 'ability', ability: 'int', sight: true }), 'orc')).toMatchObject({ total: null, success: false });
+  });
+
+  it('is rolled where it sees, where the check needs no sight, and where the table says so by hand', async () => {
+    expect((await answer('alice', await ask([{ characterId: aliceId }], SEE), aliceId)).rollId).toBeDefined();
+    await sheet(aliceId, blind);
+    expect((await answer('alice', await ask([{ characterId: aliceId }], { kind: 'skill', skill: 'perception' }), aliceId)).rollId).toBeDefined();
+    await automation({ conditionsOnRolls: 'manual' });
+    expect((await answer('alice', await ask([{ characterId: aliceId }], SEE), aliceId)).rollId).toBeDefined();
+    expect(await hooks('gm')).toEqual([]);
+  });
+
+  it('is rolled and told to the DM alone where conditions are only suggested, or only the DM knows of it', async () => {
+    await sheet(aliceId, blind);
+    await automation({ conditionsOnRolls: 'suggest' });
+    expect((await answer('alice', await ask([{ characterId: aliceId }], SEE), aliceId)).rollId).toBeDefined();
+    expect(await hooks('gm')).toEqual(['Aldra is blinded: a check that needs sight fails.']);
+    await automation({ conditionsOnRolls: 'auto' });
+    await sheet(aliceId);
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: aliceId, appliedById: ids.gm, hidden: true, effect: toJson({ name: 'Ash', source: { kind: 'manual', name: 'Ash' }, modifiers: [{ kind: 'condition', condition: 'blinded' }] }) } });
+    expect((await answer('alice', await ask([{ characterId: aliceId }], SEE), aliceId)).rollId).toBeDefined();
+    expect(await hooks('gm')).toHaveLength(2);
+    expect(await hooks('alice')).toEqual([]);
+  });
+
+  it('is no saving throw', async () => {
+    expect((await call('gm', 'check.request', { targets: [{ characterId: aliceId }], check: { kind: 'save', ability: 'dex', sight: true } })).ok).toBe(false);
+  });
+});
+
+describe('automatic success with real dice', () => {
+  const rules = (value: object) => prisma.campaign.update({ where: { id: campaignId }, data: { rules: value } });
+  afterEach(() => rules({}));
+
+  it('passes a typed total too, and keeps it as typed', async () => {
+    await rules({ autoSuccess: true });
+    for (const showDc of [false, true]) {
+      const request = await ask([{ characterId: aliceId }], STRENGTH, { dc: 13, showDc });
+      expect(await answer('alice', request, aliceId, { typed: { total: 5 } })).toMatchObject({ ok: true, total: 5 });
+      expect((await told('gm')).at(-1)![1]).toMatchObject({ successes: 1, creatures: [{ result: { total: 5, success: true, byRule: true } }] });
+    }
+  });
+});

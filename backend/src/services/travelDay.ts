@@ -25,10 +25,12 @@ import { holdCharacter } from '../utils/memberCharacters';
 import { toJson } from '../utils/prisma-json';
 import { sceneWith } from '../utils/sceneConditions';
 import { heldEffectsOn, immuneConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
-import { exhaustionLevel, exhaustionSpeed, sheetAbilityModifier } from '../utils/rules/fifthEdition';
+import { WATER_VEHICLES, type WaterVehicle } from '../utils/rules/dayRules';
+import { collectModifiers } from '../utils/rules/effects/evaluate';
+import { exhaustionLevel, exhaustionSpeed, fifthEditionOtherSpeeds, sheetAbilityModifier } from '../utils/rules/fifthEdition';
 import { diedOfExhaustion, sheetIsDead } from '../utils/rules/hitPoints';
 import { travelDistance, travelPace, type TravelPace } from '../utils/rules/worldRules';
-import { travelDay, travelNumbers, type AskSave, type Traveller, type TravelNumbers, type TravelOutcome } from '../utils/travelDay';
+import { travelDay, travelNumbers, type AskSave, type TravelBy, type Traveller, type TravelNumbers, type TravelOutcome } from '../utils/travelDay';
 import type { CheckRequest } from '../validators/rollRequests';
 import { rationOf, type TravelApply, type TravelConfirm, type TravelPreview } from '../validators/travel';
 import { bestEffort, emitCharacterUpdated, getSocketInstance, sendSystemMessage } from '../websocket/utils';
@@ -37,7 +39,9 @@ import { afterMaps } from './effectConditions';
 import { passControlTime } from './effectControl';
 import { campaignEffectsMode } from './effects';
 import { passLongRests } from './longRest';
+import { passCalendar } from './calendar';
 import { passSceneTime } from './sceneSaves';
+import { checkEncounters } from './timePassing';
 import { emitHitPoints, exhaustionRuleFor, hpMaxBonuses, withinMaximum } from './sheetHp';
 
 type Mode = Awaited<ReturnType<typeof campaignEffectsMode>>;
@@ -50,6 +54,12 @@ const NOT_HERE = 'Not a character of this campaign';
 const ALREADY = 'This day is already applied to the character';
 
 interface Found { id: string; name: string; userId: string; sheet: Record<string, unknown>; who: Traveller }
+
+/** Whether the sheet, with the effects on it, gives a swimming speed. */
+async function swims(campaignId: string, characterId: string, sheet: unknown): Promise<boolean> {
+  const mods = collectModifiers({ sheet, applied: (await heldEffectsOn(prisma, campaignId, { characterId })).map((h) => h.effect) });
+  return (fifthEditionOtherSpeeds(sheet, undefined, mods).find((s) => s.kind === 'swim')?.feet ?? 0) > 0;
+}
 
 const found = (row: { gameSystem: string | null } | undefined): boolean => row?.gameSystem === 'FIFTH_EDITION';
 
@@ -76,7 +86,7 @@ async function travellersOf(campaignId: string, ids: readonly string[]): Promise
     const immune = immuneConditions(['exhausted'], { sheet, applied: await heldEffectsOn(prisma, campaignId, { characterId }) })[0];
     ready.push({
       id: row.id, name: row.name, userId: row.userId, sheet,
-      who: { ...travelNumbers(sheet), constitutionModifier: sheetAbilityModifier(sheet, 'constitution'), immune: immune ? immune.sources.join(', ') : null },
+      who: { ...travelNumbers(sheet), constitutionModifier: sheetAbilityModifier(sheet, 'constitution'), immune: immune ? immune.sources.join(', ') : null, swimSpeed: await swims(campaignId, characterId, sheet) },
     });
   }
   return { ready, others };
@@ -95,18 +105,37 @@ async function slowest(campaignId: string, group: ReadonlyArray<{ name: string; 
   return share < 1 ? { ...worst, share } : null;
 }
 
-const milesOf = (day: { pace: TravelPace; hours: number; difficultTerrain?: boolean; slowedByExhaustion?: boolean }, slowed: Slowed | null): number =>
-  round(travelDistance(day.pace, day.hours, day.difficultTerrain).miles * (day.slowedByExhaustion && slowed ? slowed.share : 1));
+interface Route { pace?: TravelPace; hours?: number; difficultTerrain?: boolean; by?: TravelBy; vessel?: WaterVehicle; gallop?: boolean }
+
+/**
+ * The day's miles. `allSwim`: everyone has a swimming speed. Without it each foot swum costs 1 extra foot, and 2 extra in
+ * difficult terrain: half the distance, a third of it there (SRD 5.1, Difficult Terrain; Climbing, Swimming, and Crawling).
+ */
+function milesOf(day: Route & { pace: TravelPace; hours: number; slowedByExhaustion?: boolean }, slowed: Slowed | null, allSwim = false): number {
+  if (day.by === 'ship') return round(day.hours * WATER_VEHICLES[day.vessel ?? 'sailingShip'].speedMph);
+  const slowSwim = day.by === 'swim' && !allSwim;
+  // The swimmer's extra foot adds to the difficult terrain's, not on top of the halved distance.
+  const { miles } = travelDistance(day.pace, day.hours, day.difficultTerrain && !slowSwim);
+  // The riders' exhaustion does not slow their mounts. A gallop: an hour at twice the fast pace (SRD 5.1, Mounts and Vehicles).
+  if (day.by === 'mount') return round(miles + (day.gallop && day.pace === 'fast' ? travelDistance('fast', Math.min(1, day.hours), day.difficultTerrain).miles : 0));
+  return round((slowSwim ? miles / (day.difficultTerrain ? 3 : 2) : miles) * (day.slowedByExhaustion && slowed ? slowed.share : 1));
+}
 
 /** What holds for the whole group: the distance and the pace's side rules, and the DM's check as `check.request` takes it. */
 async function journey(campaignId: string, request: TravelPreview, ready: readonly Found[], began?: Began) {
-  const { passivePerceptionModifier, canUseStealth, milesPerHour, milesPerDay } = travelPace(request.pace, request.difficultTerrain);
-  const slowed = began ? began.slowed : await slowest(campaignId, ready.map((c) => ({ name: c.name, level: c.who.exhaustionLevel })));
+  const ship = request.by === 'ship' ? request.vessel ?? 'sailingShip' : null;
+  const at = travelPace(request.pace, request.difficultTerrain);
+  // A waterborne vessel has its own speed and no effect of the pace.
+  const { passivePerceptionModifier, canUseStealth, milesPerHour, milesPerDay } = ship
+    ? { passivePerceptionModifier: 0, canUseStealth: false, milesPerHour: WATER_VEHICLES[ship].speedMph, milesPerDay: WATER_VEHICLES[ship].speedMph * 24 }
+    : at;
+  const slowed = ship || request.by === 'mount' ? null : began ? began.slowed : await slowest(campaignId, ready.map((c) => ({ name: c.name, level: c.who.exhaustionLevel })));
+  const allSwim = ready.every((c) => c.who.swimSpeed);
   const body: CheckRequest | null = request.check && ready.length
     ? { targets: ready.map((c) => ({ characterId: c.id })), check: { kind: 'skill', skill: 'survival' }, dc: request.check.dc }
     : null;
   return {
-    miles: milesOf(request, slowed),
+    miles: milesOf(request, slowed, allSwim),
     // As counted: the scene's, where the request does not say (withWeather).
     hotWeather: !!request.hotWeather,
     pace: {
@@ -114,8 +143,9 @@ async function journey(campaignId: string, request: TravelPreview, ready: readon
       reasons: [
         ...(passivePerceptionModifier ? [`${passivePerceptionModifier} to passive Wisdom (Perception) scores`] : []),
         ...(canUseStealth ? ['Able to use Stealth'] : []),
-        ...(request.difficultTerrain ? ['Difficult terrain: half the distance'] : []),
-        ...(slowed ? [`${slowed.name}, exhaustion ${slowed.level}: ${slowed.share === 0 ? 'speed 0, the group stops or leaves them' : 'speed halved'}. At the slowest one's speed ${milesOf({ ...request, slowedByExhaustion: true }, slowed)} miles`] : []),
+        ...(request.difficultTerrain && !ship && !(request.by === 'swim' && !allSwim) ? ['Difficult terrain: half the distance'] : []),
+        ...(request.by === 'swim' && !allSwim ? [request.difficultTerrain ? 'Swimming without a swimming speed in difficult terrain: a third of the distance' : 'Swimming without a swimming speed: half the distance'] : []),
+        ...(slowed ? [`${slowed.name}, exhaustion ${slowed.level}: ${slowed.share === 0 ? 'speed 0, the group stops or leaves them' : 'speed halved'}. At the slowest one's speed ${milesOf({ ...request, slowedByExhaustion: true }, slowed, allSwim)} miles`] : []),
       ],
     },
     ...(request.check && { check: { purpose: request.check.purpose, request: body } }),
@@ -123,14 +153,13 @@ async function journey(campaignId: string, request: TravelPreview, ready: readon
 }
 
 /** The request with its weather decided: as it says, or, where it says nothing, by the scene the table is on, a condition only the DM knows of included. */
-async function withWeather<T extends TravelPreview>(campaignId: string, request: T): Promise<T & { hotWeather: boolean }> {
-  if (request.hotWeather !== undefined) return { ...request, hotWeather: request.hotWeather };
+async function withWeather<T extends TravelPreview>(campaignId: string, request: T): Promise<T & { hotWeather: boolean; highAltitude: boolean }> {
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
   const map = campaign?.currentMapId ? await prisma.map.findFirst({ where: { id: campaign.currentMapId, campaignId }, select: { sceneConditions: true } }) : null;
-  return { ...request, hotWeather: sceneWith(map?.sceneConditions, 'hotWeather').length > 0 };
+  return { ...request, hotWeather: request.hotWeather ?? sceneWith(map?.sceneConditions, 'hotWeather').length > 0, highAltitude: sceneWith(map?.sceneConditions, 'highAltitude').length > 0 };
 }
 
-const dayOf = (request: TravelPreview, characterId: string) => ({ hours: request.hours, hotWeather: !!request.hotWeather, ...rationOf(request.perCharacter, characterId)! });
+const dayOf = (request: TravelPreview & { highAltitude?: boolean }, characterId: string) => ({ hours: request.hours, ...(request.by && { by: request.by }), hotWeather: !!request.hotWeather, highAltitude: !!request.highAltitude, ...rationOf(request.perCharacter, characterId)! });
 const always = (passed: boolean): AskSave => () => ({ total: null, passed });
 
 /** Inventory rows that name rations ("Trail rations"), for the DM to see. Nothing is taken off. */
@@ -155,7 +184,10 @@ export async function previewTravel(campaignId: string, asked: TravelPreview) {
       saves: best.saves.map(bare),
       food: best.food, water: best.water, waterIfMarchFails: worst.water,
       before: best.before, best: best.after, worst: worst.after,
-      reasons: best.reasons.filter((r) => !r.startsWith('Forced march')).concat(best.saves.some((s) => s.for === 'march') ? ['Forced march: a Constitution save for each hour beyond 8'] : []),
+      reasons: best.reasons.filter((r) => !/^(Forced march|Long swimming)/.test(r)).concat(
+        best.saves.some((s) => s.for === 'march') ? ['Forced march: a Constitution save for each hour beyond 8'] : [],
+        best.saves.some((s) => s.for === 'swim') ? ['Long swimming: a Constitution save for each hour'] : [],
+      ),
       rations: rationsOf(c.sheet),
     });
   }
@@ -217,10 +249,11 @@ async function store(campaignId: string, userId: string, dayId: string, writes: 
 }
 
 /** What follows the first store of a day: its hours pass, its miles are said. True where the time passed. */
-async function afterStore(campaignId: string, userId: string, request: { passTime?: boolean; announce?: boolean; hours?: number }, miles: number | null, pace?: TravelPace): Promise<boolean> {
-  const { hours = 0 } = request;
+async function afterStore(campaignId: string, userId: string, request: { passTime?: boolean; announce?: boolean } & Route, miles: number | null, pace?: TravelPace): Promise<boolean> {
+  const { hours = 0, by } = request;
   if (request.announce && pace && miles) {
-    await sendSystemMessage(campaignId, `The group travels ${miles} ${miles === 1 ? 'mile' : 'miles'} at a ${pace} pace.`);
+    const manner = by === 'ship' ? 'by ship' : `${by === 'mount' ? 'mounted ' : by === 'swim' ? 'swimming ' : ''}at a ${pace} pace`;
+    await sendSystemMessage(campaignId, `The group travels ${miles} ${miles === 1 ? 'mile' : 'miles'} ${manner}.`);
   }
   const minutes = Math.round(hours * 60);
   if (!request.passTime || minutes < 1) return false;
@@ -229,6 +262,8 @@ async function afterStore(campaignId: string, userId: string, request: { passTim
     await passSceneTime(campaignId, minutes);
     await passLongRests(campaignId, userId, (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } }))?.rules, minutes, false);
     await passControlTime(campaignId, minutes);
+    await passCalendar(campaignId, minutes);
+    await checkEncounters(campaignId, userId, minutes);
     return true;
   } catch (error) {
     // The levels are stored: the answer says that the time did not pass, and the DM lets it pass by time.pass.
@@ -262,7 +297,7 @@ async function saveAsker(campaignId: string, c: Found): Promise<AskSave> {
     // The sheet still says the level the day began with: the disadvantage of level 3 is named here once the march has led there.
     const newlyTired = level >= 3 && exhaustionLevel(c.sheet.exhaustionLevel) < 3;
     const rolled = await rollRowSave(
-      getSocketInstance(), campaignId, { targetCharacterId: c.id, targetTokenId: null, hidden: false }, save.ability, save.for === 'march' ? 'Forced march' : 'Thirst', save.dc, undefined,
+      getSocketInstance(), campaignId, { targetCharacterId: c.id, targetTokenId: null, hidden: false }, save.ability, { march: 'Forced march', swim: 'Long swimming', water: 'Thirst' }[save.for], save.dc, undefined,
       { keptTo, ...(newlyTired && { disadvantage: `Exhaustion ${level}` }) },
     );
     return rolled && rolled.passed !== null ? { total: rolled.total, passed: rolled.passed } : null;
@@ -272,8 +307,8 @@ async function saveAsker(campaignId: string, c: Found): Promise<AskSave> {
 /** How the group set out, by campaign and `dayId`: once levels are written the same day would come to other miles. */
 interface Began { route: string; slowed: Slowed | null; miles: number; expiresAt: number }
 const begun = new Map<string, Began>();
-const routeOf = (day: { pace?: TravelPace; hours?: number; difficultTerrain?: boolean }) => JSON.stringify([day.pace, day.hours, !!day.difficultTerrain]);
-function beganWith(campaignId: string, day: { dayId: string; pace?: TravelPace; hours?: number; difficultTerrain?: boolean }): Began | undefined {
+const routeOf = (day: Route) => JSON.stringify([day.pace, day.hours, !!day.difficultTerrain, day.by ?? 'foot', day.vessel, !!day.gallop]);
+function beganWith(campaignId: string, day: Route & { dayId: string }): Began | undefined {
   for (const [k, entry] of begun) if (entry.expiresAt <= Date.now()) begun.delete(k);
   const entry = begun.get(JSON.stringify([campaignId, day.dayId]));
   return entry?.route === routeOf(day) ? entry : undefined;
@@ -334,8 +369,9 @@ export async function confirmTravel(campaignId: string, userId: string, request:
     // The miles the day was applied with; without them, by the levels of these characters before they are written.
     const began = beganWith(campaignId, request);
     const slowed = await slowest(campaignId, writes.map((w) => { const row = rows.get(w.characterId)!; return { name: row.name, level: exhaustionLevel((row.data as { exhaustionLevel?: unknown } | null)?.exhaustionLevel) }; }));
-    const { pace, hours, difficultTerrain, slowedByExhaustion } = request;
-    const miles = began?.miles ?? (pace && hours !== undefined ? milesOf({ pace, hours, difficultTerrain, slowedByExhaustion }, slowed) : null);
+    const { pace, hours, difficultTerrain, slowedByExhaustion, by, vessel, gallop } = request;
+    const allSwim = by === 'swim' && (await Promise.all(writes.map((w) => swims(campaignId, w.characterId, rows.get(w.characterId)!.data)))).every(Boolean);
+    const miles = began?.miles ?? (pace && hours !== undefined ? milesOf({ pace, hours, difficultTerrain, slowedByExhaustion, by, vessel, gallop }, by === 'mount' ? null : slowed, allSwim) : null);
     const { outcomes, first } = writes.length ? await store(campaignId, userId, request.dayId, writes) : { outcomes: new Map<string, Written>(), first: false };
     const characters = request.characters.map(({ characterId }): TravelResult => {
       const row = rows.get(characterId);

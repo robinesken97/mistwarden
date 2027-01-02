@@ -32,7 +32,7 @@ export async function importOptionMarkdown(kind: OptionKind, input: unknown): Pr
   const { markdown, onlyUnderHeading, ...source } = parsed.data;
   let read: ReturnType<typeof readOptionMarkdown>;
   try {
-    read = readOptionMarkdown(kind, markdown, { onlyUnderHeading });
+    read = readOptionMarkdown(kind, markdown, { onlyUnderHeading, edition: source.edition });
   } catch (error) {
     if (error instanceof HeadingNotFoundError) return refused(error.message);
     throw error;

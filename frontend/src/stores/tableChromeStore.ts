@@ -11,13 +11,13 @@ import { create } from 'zustand';
 import { optionalStorage } from '@/utils/optionalStorage';
 
 /**
- * A Library panel, shown in the panel slot (wide) or a sheet (compact): Scenes, the Library tab's five and Options.
+ * A Library panel, shown in the panel slot (wide) or a sheet (compact): Scenes, the Library tab's five, Options and Tables.
  * 'documents' is only read from an earlier visit's storage: DesktopTable shows the Handouts tab for it.
  */
-export type LibraryPanel = 'scenes' | 'tokens' | 'creatures' | 'templates' | 'spells' | 'items' | 'options' | 'documents';
+export type LibraryPanel = 'scenes' | 'tokens' | 'creatures' | 'templates' | 'spells' | 'items' | 'options' | 'tables' | 'documents';
 
 /** The Library tab's panels; Token Templates sits under Tokens. */
-export type LibraryTabPanel = Extract<LibraryPanel, 'tokens' | 'creatures' | 'templates' | 'spells' | 'items' | 'options'>;
+export type LibraryTabPanel = Extract<LibraryPanel, 'tokens' | 'creatures' | 'templates' | 'spells' | 'items' | 'options' | 'tables'>;
 
 /** What lies over each side of the map (top cards, rail and open panel, tools, the dock, safe areas), in CSS px. */
 export interface MapCover { top: number; right: number; bottom: number; left: number }
@@ -33,6 +33,8 @@ interface TableChromeState {
   mapmakerSlot: HTMLElement | null;
   /** The open panel's header, where its count and actions go (Chat, Dice), and which tab it shows. */
   panelHeader: { tab: string; el: HTMLElement } | null;
+  /** The middle of what the screen shows of the map, in map pixels, for what is placed on it (map/placeSpot.ts); null: no map on screen. */
+  mapCentre: (() => { x: number; y: number } | null) | null;
   /** How much of the map is covered: it keeps its size and view under the cover, fits and follows in what is left, and its controls stand clear of it. */
   mapCover: MapCover;
   /** The height a banner floating under the top cards takes, its gap included; 0: none. Part of the map's cover on top. */
@@ -92,7 +94,7 @@ interface TableChromeState {
  */
 export const LIBRARY_KEY = 'mistwarden.library';
 
-const LIBRARY_PANELS: readonly LibraryPanel[] = ['scenes', 'tokens', 'creatures', 'templates', 'spells', 'items', 'options', 'documents'];
+const LIBRARY_PANELS: readonly LibraryPanel[] = ['scenes', 'tokens', 'creatures', 'templates', 'spells', 'items', 'options', 'tables', 'documents'];
 const isLibraryPanel = (value: unknown): value is LibraryPanel => LIBRARY_PANELS.includes(value as LibraryPanel);
 const isLibraryTabPanel = (value: unknown): value is LibraryTabPanel => isLibraryPanel(value) && value !== 'scenes' && value !== 'documents';
 
@@ -111,6 +113,7 @@ export const useTableChrome = create<TableChromeState>(() => ({
   asPlayerSlot: null,
   mapmakerSlot: null,
   panelHeader: null,
+  mapCentre: null,
   mapCover: NO_COVER,
   banner: 0,
   notices: 0,

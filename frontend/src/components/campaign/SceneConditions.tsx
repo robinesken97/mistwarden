@@ -32,6 +32,10 @@ const EFFECTS: Array<[Effect, string, string]> = [
   ['sightPerceptionDisadvantage', 'Perception by sight has disadvantage', 'Sight disadvantage'],
   ['hearingPerceptionDisadvantage', 'Perception by hearing has disadvantage', 'Hearing disadvantage'],
   ['hotWeather', 'Hot weather on a travel day', 'Hot weather'],
+  ['strongWind', 'Strong wind: ranged attacks and hearing have disadvantage', 'Strong wind'],
+  ['extremeHeat', 'Extreme heat without water: a save every hour', 'Extreme heat'],
+  ['extremeCold', 'Extreme cold: a save every hour', 'Extreme cold'],
+  ['highAltitude', 'High altitude: travel hours count double for a forced march', 'High altitude'],
 ];
 const FIELDS = ['label', 'shown', 'effects', 'save'] as const;
 

@@ -63,6 +63,9 @@ export interface SheetProps {
   levelUpHint?: string;
   /** Takes back the last level-up; offered while the sheet keeps one. */
   onUndoLevelUp?: () => void;
+  /** The DM's yes to the next level, where the campaign asks for it (Campaign.requireLevelUpApproval), and whether it is given. */
+  onAllowLevelUp?: (allow: boolean) => void;
+  levelUpAllowed?: boolean;
   /**
    * Ticks a feature's uses: its position as collectSheetFeatures lists them,
    * its name, and how many are now spent. For the owner and the GM; without
@@ -89,6 +92,9 @@ export interface SheetProps {
   onUseInspiration?: () => void;
   /** Gives (+1) or takes (-1) one inspiration: for the GM. */
   onAdjustInspiration?: (delta: number) => void;
+  /** The other player characters a held Inspiration can go to, and the press that hands it over. */
+  inspirationAllies?: ReadonlyArray<{ id: string; name: string }>;
+  onGiveInspiration?: (to: string) => void;
   /** Hit points, death saves, slots, casting, items, coins, conditions and XP by tap: for the owner and the GM (slice 2a). */
   live?: SheetLive;
   /** How the campaign levels. Milestone hides the XP line; XP shows it, with the GM's award; absent (no campaign) shows it as before. */

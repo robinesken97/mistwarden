@@ -139,13 +139,52 @@ describe('a press goes to the map first', () => {
     expect(ids[1]).not.toBe(ids[0]);
   });
 
-  it('with real dice no target is asked for and the server rolls nothing', async () => {
-    localStorage.setItem('sheet-view:c1', JSON.stringify({ realDice: true }));
-    await open();
-    await press('Guiding Bolt');
-    expect([useTargets.getState().choice, socket.requestCombat.mock.calls.length]).toEqual([null, 0]);
-    expect(cast).toHaveBeenCalledTimes(1);
-    localStorage.removeItem('sheet-view:c1');
+  describe('with real dice', () => {
+    beforeEach(() => localStorage.setItem('sheet-view:c1', JSON.stringify({ realDice: true })));
+    afterEach(() => localStorage.removeItem('sheet-view:c1'));
+
+    it('a spell attack asks for its d20, and is cast once it is typed', async () => {
+      await open();
+      await press('Guiding Bolt');
+      await bar();
+      await mark('orc');
+      expect([cast.mock.calls.length, sent().length]).toEqual([0, 0]);
+      await userEvent.type(screen.getByRole('textbox', { name: /^Your d20/ }), '12{Enter}');
+      expect(sent()).toEqual([expect.objectContaining({ kind: 'attack', typed: [12] })]);
+      expect(cast).toHaveBeenCalledTimes(1);
+    });
+
+    it('a spell of several attacks asks for every d20 before the first is sent', async () => {
+      await open();
+      await press('Eldritch Blast');
+      await bar();
+      await mark('orc', 'wolf');
+      await answer('Cast 2 of 2');
+      expect(sent()).toEqual([]);
+      await userEvent.type(screen.getByRole('textbox', { name: /^Attack 1: your d20/ }), '9');
+      await userEvent.type(screen.getByRole('textbox', { name: /^Attack 2: your d20/ }), '18{Enter}');
+      expect(sent().map((r) => [r.targetTokenId, r.typed])).toEqual([['orc', [9]], ['wolf', [18]]]);
+    });
+
+    it('an answer that never came is sent again with the dice as they lie', async () => {
+      socket.requestCombat.mockResolvedValueOnce({ ok: false, error: 'No answer', local: true });
+      await open();
+      await press('Guiding Bolt');
+      await bar();
+      await mark('orc');
+      await userEvent.type(screen.getByRole('textbox', { name: /^Your d20/ }), '12{Enter}');
+      await mark('orc');
+      expect(screen.queryByRole('textbox', { name: /d20/ })).toBeNull();
+      const [first, again] = sent();
+      expect(again).toEqual(first);
+    });
+
+    it('any other spell is cast as before, with no target asked for', async () => {
+      await open();
+      await press('Acid Splash');
+      expect([useTargets.getState().choice, sent().length]).toEqual([null, 0]);
+      expect(cast).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('pressed again the choice ends, and nothing is cast', async () => {

@@ -1,7 +1,6 @@
 // Added for Mistwarden on 2026-12-06.
 // ============================================
-// LibraryScroll and LibraryActions: what every Library tab shares under its
-// header
+// LibraryScroll: what every Library tab shares under its header
 //
 // LibraryScroll is the one area that scrolls under the panel's header: the
 // search and filter rows (`head`), any open import and the list, so scrolling
@@ -20,19 +19,10 @@
 // header stays: the side panel has the height, and 384 or 448 px wide is not
 // narrow enough to call for it. The scroll handler is passive and runs once
 // per frame.
-//
-// LibraryActions are the search row's "+" and import buttons (LibrarySearchRow,
-// LibraryControls.tsx, lays the row out), on every Library tab and on Scenes:
-// "+" makes one directly; the import starts a tab's one import, or opens a
-// menu of several (ScenesMenu, the house popover). Each is left out where the
-// reader may do none of it.
 // ============================================
 
 import { forwardRef, useContext, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
-import { ArrowUp, Plus, Upload } from 'lucide-react';
-import IconButton from '@/components/ui/IconButton';
-import ScenesMenu from './ScenesMenu';
-import type { MenuAction } from '@/components/ui/menu';
+import { ArrowUp } from 'lucide-react';
 import { PanelCollapseContext } from '@/components/ui/SlideOver';
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -177,45 +167,9 @@ export const LibraryScroll = forwardRef<HTMLDivElement | null, LibraryScrollProp
   );
 });
 
-/** The import button when it opens a menu: drawn as IconButton is, as tall as the search field beside it. */
-const IMPORT_MENU_BUTTON =
-  'touch-hit inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-[10px] border ' +
-  'border-ink/20 text-warm-gray hover:bg-warm-amber/10 hover:text-accent-ink aria-expanded:border-brand aria-expanded:bg-brand/15 aria-expanded:text-brand-ink';
-/** The search row's square buttons: 40 px (44 on a touch screen), as the search field beside them is; IconButton's own size gives way. */
-export const LIBRARY_SQUARE = 'size-10! pointer-coarse:size-11!';
-
 /** What the "+" makes; `run` gets the button, for a form that hands focus back to it. */
 export interface LibraryAdd {
   label: string;
   run: (button: HTMLButtonElement) => void;
   buttonRef?: Ref<HTMLButtonElement>;
-}
-
-/**
- * The search row's buttons: "+" makes one directly, and the import starts
- * the tab's one import directly or, with several, opens a menu of them.
- * Each is left out where the reader may do none of it.
- */
-export function LibraryActions({ add, imports = [] }: { add?: LibraryAdd; imports?: MenuAction[] }) {
-  const [one] = imports;
-  return (
-    <>
-      {add && <IconButton ref={add.buttonRef} icon={Plus} label={add.label} title={add.label} onClick={(e) => add.run(e.currentTarget)} className={LIBRARY_SQUARE} />}
-      {imports.length === 1 && (
-        <IconButton
-          icon={Upload}
-          label={one.busy?.active ? one.busy.label : one.label}
-          title={one.title ?? one.label}
-          disabled={one.busy?.active}
-          onClick={one.run}
-          className={LIBRARY_SQUARE}
-        />
-      )}
-      {imports.length > 1 && (
-        <ScenesMenu label="Import" title="Import" items={imports} buttonClassName={IMPORT_MENU_BUTTON}>
-          <Upload className="size-4 shrink-0 pointer-coarse:size-[18px]" aria-hidden="true" />
-        </ScenesMenu>
-      )}
-    </>
-  );
 }

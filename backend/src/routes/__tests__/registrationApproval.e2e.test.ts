@@ -85,3 +85,16 @@ it('answers that the account is pending, and refuses to sign it in', async () =>
   const login = await request(app).post('/api/auth/login').send({ email, password: TEST_PASSWORD });
   expect(login.status).toBe(403);
 });
+
+it('takes no role, permission or approval from the request', async () => {
+  const email = `approval-asks-${stamp}@test.mistwarden.local`;
+  const res = await request(app).post('/api/auth/register').send({
+    email, password: TEST_PASSWORD, displayName: 'Asks for more',
+    platformRole: 'ADMIN', isApproved: true, globalAssetManager: true, templateEditor: true, mustChangePassword: false, id: 'chosen',
+  });
+  expect(res.status).toBe(201);
+  expect(res.body).toEqual({ message: expect.any(String), pendingApproval: true });
+  const row = await prisma.user.findUniqueOrThrow({ where: { email } });
+  expect(row).toMatchObject({ platformRole: 'USER', isApproved: false, globalAssetManager: false, templateEditor: false });
+  expect(row.id).not.toBe('chosen');
+});

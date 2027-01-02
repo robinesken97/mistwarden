@@ -2,7 +2,7 @@
 /** An item's effects in words, the window's fields both ways, and that every setting it offers is one the rules count. */
 import { describe, expect, it } from 'vitest';
 import {
-  BONUS_TARGETS, NEW_EFFECT, ROLL_TARGETS, SET_TARGETS, draftModifier, effectDraft, effectLines, modifierLine, modifierTitle, newEffect, takesDice, whenOptions, withItemName, withModifier, effectRing, type EffectDraft,
+  BONUS_TARGETS, NEW_EFFECT, ROLL_TARGETS, SET_TARGETS, draftModifier, draftPoison, effectDraft, effectLines, modifierLine, modifierTitle, newEffect, takesDice, whenOptions, withItemName, withModifier, effectRing, type EffectDraft,
 } from '../itemEffects';
 import { collectModifiers, rollDiceTerms, sheetRollReasons, sheetSenses } from '../rules/effects/evaluate';
 import { SRD_FEATURES } from '../rules/effects/srdFeatures';
@@ -43,6 +43,8 @@ describe('in words', () => {
     [{ kind: 'reflect', on: 'hit', amount: 'half', type: 'radiant' }, 'Half the damage taken goes back as radiant', 'While in use, when an attack hits'],
     [{ kind: 'zeroHpStay', cost: { from: 'Ki' }, outright: true }, 'Stay at 1 hit point instead of 0', 'While in use, for 1 Ki'],
     [{ kind: 'knack', does: 'critSurprised' }, 'Hits on a surprised creature are critical', 'While in use'],
+    [{ kind: 'knack', does: 'guardAfterHit' }, '+4 Armor Class against a creature that hit, for the rest of the turn', 'While in use'],
+    [{ kind: 'knack', does: 'markMoves', when: ['state:rage'] }, 'Moves to another creature once its target falls', 'While in use, while rage'],
     [{ kind: 'knack', does: 'sneakAlone' }, 'Sneak Attack while only the target is within 5 ft', 'While in use'],
     [{ kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: ['vsNotActed'] }, 'Advantage on attack rolls', 'While in use, against a creature that has not taken a turn yet'],
     [{ kind: 'extraAttack', after: 'firstTurn', dice: { count: 1, sides: 8 } }, 'One more weapon attack, +1d8 damage', 'With the Attack action on the first turn of a fight'],
@@ -53,18 +55,62 @@ describe('in words', () => {
     [{ kind: 'reaction', reaction: { on: 'allyHit', do: 'reduce', dice: { count: 2, sides: 6 }, feet: 30, back: { type: 'force', with: 'Test Echo' } }, when: ['state:rage'] }, 'Reaction: 2d6 less damage', 'While in use, while rage, when another creature is hit, within 30 ft, as much back as force with Test Echo'],
     [{ kind: 'reaction', reaction: { on: 'allyHit', do: 'ac', dice: { count: 1, sides: 8 }, self: true, orHalve: true, costs: 'Test Pool' } }, 'Reaction: +1d8 to Armor Class', 'While in use, when you or another creature is hit, half the damage if it still hits, for Test Pool'],
     [{ kind: 'reaction', reaction: { on: 'allyHit', do: 'instead', half: true } }, 'Reaction: take half of the damage in its place', 'While in use, when another creature is hit'],
+    [{ kind: 'reaction', reaction: { on: 'savePassed', do: 'save', ability: 'wis', gives: ['charmed'], atAsker: true } }, 'Reaction: WIS save or charmed for who asked', 'While in use, when you save against being charmed'],
+    [{ kind: 'reaction', reaction: { on: 'savePassed', do: 'damage', abilities: ['int', 'wis'], dice: { count: 2, sides: 8 }, type: 'force', feet: 30 } }, 'Reaction: 2d8 force damage to who asked for the save', 'While in use, when you or another creature saves with INT or WIS, within 30 ft'],
+    [{ kind: 'reaction', reaction: { on: 'allyHit', do: 'normal', self: true, feet: 30 } }, 'Reaction: a critical hit is a normal one', 'While in use, when you or another creature is hit, within 30 ft'],
+    [{ kind: 'reaction', reaction: { on: 'allyHit', do: 'elsewhere', feet: 30 } }, 'Reaction: the attack hits another creature in its place', 'While in use, when another creature is hit, within 30 ft'],
     [{ kind: 'reaction', reaction: { on: 'damaged', do: 'damage', amount: 5, type: 'radiant', attack: 'melee' } }, 'Reaction: 5 radiant damage back', 'While in use, when damaged, melee attacks only'],
     [{ kind: 'reaction', reaction: { on: 'allyDamaged', do: 'save', ability: 'wis', amount: 'same', type: 'radiant' } }, 'Reaction: WIS save against the damage taken as radiant', 'While in use, when another creature is damaged'],
     [{ kind: 'reaction', reaction: { on: 'attackOver', do: 'attack', feet: 5, minSize: 'Large' } }, 'Reaction: an attack on that creature', 'While in use, when a foe attacked you, Large or larger, within 5 ft'],
     [{ kind: 'reaction', reaction: { on: 'foeHit', do: 'attack', feet: 5 } }, 'Reaction: an attack on that creature', 'While in use, when another creature hits a foe, within 5 ft'],
     [{ kind: 'reaction', reaction: { on: 'savePassed', do: 'save', ability: 'wis', gives: ['charmed', 'frightened'], feet: 60 } }, 'Reaction: WIS save or charmed or frightened', 'While in use, when you or another creature saves against being charmed or frightened, within 60 ft'],
+    [{ kind: 'reaction', reaction: { on: 'hit', do: 'none', ends: 'test-light', saves: true } }, 'Reaction: no damage', 'While in use, when hit, or a save lets damage through, test light ends with it'],
+    [{ kind: 'reaction', reaction: { on: 'turnStart', do: 'save', ability: 'con', dice: { count: 1, sides: 4 }, type: 'necrotic', feet: 10 } }, 'Reaction: CON save or 1d4 necrotic damage', 'While in use, when a foe starts its turn near you, within 10 ft'],
+    [{ kind: 'reaction', reaction: { on: 'turnEnd', do: 'save', ability: 'wis', gives: ['charmed', 'incapacitated'], stops: true, move: 30, maxSize: 'Huge', feet: 30 } }, 'Reaction: WIS save or charmed and incapacitated, speed 0, moved 30 ft', 'While in use, when a foe ends its turn near you, Huge or smaller, within 30 ft'],
+    [{ kind: 'reaction', reaction: { on: 'turnEnd', do: 'move', feet: 5 } }, 'Reaction: move up to half your speed', 'While in use, when a foe ends its turn near you, within 5 ft'],
+    [{ kind: 'reaction', reaction: { on: 'saveFailed', do: 'plus', dice: { count: 1, sides: 4 }, free: true, costs: 'Test Pool' } }, 'Reaction: +1d4 on a failed save', 'While in use, when you fail a save, without your reaction, for Test Pool'],
+    [{ kind: 'reaction', reaction: { on: 'allySaveFailed', do: 'reroll', natural1: true, feet: 30 } }, 'Reaction: the d20 of a failed save is rolled again', 'While in use, when another creature fails a save, on a rolled 1, within 30 ft'],
+    [{ kind: 'reaction', reaction: { on: 'attacked', do: 'divert', to: 'cover' } }, 'Reaction: the attack is made on a creature that gives you cover', 'While in use, when attacked'],
+    [{ kind: 'reaction', reaction: { on: 'attacked', do: 'divert', to: 'nearest', ability: 'wis', feet: 30 } }, 'Reaction: WIS save or the attack is made on the creature nearest to the attacker', 'While in use, when attacked, within 30 ft'],
+    [{ kind: 'reaction', reaction: { on: 'saveAsked', do: 'attack' } }, 'Reaction: an attack on that creature', 'While in use, before a save a foe asks for, and a hit makes that save'],
+    [{ kind: 'reaction', reaction: { on: 'attackOver', do: 'attack', afterMiss: 'Test Ward' } }, 'Reaction: an attack on that creature', 'While in use, when Test Ward makes an attack miss'],
+    [{ kind: 'reaction', reaction: { on: 'damaged', do: 'attack', keptBy: 'Relentless Endurance' } }, 'Reaction: an attack on that creature', 'While in use, when damaged, and kept at 1 hit point by Relentless Endurance'],
+    [{ kind: 'reaction', reaction: { on: 'castSpell', do: 'save', ability: 'casting', spares: true } }, 'Reaction: a save with the spell\'s ability or the spell fails against you', 'While in use, when a spell targets you'],
     [{ kind: 'reaction', reaction: { on: 'castSpell', do: 'save', ability: 'cha', alone: true } }, 'Reaction: CHA save or the spell fails', 'While in use, when a spell targets you alone'],
+    [{ kind: 'conditionImmunity', conditions: ['charmed', 'frightened'], suspends: true, when: ['state:rage'] }, 'Cannot be charmed, frightened', 'While in use, while rage, what already does so is suspended'],
+    [{ kind: 'bonusAction', does: ['dash', 'useObject'], when: ['state:rage'] }, 'Bonus action: Dash, Use an Object', 'While in use, while rage'],
+    [{ kind: 'proficiency', what: 'save', key: 'wis', level: 'proficient', when: ['state:rage'] }, 'Proficiency in WIS saves', 'While in use, while rage'],
+    [{ kind: 'bonus', target: 'damage.all', amount: 2, when: ['thrown'] }, '+2 to damage rolls', 'While in use, with a thrown weapon'],
+    [{ kind: 'weaponType', type: 'radiant', on: 'melee', when: ['state:rage'] }, 'Weapon damage is radiant', 'While in use, while rage, with a melee weapon'],
+    [{ kind: 'spellMod', mod: { do: 'saveHinder' } }, 'Disadvantage for others on saves against your spells', 'While in use'],
+    [{ kind: 'knack', does: 'noCriticals' }, 'Critical hits against you are normal hits', 'While in use'],
+    [{ kind: 'reach', feet: 5, ownTurn: true }, 'Melee attacks reach 5 ft farther', 'While in use, on your own turn'],
+    [{ kind: 'spellMod', mod: { do: 'noConcentration', spell: 'bless' } }, 'Casts bless without concentration', 'While in use'],
+    [{ kind: 'spellMod', mod: { do: 'range', spell: 'eldritch blast', feet: 300 } }, 'Range of eldritch blast 300 ft', 'While in use, if it is higher'],
+    [{ kind: 'proficiency', what: 'tool', key: '*', level: 'expertise' }, 'Expertise in every tool', 'While in use'],
+    [{ kind: 'creatureType', type: 'fey' }, 'Creature type: fey', 'While in use'],
+    [{ kind: 'size', steps: 1 }, 'One size larger', 'While in use'],
+    [{ kind: 'terrain', ignores: 'named', named: ['ice', 'snow'] }, 'No extra movement on difficult terrain named ice, snow', 'While in use'],
   ])('%j', (m, title, line) => { expect([modifierTitle(m), modifierLine(m)]).toEqual([title, line]); });
 
   it('has words for the SRD items that only change numbers, and goes by the name where it has none', () => {
-    const items = Object.entries(SRD_FEATURES).filter(([key]) => key.startsWith('item:') && key !== 'item:*:net');
+    const items = Object.entries(SRD_FEATURES).filter(([key, { effects }]) => key.startsWith('item:') && key !== 'item:*:net' && !effects?.some((e) => e.trigger?.coats));
     for (const [key, { effects }] of items) for (const row of effectLines(effects!)) expect([key, row.title]).toEqual([key, expect.stringMatching(/^(\+\d to |[A-Z]{3} score \d+)/)]);
     expect(effectLines(SRD_FEATURES['item:*:net'].effects!)).toEqual([{ effect: 0, modifier: null, m: null, title: 'Net', line: 'While in use, as it was set.', ring: 'plain' }]);
+  });
+});
+
+describe('a poison for a weapon', () => {
+  it('is in words, and the fields read back every one of the SRD', () => {
+    const rows = ['basic poison', 'drow poison', 'serpent venom'].map((name) => effectLines(SRD_FEATURES[`item:*:${name}`].effects!)[0]);
+    expect(rows.map((r) => [r.title, r.line])).toEqual([
+      ['1d4 poison damage', 'On a weapon for 1 minute, DC 10 Constitution save'], ['Poisoned', 'On a weapon until it hits, DC 13 Constitution save'], ['3d6 poison damage', 'On a weapon until it hits, DC 11 Constitution save'],
+    ]);
+    expect(rows.map((r) => r.poison && draftPoison(r.poison))).toEqual(['basic poison', 'drow poison', 'serpent venom'].map((name) => SRD_FEATURES[`item:*:${name}`].effects![0].trigger));
+  });
+
+  it('says what is missing', () => {
+    expect([draftPoison(draft({ what: 'poison' })), draftPoison(draft({ what: 'poison', dice: '2' }))]).toEqual(['Give damage or a condition.', 'Choose the die.']);
   });
 });
 

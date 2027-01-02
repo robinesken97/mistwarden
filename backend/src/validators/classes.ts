@@ -37,6 +37,15 @@ const level = z.number().int().min(1).max(20);
 const count = z.number().int().min(0).max(30);
 const proficiencyText = z.string().trim().max(300);
 
+/**
+ * The schools a class's or subclass's levelled spells come from; cantrips are free. `freeAt`: the class levels at which one of
+ * the spells learned may be of any school.
+ */
+export const spellSchoolsSchema = z.object({
+  schools: z.array(z.string().trim().min(1).max(40)).min(1).max(7),
+  freeAt: z.array(level).max(20).optional(),
+}).strict();
+
 const classLevelSchema = z.object({
   /** As the class table names them; "Ability Score Improvement" marks an ASI level. */
   features: z.array(featureName).max(CLASS_LIMITS.maxFeaturesPerLevel).default([]),
@@ -71,6 +80,11 @@ export const ClassProgressionSchema = z.object({
   spellcastingAbility: ability.optional(),
   /** A class that prepares its spells: the ability's modifier (the spellcasting ability's where absent) plus the class level, or half of it rounded down; at least one. */
   preparedSpells: z.object({ level: z.enum(['full', 'half']), ability: ability.optional() }).strict().optional(),
+  spellSchools: spellSchoolsSchema.optional(),
+  /** What a new character may take in place of the class's starting equipment: `dice` times `times` gold pieces ("5d4" times 10). */
+  startingWealth: z.object({ dice: z.string().trim().regex(/^([1-9]|1\d|20)d(4|6|8|10|12|20|100)$/), times: z.number().int().min(1).max(1000).optional() }).strict().optional(),
+  /** What a new character has on top from a level on; the highest entry at or below its level counts. */
+  startingAtLevel: z.array(z.object({ level, gold: z.number().int().min(0).max(100000).optional(), items: z.array(z.string().trim().min(1).max(200)).max(12).optional() }).strict()).max(20).optional(),
   multiclass: multiclassSchema.optional(),
   /**
    * Features the class may take at a level while the campaign's Optional features rule is on: added to its own, or in the place of
@@ -116,6 +130,7 @@ export const SubclassProgressionSchema = z.object({
   spellcasting: z.object({
     casterKind: z.enum(CASTER_KINDS),
     spellcastingAbility: ability.optional(),
+    spellSchools: spellSchoolsSchema.optional(),
     levels: z.array(z.object({ cantripsKnown: count.optional(), spellsKnown: count.optional() })).length(20).optional(),
   }).optional(),
 });

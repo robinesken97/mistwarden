@@ -2,9 +2,11 @@
 import fs from 'fs';
 import path from 'path';
 import {
+  automaticSuccess, containerLoads, proficiencyDice, proficiencyDieSides,
   LOAD_SPEED_PENALTY, TABLE_RULE_DEFAULTS, TABLE_RULE_KEYS, carriedWeight, durationWords, heavyLoad, levelUpHpAllowed, levelUpHpDie, levelUpHpWays,
   classMinimums, loadLevel, loadSpeedPenalty, longRestHeals, mayMulticlassInto, restMinutes, restTakes, tableRulesOf,
 } from '../tableRules';
+import { grantedProficiencyTerms } from '../effects/evaluate';
 
 const root = path.resolve(__dirname, '../../../../..');
 const read = (rel: string) => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -18,21 +20,21 @@ describe('tableRules, kept in step', () => {
 
 describe('the table rules, read', () => {
   it('default to the SRD 5.1 rule, and areas to touched squares, whatever is stored or not', () => {
-    expect(TABLE_RULE_DEFAULTS).toEqual({ restVariant: 'normal', longRestHealing: 'full', levelUpHp: 'choose', freeFeatAtLevel1: false, multiclassMinimums: true, encumbrance: 'simple', unseenKillFeatures: true, playersPushFreely: false, castInForm: false, waterCombat: true, waterFire: true, longCasting: true, longRestLimit: true, instantDeath: false, materialComponents: 'off', coinWeight: false, areaHit: 'touch', lineHit: 'centre', wallsStopAreas: true });
+    expect(TABLE_RULE_DEFAULTS).toEqual({ initiativeVariant: 'standard', restVariant: 'normal', longRestHealing: 'full', levelUpHp: 'choose', levelUpTraining: false, freeFeatAtLevel1: false, multiclassMinimums: true, encumbrance: 'simple', unseenKillFeatures: true, playersPushFreely: false, castInForm: false, waterCombat: true, waterFire: true, longCasting: true, longRestLimit: true, healersKitForHitDice: false, hitDiceInFight: false, instantDeath: false, materialComponents: 'off', coinWeight: false, areaHit: 'touch', lineHit: 'centre', wallsStopAreas: true, wallsStopPlayers: true, moralePrompts: false, autoSuccess: false, proficiencyDie: false, skillOtherAbility: true, containerCapacity: false, climbOnto: false, disarm: false, markFoe: false, overrun: false, shoveAside: false, cleave: false, lastingInjuries: false, shockPrompts: false, fortuneDice: false, crowdAttacks: false, firearms: false, rearAdvantage: false, potionMixing: false, scrollMishaps: false });
     for (const stored of [undefined, null, {}, [], 'x', { exhaustion: '2024-stacking', equipCostWeapon: 'bonus' }]) expect(tableRulesOf(stored)).toEqual(TABLE_RULE_DEFAULTS);
   });
 
   it('take each stored choice, and count one that is no choice as left out', () => {
-    expect(tableRulesOf({ restVariant: 'gritty', longRestHealing: 'slow', levelUpHp: 'rerollOnes', freeFeatAtLevel1: true, multiclassMinimums: false, encumbrance: 'variant', unseenKillFeatures: false, playersPushFreely: true, castInForm: true, waterCombat: false, waterFire: false, longCasting: false, longRestLimit: false, instantDeath: true, materialComponents: 'costly', coinWeight: true, areaHit: 'centre', lineHit: 'quarter', wallsStopAreas: false }))
-      .toEqual({ restVariant: 'gritty', longRestHealing: 'slow', levelUpHp: 'rerollOnes', freeFeatAtLevel1: true, multiclassMinimums: false, encumbrance: 'variant', unseenKillFeatures: false, playersPushFreely: true, castInForm: true, waterCombat: false, waterFire: false, longCasting: false, longRestLimit: false, instantDeath: true, materialComponents: 'costly', coinWeight: true, areaHit: 'centre', lineHit: 'quarter', wallsStopAreas: false });
+    expect(tableRulesOf({ initiativeVariant: 'side', restVariant: 'gritty', longRestHealing: 'slow', levelUpHp: 'rerollOnes', levelUpTraining: true, freeFeatAtLevel1: true, multiclassMinimums: false, encumbrance: 'variant', unseenKillFeatures: false, playersPushFreely: true, castInForm: true, waterCombat: false, waterFire: false, longCasting: false, longRestLimit: false, healersKitForHitDice: true, hitDiceInFight: true, instantDeath: true, materialComponents: 'costly', coinWeight: true, areaHit: 'centre', lineHit: 'quarter', wallsStopAreas: false, wallsStopPlayers: false, moralePrompts: true, autoSuccess: true, proficiencyDie: true, skillOtherAbility: false, containerCapacity: true, climbOnto: true, disarm: true, markFoe: true, overrun: true, shoveAside: true, cleave: true, lastingInjuries: true, shockPrompts: true, fortuneDice: true, crowdAttacks: true, firearms: true, rearAdvantage: true, potionMixing: true, scrollMishaps: true }))
+      .toEqual({ initiativeVariant: 'side', restVariant: 'gritty', longRestHealing: 'slow', levelUpHp: 'rerollOnes', levelUpTraining: true, freeFeatAtLevel1: true, multiclassMinimums: false, encumbrance: 'variant', unseenKillFeatures: false, playersPushFreely: true, castInForm: true, waterCombat: false, waterFire: false, longCasting: false, longRestLimit: false, healersKitForHitDice: true, hitDiceInFight: true, instantDeath: true, materialComponents: 'costly', coinWeight: true, areaHit: 'centre', lineHit: 'quarter', wallsStopAreas: false, wallsStopPlayers: false, moralePrompts: true, autoSuccess: true, proficiencyDie: true, skillOtherAbility: false, containerCapacity: true, climbOnto: true, disarm: true, markFoe: true, overrun: true, shoveAside: true, cleave: true, lastingInjuries: true, shockPrompts: true, fortuneDice: true, crowdAttacks: true, firearms: true, rearAdvantage: true, potionMixing: true, scrollMishaps: true });
     expect(tableRulesOf({ restVariant: 'epic' }).restVariant).toBe('epic');
     // `none` was the first name of slow natural healing: it still reads.
     expect(tableRulesOf({ longRestHealing: 'none' }).longRestHealing).toBe('slow');
-    expect(tableRulesOf({ restVariant: 'long', longRestHealing: 1, levelUpHp: null, freeFeatAtLevel1: 'yes', multiclassMinimums: 0, encumbrance: 'off', unseenKillFeatures: 'no', playersPushFreely: 1, castInForm: 'yes', waterCombat: 'no', waterFire: 0, longCasting: 'off', longRestLimit: 1, instantDeath: 'yes', materialComponents: 'some', coinWeight: 1, areaHit: 'corner', lineHit: 'half', wallsStopAreas: 'no' })).toEqual(TABLE_RULE_DEFAULTS);
+    expect(tableRulesOf({ initiativeVariant: 'slow', restVariant: 'long', longRestHealing: 1, levelUpHp: null, levelUpTraining: 'yes', freeFeatAtLevel1: 'yes', multiclassMinimums: 0, encumbrance: 'off', unseenKillFeatures: 'no', playersPushFreely: 1, castInForm: 'yes', waterCombat: 'no', waterFire: 0, longCasting: 'off', longRestLimit: 1, healersKitForHitDice: 1, hitDiceInFight: 'yes', instantDeath: 'yes', materialComponents: 'some', coinWeight: 1, areaHit: 'corner', lineHit: 'half', wallsStopAreas: 'no', wallsStopPlayers: 1, moralePrompts: 'yes' })).toEqual(TABLE_RULE_DEFAULTS);
   });
 
   it('name exactly their keys', () => {
-    expect([...TABLE_RULE_KEYS].sort()).toEqual(['areaHit', 'castInForm', 'coinWeight', 'encumbrance', 'freeFeatAtLevel1', 'instantDeath', 'levelUpHp', 'lineHit', 'longCasting', 'longRestHealing', 'longRestLimit', 'materialComponents', 'multiclassMinimums', 'playersPushFreely', 'restVariant', 'unseenKillFeatures', 'wallsStopAreas', 'waterCombat', 'waterFire']);
+    expect([...TABLE_RULE_KEYS].sort()).toEqual(['areaHit', 'autoSuccess', 'castInForm', 'cleave', 'climbOnto', 'coinWeight', 'containerCapacity', 'crowdAttacks', 'disarm', 'encumbrance', 'firearms', 'fortuneDice', 'freeFeatAtLevel1', 'healersKitForHitDice', 'hitDiceInFight', 'initiativeVariant', 'instantDeath', 'lastingInjuries', 'levelUpHp', 'levelUpTraining', 'lineHit', 'longCasting', 'longRestHealing', 'longRestLimit', 'markFoe', 'materialComponents', 'moralePrompts', 'multiclassMinimums', 'overrun', 'playersPushFreely', 'potionMixing', 'proficiencyDie', 'rearAdvantage', 'restVariant', 'scrollMishaps', 'shockPrompts', 'shoveAside', 'skillOtherAbility', 'unseenKillFeatures', 'wallsStopAreas', 'wallsStopPlayers', 'waterCombat', 'waterFire'].sort());
   });
 });
 
@@ -166,5 +168,50 @@ describe('the weight of coins', () => {
     const [rows, coins] = [[{ weight: 45 }], { gp: 500 }];
     expect([loadSpeedPenalty(rules, true, rows, 10, coins), loadSpeedPenalty({ ...rules, coinWeight: false }, true, rows, 10, coins), loadSpeedPenalty(rules, false, rows, 10, coins)]).toEqual([10, 0, 0]);
     expect([heavyLoad(rules, true, [{ weight: 95 }], 10, coins), heavyLoad({ ...rules, coinWeight: false }, true, [{ weight: 95 }], 10, coins)]).toEqual([true, false]);
+  });
+});
+
+describe('optional check rules', () => {
+  it('are off by default but for the SRD variant of another ability', () => {
+    expect(tableRulesOf({})).toMatchObject({ autoSuccess: false, proficiencyDie: false, skillOtherAbility: true, containerCapacity: false });
+  });
+
+  it('pass a low DC by the score, or by proficiency', () => {
+    const at = (dc: number, extra: object = {}) => automaticSuccess({ dc, score: 18, proficient: false, level: 5, ...extra });
+    expect([at(13), at(14)]).toEqual([true, false]);
+    expect([at(10, { score: 8, proficient: true }), at(11, { score: 8, proficient: true }), at(15, { score: 8, proficient: true, level: 11 })]).toEqual([true, false, true]);
+    expect(at(1, { score: null })).toBe(false);
+  });
+
+  it('roll the proficiency bonus as a die, twice for expertise, and leave a half as it is', () => {
+    const terms = [{ amount: 3, kind: 'ability' }, { amount: 6, kind: 'expertise' }, { amount: 1, kind: 'proficiency' }];
+    expect(proficiencyDice(terms, 3)).toEqual({ dice: '+2d6', removed: 6, terms: [terms[0], { amount: 0, kind: 'expertise', dice: '2d6' }, terms[2]] });
+    expect(proficiencyDice(terms, 0)).toEqual({ dice: '', removed: 0, terms });
+    expect([1, 2, 6, 7].map(proficiencyDieSides)).toEqual([null, 4, 12, null]);
+  });
+
+  it('count a proficiency a feature gives as one, and leave a half a number', () => {
+    const sheet = { level: 5, proficiencyBonus: 3 };
+    const given = (level: 'half' | 'proficient' | 'expertise', have: 'none' | 'proficient' = 'none') => grantedProficiencyTerms(
+      { what: 'save', ability: 'wis' }, have, [{ source: { kind: 'feature', name: 'Gift' }, effectName: 'Gift', modifier: { kind: 'proficiency', what: 'save', key: 'wis', level } }], sheet);
+    expect(proficiencyDice(given('proficient'), 3)).toMatchObject({ dice: '+1d6', removed: 3 });
+    expect(proficiencyDice(given('expertise'), 3)).toMatchObject({ dice: '+2d6', removed: 6 });
+    expect(proficiencyDice(given('expertise', 'proficient'), 3)).toMatchObject({ dice: '+1d6', removed: 3 });
+    expect(proficiencyDice(given('half'), 3)).toMatchObject({ dice: '', removed: 0 });
+    expect(given('half')[0].granted).toBeUndefined();
+  });
+
+  it('weigh what a container holds against what it may', () => {
+    const inventory = [{ name: 'Backpack' }, { name: 'Rations', weight: 2, quantity: 20, containedIn: 'Backpack' }, { name: 'Sack' }, { name: 'Rope', weight: 10 }];
+    expect(containerLoads(inventory)).toEqual([{ name: 'Backpack', weight: 40, capacity: 30 }]);
+  });
+
+  it('count what a container inside another holds, but not a Bag of Holding\'s, and end where two name each other', () => {
+    const nested = [{ name: 'Backpack' }, { name: 'Sack', weight: 1, containedIn: 'Backpack' }, { name: 'Iron', weight: 20, containedIn: 'Sack' }];
+    expect(containerLoads(nested)).toEqual([{ name: 'Backpack', weight: 21, capacity: 30 }, { name: 'Sack', weight: 20, capacity: 30 }]);
+    const magic = [{ name: 'Chest' }, { name: 'Bag of Holding', weight: 15, containedIn: 'Chest' }, { name: 'Iron', weight: 200, containedIn: 'Bag of Holding' }];
+    expect(containerLoads(magic).find((l) => l.name === 'Chest')?.weight).toBe(15);
+    const round = [{ name: 'Sack', weight: 1, containedIn: 'Pouch' }, { name: 'Pouch', weight: 2, containedIn: 'Sack' }];
+    expect(containerLoads(round).map((l) => l.weight)).toEqual([2, 1]);
   });
 });

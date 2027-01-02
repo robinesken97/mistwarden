@@ -23,6 +23,7 @@ import characterService from '@/services/character.service';
 import { storeCharacterInList } from '@/hooks/queries';
 import campaignService from '@/services/campaign.service';
 import { CharacterSheetRouter } from '@/components/character-sheets/CharacterSheetRouter';
+import { InstanceLibraryContext } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import type { Character, Campaign } from '@/types';
 import { GameSystem } from '@/types';
 import { isSupportedOrNoSystem } from '@/constants/game-systems';
@@ -143,7 +144,7 @@ export default function CharacterEditorPage() {
   // ============================================
 
   const handleSave = useCallback(
-    async (data: CharacterData, doShowToast = true, tokenImageUrl?: string) => {
+    async (data: CharacterData, doShowToast = true, tokenImageUrl?: string | null) => {
       if (!character) return;
       const editingFrom = editingFromRef.current ?? character;
       // Only a newly uploaded picture. Sending back the one this page loaded
@@ -251,7 +252,7 @@ export default function CharacterEditorPage() {
   // ============================================
 
   const handleSheetSave = useCallback(
-    async (data: CharacterData, showToast?: boolean, tokenImageUrl?: string) => {
+    async (data: CharacterData, showToast?: boolean, tokenImageUrl?: string | null) => {
       // Save immediately when user clicks save in character sheet
       // Pass tokenImageUrl through so token images are persisted
       await handleSave(data, showToast ?? true, tokenImageUrl);
@@ -451,16 +452,20 @@ export default function CharacterEditorPage() {
       {/* Character Sheet Editor */}
       <div className="p-4">
         {signedOut && <SignedOutNotice />}
-        <CharacterSheetRouter
-          onDirtyChange={setHasUnsavedChanges}
-          onEditStart={() => { editingFromRef.current = characterRef.current; }}
-          character={character}
-          mode="edit"
-          onSave={handleSheetSave}
-          onCancel={handleCancel}
-          // Only 5E has a page for the sheet itself.
-          onEditEnd={character.gameSystem === GameSystem.FIFTH_EDITION ? () => navigate(`/characters/${character.id}/play`, { replace: true, state: route }) : undefined}
-        />
+        {/* Without a campaign the sheet's library links read the instance's library, as on the play page. */}
+        <InstanceLibraryContext.Provider value={!character.campaignId}>
+          <CharacterSheetRouter
+            onDirtyChange={setHasUnsavedChanges}
+            onEditStart={() => { editingFromRef.current = characterRef.current; }}
+            character={character}
+            mode="edit"
+            isDm={(campaign?.userRole ?? campaign?.memberships?.find((m) => m.userId === user?.id)?.role) === 'GM'}
+            onSave={handleSheetSave}
+            onCancel={handleCancel}
+            // Only 5E has a page for the sheet itself.
+            onEditEnd={character.gameSystem === GameSystem.FIFTH_EDITION ? () => navigate(`/characters/${character.id}/play`, { replace: true, state: route }) : undefined}
+          />
+        </InstanceLibraryContext.Provider>
       </div>
     </div>
 

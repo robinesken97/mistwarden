@@ -2,10 +2,14 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { FeatureSymbol } from '../print/PrintFeatures';
-import { Parts, PrintPicture } from '../print/PrintSymbol';
+import { paperModifier, Parts, PrintPicture } from '../print/PrintSymbol';
 import { classPicture } from '@/utils/libraryRowContent';
 
 describe('the printed sheet’s symbols', () => {
+  it('writes a modifier with a real minus sign', () => {
+    expect([-1, 0, 2].map(paperModifier)).toEqual(['\u22121', '+0', '+2']);
+  });
+
   it('draws a library picture inline in the ink, without text, and nothing for a picture it does not have', () => {
     const { container } = render(<PrintPicture src={classPicture({ name: 'Wizard' })} />);
     const path = container.querySelector('.pp-ico svg path')!;

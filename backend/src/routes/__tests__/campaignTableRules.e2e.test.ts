@@ -107,6 +107,16 @@ describe('the table rules of a campaign', () => {
     expect((await gmAgent.get(`/api/characters/${characterId}`)).body.character.campaign.rules).toMatchObject({ restVariant: 'gritty', levelUpHp: 'average' });
   });
 
+  it('bring the starting table of a rule that offers one as it is switched on', async () => {
+    const names = async () => (await prisma.campaignTable.findMany({ where: { campaignId } })).map((t) => t.name);
+    expect((await setRules({ scrollMishaps: false })).status).toBe(200);
+    expect(await names()).toEqual([]);
+    expect((await setRules({ scrollMishaps: true })).status).toBe(200);
+    expect(await names()).toEqual(['Failed scrolls']);
+    await prisma.campaignTable.deleteMany({ where: { campaignId } });
+    await setRules({ scrollMishaps: false });
+  });
+
   it('work out the zones again when who is in an area or in a line changes, and not for another rule', async () => {
     const sync = jest.spyOn(areaZones, 'zonesAfterAreaRule');
     try {

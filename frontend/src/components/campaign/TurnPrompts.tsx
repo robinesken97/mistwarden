@@ -29,7 +29,7 @@
 
 import { askedRoll, ruledD20 } from '@/components/sheet/askedRoll';
 import { useEscape } from '@/components/character/useEscape';
-import { typedMark, useAskRoll } from '@/components/sheet/useAskRoll';
+import { typedMark, typedOf, useAskRoll } from '@/components/sheet/useAskRoll';
 import { useEffectsOfToken } from '@/stores/gameStore';
 import type { TypedRoll } from '@/types';
 import { formatFormula } from '@/utils/rollFormula';
@@ -78,7 +78,7 @@ import { useCreatureAim } from '@/components/campaign/map/creature/useCreatureAi
 import { pressTarget, rollWithoutTarget, useTargets } from '@/stores/targetStore';
 import { spellSymbol } from '@/utils/libraryRowContent';
 import { CREATURE_DISC, tokenKind, tokenRing } from '@/utils/tokenColours';
-import { checkExpression, contestBonus } from '@/utils/turnActions';
+import { checkExpression, CONTEST_NAMES, contestBonus, contestSkills } from '@/utils/turnActions';
 import { cn } from '@/utils/cn';
 import { ICON_ON_CAPS_14, ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import ActionIcon from '@/components/ui/ActionIcon';
@@ -181,8 +181,11 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
     // With the character's switch for real dice its attack is typed, and asked before the reaction is spent.
     const attack = choice === 'use' && weapon && weapon.bonus !== null ? `1d20${formatModifier(weapon.bonus)}` : null;
     let typed: TypedRoll | null = null;
+    let faces: number[] | null = null;
     if (attack && weapon && reactor?.characterId && readSheetView(reactor.characterId).realDice) {
-      typed = await asked.typedRoll(attack, attackPurpose(weapon.name), { icon: <Sword aria-hidden="true" className="size-5" /> });
+      const d20 = offer.triggerTokenId ? melee.d20For(weapon.name, offer.triggerTokenId) : null;
+      if (d20) faces = await asked.faces(d20, attackPurpose(weapon.name), { icon: <Sword aria-hidden="true" className="size-5" /> });
+      typed = d20 ? faces && typedOf(d20, faces) : await asked.typedRoll(attack, attackPurpose(weapon.name), { icon: <Sword aria-hidden="true" className="size-5" /> });
       if (!typed) return;
     }
     setBusy(true);
@@ -200,7 +203,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
         ...tokenRollFields(offer.reactorTokenId, offer.mapId), ...(reactor?.characterId && { characterId: reactor.characterId }),
       });
       // A character's goes to the mover as its sheet's row would send it: hit against its AC, damage and what follows.
-      const struck = offer.triggerTokenId ? melee.strike(weapon.name, offer.triggerTokenId) : null;
+      const struck = offer.triggerTokenId ? melee.strike(weapon.name, offer.triggerTokenId, faces ?? undefined) : null;
       if (struck) {
         const sent = await struck;
         // The reaction is spent: what is refused is rolled plainly, what the server may have taken is not.
@@ -333,7 +336,7 @@ const SYMBOL = cn('mr-1.5 inline-block', ICON_ON_CAPS_14);
 /** One side of a contest as a library row: the total in its ring (empty until rolled), the skill and bonus, a status pill. */
 function SideRow({ side, token, bonus, status }: { side: ContestSide; token: Token | undefined; bonus: number | null; status: 'Rolled' | 'Wins' | 'Waiting' }) {
   const ring = tokenRing(tokenKind(token?.type, token?.disposition));
-  const skill = side.skill ? skillLabel(side.skill) : null;
+  const skill = side.skill === 'attack' ? 'Attack' : side.skill ? skillLabel(side.skill) : null;
   return (
     <StaticLibraryRow
       data-contest-side={side.tokenId}
@@ -362,7 +365,14 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
   const attacker = named(contest.attacker, attackerToken);
   const target = named(contest.target, targetToken);
   const shown = { attacker, target };
-  const name = contest.kind === 'grapple' ? 'Grapple' : 'Shove';
+  const name = CONTEST_NAMES[contest.kind];
+  const verb = { grapple: 'grapples', shove: 'shoves', disarm: 'tries to disarm', overrun: 'tries to overrun', climb: 'tries to climb onto' }[contest.kind];
+  // A disarm is an attack roll: the best melee attack to hand.
+  const melee = useReactionAttack(attackerToken, attackerSheet ?? undefined, contest.target.tokenId, false);
+  const attackBonus = attackerToken?.characterId
+    ? melee.weapons.reduce<number | null>((best, w) => (best === null || w.bonus > best ? w.bonus : best), null)
+    : creatureMelee(attackerToken?.statBlock)?.bonus ?? null;
+  const labelOf = (of: ContestSkill) => (of === 'attack' ? 'Attack' : skillLabel(of));
   const mayRoll = (token: Token | undefined) => isGm || playsToken(userId, token);
   // Each side's own switch for real dice: its total is typed, the app adds what the sheet says.
   const views = { attacker: useSheetView(attackerToken?.characterId ?? ''), target: useSheetView(targetToken?.characterId ?? '') };
@@ -376,6 +386,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
   // A character's bonus waits for its sheet (null until then), so a roll never goes out with a +0 it does not have.
   const bonus = (side: 'attacker' | 'target', of: ContestSkill) => {
     const [token, sheet] = side === 'attacker' ? [attackerToken, attackerSheet] : [targetToken, targetSheet];
+    if (of === 'attack') return token?.characterId && !sheet ? null : attackBonus ?? 0;
     return token?.characterId && !sheet ? null : contestBonus(of, sheet, token?.statBlock);
   };
 
@@ -384,8 +395,8 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
     let rolled: { expression: string } | { typed: TypedRoll } = { expression: checkExpression(bonus(side, of)!) };
     if (views[side].realDice) {
       const sheet = side === 'attacker' ? attackerSheet : targetSheet;
-      const known = sheet && askedRoll(sheet, { kind: 'ability', ability: of === 'athletics' ? 'str' : 'dex', skill: of }, applied[side].filter((e) => !e.pending && !e.effect.off).map((e) => e.effect));
-      const typed = await asked.typedRoll(ruledD20(known?.expression ?? rolled.expression, contest[side].d20?.[of]), skillLabel(of), { icon: <Dices aria-hidden="true" className="size-5" /> }, known?.floor);
+      const known = of !== 'attack' && sheet ? askedRoll(sheet, { kind: 'ability', ability: of === 'athletics' ? 'str' : 'dex', skill: of }, applied[side].filter((e) => !e.pending && !e.effect.off).map((e) => e.effect)) : null;
+      const typed = await asked.typedRoll(ruledD20(known?.expression ?? rolled.expression, contest[side].d20?.[of]), labelOf(of), { icon: <Dices aria-hidden="true" className="size-5" /> }, known?.floor);
       if (!typed) return;
       rolled = { typed };
     }
@@ -398,21 +409,22 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
   /** The side this member rolls for: its header, the target's skill choice, the die. */
   const rollBlock = (side: 'attacker' | 'target') => {
     const who = shown[side];
-    const of: ContestSkill = side === 'attacker' ? 'athletics' : skill;
+    const choices = contestSkills(contest.kind, side);
+    const of: ContestSkill = choices.includes(skill) ? skill : choices[0];
     const known = bonus(side, of);
     const b = known ?? 0;
     return (
       <Block data-contest-roll={side}>
         <BlockHeader tone="sub">{`${who.name} rolls`}</BlockHeader>
-        {side === 'target' && (
+        {choices.length > 1 && (
           <>
-            <ChoiceSegments label={`${who.name} rolls`} hideLabel value={skill} onChange={setSkill} className={TRACK_SEG}
-              options={(['athletics', 'acrobatics'] as const).map((k) => { const n = bonus('target', k); return [k, withSymbol(k, n === null ? skillLabel(k) : `${skillLabel(k)} ${formatModifier(n)}`, 'skill')] as const; })} />
-            <Hint>The target chooses which skill answers. Higher total wins, a tie keeps the target free.</Hint>
+            <ChoiceSegments label={`${who.name} rolls`} hideLabel value={of} onChange={setSkill} className={TRACK_SEG}
+              options={choices.map((k) => { const n = bonus(side, k); return [k, withSymbol(k, n === null ? labelOf(k) : `${labelOf(k)} ${formatModifier(n)}`, 'skill')] as const; })} />
+            <Hint>{side === 'target' ? 'The target chooses which skill answers. Higher total wins, a tie keeps the target free.' : 'Choose which skill you use.'}</Hint>
           </>
         )}
-        <div className={side === 'target' ? 'mt-1' : undefined}>
-          <RollEntry expression={checkExpression(b)} headline={formatFormula(`1d20${formatModifier(b)}`)} at={skillLabel(of)} label={`Roll ${skillLabel(of)} for ${who.name}`}
+        <div className={choices.length > 1 ? 'mt-1' : undefined}>
+          <RollEntry expression={checkExpression(b)} headline={formatFormula(`1d20${formatModifier(b)}`)} at={labelOf(of)} label={`Roll ${labelOf(of)} for ${who.name}`}
             onRoll={busy || known === null ? undefined : () => void roll(side, of)}>
             {known === null ? `Reading the bonus of ${who.name}` : views[side].realDice ? `Tap the die to type the roll of ${who.name}` : `Tap the die to roll for ${who.name}`}
           </RollEntry>
@@ -453,10 +465,12 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
       <span key="by">Grappled by <Who>{attacker.name}</Who></span>,
     ]
     : contest.shove === 'push' ? [<span key="push"><Footprints aria-hidden="true" strokeWidth={1.6} className={cn('size-3.5', SYMBOL)} />Pushed 5 ft</span>]
-    : [state('prone', 'Prone')];
+    : contest.shove === 'aside' ? [<span key="aside"><Footprints aria-hidden="true" strokeWidth={1.6} className={cn('size-3.5', SYMBOL)} />Shoved aside</span>]
+    : contest.kind === 'shove' ? [state('prone', 'Prone')]
+    : [<span key="did">{result.text}</span>];
 
   return (
-    <FoldingNotice title={name} icon={Hand} lead={`${attacker.name} ${contest.kind === 'grapple' ? 'grapples' : 'shoves'} ${target.name}.`}>
+    <FoldingNotice title={name} icon={Hand} lead={`${attacker.name} ${verb} ${target.name}.`}>
       {asked.dialog}{escape.dialog}
       <section aria-label={name} data-contest={contest.id}
         className="flex flex-col gap-4 rounded-[.875rem] border border-float-edge bg-surface p-4 text-ink shadow-[0_12px_32px_rgb(0_0_0/0.4)]">
@@ -465,7 +479,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
           <h2 className={cn('m-0 leading-6 lining-nums', CARD_TITLE_CLASS, CAP)}>{name}</h2>
         </div>
         <p className="-mt-2.5 text-sm leading-5 text-ink-muted">
-          <Who>{attacker.name}</Who> {contest.kind === 'grapple' ? 'grapples' : 'shoves'} <What>{target.name}</What>, contested Athletics
+          <Who>{attacker.name}</Who> {verb} <What>{target.name}</What>, contested {contest.kind === 'disarm' ? 'Attack' : contest.kind === 'climb' ? 'Acrobatics' : 'Athletics'}
         </p>
         {sides}
         {!result && <Button variant="soft" onClick={onDone} aria-label={`Close the ${name.toLowerCase()} card`}>Close</Button>}
@@ -473,7 +487,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
           <>
             <Block>
               <BlockHeader tone="sub">{`Result on ${target.name}`}</BlockHeader>
-              <PartsLine spoken parts={facts} />
+              <PartsLine spoken plain parts={facts} />
             </Block>
             <div className={cn('grid gap-3', (release || breakFree) && 'grid-cols-2')}>
               {release && (

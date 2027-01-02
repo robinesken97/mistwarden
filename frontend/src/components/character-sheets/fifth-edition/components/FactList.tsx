@@ -15,19 +15,38 @@ import { npcSpeedOf, npcWalkSpeed } from '@/utils/rules/effects/npcStat';
 import { cn } from '@/utils/cn';
 import { ICON_ON_CAPS_14, ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
+import { EMPTY_SLOTS } from '@/components/ui/inkGap';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import { SKILL_ICONS } from './skillIcons';
 
 /** A fact's label symbol, 14 px before the label (the spell facts' look). */
 export const FACT_ICON = cn('mr-2 inline-block size-3.5 text-ink-secondary', ICON_ON_CAPS_14);
+/** The ruled form's label symbol, 6 px of ink before the name, in the name's ink. */
+export const RULED_ICON = cn('mr-1.5 inline-block size-3.5', ICON_ON_CAPS_14);
 export const PART_ICON = cn('mr-1 inline-block size-3.5', ICON_ON_CAPS_14);
 /** A row with a 14 px symbol: the symbol rises over the capitals by half the difference, and the 12 px of air count to its top and bottom (rules §2, the row's highest ink), so the row takes that rise on both sides. */
 const SYMBOL_ROW = 'py-[calc(.75rem+var(--ov))] first:pt-(--ov) last:pb-(--ov) [--ov:.125rem] supports-[width:1cap]:[--ov:calc((.875rem-1cap)/2)]';
 /** Text on its capitals and its baseline: the 12 px of the row's air is ink. */
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
 
-export function FactList({ children, className, ...rest }: { children: ReactNode; className?: string } & Omit<React.HTMLAttributes<HTMLDListElement>, 'children'>) {
-  return <dl {...rest} data-fact-list="" className={cn('grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 text-sm leading-5', className)}>{children}</dl>;
+/**
+ * The ruled form (a class, a species, a background; Robin 1.1.2027): a hairline over the first fact too, a short one between name and value, 12 px from
+ * the longest name and 12 to the values, as tall as the line of text. The 12 px over and under a row count to its symbols' ink (13 of their 14 px).
+ */
+const RULED = [
+  'gap-x-[1.5625rem] [&>[data-fact]]:border-t [&>[data-fact]]:py-[calc(.75rem+var(--ov))] [&>[data-fact]]:[--ov:.125rem] supports-[width:1cap]:[&>[data-fact]]:[--ov:calc((.8125rem-1cap)/2)]',
+  "[&_dd]:relative [&_dd]:before:absolute [&_dd]:before:inset-y-0 [&_dd]:before:-left-[.8125rem] [&_dd]:before:w-px [&_dd]:before:bg-hairline [&_dd]:before:content-['']",
+  'supports-[text-box:trim-both_cap_alphabetic]:[&_dd]:before:inset-y-[calc((1cap-1.25rem)/2)]',
+  // One look for every value of the column, with a symbol or without.
+  '[&_dd]:font-bold [&_dd]:text-ink-secondary',
+  EMPTY_SLOTS,
+].join(' ');
+
+/** `ruled`: the ruled form; `closed` has a line under the last fact too, for a field or a button that follows without a head of its own. */
+export function FactList({ children, className, ruled, ...rest }: { children: ReactNode; className?: string; ruled?: boolean | 'closed' } & Omit<React.HTMLAttributes<HTMLDListElement>, 'children'>) {
+  return (
+    <dl {...rest} data-fact-list="" className={cn('grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 text-sm leading-5', ruled && RULED, ruled === 'closed' ? 'border-b border-hairline' : ruled && '[&>[data-fact]:last-child]:pb-0', className)}>{children}</dl>
+  );
 }
 
 /**

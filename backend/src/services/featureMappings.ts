@@ -20,19 +20,143 @@ import { toJson } from '../utils/prisma-json';
 import { ownerStillIn } from '../utils/characterCampaign';
 import { resyncFeatures, type MappingRow, type OriginLibrary, type ResyncResult } from '../utils/rules/effects';
 import { sheetClassLevels } from '../utils/rules/fifthEdition';
-import type { FeatureMapping } from '../utils/rules/effects/srdFeatures';
+import { SRD_FEATURES, type FeatureMapping } from '../utils/rules/effects/srdFeatures';
+import { readChoicePicks } from '../utils/rules/effects/choices';
+import { readFeatureEntries } from '../utils/featureEntries';
+import { mappingsOnSheet } from '../utils/rules/effects/mappingsOnSheet';
 import { fifthEditionFeatureEntrySchema } from '../validators/game-systems/featureEntry.schema';
+import { mappingName } from '../utils/rules/effects/resync';
+import { heldRule, holdsMapping, type NamedKind } from './heldEntries';
+import { dmOnlyRule, type DmOnlyRule, type LibraryReader } from './librarySources';
 import { featureMappingSchema, riderWarnings, type FeatureMappingWrite } from '../validators/featureMappings';
+
+export { mappingsOnSheet };
 
 // ── Mappings ──
 
+/** Each row's mapping as it was read last, null where it is no valid one. Checking hundreds of them costs more than reading them, and a fight asks at most of its steps. */
+let checked = new Map<string, { updatedAt: number; mapping: FeatureMapping | null }>();
+
 /** Every mapping of the instance, as the re-sync reads them; a row that no longer checks is left out. */
 export async function mappingRows(): Promise<MappingRow[]> {
-  // shortcut: the whole table per re-sync; it holds one row per mapped feature (hundreds at most). Filter by the sheet's names if it grows.
+  // shortcut: the whole table per re-sync; it holds one row per mapped feature (about a thousand with many books). Filter by the sheet's names if it grows.
   const rows = await prisma.featureMapping.findMany({ orderBy: [{ kind: 'asc' }, { owner: 'asc' }, { name: 'asc' }] });
-  return rows.flatMap((r) => {
-    const parsed = featureMappingSchema.safeParse(r.mapping);
-    return parsed.success ? [{ kind: r.kind, owner: r.owner, name: r.name, mapping: parsed.data as FeatureMapping }] : [];
+  const now: typeof checked = new Map();
+  const listed = rows.flatMap((r) => {
+    const updatedAt = r.updatedAt.getTime();
+    const before = checked.get(r.id);
+    const mapping = before?.updatedAt === updatedAt ? before.mapping : (featureMappingSchema.safeParse(r.mapping).data as FeatureMapping | undefined) ?? null;
+    now.set(r.id, { updatedAt, mapping });
+    // Shared by all who ask, as the SRD's own (SRD_FEATURES) are: nobody changes one.
+    return mapping ? [{ kind: r.kind, owner: r.owner, name: r.name, mapping }] : [];
+  });
+  checked = now;
+  return listed;
+}
+
+/** Every kind of row a mapping can be of, with the names it may be keyed by. */
+async function mappedRows(where: DmOnlyRule['marked'] | { campaignId: null } = { campaignId: null }) {
+  const select = { id: true, name: true, campaignId: true, source: true, dmOnly: true } as const;
+  const [classes, subclasses, species, backgrounds, feats, items, spells] = await Promise.all([
+    prisma.classTemplate.findMany({ where, select }),
+    prisma.subclassTemplate.findMany({ where, select }),
+    prisma.speciesTemplate.findMany({ where, select: { ...select, data: true } }),
+    prisma.backgroundTemplate.findMany({ where, select }),
+    prisma.featTemplate.findMany({ where, select }),
+    prisma.itemTemplate.findMany({ where, select }),
+    prisma.spellTemplate.findMany({ where, select }),
+  ]);
+  const withSubspecies = species.map(({ data, ...row }) => {
+    const { subspecies } = rec(data);
+    return { ...row, also: (Array.isArray(subspecies) ? subspecies : []).map((s) => String(rec(s).name ?? '')) };
+  });
+  return { class: classes, subclass: subclasses, species: withSubspecies, background: backgrounds, feat: feats, item: items, spell: spells } as
+    Record<string, Array<(typeof classes)[number] & { also?: string[] }> | undefined>;
+}
+
+/** The mappings of DM only entries (services/librarySources.ts) a reader may not see, and which of them a sheet has; null where there are none for this reader. */
+async function keptMappings(campaignId: string | null, reader: LibraryReader, rows: readonly MappingRow[]): Promise<null | { kept: ReadonlyMap<MappingRow, { rows: ReadonlyArray<{ id: string }> }>; of: (sheet: unknown) => MappingRow[] }> {
+  const rule = await dmOnlyRule(campaignId, reader);
+  if (rule.sees) return null;
+  const [marked, stored] = await Promise.all([mappedRows(rule.marked), prisma.featureMapping.findMany({ select: { kind: true, owner: true, name: true, source: true } })]);
+  const sourceOf = new Map(stored.map((m) => [`${m.kind}:${m.owner}:${m.name}`, m.source]));
+  const isOf = (m: MappingRow) => (r: { name: string; also?: string[] }) => [r.name, ...(r.also ?? [])].some((n) => n.trim().toLowerCase() === m.owner || mappingName(n) === m.name);
+  const ofBook = (source: string | null) => !!source && rule.is({ id: '', campaignId: null, source, dmOnly: null });
+  // Most sheets and most libraries have none: only then the whole library's names are read.
+  const candidates = rows.filter((m) => ofBook(sourceOf.get(`${m.kind}:${m.owner}:${m.name}`) ?? null) || (marked[m.kind] ?? []).some(isOf(m)));
+  if (candidates.length === 0) return null;
+  const library = await mappedRows();
+  // A mapping is an entry's by its name and, where it says one, its source; of a DM only source whose entry is gone it stays out too.
+  const found = new Map(candidates.flatMap((m) => {
+    const source = sourceOf.get(`${m.kind}:${m.owner}:${m.name}`) ?? null;
+    const named = (library[m.kind] ?? []).filter(isOf(m));
+    const own = named.filter((r) => r.source === source);
+    const keep = own.length > 0 ? own.every(rule.kept)
+      : ofBook(source) || (named.length > 0 && named.every(rule.kept));
+    return keep ? [[m, { source, rows: source ? own : named, alone: named.length === 0 }] as const] : [];
+  }));
+  if (found.size === 0) return null;
+  const holds = await heldRule(campaignId, rule);
+  return { kept: found, of: (sheet) => [...found].filter(([m, f]) => holdsMapping(sheet, m, f.rows, f.source, f.alone, holds)).map(([m]) => m) };
+}
+
+/**
+ * The mappings a reader is sent: for one who may not see DM only entries
+ * without those of such an entry, as a mapping names it and says what it
+ * does; `sheets` are theirs to read, and what one of them has stays.
+ */
+export async function mappingRowsFor(campaignId: string | null, reader: LibraryReader, sheets: () => Promise<readonly unknown[]>): Promise<MappingRow[]> {
+  const rows = await mappingRows();
+  const dmOnly = await keptMappings(campaignId, reader, rows);
+  if (!dmOnly) return rows;
+  const held = new Set((await sheets()).flatMap(dmOnly.of));
+  return rows.filter((m) => !dmOnly.kept.has(m) || held.has(m));
+}
+
+/** Nobody the library's DM only entries are for: what a typed name may find in play. */
+const ANYBODY: LibraryReader = { userId: '', isGm: false };
+
+/** `rows` (mappingRows) for what this sheet does in play: a DM only entry's mapping only where the sheet has the entry, whatever name was typed on it. */
+export async function rowsInPlay(campaignId: string | null, sheet: unknown, rows?: readonly MappingRow[]): Promise<readonly MappingRow[]> {
+  const all = rows ?? await mappingRows();
+  const text = JSON.stringify(sheet ?? null).toLowerCase();
+  const named = all.filter((m) => (m.kind === 'item' || m.kind === 'spell' ? text.includes(m.name) : mappingsOnSheet(sheet, [m], (mapping) => mapping === m.mapping).length > 0));
+  const dmOnly = named.length ? await keptMappings(campaignId, ANYBODY, named) : null;
+  if (!dmOnly) return all;
+  const held = new Set(dmOnly.of(sheet));
+  return all.filter((m) => !dmOnly.kept.has(m) || held.has(m));
+}
+
+/** The mappings a spell's name is looked up in as it is cast: a DM only spell's only for the spell of its id, which the asker may cast (services/heldEntries.ts askedSpell). */
+export async function spellRowsInPlay(campaignId: string, spell: { id?: string | null }): Promise<readonly MappingRow[]> {
+  const all = await mappingRows();
+  const dmOnly = await keptMappings(campaignId, ANYBODY, all.filter((m) => m.kind === 'spell'));
+  return dmOnly ? all.filter((m) => dmOnly.kept.get(m)?.rows.some((r) => r.id === spell.id) ?? true) : all;
+}
+
+/**
+ * The mappings a sheet's choices are made from (rules/effects/choices.ts), for this reader: mappingRowsFor, and of a DM only
+ * mapping the sheet does not have the options it has all the same. Such a one may add options to a feature everybody has (a
+ * book's Fighting Styles): that the feature is on the sheet says nothing of them.
+ */
+export async function choiceRowsFor(campaignId: string | null, reader: LibraryReader, sheet: unknown): Promise<MappingRow[]> {
+  const rows = await mappingRows();
+  const dmOnly = await keptMappings(campaignId, reader, rows);
+  if (!dmOnly) return rows;
+  const held = new Set(dmOnly.of(sheet));
+  const picks = readChoicePicks(rec(sheet).choices);
+  const entries = [...readFeatureEntries(rec(sheet).featuresAndTraits), ...readFeatureEntries(rec(sheet).features)].map((e) => e.name);
+  return rows.flatMap((m) => {
+    if (!dmOnly.kept.has(m) || held.has(m)) return [m];
+    // The rule of an option picked before: what it does stays with it.
+    if (picks.some((p) => mappingName(p.option) === m.name)) return [m];
+    const { choice } = m.mapping;
+    if (!choice) return [];
+    const key = `${m.kind}:${m.owner}:${m.name}`.toLowerCase();
+    const inside = entries.filter((e) => mappingName(e) === mappingName(choice.name)).flatMap((e) => (/\(([^()]*)\)\W*$/.exec(e)?.[1] ?? '').split(',').map((part) => lower(part.split(':')[0])));
+    const options = choice.options.filter((o) => picks.some((p) => p.feature === key && p.option === lower(o.name)) || entries.some((e) => mappingName(e) === mappingName(o.name)) || inside.includes(lower(o.name)));
+    // Beside the SRD's own options, never in their place.
+    return options.length ? [{ ...m, mapping: { ...m.mapping, choice: { ...choice, options, ...(SRD_FEATURES[key]?.choice && { extend: true as const }) } } }] : [];
   });
 }
 
@@ -127,20 +251,27 @@ export function pickOriginRows(all: OriginRows, names: OriginNames): OriginRows 
   };
 }
 
-/** The library rows the sheet names (its classes, subclasses, species, background) and every feat: the instance's and its campaign's own, as the re-sync reads them (the owner's own sheet: no source switch applies). */
-export async function originLibrary(sheet: unknown, campaignId: string | null): Promise<OriginLibrary> {
+/** The library rows the sheet names (its classes, subclasses, species, background) and every feat: the instance's and its campaign's own, as the re-sync reads them (the owner's own sheet: no source switch applies), but no DM only one that the reader may not see and the sheet does not have. */
+export async function originLibrary(sheet: unknown, campaignId: string | null, reader: LibraryReader): Promise<OriginLibrary> {
   const names = sheetOriginNames(sheet);
   const scope = { OR: [{ campaignId: null }, ...(campaignId ? [{ campaignId }] : [])] };
   const { classes: classNames, subclasses: subclassNames } = names;
   const background = names.background ? [names.background] : [];
+  const mark = { id: true, campaignId: true, source: true, dmOnly: true, name: true } as const;
   const [classes, subclasses, species, backgrounds, feats] = await Promise.all([
-    classNames.length ? prisma.classTemplate.findMany({ where: { AND: [scope, named(classNames)] }, select: { name: true, progression: true } }) : [],
-    subclassNames.length ? prisma.subclassTemplate.findMany({ where: { AND: [scope, named(subclassNames)] }, select: { name: true, progression: true } }) : [],
-    names.race ? prisma.speciesTemplate.findMany({ where: scope, select: { name: true, data: true } }) : [],
-    background.length ? prisma.backgroundTemplate.findMany({ where: { AND: [scope, named(background)] }, select: { name: true, data: true } }) : [],
-    prisma.featTemplate.findMany({ where: scope, select: { name: true } }),
+    classNames.length ? prisma.classTemplate.findMany({ where: { AND: [scope, named(classNames)] }, select: { ...mark, progression: true } }) : [],
+    subclassNames.length ? prisma.subclassTemplate.findMany({ where: { AND: [scope, named(subclassNames)] }, select: { ...mark, progression: true } }) : [],
+    names.race ? prisma.speciesTemplate.findMany({ where: scope, select: { ...mark, data: true } }) : [],
+    background.length ? prisma.backgroundTemplate.findMany({ where: { AND: [scope, named(background)] }, select: { ...mark, data: true } }) : [],
+    prisma.featTemplate.findMany({ where: scope, select: mark }),
   ]);
-  return shapeOriginLibrary({ classes, subclasses, species, backgrounds, feats });
+  const rule = await dmOnlyRule(campaignId, reader);
+  if (rule.sees || ![classes, subclasses, species, backgrounds, feats].some((rows) => rows.some(rule.kept))) return shapeOriginLibrary({ classes, subclasses, species, backgrounds, feats });
+  const holds = await heldRule(campaignId, rule);
+  const mine = <T extends (typeof feats)[number]>(kind: NamedKind, rows: T[]) => rows.filter((r) => !rule.kept(r) || holds(sheet, kind, r));
+  return shapeOriginLibrary({
+    classes: mine('classes', classes), subclasses: mine('subclasses', subclasses), species: mine('species', species), backgrounds: mine('backgrounds', backgrounds), feats: mine('feats', feats),
+  });
 }
 
 // ── The re-sync of one character ──
@@ -181,13 +312,14 @@ function entriesRefusal(result: ResyncResult): string | null {
  * syncAccess). A dry run reads the row and writes nothing; otherwise the row
  * is locked and read afresh, and written only where something changes.
  */
-export async function syncFeatures(characterId: string, dryRun: boolean): Promise<SyncOutcome> {
-  const rows = await mappingRows();
+export async function syncFeatures(characterId: string, reader: LibraryReader, dryRun: boolean): Promise<SyncOutcome> {
   const run = async (tx: Prisma.TransactionClient | typeof prisma, lock: boolean): Promise<SyncOutcome> => {
     if (lock) await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
     const fresh = await tx.character.findUnique({ where: { id: characterId } });
     if (!fresh) return notHere;
-    const result = resyncFeatures(fresh.data, rows, await originLibrary(fresh.data, fresh.campaignId));
+    // What a typed name finds of a DM only entry counts for nobody but who may see it (services/heldEntries.ts).
+    const rows = await mappingRowsFor(fresh.campaignId, reader, async () => [fresh.data]);
+    const result = resyncFeatures(fresh.data, rows, await originLibrary(fresh.data, fresh.campaignId, reader));
     const { sheet, ...summary } = result;
     if (dryRun || result.changes.length === 0) return { ok: true, result: summary, character: null };
     const refusal = entriesRefusal(result);

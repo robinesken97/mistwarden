@@ -18,6 +18,10 @@ const EFFECT_WORDS: Record<SceneCondition['effects'][number], string> = {
   sightPerceptionDisadvantage: 'Perception by sight has disadvantage',
   hearingPerceptionDisadvantage: 'Perception by hearing has disadvantage',
   hotWeather: 'hot weather on a travel day',
+  strongWind: 'ranged attacks and Perception by hearing have disadvantage',
+  extremeHeat: 'a save against the heat every hour',
+  extremeCold: 'a save against the cold every hour',
+  highAltitude: 'an hour of travel counts as two toward a forced march',
 };
 
 /** "Rain: ranged attacks have disadvantage, Perception by sight has disadvantage." */

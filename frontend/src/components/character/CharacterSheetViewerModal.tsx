@@ -25,6 +25,7 @@ import { PLACE_SPELL_AREA_EVENT, PLACE_TELEPORT_EVENT } from '@/utils/spells';
 
 import { useSheetHost } from '../sheet/useSheetHost';
 import { SHEET_SHELL_DIALOG, SHEET_SHELL_OVERLAY } from './sheetShell';
+import { windowMotion } from '@/components/ui/slideAway';
 
 interface CharacterSheetViewerModalProps {
   character: Character;
@@ -132,7 +133,7 @@ export default function CharacterSheetViewerModal({
   return (
     <>
     {createPortal(
-    <div className={SHEET_SHELL_OVERLAY}>
+    <div ref={windowMotion} className={SHEET_SHELL_OVERLAY}>
       <div
         ref={modalRef}
         role="dialog"

@@ -6,6 +6,7 @@
  */
 
 import type { ReactNode } from 'react';
+import { attackPressed, useCriticalDamage } from '@/utils/critDamage';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import { Dices, Eye, Footprints, Heart, Shield, Target } from 'lucide-react';
@@ -14,7 +15,7 @@ import type { RollOption } from '@/utils/characterRolls';
 import { actionRolls, buildNpcRolls } from '@/utils/npcRolls';
 import { ABILITY_KEYS, ABILITY_LABELS, abilityModifier, formatModifier, skillLabel } from '@/utils/rules/fifthEdition';
 import type { Ability } from '@/utils/levelUp';
-import AbilityWord from '@/components/ui/AbilityWord';
+import AbilityWord, { VALUE_WORD } from '@/components/ui/AbilityWord';
 import { elementSymbol, symbolPart } from '@/components/ui/nameSymbol';
 import { SAVE_ICON } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { runInName } from './buildStatBlock';
@@ -139,7 +140,7 @@ export default function FifthEditionStatBlock({ statBlock, tokenName, headless =
         ['Hit Points', <Heart className={FACT_ICON} />, statBlock.hpMax != null && `${statBlock.hpMax}${statBlock.hitDice ? ` (${statBlock.hitDice})` : ''}`],
         speedFact(statBlock),
         ['Challenge', elementSymbol('challenge', 14, FACT_ICON), statBlock.challengeRating && (
-          <>{statBlock.challengeRating}{statBlock.xp != null && <span className="ml-3">{elementSymbol('xp', 14, PART_ICON)}{xpText(statBlock.xp)} XP</span>}</>
+          <>{statBlock.challengeRating}{statBlock.xp != null && <span className={cn('ml-3', VALUE_WORD)}>{elementSymbol('xp', 14, PART_ICON)}{xpText(statBlock.xp)} XP</span>}</>
         )],
       ])}</FactList>
 
@@ -168,32 +169,32 @@ export default function FifthEditionStatBlock({ statBlock, tokenName, headless =
 
       {/* ── Traits ── */}
       {statBlock.traits && statBlock.traits.length > 0 && (
-        <ActionSection title="Traits" items={statBlock.traits} />
+        <ActionSection source={tokenName} title="Traits" items={statBlock.traits} />
       )}
 
       {/* ── Actions ── */}
       {statBlock.actions && statBlock.actions.length > 0 && (
-        <ActionSection title="Actions" items={statBlock.actions} kind="Action" onRoll={onRoll} />
+        <ActionSection source={tokenName} title="Actions" items={statBlock.actions} kind="Action" onRoll={onRoll} />
       )}
 
       {/* ── Bonus Actions ── */}
       {statBlock.bonusActions && statBlock.bonusActions.length > 0 && (
-        <ActionSection title="Bonus Actions" items={statBlock.bonusActions} kind="Bonus Action" onRoll={onRoll} />
+        <ActionSection source={tokenName} title="Bonus Actions" items={statBlock.bonusActions} kind="Bonus Action" onRoll={onRoll} />
       )}
 
       {/* ── Reactions ── */}
       {statBlock.reactions && statBlock.reactions.length > 0 && (
-        <ActionSection title="Reactions" items={statBlock.reactions} kind="Reaction" onRoll={onRoll} />
+        <ActionSection source={tokenName} title="Reactions" items={statBlock.reactions} kind="Reaction" onRoll={onRoll} />
       )}
 
       {/* ── Legendary Actions ── */}
       {statBlock.legendaryActions && statBlock.legendaryActions.length > 0 && (
-        <ActionSection title="Legendary Actions" items={statBlock.legendaryActions} kind="Legendary" onRoll={onRoll} />
+        <ActionSection source={tokenName} title="Legendary Actions" items={statBlock.legendaryActions} kind="Legendary" onRoll={onRoll} />
       )}
 
       {/* ── Lair ── */}
-      {!!statBlock.lairActions?.length && <ActionSection title="Lair Actions" items={statBlock.lairActions} />}
-      {!!statBlock.regionalEffects?.length && <ActionSection title="Regional Effects" items={statBlock.regionalEffects} />}
+      {!!statBlock.lairActions?.length && <ActionSection source={tokenName} title="Lair Actions" items={statBlock.lairActions} />}
+      {!!statBlock.regionalEffects?.length && <ActionSection source={tokenName} title="Regional Effects" items={statBlock.regionalEffects} />}
 
       {/* ── Notes ── */}
       {statBlock.notes && (
@@ -205,18 +206,21 @@ export default function FifthEditionStatBlock({ statBlock, tokenName, headless =
   );
 }
 
-function ActionSection({ title, items, kind, onRoll }: {
+function ActionSection({ title, items, kind, source, onRoll }: {
+  /** Whose block it is, for its critical hits. */
+  source: string;
   title: string; items: Array<{ name: string; description: string }>;
   /** The list's name in a roll's label ("Bonus Action"); traits roll nothing. */
   kind?: string;
   onRoll?: (expression: string, purpose: string) => void;
 }) {
+  const critical = useCriticalDamage(source);
   // "To hit +4", then "Damage 1d6+2" for each of its dice, as the picker parses them.
   const rollsOf = (item: { name: string; description: string }) => {
     const { attack, damage } = actionRolls(item, kind);
     return [
       ...(attack ? [{ label: `To hit ${attack.expression.slice(4)}`, roll: attack }] : []),
-      ...damage.map((roll) => ({ label: `Damage ${roll.expression}`, roll })),
+      ...damage.map(critical).map((roll) => ({ label: `Damage ${roll.expression}`, roll })),
     ];
   };
   return (
@@ -228,7 +232,7 @@ function ActionSection({ title, items, kind, onRoll }: {
           <div key={i} className="leading-snug">
             <span className="font-semibold italic text-ink">{runInName(item.name)}</span>{' '}
             <span className="prose-notes text-ink-secondary [&_p]:inline"><Markdown terms>{item.description}</Markdown></span>
-            <RollButtons rolls={onRoll && kind && item.name ? rollsOf(item) : []} onRoll={(expression, purpose) => onRoll?.(expression, purpose)} />
+            <RollButtons rolls={onRoll && kind && item.name ? rollsOf(item) : []} onRoll={(expression, purpose) => { attackPressed(source, purpose); onRoll?.(expression, purpose); }} />
           </div>
         ))}
       </div>

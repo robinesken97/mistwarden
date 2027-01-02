@@ -128,9 +128,12 @@ const ROWS: Row[] = [
   { route: 'POST /api/auth/mfa/verify', limiter: 'mfaSetupLimiter', limit: 5, send: (c) => c.agent.post('/api/auth/mfa/verify').send({ token: '000000' }) },
   { route: 'POST /api/auth/mfa/verify-login', limiter: 'mfaLoginLimiter', limit: 5, mfa: true, send: (c) => c.pending.post('/api/auth/mfa/verify-login').send({ token: '000000' }) },
   { route: 'POST /api/auth/mfa/verify-login', limiter: 'mfaAccountLimiter', limit: 5, testedIn: 'routes/__tests__/mfaRateLimit.e2e.test.ts' },
+  { route: 'POST /api/auth/mfa/disable', limiter: 'mfaAccountLimiter', limit: 5, testedIn: 'routes/__tests__/passwordCheckLimiter.e2e.test.ts' },
   { route: 'POST /api/auth/mfa/disable', limiter: 'credentialLimiter', limit: 5, mfa: true, send: (c) => c.agent.post('/api/auth/mfa/disable').send({ password: WRONG, token: '000000' }) },
   { route: 'POST /api/auth/mfa/backup-codes', limiter: 'credentialLimiter', limit: 5, mfa: true, send: (c) => c.agent.post('/api/auth/mfa/backup-codes').send({ password: WRONG }) },
   { route: 'POST /api/auth/change-password', limiter: 'passwordCheckLimiter', limit: 10, send: (c) => c.agent.post('/api/auth/change-password').send({ currentPassword: WRONG, newPassword: 'Another1!Cozy' }) },
+  // Their limit per address is met first from one address.
+  ...['setup', 'disable', 'backup-codes'].map((change) => ({ route: `POST /api/auth/mfa/${change}`, limiter: 'passwordCheckLimiter', limit: 10, testedIn: 'routes/__tests__/passwordCheckLimiter.e2e.test.ts' })),
   { route: 'DELETE /api/auth/account', limiter: 'passwordCheckLimiter', limit: 10, send: (c) => c.agent.delete('/api/auth/account').send({ password: WRONG }) },
   // Ten wrong passwords through this route alone would meet the cap on
   // changing one's own email first (emailChangeCap.e2e.test.ts).
@@ -145,6 +148,8 @@ const ROWS: Row[] = [
   { route: 'POST /api/campaigns/import', limiter: 'campaignImportLimiter', limit: 20, testedIn: 'routes/__tests__/campaignArchiveLimits.e2e.test.ts' },
   { route: 'POST /api/campaigns/:campaignId/invite', limiter: 'invitationEmailLimiter', limit: 20, testedIn: 'routes/__tests__/campaignInvite.e2e.test.ts' },
   { route: 'GET /api/campaigns/left/:campaignId/notes', limiter: 'leftNotesDownloadLimiter', limit: 60, send: (c) => c.agent.get(`/api/campaigns/left/${c.campaignId}/notes`) },
+  { route: 'GET /api/campaigns/:campaignId/notes/download', limiter: 'leftNotesDownloadLimiter', limit: 60, send: (c) => c.agent.get(`/api/campaigns/${c.campaignId}/notes/download`) },
+  { route: 'GET /api/campaigns/:campaignId/notes/download/campaign', limiter: 'leftNotesDownloadLimiter', limit: 60, send: (c) => c.agent.get(`/api/campaigns/${c.campaignId}/notes/download/campaign`) },
   { route: 'POST /api/campaigns/:campaignId/ai/write', limiter: 'aiLimiter', limit: 10, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/ai/write`).send({}) },
   { route: 'POST /api/campaigns/:campaignId/ai/backstory', limiter: 'aiLimiter', limit: 10, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/ai/backstory`).send({}) },
   { route: 'POST /api/campaigns/:campaignId/ai/session-summary', limiter: 'aiLimiter', limit: 10, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/ai/session-summary`).send({}) },
@@ -153,6 +158,7 @@ const ROWS: Row[] = [
   { route: 'PUT /api/campaigns/:campaignId/vibe/current', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.put(`/api/campaigns/${c.campaignId}/vibe/current`).send({}) },
   { route: 'PUT /api/campaigns/:campaignId/atmosphere/effect', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.put(`/api/campaigns/${c.campaignId}/atmosphere/effect`).send({}) },
   { route: 'PUT /api/campaigns/:campaignId/atmosphere/audio', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.put(`/api/campaigns/${c.campaignId}/atmosphere/audio`).send({}) },
+  { route: 'PUT /api/campaigns/:campaignId/scores/:userId', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.put(`/api/campaigns/${c.campaignId}/scores/${NO_MAP}`).send({}) },
   { route: 'POST /api/campaigns/:campaignId/playlists', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/playlists`).send({}) },
   { route: 'PATCH /api/campaigns/:campaignId/playlists/:playlistId', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.patch(`/api/campaigns/${c.campaignId}/playlists/${NO_MAP}`).send({}) },
   { route: 'DELETE /api/campaigns/:campaignId/playlists/:playlistId', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.delete(`/api/campaigns/${c.campaignId}/playlists/${NO_MAP}`) },
@@ -167,6 +173,7 @@ const ROWS: Row[] = [
   { route: 'POST /api/campaigns/:campaignId/tables', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/tables`).send({}) },
   { route: 'PATCH /api/campaigns/:campaignId/tables/:tableId', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.patch(`/api/campaigns/${c.campaignId}/tables/${NO_MAP}`).send({}) },
   { route: 'DELETE /api/campaigns/:campaignId/tables/:tableId', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.delete(`/api/campaigns/${c.campaignId}/tables/${NO_MAP}`) },
+  { route: 'POST /api/campaigns/:campaignId/tables/apply', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/tables/apply`).send({}) },
   { route: 'POST /api/campaigns/:campaignId/tables/:tableId/roll', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/tables/${NO_MAP}/roll`).send({}) },
   { route: 'POST /api/campaigns/:campaignId/library-tables/:source/:key/roll', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/library-tables/custom:none/none/roll`).send({}) },
   { route: 'POST /api/campaigns/:campaignId/library-tables/:source/:key/copy', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/library-tables/custom:none/none/copy`).send({}) },

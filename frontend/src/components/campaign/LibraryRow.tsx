@@ -17,8 +17,7 @@
 export { Avatar } from '@/components/common/Avatar';
 import Unfold from '@/components/ui/Unfold';
 import { Fragment, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { LIBRARY_SQUARE } from './LibraryScroll';
-import { ArrowDown01, ArrowDown10, ArrowDownAZ, Shield, Sparkles, type LucideIcon } from 'lucide-react';
+import { Shield, Sparkles, type LucideIcon } from 'lucide-react';
 import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query';
 import { api } from '@/services/api';
 import { useCampaign } from '@/contexts/CampaignContext';
@@ -26,7 +25,6 @@ import { itemSourceTitle, itemSymbol, itemType, LIBRARY_SORTS, pickSource, SCOPE
 import { FILTER_SCOPES, type SpellScopeName } from '@/utils/spells';
 import DiceTerm from '@/components/ui/DiceTerm';
 import { separators } from '@/utils/libraryRowMeta';
-import IconButton from '@/components/ui/IconButton';
 import { inkRef } from '@/components/ui/inkInset';
 import Tooltip from '@/components/ui/Tooltip';
 import { Hint } from '@/components/ui/Block';
@@ -34,6 +32,7 @@ import { SymbolDisc } from './TokenSymbol';
 import { Select, type SelectProps } from '@/components/ui/Input';
 import { FILTER_SET } from './LibraryControls';
 import { optionalStorage } from '@/utils/optionalStorage';
+import { VALUE_WORD } from '@/components/ui/AbilityWord';
 import { cn } from '@/utils/cn';
 
 /** The most cells a line 2 has (index.css sets a flex for each), and the gap between them in px. */
@@ -142,9 +141,9 @@ const WORD = '[text-box:trim-both_cap_alphabetic]';
 // A part with a symbol or coin: as tall as the capitals, the symbol over both edges, so its word stands on the other parts' line
 // (an inline-flex takes the symbol's bottom edge as its baseline and rose 2 px).
 export const ICON_PART = 'flex h-[1cap] items-center whitespace-nowrap';
-/** A second line's part with a symbol before its word: 18 px as the sheet's (rules §5), 14 where the sketch draws it small. */
-export const marked = (Icon: LucideIcon, word: ReactNode, size: keyof typeof MARK_INK = 'size-4.5') => (
-  <span className={cn(ICON_PART, 'gap-1.5')}><Icon ref={inkRef} className={cn(size, 'shrink-0', MARK_INK[size])} aria-hidden="true" /><span className={WORD}>{word}</span></span>
+/** A second line's part with a symbol before its word: 18 px as the sheet's (rules §5), 14 where the sketch draws it small. `look`: null for the name of a state, which is no value. */
+export const marked = (Icon: LucideIcon, word: ReactNode, size: keyof typeof MARK_INK = 'size-4.5', look: string | null = VALUE_WORD) => (
+  <span className={cn(ICON_PART, 'gap-1.5')}><Icon ref={inkRef} className={cn(size, 'shrink-0', MARK_INK[size])} aria-hidden="true" /><span className={cn(WORD, look)}>{word}</span></span>
 );
 /** The drawing's own empty sides come off, so that 6 px of ink stand before the word whatever the symbol (ui/inkInset). */
 const MARK_INK = {
@@ -227,8 +226,8 @@ export function RowPill({ full, className, children }: { /** The words in full, 
 /** Where a tab's sort is kept, per device. */
 export const librarySortKey = (tab: string) => `mistwarden.librarySort.${tab}`;
 
-/** A tab's sort, kept per device, and the next one in turn (name, then the value lowest first, then highest first). */
-export function useLibrarySort(tab: string): [LibrarySort, () => void, (to: LibrarySort) => void] {
+/** A tab's sort, kept per device. */
+export function useLibrarySort(tab: string): [LibrarySort, (to: LibrarySort) => void] {
   const [sort, setSort] = useState<LibrarySort>(() => {
     const kept = optionalStorage.getItem(librarySortKey(tab));
     return LIBRARY_SORTS.find((s) => s === kept) ?? 'name';
@@ -237,8 +236,7 @@ export function useLibrarySort(tab: string): [LibrarySort, () => void, (to: Libr
     optionalStorage.setItem(librarySortKey(tab), to);
     setSort(to);
   };
-  const next = () => pick(LIBRARY_SORTS[(LIBRARY_SORTS.indexOf(sort) + 1) % LIBRARY_SORTS.length]!);
-  return [sort, next, pick];
+  return [sort, pick];
 }
 
 /** The order in the list's first group head, after its count: `value` names what "up" and "down" go by ("CR", "Level"). */
@@ -259,23 +257,6 @@ export function LibrarySortSelect({ sort, onPick, value }: { sort: LibrarySort; 
         <option value="down">{value}, highest first</option>
       </Select>
     </>
-  );
-}
-
-const SORT_ICONS = { name: ArrowDownAZ, up: ArrowDown01, down: ArrowDown10 };
-
-/** The sort button right of a tab's search field, as tall as the field (40 px, 44 on a touch screen): its icon and name say the sort in force, a press goes to the next. */
-export function LibrarySortButton({ sort, onNext, value, className = LIBRARY_SQUARE }: { sort: LibrarySort; onNext: () => void; value: string; className?: string }) {
-  const label = sort === 'name' ? 'Sort: name, A to Z' : `Sort: ${value}, ${sort === 'up' ? 'lowest' : 'highest'} first`;
-  return (
-    <IconButton
-      icon={SORT_ICONS[sort]}
-      label={label}
-      title={label}
-      active={sort !== 'name'}
-      onClick={onNext}
-      className={className}
-    />
   );
 }
 

@@ -19,6 +19,9 @@ import { useTableChrome } from '@/stores/tableChromeStore';
 import { CampaignRole, type Campaign, type DiceRolledEvent } from '@/types';
 import LogPanel from '../LogPanel';
 
+vi.mock('../../AskCheckDialog', () => ({ default: () => <p>The check window</p> }));
+vi.mock('../../StealthWindow', () => ({ default: () => <p>The Stealth window</p> }));
+
 type Listener = (data: never) => void;
 const listeners = new Map<string, Set<Listener>>();
 const listen = (name: string) => (fn: Listener) => { listeners.set(name, (listeners.get(name) ?? new Set()).add(fn)); };
@@ -134,6 +137,23 @@ describe('LogPanel', () => {
     expect(foot.className).toContain('overflow-y-auto');
   });
 
+  it.each([CampaignRole.GM, CampaignRole.PLAYER])('asks for checks and compares Stealth from here, for the DM of a 5E campaign alone (%s)', async (role) => {
+    table.role = role;
+    Object.assign(campaign, { gameSystem: 'FIFTH_EDITION' });
+    render(<LogPanel />);
+    await act(async () => {});
+    const dm = role === CampaignRole.GM;
+    expect(!!screen.queryByRole('button', { name: 'Ask for a check' })).toBe(dm);
+    if (dm) {
+      fireEvent.click(screen.getByRole('button', { name: 'Ask for a check' }));
+      expect(screen.getByText('The check window')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'More' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Compare Stealth' }));
+      expect(screen.getByText('The Stealth window')).toBeInTheDocument();
+    }
+    Object.assign(campaign, { gameSystem: undefined });
+  });
+
   it('leaves the head alone while another tab has it', async () => {
     table.role = CampaignRole.GM;
     useTableChrome.setState({ panelHeader: { tab: 'notes', el: head } });
@@ -161,12 +181,12 @@ it('keeps a half-built roll when a save card arrives at a phone\'s table and tak
     </QueryClientProvider>,
   );
   await act(async () => {});
-  fireEvent.click(screen.getByRole('tab', { name: /^Log/ }));
+  fireEvent.click(screen.getByRole('tab', { name: /^Dice/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Write a roll' }));
   const dice = screen.getByRole<HTMLInputElement>('textbox', { name: 'Dice expression' });
   dice.focus();
   fireEvent.change(dice, { target: { value: '2d6+' } });
-  fireEvent.click(screen.getByRole('switch', { name: 'Secret roll' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Secret rolls' }));
   act(() => (document.activeElement as HTMLElement).blur());
   const dock = document.getElementById('wide-panel')!;
   expect(dock.querySelector('[inert]')).toBeNull();
@@ -180,7 +200,8 @@ it('keeps a half-built roll when a save card arrives at a phone\'s table and tak
   expect(dock.querySelector('[inert]')).toBeNull();
   expect(screen.getByRole('textbox', { name: 'Dice expression' })).toBe(dice);
   expect(dice.value).toBe('2d6+');
-  expect(screen.getByRole('switch', { name: 'Secret roll' })).toBeChecked();
+  expect(screen.getByRole('button', { name: 'Secret rolls' })).toHaveAttribute('aria-pressed', 'true');
+  window.localStorage.clear();
 
   useCombatEvents.getState().reset();
   vi.unstubAllGlobals();

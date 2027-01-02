@@ -11,7 +11,15 @@ import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/compone
 import { rollTarget } from '@/components/character-sheets/useSheetRolls';
 import { classPicture } from '@/utils/libraryRowContent';
 import { formatModifier } from '@/utils/rules/fifthEdition';
+import { isTokenDowned } from '@/components/campaign/map/tokenHitTest';
+import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
+import { useOptionalToast } from '@/components/character/useSheetActions';
+import { useCharacterHp, useGameStore } from '@/stores/gameStore';
+import { tokenDisplayName } from '@/utils/tokenDisplayName';
+import type { RollMode } from '@/utils/rollModes';
 import type { TabProps } from '../types';
+import { useOwnToken } from './ownToken';
 import { skillViews, type SkillMark, type SkillView } from './rest/model';
 
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
@@ -53,24 +61,49 @@ function Row({ skill, onRoll, gameSystem, fallback, d20 }: { d20?: boolean | und
   );
 }
 
+const AID_WORDS = { stable: 'stable', failed: 'not stabilized (DC 10)', outOfReach: 'too far to stabilize: 5 feet' } as const;
+
+/**
+ * With another character's fallen token selected, a press on Medicine is the check that stabilizes it (SRD 5.1,
+ * Stabilizing a Creature): the server rolls it and writes the result. Null with no such token, where the press rolls as ever.
+ */
+function useFirstAid(characterId: string, rollMode: RollMode | undefined): (() => Promise<void>) | null {
+  const socket = useOptionalWebSocket()?.socket;
+  const own = useOwnToken(characterId);
+  const target = useGameStore((s) => (s.selectedTokenId ? s.tokens[s.selectedTokenId] : undefined));
+  const hp = useCharacterHp();
+  const showToast = useOptionalToast();
+  const campaign = useOptionalCampaign();
+  // The server rolls it on the table's map alone: while the DM views another one, the press rolls as ever.
+  if (own && own.mapId !== campaign?.campaign?.currentMapId) return null;
+  if (!showToast || !socket || !own || !target?.characterId || target.characterId === characterId || !isTokenDowned(target, hp)) return null;
+  return async () => {
+    const answer = await socket.rollFirstAid({ tokenId: own.tokenId, targetTokenId: target.id, ...(rollMode && rollMode !== 'normal' && { mode: rollMode }) });
+    if (!answer.ok) return showToast(answer.error, 'error');
+    if (answer.firstAid) showToast(`${tokenDisplayName(target)}: ${AID_WORDS[answer.firstAid]}`, answer.firstAid === 'stable' ? 'success' : 'info');
+    else showToast(`Medicine ${answer.total}`, 'info');
+  };
+}
+
 const Skills: FC<TabProps> = ({ core, roll, props }) => {
   const { skills, own } = skillViews(core);
-  const onRoll = props.onRoll && !props.realDice ? roll.rollCheck : undefined;
+  const plain = props.onRoll && !props.realDice ? roll.rollCheck : undefined;
+  const aid = useFirstAid(props.character.id, props.rollMode);
   // The list is pulled up to its head and 2 into the next one, as the sketch: a row's text stands centred in its 44.
   const cls = core.data.classes?.[0]?.name ?? core.data.class;
   const picture = cls ? classPicture({ name: cls }) : undefined;
   const classSymbol = !cls ? undefined : picture ? <SymbolGlyph src={picture} className="size-4.5" /> : createElement(optionIcon('class', cls), { className: 'size-4.5', strokeWidth: 1.8 });
-  const rows = (list: SkillView[]) => <div className="-mt-[2.25px] -mb-[1.25px]">{list.map((skill) => <Row key={skill.key} skill={skill} onRoll={onRoll} d20={props.realDice} gameSystem={props.character.gameSystem} fallback={classSymbol} />)}</div>;
+  const rows = (list: SkillView[]) => <div className="-mt-[2.25px] -mb-[1.25px]">{list.map((skill) => <Row key={skill.key} skill={skill} onRoll={skill.key === 'medicine' && plain && aid ? aid : plain} d20={props.realDice} gameSystem={props.character.gameSystem} fallback={classSymbol} />)}</div>;
   return (
     <>
       {skills.length > 0 && (
-        <RowGroup as="div">
+        <RowGroup as="div" data-fills="">
           <BlockHeader tone="sub" size={16}>Skills</BlockHeader>
           {rows(skills)}
         </RowGroup>
       )}
       {own.length > 0 && (
-        <RowGroup as="div">
+        <RowGroup as="div" data-fills="">
           <BlockHeader tone="sub" size={16}>Your own skills</BlockHeader>
           {rows(own)}
         </RowGroup>

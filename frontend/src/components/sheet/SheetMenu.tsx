@@ -15,7 +15,6 @@ import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { cn } from '@/utils/cn';
 import { getModeLabels } from '@/utils/rollModes';
 import { INSPIRATION_MAX, inspirationCount } from '@/utils/inspiration';
-import type { HeadModel } from './model/head';
 import type { SheetCore } from './model/core';
 import type { SheetProps } from './types';
 import type { SheetWindow } from './SheetWindows';
@@ -38,7 +37,6 @@ interface Entry {
 interface Props {
   props: SheetProps;
   core: SheetCore;
-  head: HeadModel;
   onWindow: (window: SheetWindow) => void;
   onOpenLarge?: () => void;
   switchTo?: ReadonlyArray<{ name: string; run: () => void }>;
@@ -52,10 +50,10 @@ const ROW = 'flex w-full cursor-pointer select-none items-center gap-2 rounded-l
   + ' disabled:cursor-default disabled:hover:bg-transparent';
 
 /** The menu's groups; an empty one is left out. */
-function groups({ props, core, head, onWindow, onOpenLarge, switchTo = [], toggles = [] }: Props): Entry[][] {
-  const { character, live, onLevelUp, levelUpDisabled, levelUpHint, onUndoLevelUp, onChoicesChanged, onAdjustInspiration, inspirationAsPoints, advancement, onEdit, printable, rollMode = 'normal', onRollModeChange } = props;
+function groups({ props, core, onWindow, onOpenLarge, switchTo = [], toggles = [] }: Props): Entry[][] {
+  const { character, live, onLevelUp, levelUpDisabled, levelUpHint, onUndoLevelUp, onAllowLevelUp, levelUpAllowed, onChoicesChanged, onAdjustInspiration, inspirationAsPoints, advancement, onRest, onEdit, printable, rollMode = 'normal', onRollModeChange } = props;
   const { data } = core;
-  // In a form only Notes, Roll mode, Edit, Print and Open large: the rest is the own sheet's, which waits.
+  // In a form only Biography, Roll mode, Edit, Print and Open large: the rest is the own sheet's, which waits.
   const own = !core.held;
   const points = inspirationCount(data.inspiration);
   const give: Entry[] = !own || !onAdjustInspiration ? [] : inspirationAsPoints
@@ -66,17 +64,19 @@ function groups({ props, core, head, onWindow, onOpenLarge, switchTo = [], toggl
     : [{ label: points > 0 ? 'Take Inspiration' : 'Give Inspiration', run: () => onAdjustInspiration(points > 0 ? -1 : 1) }];
   const changes: Entry[] = !own ? [] : [
     ...(onLevelUp ? [{ label: 'Level up', disabled: levelUpDisabled, sub: levelUpDisabled && levelUpHint ? `${levelUpHint.replace(/\.$/, '')}.` : undefined, run: onLevelUp }] : []),
+    ...(onAllowLevelUp && (data.level ?? 1) < 20 ? [levelUpAllowed
+      ? { label: `Take back level ${(data.level ?? 1) + 1}`, sub: 'The player may level up now.', run: () => onAllowLevelUp(false) }
+      : { label: `Allow level ${(data.level ?? 1) + 1}`, sub: 'The player waits for you to level up.', run: () => onAllowLevelUp(true) }] : []),
     ...(onUndoLevelUp && data.levelUps?.length ? [{ label: 'Undo level-up', run: onUndoLevelUp }] : []),
     // Whoever may save the sheet: its owner and the GM.
     ...(onChoicesChanged ? [{ label: 'Update features', run: () => onWindow('features') }] : []),
     ...(live?.awardXp && advancement === 'xp' ? [{ label: 'Add XP', value: xpText(data.experiencePoints ?? 0), run: () => onWindow('xp') }] : []),
     ...give,
   ];
-  const fact = (id: 'ac' | 'speed') => head.facts.find((f) => f.id === id)?.figure;
-  const numbers: Entry[] = !own || !live ? [] : [
-    { label: 'Armor Class', value: fact('ac'), run: () => onWindow('armorClass') },
-    { label: 'Speed', value: fact('speed') && `${fact('speed')} ft`, run: () => onWindow('speed') },
-    ...(data.hp ? [{ label: 'Max hit points', value: head.hp?.max, run: () => onWindow('maximum') }] : []),
+  // Armor Class, Speed and the hit point maximum are changed where they stand: in the head (Sheet.tsx, HitPointPanel.tsx).
+  const rests: Entry[] = !onRest ? [] : [
+    { label: 'Short rest', run: () => onRest('short') },
+    { label: 'Long rest', run: () => onRest('long') },
   ];
   const sheet: Entry[] = [
     ...(onEdit ? [{ label: 'Edit', run: onEdit }] : []),
@@ -84,10 +84,10 @@ function groups({ props, core, head, onWindow, onOpenLarge, switchTo = [], toggl
     ...(onOpenLarge ? [{ label: 'Open large', run: onOpenLarge }] : []),
   ];
   const always: Entry[] = [
-    { label: 'Notes', run: () => onWindow('notes') },
+    { label: 'Biography', run: () => onWindow('notes') },
     ...(onRollModeChange ? [{ label: 'Roll mode', value: getModeLabels(character.gameSystem)[rollMode], run: () => onWindow('rollMode') }] : []),
   ];
-  return [switchTo.map(({ name, run }) => ({ label: `Switch to ${name}`, run })), [...toggles], always, changes, numbers, sheet].filter((group) => group.length > 0);
+  return [switchTo.map(({ name, run }) => ({ label: `Switch to ${name}`, run })), [...toggles], always, rests, changes, sheet].filter((group) => group.length > 0);
 }
 
 export default function SheetMenu(props: Props) {

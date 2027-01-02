@@ -2,7 +2,7 @@
 /**
  * "First the action, then the target" for the spells of the sheet: what useSpellCast hands over once its own questions
  * (level, material, Metamagic, slot, concentration) are answered. Null where a cast stays as it was: no map, no token,
- * damage by hand, a spectator, the sheet's own page. The slot goes through the sheet's cast, once, on an ok answer.
+ * damage by hand, a spectator, the sheet's own page; with real dice all but a spell that attacks (tab-spells/index.tsx). The slot goes through the sheet's cast, once, on an ok answer.
  */
 
 import { useMemo } from 'react';
@@ -11,7 +11,7 @@ import type { CastRequest } from '@/components/character-sheets/fifth-edition/sh
 import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import api from '@/services/api';
 import { WITHOUT_TARGET, cancelTargets, chooseTargets, useTargets, type TargetChoice, type TargetNeed } from '@/stores/targetStore';
-import { attackSpellRange, spellIgnores, type Metamagic } from '@/utils/rules/effects';
+import { spellIgnores, spellRangeOf, type Metamagic } from '@/utils/rules/effects';
 import { charismaCount } from '@/utils/rules/effects/castingOptions';
 import type { CombatCasting } from '@/utils/rules/effects/combatEvent';
 import { requestSpellArea, type SpellAoE } from '@/utils/spells';
@@ -62,7 +62,7 @@ const NOBODY = () => undefined;
 const NOT_HEIGHTENED = 'The creature with Disadvantage must be a target.';
 
 export function useSpellAim(props: SheetProps, core: SheetCore): SpellAim | null {
-  const place = useAimPlace(props, core);
+  const place = useAimPlace(props, core, true);
   const mappings = useFeatureMappingsQuery().data;
   const client = useQueryClient();
   const campaignId = props.character.campaignId ?? null;
@@ -72,7 +72,7 @@ export function useSpellAim(props: SheetProps, core: SheetCore): SpellAim | null
 
   return useMemo(() => {
     if (!place) return null;
-    const { ctx, decide, situationOf, ask } = place;
+    const { ctx, decide, situationOf, ask, thrown } = place;
 
     const start: SpellAim['start'] = (from, cast) => {
       const source = { ...from, sheet };
@@ -84,13 +84,13 @@ export function useSpellAim(props: SheetProps, core: SheetCore): SpellAim | null
         };
         const at = (level: number | null): Pick<TargetChoice, 'need' | 'send' | 'without' | 'levels'> & { self: boolean; attack: boolean; reachFt: TargetChoice['reachFt'] } | null => {
           const input = { ...cast.press(level), mappings, ...(Object.keys(casting).length > 0 && { casting }) };
-          const range = spellReach(input.linked?.attackType ? attackSpellRange(input.linked.range, rolled) : input.linked?.range, cast.metamagic.includes('Distant Spell'));
+          const range = spellReach(input.linked && spellRangeOf(input.linked, rolled), cast.metamagic.includes('Distant Spell'));
           const reach = range === 'self' ? null : range && { ...range, ignore: spellIgnores(rolled) };
           const decision = decide(spellPress(ctx, input, (id, picked) => situationOf(id, reach, picked)));
           if (decision.way === 'plain') return null;
           const { pressed } = decision;
           const send = sendPress({
-            pressed, ask, agreed: cast.agreed, turn: { ...(cast.castFrom && { castFrom: cast.castFrom }) },
+            pressed, ask, thrown, agreed: cast.agreed, turn: { ...(cast.castFrom && { castFrom: cast.castFrom }) },
             cast: { spell: (targets) => cast.request(level, targets.some((id) => id !== ctx.actorTokenId)), run: cast.run, problem: cast.problem },
           });
           return {

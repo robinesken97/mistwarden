@@ -21,6 +21,9 @@ import { useGameStore, useCharacterIcons } from '@/stores/gameStore';
 import { TokenType, TokenDisposition } from '@/types';
 import type { Token, UpdateTokenRequest, TokenHp, NpcStatBlock } from '@/types';
 import { printedStatBlock } from '@/utils/companionPrinted';
+import { GROWTH_FIELDS } from '@/utils/growthDrafts';
+import { boonsOn, boonWords } from '@/utils/rules/effects/summonBuff';
+import Switch from './npcEditor/Switch';
 import { conditionKey, conditionsOffered, effectsOffered } from '@/utils/conditions';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { applyHitPointChange } from '@/utils/rules/hitPoints';
@@ -31,6 +34,7 @@ import { tokenIcon } from './map/tokenSymbols';
 import { StatBlockViewer, StatBlockEditor } from './npc-stat-blocks';
 import type { StatSection } from './npc-stat-blocks/StatBlockEditor';
 import RemoveTokenDialog from './RemoveTokenDialog';
+import AttitudeGroup from './npcEditor/AttitudeGroup';
 import ConditionsGroup, { applyConditionChoices } from './npcEditor/Conditions';
 import EditorHead from './npcEditor/EditorHead';
 import EditorShell from './npcEditor/EditorShell';
@@ -81,6 +85,9 @@ function getEffectiveType(token: Token): TokenType {
   if (token.type) return token.type;
   return token.characterId ? TokenType.PLAYER : TokenType.NPC;
 }
+
+/** Whether a stat block has numbers that grow: its owner may then be the character of who controls it (backend services/companions.ts ownerOf). */
+const grows = (block: Token['statBlock']): boolean => GROWTH_FIELDS.some(([key]) => block?.growth?.[key] !== undefined);
 
 export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTokenUpdate }: NpcQuickEditorProps) {
   const { campaign, viewedMap } = useCampaign();
@@ -535,6 +542,10 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                   <StatBlockViewer statBlock={statBlock} tokenName={current.name} gameSystem={campaignSystem} />
                 ))}
               </StatBlockRow>
+              {statBlock && !current.characterId && (current.summon || current.statBlock?.growth?.owner || (current.controlledBy && grows(current.statBlock))) && (
+                <Switch title="Features of its summoner" checked={current.boons === 'on'} onChange={(on) => void saveUpdate({ boons: on ? 'on' : 'off' })}
+                  hint={boonsOn(current.statBlock).map((b) => `${b.name}: ${boonWords(b)}.`).join(' ') || 'What a feature or an item of its summoner or owner gives it, such as more hit points.'} />
+              )}
             </div>
           )}
         </div>
@@ -579,6 +590,11 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
         <BlockHeader tone="sub">DM notes</BlockHeader>
         <div>
           <Hint className="-mt-1 text-center">Not shown to players.</Hint>
+          {isNpc && (
+            <div className="mt-4">
+              <AttitudeGroup value={current.attitude ?? null} disposition={disposition} onChange={(attitude) => void saveUpdate({ attitude })} />
+            </div>
+          )}
           <textarea
             value={notes}
             onChange={(e) => setNotesDraft(e.target.value)}

@@ -5,7 +5,7 @@ import { innateEntries } from '@/utils/sheetSpells';
 import { castingTimeOf, spellCost, type Cost } from '@/components/character-sheets/fifth-edition/components/useSpellCast';
 import type { FifthEditionCharacterData, FifthEditionConcentration, FifthEditionSpell as Spell, FifthEditionSpellcasting as Spellcasting } from '@/types/game-systems';
 import type { SpellSummary } from '@/types/spells';
-import type { InnateSpell } from '@/utils/rules/effects';
+import { castsFreely, sheetModifiers, type InnateSpell, type SourcedModifier } from '@/utils/rules/effects';
 import { mappingKeyParts } from '@/utils/rules/effects/srdFeatures';
 import { countsAsPrepared, fifthEditionPreparedMax, isPrepared, sheetClassLevels, slotChips, spellIsToPrepare, type AbilityKey, type Breakdown } from '@/utils/rules/fifthEdition';
 import { castingClasses, spellClass } from '@/utils/rules/spellAbility';
@@ -34,8 +34,8 @@ export function linkRows(sheet: FifthEditionCharacterData) {
   return [...ownSpells(sheet.spellcasting), ...[...innateEntries(sheet).map((innate) => innate.spell!), ...typedCantrips(sheet.spellcasting)].map((byName) => ({ byName }))];
 }
 
-/** The sheet's spells, the cantrips typed by name, and what a feature gives without a slot. */
-export function spellsRows(sheet: FifthEditionCharacterData, linked: ReadonlyArray<SpellSummary | null | undefined>): SpellsRow[] {
+/** The sheet's spells, the cantrips typed by name, and what a feature gives without a slot. One a feature casts without concentration (`mods`) says it needs none. */
+export function spellsRows(sheet: FifthEditionCharacterData, linked: ReadonlyArray<SpellSummary | null | undefined>, mods: readonly SourcedModifier[] = sheetModifiers(sheet)): SpellsRow[] {
   const spells = ownSpells(sheet.spellcasting);
   const slots = slotChips(sheet).some((chip) => chip.total > 0);
   const given = innateEntries(sheet);
@@ -61,7 +61,7 @@ export function spellsRows(sheet: FifthEditionCharacterData, linked: ReadonlyArr
       return { spell: { name, level: 0, prepared: true, ritual: false, concentration: !!lib?.concentration, ...(lib && { librarySpellId: lib.id }) }, linked: lib, index: -1 };
     }),
     ...innate,
-  ];
+  ].map((row) => (castsFreely(mods, row.spell.name) ? { ...row, spell: { ...row.spell, concentration: false }, linked: row.linked && { ...row.linked, concentration: false } } : row));
 }
 
 /** Whether the sheet concentrates on the row's spell. */

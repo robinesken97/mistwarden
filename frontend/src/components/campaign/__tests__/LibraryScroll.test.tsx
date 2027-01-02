@@ -1,17 +1,15 @@
 /**
  * What every Library tab shares under its search row: the area that
- * scrolls, with Back to top once it is a screen down, and the search row's
- * "+" and import buttons.
+ * scrolls, with Back to top once it is a screen down.
  */
 
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Library } from 'lucide-react';
 import { type ReactNode } from 'react';
-import { LibraryActions, LibraryScroll } from '../LibraryScroll';
+import { LibraryScroll } from '../LibraryScroll';
 import SlideOver, { InPanelContext, PanelTabsContext, SlideOverHeader } from '@/components/ui/SlideOver';
 import { LayoutProvider } from '@/contexts/LayoutContext';
-import type { MenuAction } from '@/components/ui/menu';
 
 function scrolled(area: HTMLElement, top: number, height = 400) {
   Object.defineProperty(area, 'clientHeight', { configurable: true, value: height });
@@ -75,42 +73,6 @@ describe('LibraryScroll', () => {
     } finally {
       window.matchMedia = matchMedia;
     }
-  });
-});
-
-const markdown: MenuAction = { kind: 'command', id: 'markdown', label: 'Import from Markdown', run: vi.fn() };
-const srd: MenuAction = { kind: 'command', id: 'srd', label: 'Import SRD spells', run: vi.fn() };
-
-describe('LibraryActions', () => {
-  it('makes one at once with +, named and with a tooltip', () => {
-    const run = vi.fn();
-    render(<LibraryActions add={{ label: 'New spell', run }} />);
-    const add = screen.getByRole('button', { name: 'New spell' });
-    expect(add).toHaveAttribute('title', 'New spell');
-    fireEvent.click(add);
-    expect(run).toHaveBeenCalledWith(add);
-    expect(screen.queryByRole('button', { name: /Import/ })).toBeNull();
-  });
-
-  it("starts a tab's one import at once", () => {
-    render(<LibraryActions imports={[markdown]} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Import from Markdown' }));
-    expect(markdown.run).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('menu')).toBeNull();
-  });
-
-  it('opens a menu of several imports', () => {
-    render(<LibraryActions imports={[srd, markdown]} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Import' }));
-    const menu = screen.getByRole('menu', { name: 'Import' });
-    expect(within(menu).getAllByRole('menuitem').map((r) => r.textContent)).toEqual(['Import SRD spells', 'Import from Markdown']);
-    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Import SRD spells' }));
-    expect(srd.run).toHaveBeenCalledTimes(1);
-  });
-
-  it('draws nothing for a reader who may do neither', () => {
-    const { container } = render(<LibraryActions />);
-    expect(container).toBeEmptyDOMElement();
   });
 });
 

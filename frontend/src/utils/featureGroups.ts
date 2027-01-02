@@ -13,6 +13,7 @@
  * feat would only repeat its name.
  */
 
+import type { OriginWords } from '@/utils/originWords';
 import type { FeatureEntry } from './featureEntries';
 import { SRD_FEATURES, baseFeatureName, mappingKeyParts, type FeatureKind } from './rules/effects/srdFeatures';
 import { inferOrigin, type OriginLibrary } from './rules/effects/resync';
@@ -21,6 +22,8 @@ import { parseFeaturePointer } from './levelUp';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
 export type OriginKind = 'Species' | 'Background' | 'Class' | 'Subclass' | 'Feat' | 'Other';
+/** A kind as it is read: the edition's word for a species. */
+export const kindWord = (kind: OriginKind, words: OriginWords): string => (kind === 'Species' ? words.One : kind);
 type Library = 'class library' | 'character options';
 
 export interface FeatureGroup {

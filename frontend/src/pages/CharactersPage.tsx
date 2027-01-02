@@ -239,6 +239,10 @@ export default function CharactersPage() {
       : []),
     { kind: 'command', id: 'copy', label: 'Duplicate', run: () => void handleCopy(menuCharacter) },
     { kind: 'command', id: 'assign', label: menuCharacter.campaignId ? 'Change campaign' : 'Assign to campaign', run: () => handleAssignClick(menuCharacter) },
+    // The print view is the 5E sheet's.
+    ...(menuCharacter.gameSystem === 'FIFTH_EDITION'
+      ? [{ kind: 'command' as const, id: 'print', label: 'Print', run: () => { window.open(`/characters/${menuCharacter.id}/print`, '_blank', 'noopener'); } }]
+      : []),
     { kind: 'command', id: 'export', label: 'Export as JSON', run: () => void handleExport(menuCharacter) },
     { kind: 'command', id: 'delete', label: 'Delete character', tone: 'danger', run: () => handleDeleteClick(menuCharacter) },
   ];
@@ -258,7 +262,7 @@ export default function CharactersPage() {
           buttonClassName={FRAME_BUTTON}
           items={[
             { kind: 'command', id: 'refresh', label: 'Refresh', disabled: refreshing, busy: { active: refreshing, label: 'Refreshing' }, run: loadData },
-            { kind: 'command', id: 'logout', label: 'Log out', run: () => void handleLogout() },
+            { kind: 'command', id: 'logout', label: 'Sign out', run: () => void handleLogout() },
           ]}
         >
           <Ellipsis className="size-5" aria-hidden="true" />
@@ -314,12 +318,7 @@ export default function CharactersPage() {
                 label={`Open ${character.name}`}
                 onOpen={() => void handleView(character)}
                 trailing={(
-                  <>
-                    {character.gameSystem === 'FIFTH_EDITION' && (
-                      <Button variant="soft" className="touch-hit relative z-10 h-10!" aria-label={`Play ${character.name}`} onClick={() => handlePlay(character)}>Play</Button>
-                    )}
-                    <EndMore tight name={character.name} menuKey={character.id} open={menu?.key === character.id} onPress={toggleMenu} />
-                  </>
+                  <EndMore tight name={character.name} menuKey={character.id} open={menu?.key === character.id} onPress={toggleMenu} />
                 )}
               />
             );
@@ -364,8 +363,7 @@ export default function CharactersPage() {
             if (way === 'over') dropDraft(draftKey(user?.id ?? '', campaign?.id ?? null));
             if (way === 'guided' || way === 'over') { showBuilder({ campaignId: campaign?.id ?? null, join }); return; }
             showChooser(false);
-            if (way === 'blank') setShowCreateModal(true);
-            else setShowImportModal(true);
+            setShowCreateModal(true);
           }}
         />
       )}

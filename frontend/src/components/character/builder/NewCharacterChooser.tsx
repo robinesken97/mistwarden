@@ -2,13 +2,13 @@
 /**
  * "New character: how do you want to start?" (sketch nacht/skizzen/bauen, the chooser):
  * Guided (the builder, with a 5E campaign's sources or, with no campaign,
- * the instance library's), Blank sheet (the dialog that was there before) or
- * Import file, as rows to choose one of.
+ * the instance library's) or Blank sheet (the dialog that was there before),
+ * as rows to choose one of. Importing a file has its own button on the page.
  */
 
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { BookOpen, FileText, History, Upload, User, WandSparkles, type LucideIcon } from 'lucide-react';
+import { BookOpen, FileText, History, User, WandSparkles, type LucideIcon } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { Select } from '@/components/ui/Input';
 import Modal from '@/components/ui/Modal';
@@ -27,12 +27,11 @@ import { PartsLine } from '@/components/ui/TermParts';
 import { ChoiceList, ChoiceRow } from './lists';
 
 /** `guided` goes on with a draft where there is one, `over` drops it first. */
-export type StartWay = 'guided' | 'over' | 'blank' | 'import';
+export type StartWay = 'guided' | 'over' | 'blank';
 
 const WAYS: Array<{ id: StartWay; title: string; text: ReactNode; icon: LucideIcon }> = [
   { id: 'guided', title: 'Guided', text: 'A new character or one from paper, at any level, step by step.', icon: WandSparkles },
   { id: 'blank', title: 'Blank sheet', text: 'An empty sheet you fill in by hand.', icon: FileText },
-  { id: 'import', title: 'Import file', text: 'A Mistwarden character file (JSON) from a backup or another instance.', icon: Upload },
 ];
 
 /** A source as the campaign's pills name it. */
@@ -75,7 +74,7 @@ export default function NewCharacterChooser({ campaigns, campaignId: from, draft
     // Its own key under the sources' prefix: ['campaign-sources', id] holds the rules page's answer, not this list.
     queryKey: ['campaign-sources', campaignId || 'instance', 'chooser'],
     queryFn: async () => {
-      const [options, classes] = await Promise.all([api.listCampaignCharacterOptions(campaignId || null), api.listCampaignClasses(campaignId || null)]);
+      const [options, classes] = await Promise.all([api.listCampaignCharacterOptions(campaignId || null, true), api.listCampaignClasses(campaignId || null, true)]);
       const all = [...options.species, ...options.backgrounds, ...options.feats, ...classes.classes].map((r) => r.source);
       // SRD first, the books by tag, the table's own last.
       return [...new Set(all)].sort((a, b) => (a === 'srd' ? -1 : b === 'srd' ? 1 : a === 'custom' ? 1 : b === 'custom' ? -1 : a.localeCompare(b)));
@@ -102,7 +101,7 @@ export default function NewCharacterChooser({ campaigns, campaignId: from, draft
         <div className="fields-mid mt-6 flex flex-col gap-6">
           <EditorField label="Books from">
             <Select aria-label="Books from" value={campaignId} onChange={(e) => setCampaignId(e.target.value)} className={SELECT_BOX}>
-              <option value="">Instance library (no campaign)</option>
+              <option value="">Server library (no campaign)</option>
               {fifth.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </Select>
           </EditorField>
@@ -114,7 +113,7 @@ export default function NewCharacterChooser({ campaigns, campaignId: from, draft
         </div>
       )}
       {builds(way) && (
-        <RowGroup title={campaign ? 'Sources of this campaign' : 'Sources of the instance library'} icon={BookOpen}>
+        <RowGroup title={campaign ? 'Sources of this campaign' : 'Sources of the server library'} icon={BookOpen}>
           {sources.data?.length === 0
             ? <Row lead={<SymbolDisc icon={BookOpen} ring={CHOICE_RING} className="size-10" />} off title="No books yet" line="An administrator imports the SRD from the Spell Library's import menu." />
             : <PartsLine center spoken parts={(sources.data ?? []).map(sourceName)} />}

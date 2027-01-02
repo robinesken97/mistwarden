@@ -159,6 +159,17 @@ export const purseOf = (currency: unknown): Purse =>
 /** What the coins are worth together. */
 export const purseCp = (purse: Purse): number => COINS.reduce((sum, coin) => sum + purse[coin] * COIN_CP[coin], 0);
 
+/** The purse with `gainCp` more, in gold, silver and copper. */
+export const purseWith = (purse: Purse, gainCp: number): Purse => {
+  const more = { ...purse };
+  let left = Math.floor(amount(gainCp));
+  for (const coin of ['gp', 'sp', 'cp'] as const) {
+    more[coin] += Math.floor(left / COIN_CP[coin]);
+    left %= COIN_CP[coin];
+  }
+  return more;
+};
+
 /** The purse after paying `costCp`: the small coins first, then one larger coin broken, its change in gold, silver and copper; null where it holds too little. */
 export function payFrom(purse: Purse, costCp: number): Purse | null {
   if (purseCp(purse) < costCp) return null;
@@ -309,6 +320,19 @@ export const TRAINING_CP_PER_DAY = 100;
 export function training(daysTrained = 0): { daysLeft: number; costLeftCp: number; learned: boolean } {
   const daysLeft = Math.max(0, TRAINING_DAYS - whole(daysTrained));
   return { daysLeft, costLeftCp: daysLeft * TRAINING_CP_PER_DAY, learned: daysLeft === 0 };
+}
+
+/** SRD 5.1, Wizard: for each level of the spell, 2 hours and 50 gp into the spellbook; 1 hour and 10 gp for one's own spell into another book. */
+export const SPELL_COPY = { new: { hours: 2, cp: 5000 }, own: { hours: 1, cp: 1000 } } as const;
+/** SRD 5.1, Downtime Activities: a day of downtime is at least 8 hours of the activity; so many count here. */
+export const DOWNTIME_HOURS_PER_DAY = 8;
+export const SPELL_SCHOOLS = ['abjuration', 'conjuration', 'divination', 'enchantment', 'evocation', 'illusion', 'necromancy', 'transmutation'] as const;
+export type SpellSchool = (typeof SPELL_SCHOOLS)[number];
+/** What copying takes; `savant`: the feature of the spell's school halves the gold and the time (SRD 5.1, Evocation Savant). */
+export function spellCopying(level: number, { own = false, savant = false } = {}): { hours: number; costCp: number } {
+  const per = SPELL_COPY[own ? 'own' : 'new'];
+  const share = savant ? 0.5 : 1;
+  return { hours: per.hours * whole(level) * share, costCp: per.cp * whole(level) * share };
 }
 
 // ---------------------------------------------------------------------------

@@ -24,6 +24,7 @@ import { CAP } from '@/components/ui/SettingsBlocks';
 import { PickerDialog } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { cn } from '@/utils/cn';
+import { tableRulesOf } from '@/utils/rules/tableRules';
 import { ABILITY_KEYS, ABILITY_LABELS, FIFTH_EDITION_SKILLS, type AbilityKey } from '@/utils/rules/fifthEdition';
 import { CHIP, TargetChip } from './EffectTargets';
 import { EditorSwitch } from './EditorWindow';
@@ -35,7 +36,7 @@ const TARGETS_MAX = 20;
 const DC_MAX = 99;
 const DONE_QUERY = { isLoading: false, isError: false, error: null };
 
-type Kind = CheckRequest['check']['kind'];
+type Kind = Exclude<CheckRequest['check']['kind'], 'tool'>;
 const KINDS: ReadonlyArray<readonly [Kind, string]> = [['skill', 'Skill'], ['ability', 'Ability'], ['save', 'Saving throw']];
 
 /** Somebody who can be asked: a token on the map in view, or a player's character without one there. */
@@ -45,6 +46,7 @@ export default function AskCheckDialog({ onClose }: { onClose: () => void }) {
   const { campaign } = useCampaign();
   const { socket } = useWebSocket();
   const tokens = useGameStore((s) => s.tokens);
+  const otherAbility = tableRulesOf(campaign?.rules).skillOtherAbility;
 
   const players = new Set((campaign?.memberships ?? []).filter((m) => m.role === CampaignRole.PLAYER).map((m) => m.userId));
   const theirs = (campaign?.characters ?? []).filter((c) => players.has(c.userId));
@@ -69,6 +71,7 @@ export default function AskCheckDialog({ onClose }: { onClose: () => void }) {
   const [ability, setAbility] = useState<AbilityKey>('str');
   const [dc, setDc] = useState('');
   const [showDc, setShowDc] = useState(false);
+  const [sight, setSight] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -84,7 +87,7 @@ export default function AskCheckDialog({ onClose }: { onClose: () => void }) {
     setError('');
     const answer = await socket.requestCheck({
       targets: asked.map((a) => a.ref),
-      check: kind === 'skill' ? { kind, skill, ...(withAbility && withAbility !== own && { ability: withAbility }) } : { kind, ability },
+      check: kind === 'save' ? { kind, ability } : { ...(kind === 'skill' ? { kind, skill, ...(otherAbility && withAbility && withAbility !== own && { ability: withAbility }) } : { kind, ability }), ...(sight && { sight }) },
       ...(hasDc && { dc: Number(dc) }),
       ...(hasDc && showDc && { showDc }),
     });
@@ -142,11 +145,13 @@ export default function AskCheckDialog({ onClose }: { onClose: () => void }) {
                   </Select>
                 )}
               </Field>
-              <Field label="With">
-                {(control) => (
-                  <Select {...control} className={SELECT_BOX} value={withAbility || own} onChange={(e) => setWithAbility(e.target.value as AbilityKey)} optionIcon={nameOption('ability')}>{abilities}</Select>
-                )}
-              </Field>
+              {otherAbility && (
+                <Field label="With">
+                  {(control) => (
+                    <Select {...control} className={SELECT_BOX} value={withAbility || own} onChange={(e) => setWithAbility(e.target.value as AbilityKey)} optionIcon={nameOption('ability')}>{abilities}</Select>
+                  )}
+                </Field>
+              )}
             </>
           ) : (
             <Field label="Ability">
@@ -157,6 +162,7 @@ export default function AskCheckDialog({ onClose }: { onClose: () => void }) {
             hint={kind === 'save' ? 'Left empty, you judge the rolls.' : 'Left empty, you judge the rolls. With one, a group succeeds when at least half of it does.'}>
             {(control) => <Input {...control} inputMode="numeric" className={`${NUMBER_BOX} w-full`} value={dc} maxLength={2} onChange={(e) => setDc(e.target.value)} />}
           </Field>
+          {kind !== 'save' && <EditorSwitch label="Needs sight" hint="A blinded creature fails it." checked={sight} onChange={setSight} />}
           <EditorSwitch label="Show the DC" hint={hasDc ? 'The players asked see it, and whether they made it.' : 'Needs a DC.'} checked={hasDc && showDc} disabled={!hasDc} onChange={setShowDc} />
         </BlockStack>
       </ListScroll>

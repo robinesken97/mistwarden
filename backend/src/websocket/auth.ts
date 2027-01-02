@@ -1,3 +1,4 @@
+import type { LightSource, WallSegment } from '../types/walls';
 import { Socket } from 'socket.io';
 import type { SessionData, Store } from 'express-session';
 import type { CampaignRole } from '@prisma/client';
@@ -38,6 +39,12 @@ export interface AuthenticatedSocket extends Socket {
    * member's memory it is sent as it grows.
    */
   previewingMemoryOf?: string;
+  /** Whether this page keeps the walls and lights of the last `map.changed` that carried them (`authenticate` `keepsWalls`), so it is not sent them again unchanged (websocket/shared.ts withoutKept). */
+  keepsWalls?: boolean;
+  /** What that page keeps: the lists as this socket was sent them, and their map. */
+  keptWalls?: { mapId: string; wallSegments: WallSegment[]; lights: LightSource[] };
+  /** The weather:state last sent to this socket, so one that would say the same is not sent; undefined before it asked (services/sceneWeather.ts). */
+  weatherSent?: string;
   /**
    * Put the tokens this socket is carrying in a campaign back where they
    * stand on that table's screens (handlers/tokens.ts), for when the socket

@@ -33,6 +33,7 @@ import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { namedLeft } from '../utils/rules/effects/dice';
 import { sheetStates, switchableStates } from '../utils/rules/effects/evaluate';
 import { RAGE_STATE } from '../utils/rules/effects/states';
+import { noteSpent } from './turnEvents';
 import { costPayerNames, type FeatureCost } from '../utils/rules/fifthEdition';
 import { tokenDistanceFt } from '../utils/rules/targetContext';
 import type { EffectApply } from '../validators/effects';
@@ -43,7 +44,7 @@ import { FRENZY, slotClaim, takeClaim } from './combatCosts';
 import { concentrationMode } from './creatureConcentration';
 import { rollOneDie } from './effectClock';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
-import { applyEffect, endRows, inForce, mayEnd, resendEffects, resolveTargets, type EffectMember, type EffectOutcome, type WithinApply } from './effects';
+import { applyEffect, endRows, inForce, markEffect, mayEnd, resendEffects, resolveTargets, type EffectMember, type EffectOutcome, type WithinApply } from './effects';
 import { featureUser } from './featureHeal';
 import { placedTokens } from './fogCover';
 import { byHand } from './idleTurn';
@@ -185,6 +186,8 @@ export async function switchOn(io: Server, member: EffectMember, data: EffectApp
     if (changed.sheet) await emitCharacterUpdated(campaignId, changed.sheet, { characterId: holder.id, userId: member.userId, tokensChanged: false });
     if (changed.tempHp) await emitHitPoints(io, campaignId, holder.id);
     if ((turn as { undo: (() => boolean) | null } | null)?.undo) await resendInitiativeState(io, campaignId);
+    // Points spent as part of the action may open a bonus attack (services/turnEvents.ts).
+    if (changed.sheet && state.cost && state.action === 'action' && user?.ok && user.own) await noteSpent(io, campaignId, user.own.token, costPayerNames(state.cost));
     return { ...done, ...(warnings.length > 0 && { warning: warnings.map((w) => w.replace(/\.$/, '')).join('. ') }) };
   } catch (error) {
     // Counted before the write failed.
@@ -193,6 +196,16 @@ export async function switchOn(io: Server, member: EffectMember, data: EffectApp
     if (error instanceof NotPaid) return { ok: false, error: error.message };
     throw error;
   }
+}
+
+/** `effect.mark`: a state whose creature fell names another one, within its own feet (services/unconsciousStates.ts); every other mark moves as markEffect does. */
+export async function moveMark(io: Server, member: EffectMember, id: string, target: NonNullable<EffectApply['markTarget']>): Promise<EffectOutcome<{ markTargetId: string }>> {
+  const row = await prisma.activeEffect.findFirst({ where: { id, campaignId: member.campaignId, ...(member.role !== 'GM' && { hidden: false }) }, include: { targetCharacter: true } });
+  const key = row && readEffects([row.effect])?.[0]?.inState?.key;
+  const holder = row?.targetCharacter;
+  const state = key && holder ? switchableStates(sheetAsRead(holder.gameSystem, holder.data)).find((s) => s.key === key) : undefined;
+  const far = state?.foeWithin && member.role !== 'GM' && (await mayEnd(member, row!)) ? await tooFar(member, holder!.id, state.name, state.foeWithin, target) : null;
+  return far ? { ok: false, error: far } : markEffect(io, member, id, target);
 }
 
 // ── Taking it back ──

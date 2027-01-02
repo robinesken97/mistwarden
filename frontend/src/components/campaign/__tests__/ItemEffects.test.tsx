@@ -100,6 +100,64 @@ describe('the Effects group', () => {
     ]);
   });
 
+  it('makes the item a poison for a weapon, and opens it again', async () => {
+    const add = () => fireEvent.click(within(dialog('New effect')).getByRole('button', { name: 'Add' }));
+    const { onSave } = show({});
+    fireEvent.click(button(/^Add effect/));
+    pick('What', 'Poison for a weapon');
+    expect(screen.getByText('Give damage or a condition.')).toBeInTheDocument();
+    pick('Die', 'd6');
+    add();
+    fireEvent.click(button(/^1d6 poison damage/));
+    expect(screen.queryByRole('combobox', { name: 'What' })).toBeNull();
+    fireEvent.click(within(dialog('Edit effect')).getByRole('button', { name: 'Save' }));
+    expect(await save(onSave)).toEqual([{
+      name: 'Ring', source: { kind: 'item', name: 'Ring' }, modifiers: [],
+      trigger: { on: 'hit', save: { ability: 'con', dc: 10, half: true }, action: { damage: { count: 1, sides: 6 }, type: 'poison' }, coats: { pieces: 1 } },
+    }]);
+  });
+
+  it('adds healing by the damage a hit deals, and opens it again', async () => {
+    const { onSave } = show();
+    fireEvent.click(button(/^Add effect/));
+    pick('What', 'Healing on a hit');
+    pick('Damage type', 'Necrotic');
+    fireEvent.click(within(dialog('New effect')).getByRole('button', { name: 'Add' }));
+    fireEvent.click(button(/Regain half the necrotic damage dealt/));
+    expect(screen.queryByRole('combobox', { name: 'What' })).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'All the damage' }));
+    fireEvent.click(within(dialog('Edit effect')).getByRole('button', { name: 'Save' }));
+    expect(await save(onSave)).toEqual([{ name: 'Ring', source: { kind: 'item', name: 'Ring' }, modifiers: [], trigger: { on: 'hit', action: { healDealt: 'all', type: 'necrotic' } } }]);
+  });
+
+  it('adds what summoned creatures get, as numbers of the summoner', async () => {
+    const { onSave } = show();
+    fireEvent.click(button(/^Add effect/));
+    pick('What', 'Summoned creatures');
+    expect(screen.getByText('Give the creatures something.')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Hit points'), { target: { value: 'much' } });
+    expect(screen.getByText('Hit points: write a number, PB, or a level such as Wizard level.')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Hit points'), { target: { value: 'Wizard level' } });
+    fireEvent.change(screen.getByLabelText('Damage'), { target: { value: 'PB' } });
+    fireEvent.change(screen.getByLabelText('Summoned with'), { target: { value: 'Animate Dead, Create Undead' } });
+    fireEvent.click(screen.getByRole('switch', { name: 'Magical attacks' }));
+    fireEvent.click(within(dialog('New effect')).getByRole('button', { name: 'Add' }));
+    expect(button(/Summoned creatures: \+Wizard level hit points, \+PB damage, magical attacks/).textContent).toContain('summoned with Animate Dead or Create Undead');
+    expect(await save(onSave)).toEqual([effect({ kind: 'summonBuff', hp: { class: 'wizard' }, damage: { proficiency: true }, magical: true, spells: ['Animate Dead', 'Create Undead'] })]);
+  });
+
+  it('adds who can use the item', async () => {
+    const { onSave } = show();
+    fireEvent.click(button(/^Add effect/));
+    pick('What', 'Who can use it');
+    expect(screen.getByText('Name a class, a level or attunement.')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Classes'), { target: { value: 'Cleric, Druid,' } });
+    fireEvent.change(screen.getByLabelText('From level'), { target: { value: '5' } });
+    fireEvent.click(within(dialog('New effect')).getByRole('button', { name: 'Add' }));
+    expect(button(/Only for Cleric or Druid from level 5/)).toBeInTheDocument();
+    expect(await save(onSave)).toEqual([effect({ kind: 'itemGate', classes: ['Cleric', 'Druid'], level: 5 })]);
+  });
+
   it('keeps a stored natural 1 as it is, and one it cannot show whole stays a row to remove', async () => {
     const trigger = { on: 'natural1' as const, action: { damage: { count: 2, sides: 8 as const }, type: 'fire' as const } };
     const plain: Effect = { name: 'Ring', source: { kind: 'item', name: 'Ring' }, modifiers: [], trigger };

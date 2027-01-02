@@ -38,6 +38,10 @@ describe('the ruler round other creatures', () => {
     expect([none.noWay, pastBudget(none), planTips(none).end]).toEqual([true, true, { text: 'No way there', tone: 'danger' }]);
   });
 
+  it('goes through a foe that an overrun opened this turn', () => {
+    expect(plan(column('foe'), { passes: ['foe1'] }).noWay).toBe(false);
+  });
+
   it('takes a nimble one through a larger foe', () => {
     const large = Array.from({ length: 10 }, (_, i) => at(`foe${i}`, 3, i * 2, { size: { width: 2, height: 2 } }));
     expect(plan(large, { nimble: true }).noWay).toBe(false);
@@ -106,5 +110,39 @@ describe("the ruler's difficult terrain on a turn the server says none slows it"
     expect(result.current?.rules.difficult?.size).toBe(0);
     expect(result.current?.rules.costly?.size).toBe(0);
     act(() => useGameStore.setState({ combat: before }));
+  });
+});
+
+describe("the ruler's difficult terrain of one kind", () => {
+  it('is free to a creature the server says it is, and painted ground is not', () => {
+    const before = useGameStore.getState().combat;
+    const costOf = (free?: object) => {
+      useGameStore.setState({ combat: { ...before, active: true, currentTokenId: 't1', combatants: [{ tokenId: 't1', economy: { movementFt: 0, budgetFt: 30, ...(free && { free }) } }] } as never });
+      const groundWithout = vi.fn(() => ({ cells: new Set<string>(), costs: new Map<string, number>() }));
+      const { result } = renderHook(() => useMovePath(map, tokens, origin, null, new Set(['9,9']), true, undefined, undefined, undefined, undefined, undefined, undefined, groundWithout));
+      return [result.current!.rules.difficult.has('9,9'), result.current!.rules.difficult.size, groundWithout.mock.calls.length > 0];
+    };
+    expect(costOf({ named: ['ice'] })).toEqual([false, 1, true]);
+    expect(costOf()).toEqual([true, 2, false]);
+    act(() => useGameStore.setState({ combat: before }));
+  });
+});
+
+describe("the ruler's wall corners", () => {
+  const walls = { crosses: () => false, cuts: () => true };
+  const rulesFor = (statBlock: object, elevation = 0) => {
+    const before = useGameStore.getState().combat;
+    useGameStore.setState({ combat: { ...before, active: true, currentTokenId: 't1', combatants: [{ tokenId: 't1', economy: { movementFt: 0, budgetFt: 30 } }] } as never });
+    const all = [{ ...token, characterId: null, statBlock, elevation } as unknown as Token];
+    const { rules } = renderHook(() => useMovePath(map, all, origin, null, undefined, true, undefined, undefined, undefined, undefined, undefined, walls)).result.current!;
+    act(() => useGameStore.setState({ combat: before }));
+    return rules;
+  };
+
+  it('count on foot, and not for who flies or moves through walls', () => {
+    expect(rulesFor({ speed: '30 ft., fly 60 ft.' }).walls).toBe(walls);
+    expect(rulesFor({ speed: '30 ft., fly 60 ft.' }, 10).walls).toBeUndefined();
+    expect(rulesFor({ speed: '0 ft., fly 30 ft.' }).walls).toBeUndefined();
+    expect(rulesFor({ speed: '40 ft.', traits: [{ name: 'Incorporeal Movement' }] }).walls).toBeUndefined();
   });
 });

@@ -23,6 +23,8 @@ export interface LibrarySource {
   edition: LibraryEdition;
   builtIn: boolean;
   importedAt: string;
+  /** Kept from players, what is imported into it later too; told an administrator and the campaign's DM alone. */
+  dmOnly?: boolean;
   /** `tables`: the random tables an administrator stored; absent from an older server, which has none. */
   counts: LibrarySourceCounts & { tables?: number };
 }
@@ -46,10 +48,25 @@ export interface LibraryDuplicate {
   className?: string;
   sources: string[];
   shown: string[];
+  /** The sources whose row of the name is DM only: `shown` and `versions` leave them out. */
+  dmOnly?: string[];
+  /** Per edition, where the books differ: those with a version of their own, the fullest of them, and the book picked for every list (null: the fullest, "players": the players choose). */
+  versions?: { edition: LibraryEdition; fullest: string; sources: string[]; shown: string | null }[];
+}
+
+/** PUT /api/admin/library/versions: the book shown for a name, "players" for the players' choice, null for the fullest again. */
+export interface ShownVersionBody {
+  kind: LibraryDuplicate['kind'];
+  name: string;
+  className?: string;
+  edition: LibraryEdition;
+  source: string | null;
 }
 
 /** What every Markdown import of a book sends: the file, the tag without "custom:", the edition, optionally the title. */
 export interface BookImportBody {
+  /** Keeps the book from players from its first row on; left out, its mark stays. */
+  dmOnly?: boolean;
   markdown: string;
   sourceTag: string;
   edition: LibraryEdition;
@@ -93,10 +110,12 @@ export type AutomationDice = 'app' | 'table';
 export type ReactionTimeout = 'none' | '30s' | '60s';
 /** When a player's attack or spell takes effect (automation.playerResults): with the DM's Apply, or at once where the server decided every outcome. Left out: `wait`. */
 export type PlayerResults = 'wait' | 'apply';
+/** Whether the DM is told when a hostile creature and the party come into each other's sight (automation.encounters, types/encounters.ts). 5E campaigns alone. Left out: `suggest`. */
+export type EncounterMode = 'off' | 'suggest';
 /** How a campaign's characters level (Campaign.advancement). */
 export type Advancement = 'milestone' | 'xp';
 /** Campaign.automation: a rule left out has no setting. Spell slots on cast is read by the sheet. */
-export type CampaignAutomation = Partial<Record<AutomationRule, AutomationMode>> & { dice?: AutomationDice; reactionTimeout?: ReactionTimeout; playerResults?: PlayerResults };
+export type CampaignAutomation = Partial<Record<AutomationRule, AutomationMode>> & { dice?: AutomationDice; reactionTimeout?: ReactionTimeout; playerResults?: PlayerResults; encounters?: EncounterMode };
 
 /** Which books' content a campaign lists (Campaign.contentPolicy); newest print wins where two sources define one name. */
 export type ContentPolicy = '2014-only' | '2024-strict' | '2024-legacy-fallback';
@@ -117,8 +136,10 @@ export interface RuleParams {
   armorInCombat?: boolean;
   // Table rules, house settings as well; left out, utils/rules/tableRules.ts has the SRD value.
   restVariant?: 'normal' | 'gritty' | 'epic';
+  initiativeVariant?: 'standard' | 'fixed' | 'side' | 'speedFactor';
   longRestHealing?: 'full' | 'slow' | 'none';
   levelUpHp?: 'choose' | 'average' | 'roll' | 'rerollOnes';
+  levelUpTraining?: boolean;
   freeFeatAtLevel1?: boolean;
   multiclassMinimums?: boolean;
   encumbrance?: 'simple' | 'variant';
@@ -129,10 +150,33 @@ export interface RuleParams {
   waterFire?: boolean;
   longCasting?: boolean;
   longRestLimit?: boolean;
+  healersKitForHitDice?: boolean;
+  hitDiceInFight?: boolean;
   instantDeath?: boolean;
+  climbOnto?: boolean;
+  disarm?: boolean;
+  markFoe?: boolean;
+  overrun?: boolean;
+  shoveAside?: boolean;
+  cleave?: boolean;
   materialComponents?: 'off' | 'costly' | 'all';
   coinWeight?: boolean;
   areaHit?: 'touch' | 'centre';
   lineHit?: 'centre' | 'third' | 'quarter' | 'touch';
   wallsStopAreas?: boolean;
+  wallsStopPlayers?: boolean;
+  autoSuccess?: boolean;
+  proficiencyDie?: boolean;
+  skillOtherAbility?: boolean;
+  containerCapacity?: boolean;
+  moralePrompts?: boolean;
+  /** The house rules that are off by default (utils/rules/tableRules.ts OPTIONAL_TABLE_RULES). */
+  lastingInjuries?: boolean;
+  potionMixing?: boolean;
+  scrollMishaps?: boolean;
+  shockPrompts?: boolean;
+  fortuneDice?: boolean;
+  crowdAttacks?: boolean;
+  firearms?: boolean;
+  rearAdvantage?: boolean;
 }

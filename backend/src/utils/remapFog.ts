@@ -11,6 +11,8 @@
  * flag of the old square under its centre, as the picture lies, so what was
  * revealed stays revealed where it was; ground the old fog did not cover
  * is hidden.
+ *
+ * Painted squares (difficult terrain) follow the same way: remapCells.
  */
 
 import { squareOrigin, type GridFrame } from './tokenCentre';
@@ -49,4 +51,23 @@ export function remapFog(stored: unknown, from: FogFrame, to: FogFrame, kx: numb
     }
   }
   return { fogCols: to.width, fogRows: to.height, cellPx: to.gridSize, revealed };
+}
+
+/**
+ * Painted squares of a square grid, counted from the bottom as token positions are, for the grid `to`: each new square
+ * is painted where the old one under its centre was. Unlike fog, ground the old frame did not cover stays bare.
+ */
+export function remapCells(cells: readonly { x: number; y: number }[], from: FogFrame, to: FogFrame, kx: number, ky: number): Array<{ x: number; y: number }> {
+  const painted = new Set(cells.map((c) => `${c.x},${c.y}`));
+  const a = squareOrigin(from);
+  const b = squareOrigin(to);
+  const next: Array<{ x: number; y: number }> = [];
+  for (let row = 0; row < to.height; row++) {
+    const oldRow = Math.floor(((b.y + (row + 0.5) * to.gridSize) / ky - a.y) / from.gridSize);
+    for (let col = 0; col < to.width; col++) {
+      const oldCol = Math.floor(((b.x + (col + 0.5) * to.gridSize) / kx - a.x) / from.gridSize);
+      if (painted.has(`${oldCol},${from.height - 1 - oldRow}`)) next.push({ x: col, y: to.height - 1 - row });
+    }
+  }
+  return next;
 }

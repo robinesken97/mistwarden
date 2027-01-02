@@ -143,6 +143,9 @@ describe('bonus actions', () => {
     const written = { name: 'Test Trait', effects: [{ name: 'Test Trait', source: { kind: 'feature', name: 'Test Trait' }, modifiers: [{ kind: 'bonusAction', does: ['disengage', 'hide'] }] }] };
     expect(list(sheet('Fighter', 1, features(written)))).toEqual([['Test Trait', ['disengage', 'hide'], undefined]]);
     expect(bonusMoves(sheet('Fighter', 1, features(written)))).toEqual({ disengage: {}, hide: {} });
+    const waits = features({ name: 'Test Stance', effects: [{ name: 'Test Stance', source: { kind: 'feature', name: 'Test Stance' }, modifiers: [{ kind: 'bonusAction', does: ['dash'], when: ['state:test-stance'] }] }] });
+    const on = { id: 'e', pending: false, effect: { name: 'Test Stance', source: { kind: 'feature', name: 'Test Stance' }, modifiers: [], inState: { key: 'test-stance' } } } as never;
+    expect([bonusMoves(sheet('Fighter', 1, waits)), bonusMoves(sheet('Fighter', 1, waits), [on])]).toEqual([{}, { dash: {} }]);
     expect(bonusMoves(sheet('Monk', 14, features(written, ki())))).toEqual({ dash: { ki: { left: 5, max: 5 } }, disengage: {}, hide: {}, dodge: { ki: { left: 5, max: 5 } } });
   });
 
@@ -222,4 +225,12 @@ it('what a rider needs of the hit: yes, no, or not known to this viewer', () => 
   expect([holds('firstTurn'), holds('firstTurn', null, { round: 2 }), holds('firstTurn', null, {}, 'c2'), holds('firstTurn', null, { active: false })]).toEqual([true, false, false, null]);
   expect([holds('ownTurn', null, { round: 4 }), holds('ownTurn', null, {}, 'c2'), holds('ownTurn', null, { active: false })]).toEqual([true, false, null]);
   expect([holds('marked', undefined, {}, 'c1', 'orc'), holds('marked', { id: 'x', characterId: 'c9' }, {}, 'c1', 'c9'), holds('marked', undefined, {}, 'c1', 'elf'), holds('marked'), holds('marked', null, {}, 'c1', 'orc')]).toEqual([true, true, false, false, null]);
+});
+
+describe('a bonus action that is a kind of spell', () => {
+  it('is not offered as a standard action', () => {
+    const given = (...does: string[]) => ({ featuresAndTraits: [{ name: 'Test Swift Caster', effects: [{ name: 'Test Swift Caster', source: { kind: 'feature', name: 'Test Swift Caster' }, modifiers: [{ kind: 'bonusAction', does }] }] }] }) as never;
+    expect(bonusActions(given('castCantrip'))).toEqual([]);
+    expect(bonusActions(given('castCantrip', 'hide'))).toEqual([{ feature: 'Test Swift Caster', does: ['hide'] }]);
+  });
 });

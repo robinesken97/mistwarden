@@ -105,7 +105,7 @@ export default function PreparingBanner() {
   // page going back to the table.
   const viewedName = viewedMap?.name ?? '';
   const tableName = currentMap?.name ?? null;
-  const tableWords = tableName ? `The table is on ${tableName}.` : 'The table is on no map.';
+  const tableWords = tableName ? `The table is on ${tableName}.` : 'The table is on no scene.';
   const [announcement, setAnnouncement] = useState('');
   const wasPreparing = useRef(false);
   useEffect(() => {
@@ -135,7 +135,7 @@ export default function PreparingBanner() {
   const help = helpOpen && (
     <p id="preparing-what-reaches-the-table" className="basis-full text-xs">
       Edits to this map reach no player. The campaign's own controls still change every player's screen: the
-      Spirit Layer (opening it, its style, who is in the realm), Atmosphere, the time of day and the session controls.
+      Spirit Layer (opening it, its style, who is in the realm), the music, the moods, the time of day and the session controls.
     </p>
   );
   const confirm = tableSwitch.pending && (
@@ -159,7 +159,7 @@ export default function PreparingBanner() {
       {live}
       <div
         role="region"
-        aria-label="Preparing a map"
+        aria-label="Preparing a scene"
         ref={floatingBanner}
         data-table-card=""
         style={{ left: coverLeft + 8 }}
@@ -177,7 +177,7 @@ export default function PreparingBanner() {
           Preparing <b className="font-semibold text-warning-ink">{viewedMap.name}</b>.{' '}
           {currentMap
             ? <>The table is on <b className="font-semibold text-warning-ink">{currentMap.name}</b>.</>
-            : 'The table is on no map.'}
+            : 'The table is on no scene.'}
         </p>
         <button
           type="button"

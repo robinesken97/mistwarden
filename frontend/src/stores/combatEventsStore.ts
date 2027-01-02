@@ -156,5 +156,5 @@ export const reactionCardsOf = (s: Slice, eventId: string): ReactionOffer[] => o
  */
 export const eventsAwaitingApply = (s: Slice): CombatEventSent[] => allEvents(s).filter((e) => e.stage === 'resolved' && !e.unanswered);
 
-/** The events still waiting for a save or a reaction (`rolled`, `awaitingReaction`): the GM's Resolve now. */
+/** The events still waiting for a save or a reaction (`rolled`, `awaitingReaction`): the DM's Roll the rest and go on. */
 export const eventsInProgress = (s: Slice): CombatEventSent[] => allEvents(s).filter((e) => (e.stage === 'rolled' || e.stage === 'awaitingReaction') && !e.unanswered);

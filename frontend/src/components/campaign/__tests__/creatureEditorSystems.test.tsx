@@ -18,7 +18,7 @@ import type { CreatureTemplate, GameSystem, NpcStatBlock } from '@/types';
 
 const campaign = vi.hoisted(() => ({ id: 'campaign-1', gameSystem: 'FIFTH_EDITION' }));
 
-vi.mock('@/contexts/CampaignContext', () => ({
+vi.mock('@/contexts/CampaignContext', () => ({ useOptionalCampaign: () => null,
   useCampaign: () => ({ campaign, currentMap: null, viewedMap: null }),
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: null }) }));
@@ -132,7 +132,6 @@ describe('the Creature Library\'s form', () => {
 
     expect(screen.queryByLabelText('CR')).toBeNull();
     expect(screen.getByText('POW')).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: /Advanced stats/ }));
     expect(screen.getByRole('textbox', { name: 'New skill' })).toBeTruthy();
   });
 
@@ -193,7 +192,6 @@ describe('Horror d100 numbers', () => {
     render(<CreatureLibrary isOpen onClose={() => {}} />);
     await userEvent.click(await screen.findByRole('button', { name: 'New creature' }));
     await userEvent.type(screen.getByPlaceholderText('e.g. Hobgoblin'), 'Mire Lurker');
-    await userEvent.click(screen.getByRole('button', { name: /Advanced stats/ }));
     fireEvent.change(screen.getByRole('spinbutton', { name: 'STR' }), { target: { value: '60' } });
     await userEvent.type(screen.getByRole('textbox', { name: 'New skill' }), 'Lurk in Mud{Enter}');
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Lurk in Mud' }), { target: { value: '55' } });
@@ -300,7 +298,6 @@ describe('a typed score', () => {
     // The window takes focus a frame after it opens: a space typed before that presses its X.
     await waitForDialogFocus(screen.getByRole('dialog', { name: 'New creature' }));
     await userEvent.type(screen.getByPlaceholderText('e.g. Hobgoblin'), 'Mire Lurker');
-    await userEvent.click(screen.getByRole('button', { name: /Advanced stats/ }));
   }
 
   async function savedAbilities(): Promise<NpcStatBlock['abilities']> {

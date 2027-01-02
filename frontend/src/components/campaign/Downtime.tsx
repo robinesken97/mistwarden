@@ -22,12 +22,14 @@ import { Select } from '@/components/ui/Select';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import TogglePill from '@/components/ui/TogglePill';
 import UnitNumber from '@/components/ui/UnitNumber';
+import { schoolIcon } from './schoolIcon';
 import FoldHead from '@/components/campaign/npcEditor/FoldHead';
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import { ListBody, ListGroup, type ListRow } from '@/components/common/ChangeList';
-import type { DowntimeActivity, DowntimeApplied, DowntimeRequest, DowntimeResult } from '@/types/downtime';
+import type { DowntimeActivity, DowntimeApplied, DowntimeRequest, DowntimeResult, VentureCheck, VentureKind } from '@/types/downtime';
+import { FIFTH_EDITION_SKILLS, skillLabel } from '@/utils/rules/fifthEdition';
 import { apiErrorMessage } from '@/utils/errors';
-import { coinWords, LIFESTYLE_CP_PER_DAY, LIFESTYLES, type Lifestyle } from '@/utils/rules/dayRules';
+import { coinWords, LIFESTYLE_CP_PER_DAY, LIFESTYLES, SPELL_SCHOOLS, type Lifestyle, type SpellSchool } from '@/utils/rules/dayRules';
 import { randomId } from '@/utils/uuid';
 
 /** As the server's (backend validators/downtime.ts). */
@@ -37,16 +39,37 @@ const GP_MAX = 1_000_000;
 
 const ACTIVITIES: ReadonlyArray<readonly [DowntimeActivity['kind'], string]> = [
   ['none', 'Nothing special'], ['crafting', 'Craft an item'], ['profession', 'Practice a profession'], ['recuperating', 'Recuperate'], ['researching', 'Research'], ['training', 'Train a language or tool'],
+  ['copying', 'Copy a spell into a spellbook'], ['magicItem', 'Craft a magic item'], ['levelTraining', 'Train for a level'],
+  ['work', 'Work for pay'], ['carousing', 'Carouse'], ['gambling', 'Gamble'], ['religiousService', 'Religious service'], ['sellingItem', 'Sell a magic item'],
 ];
+
+/** What an activity with checks starts with. Plain numbers of the app's own, as the SRD prints none: all of them are the DM's to change. */
+const VENTURES: Record<VentureKind, Pick<Draft, 'checks' | 'priceGp' | 'daysNeeded' | 'gainGp' | 'complication'>> = {
+  work: { checks: [{ skill: 'athletics', dc: 10 }], priceGp: 0, daysNeeded: 5, gainGp: 5, complication: 0 },
+  carousing: { checks: [{ skill: 'persuasion', dc: 10 }], priceGp: 10, daysNeeded: 5, gainGp: 0, complication: 10 },
+  gambling: { checks: [{ skill: 'deception', dc: 15 }, { skill: 'insight', dc: 15 }], priceGp: 10, daysNeeded: 5, gainGp: 10, complication: 10 },
+  religiousService: { checks: [{ skill: 'religion', dc: 10 }], priceGp: 0, daysNeeded: 5, gainGp: 0, complication: 0 },
+  sellingItem: { checks: [{ skill: 'persuasion', dc: 15 }], priceGp: 10, daysNeeded: 5, gainGp: 100, complication: 10 },
+};
+const isVenture = (kind: DowntimeActivity['kind']): kind is VentureKind => kind in VENTURES;
+const CHECKS_MAX = 3;
+/** What the coins of each activity are for. */
+const PRICE_LABEL: Record<VentureKind, string> = { work: 'Costs', carousing: 'Spent on company', gambling: 'Stake', religiousService: 'Offerings', sellingItem: 'Finding a buyer' };
+/** What a research with checks starts with. */
+const RESEARCH_CHECK: VentureCheck = { skill: 'investigation', dc: 10 };
 
 interface Draft {
   days: number; lifestyle: Lifestyle; activity: DowntimeActivity['kind']; name: string; valueGp: number; crafters: number; organization: boolean; performance: boolean;
   skilled: number; untrained: number; spellLevel: number; spellGp: number; who?: string[]; passTime: boolean;
+  /** Copying a spell, and the price and time of what the DM sets them for. */
+  copyLevel: number; school: SpellSchool; ownSpell: boolean; priceGp: number; daysNeeded: number;
+  /** The checks of an activity that has some, what each passed one brings, and the chance of a complication. */
+  checks: VentureCheck[]; gainGp: number; complication: number;
 }
 export interface DowntimeState { id: string; draft: Draft; /** Sent, and no answer came. */ unsure: boolean }
 export const newDowntime = (): DowntimeState => ({
   id: randomId(), unsure: false,
-  draft: { days: 7, lifestyle: 'modest', activity: 'none', name: '', valueGp: 0, crafters: 1, organization: false, performance: false, skilled: 0, untrained: 0, spellLevel: 1, spellGp: 0, passTime: true },
+  draft: { days: 7, lifestyle: 'modest', activity: 'none', name: '', valueGp: 0, crafters: 1, organization: false, performance: false, skilled: 0, untrained: 0, spellLevel: 1, spellGp: 0, passTime: true, copyLevel: 1, school: 'evocation', ownSpell: false, priceGp: 0, daysNeeded: 10, checks: [], gainGp: 0, complication: 0 },
 });
 
 const capital = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
@@ -57,15 +80,27 @@ function activityOf(draft: Draft): DowntimeActivity | string {
   const name = draft.name.trim();
   switch (draft.activity) {
     case 'crafting': return !name ? 'Name the item.' : draft.valueGp <= 0 ? 'Set what the item is worth.' : { kind: 'crafting', name, valueCp: Math.round(draft.valueGp * 100), crafters: draft.crafters };
+    case 'copying': return name ? { kind: 'copying', name, level: draft.copyLevel, school: draft.school, ...(draft.ownSpell && { own: true }) } : 'Name the spell.';
+    case 'magicItem': return name ? { kind: 'magicItem', name, costCp: Math.round(draft.priceGp * 100), daysNeeded: draft.daysNeeded } : 'Name the item.';
+    case 'levelTraining': return draft.priceGp > 0 ? { kind: 'levelTraining', costCp: Math.round(draft.priceGp * 100), daysNeeded: draft.daysNeeded } : 'Set what the training costs.';
     case 'training': return name ? { kind: 'training', name } : 'Name the language or the tool.';
     case 'profession': return { kind: 'profession', ...(draft.organization && { organization: true }), ...(draft.performance && { performance: true }) };
-    default: return { kind: draft.activity };
+    case 'researching': return { kind: 'researching', ...(draft.checks.length > 0 && { checks: draft.checks, complication: draft.complication }) };
+    case 'none': case 'recuperating': return { kind: draft.activity };
+    default: return draft.activity === 'sellingItem' && !name ? 'Name the item.' : draft.checks.length === 0 ? 'Choose at least one check.' : {
+      kind: draft.activity, ...(draft.activity === 'sellingItem' && { name }), checks: draft.checks, costCp: Math.round(draft.priceGp * 100), daysNeeded: draft.daysNeeded, gainCp: Math.round(draft.gainGp * 100), complication: draft.complication,
+    };
   }
 }
 
 /** One character's costs, or why there are none. */
 function resultRow(c: DowntimeResult): ListRow {
   const saved = c.saved ? [`Saving throw ${c.saved.total === null ? '' : `${c.saved.total}, `}${c.saved.passed ? 'passed' : 'failed'}`] : c.status === 'applied' && c.save ? ['Roll its save by hand'] : [];
+  const ventured = c.ventured ? [
+    ...c.ventured.checks.map((check) => `${skillLabel(check.skill)} ${check.total === null ? 'is yours to roll' : `${check.total}, ${check.passed ? 'passed' : 'failed'}`}`),
+    ...(c.ventured.gainCp > 0 ? [`Brings ${coinWords(c.ventured.gainCp)}`] : []),
+    ...(c.ventured.complication ? [<span key="complication" className="text-warning-ink">{`Complication: ${c.ventured.complication.text ?? 'say what happens'}`}</span>] : []),
+  ] : c.status === 'applied' && c.venture ? ['Roll its checks by hand'] : [];
   return {
     id: c.characterId,
     symbol: <TokenSymbolAvatar name={c.name} type="player" disposition="friendly" characterId={c.characterId} className="size-10" />,
@@ -75,6 +110,7 @@ function resultRow(c: DowntimeResult): ListRow {
       ...(c.reason ? [c.reason] : []),
       ...(c.shortCp ? [<span key="short" className="text-danger-ink">{coinWords(c.shortCp)} short</span>] : []),
       ...saved,
+      ...ventured,
       ...(c.costs ?? []).map((cost) => `${cost.what} ${cost.atLeast ? 'at least ' : ''}${coinWords(cost.cp)}`),
       ...(c.notes ?? []),
     ],
@@ -82,7 +118,11 @@ function resultRow(c: DowntimeResult): ListRow {
   };
 }
 
-export default function Downtime({ campaignId, state, onState, onClose }: { campaignId: string; state: DowntimeState; onState: (change: (was: DowntimeState) => DowntimeState) => void; onClose: () => void }) {
+export default function Downtime({ campaignId, state, onState, onClose, levelTraining = false }: {
+  campaignId: string; state: DowntimeState; onState: (change: (was: DowntimeState) => DowntimeState) => void; onClose: () => void;
+  /** The table rule levelUpTraining: offers training for a level. */
+  levelTraining?: boolean;
+}) {
   const people = useCampaignCharacters(campaignId);
   const { draft } = state;
   const set = (change: Partial<Draft>) => onState((was) => ({ ...was, draft: { ...was.draft, ...change } }));
@@ -144,7 +184,10 @@ export default function Downtime({ campaignId, state, onState, onClose }: { camp
       : people.isSuccess && who.length === 0 ? 'Choose the characters.'
         : typeof activity === 'string' ? activity
           : shown ? `${plural(draft.days, 'day')} between adventures. The costs come out of each purse.` : 'Working out the days.';
-  const works = draft.activity === 'crafting' || draft.activity === 'training';
+  const nameLabel = draft.activity === 'crafting' || draft.activity === 'magicItem' || draft.activity === 'sellingItem' ? 'Item' : draft.activity === 'training' ? 'Language or tool' : draft.activity === 'copying' ? 'Spell' : null;
+  const venture = isVenture(draft.activity) ? draft.activity : null;
+  const setCheck = (i: number, check: VentureCheck | null) => set({ checks: check ? [...draft.checks.slice(0, i), check, ...draft.checks.slice(i + 1)] : draft.checks.filter((_, n) => n !== i) });
+  const priced = draft.activity === 'magicItem' || draft.activity === 'levelTraining';
 
   return (
     <Modal open onClose={onClose} title="Pass time" icon={Clock} size="sm" phoneSheet fitContent closeDisabled={sending.pending()}
@@ -170,14 +213,65 @@ export default function Downtime({ campaignId, state, onState, onClose }: { camp
             </Select>
           </SettingsRow>
           <SettingsRow label="Activity">
-            <Select aria-label="Activity" value={draft.activity} onChange={(e) => set({ activity: e.target.value as DowntimeActivity['kind'] })}>
-              {ACTIVITIES.map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
+            <Select aria-label="Activity" value={draft.activity} onChange={(e) => {
+              const kind = e.target.value as DowntimeActivity['kind'];
+              set({ activity: kind, ...(isVenture(kind) ? VENTURES[kind] : { checks: [], complication: 0 }) });
+            }}>
+              {ACTIVITIES.filter(([kind]) => kind !== 'levelTraining' || levelTraining).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
             </Select>
           </SettingsRow>
-          {works && (
-            <SettingsRow label={draft.activity === 'crafting' ? 'Item' : 'Language or tool'} stacked>
-              <Input aria-label={draft.activity === 'crafting' ? 'Item' : 'Language or tool'} maxLength={100} value={draft.name} onChange={(e) => set({ name: e.target.value })} />
+          {nameLabel && (
+            <SettingsRow label={nameLabel} stacked>
+              <Input aria-label={nameLabel} maxLength={100} value={draft.name} onChange={(e) => set({ name: e.target.value })} />
             </SettingsRow>
+          )}
+          {draft.activity === 'copying' && (
+            <>
+              <SettingsRow label="Spell level"><UnitNumber label="Spell level" value={draft.copyLevel} onChange={(copyLevel) => set({ copyLevel })} min={1} max={9} /></SettingsRow>
+              <SettingsRow label="School">
+                <Select aria-label="School" optionIcon={schoolIcon} value={capital(draft.school)} onChange={(e) => set({ school: e.target.value.toLowerCase() as SpellSchool })}>
+                  {SPELL_SCHOOLS.map((s) => <option key={s} value={capital(s)}>{capital(s)}</option>)}
+                </Select>
+              </SettingsRow>
+              <SettingsRow label="Already theirs" hint="One of their own spells into another book."><OnOff label="Already theirs" checked={draft.ownSpell} onChange={(ownSpell) => set({ ownSpell })} /></SettingsRow>
+            </>
+          )}
+          {priced && (
+            <>
+              <SettingsRow label="Price" hint="Yours to say. Taken when the work begins."><UnitNumber label="Price" value={draft.priceGp} onChange={(priceGp) => set({ priceGp })} unit="gp" max={GP_MAX} step={0.01} integer={false} /></SettingsRow>
+              <SettingsRow label="Days it takes" hint="Yours to say."><UnitNumber label="Days it takes" value={draft.daysNeeded} onChange={(daysNeeded) => set({ daysNeeded })} min={1} max={100000} /></SettingsRow>
+            </>
+          )}
+          {(venture || draft.activity === 'researching') && (
+            <>
+              {venture && (
+                <>
+                  <SettingsRow label="Days it takes" hint="The numbers below are a start. All of them are yours to say."><UnitNumber label="Days it takes" value={draft.daysNeeded} onChange={(daysNeeded) => set({ daysNeeded })} min={1} max={DAYS_MAX} /></SettingsRow>
+                  <SettingsRow label={PRICE_LABEL[venture]}><UnitNumber label={PRICE_LABEL[venture]} value={draft.priceGp} onChange={(priceGp) => set({ priceGp })} unit="gp" max={GP_MAX} step={0.01} integer={false} /></SettingsRow>
+                </>
+              )}
+              {[...draft.checks, ...(draft.checks.length < CHECKS_MAX ? [null] : [])].map((check, i) => (
+                <SettingsRow key={i} label={`Check ${i + 1}`}>
+                  <span className="flex gap-3">
+                    <Select aria-label={`Check ${i + 1}`} value={check?.skill ?? ''} onChange={(e) => setCheck(i, e.target.value ? { ...(check ?? RESEARCH_CHECK), skill: e.target.value } : null)}>
+                      <option value="">None</option>
+                      {FIFTH_EDITION_SKILLS.map((skill) => <option key={skill.key} value={skill.key}>{skill.label}</option>)}
+                    </Select>
+                    {check && <UnitNumber label={`DC of check ${i + 1}`} value={check.dc} onChange={(dc) => setCheck(i, { ...check, dc })} before="DC" min={1} max={40} />}
+                  </span>
+                </SettingsRow>
+              ))}
+              {venture && (
+                <SettingsRow label={venture === 'sellingItem' ? 'Sells for' : 'Each check passed brings'} hint={venture === 'sellingItem' ? 'The money comes in when every check is passed.' : undefined}>
+                  <UnitNumber label={venture === 'sellingItem' ? 'Sells for' : 'Each check passed brings'} value={draft.gainGp} onChange={(gainGp) => set({ gainGp })} unit="gp" max={GP_MAX} step={0.01} integer={false} />
+                </SettingsRow>
+              )}
+              {draft.checks.length > 0 && (
+                <SettingsRow label="Complication" hint="The chance that something goes wrong. Your table Downtime complications says what.">
+                  <UnitNumber label="Complication" value={draft.complication} onChange={(complication) => set({ complication })} unit="%" max={100} />
+                </SettingsRow>
+              )}
+            </>
           )}
           {draft.activity === 'crafting' && (
             <>

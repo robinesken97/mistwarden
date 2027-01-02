@@ -34,16 +34,18 @@ import {
   type CasterKind,
   type SpellSlotPools,
 } from '@/utils/rules/fifthEdition';
+import { sameName } from './onePerName';
 import { classSpellAbility, isSpellOfClass, sheetSpellAbility } from '@/utils/rules/spellAbility';
 import { withStoredTotals } from '@/utils/rules/storedTotals';
 import { abilityScoreBonus, hpMaxPerLevelBonus, sheetModifiers, unarmoredDefenseClass } from '@/utils/rules/effects/evaluate';
 import { classMinimums, mayMulticlassInto, type MulticlassMinimum, type TableRules } from '@/utils/rules/tableRules';
 import { sheetIsDead } from '@/utils/rules/hitPoints';
+import { bonusSum, withScoreBonus, withoutLevelBonuses, type ScoreBonus } from '@/utils/rules/scoreParts';
 import { ROW_PATH, equal, isObject, rowKey, sheetChanges } from '@/utils/rules/sheetChanges';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { IMPORTED_SPELL_PREFIX, levelInWords } from '@/utils/spells';
 import { addFeaturesWithUses } from '@/utils/featureUses';
-import { readFeatureEntries, type FeatureEntry, type FeatureUses, type ListSpell } from '@/utils/featureEntries';
+import { collectSheetFeatures, readFeatureEntries, type FeatureEntry, type FeatureUses, type ListSpell } from '@/utils/featureEntries';
 import { applyGrants, grantOffers, grantSources, multiclassSource, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
 import { baseFeatureName, mappedEntry, mappingName, readFeatureOrigin, recountedUses, resolveMapping, withAlwaysPrepared, withoutLaterSpells, type FeatureOrigin, type LearnSpells, type MappingRow, type ProfGrant } from '@/utils/rules/effects';
 
@@ -54,6 +56,17 @@ export type { CasterKind } from '@/utils/rules/fifthEdition';
 export interface OptionalFeature { name: string; level: number; replaces?: string }
 
 /** As backend validators/classes.ts ClassProgressionSchema. */
+/** The schools a class's levelled spells come from (backend validators/classes.ts spellSchoolsSchema). */
+export interface SpellSchools { schools: string[]; freeAt?: number[] }
+
+/** Whether a spell is none the limit covers: levelled, of a school the library names, and not one of the class's. */
+export const outsideSchools = (limit: SpellSchools | undefined, spell: { level: number; school?: string | null }): boolean =>
+  !!limit && spell.level > 0 && !!spell.school?.trim() && !limit.schools.some((s) => sameName(s, spell.school!));
+
+/** What a picker says of a spell the limit refuses. */
+export const schoolRefusal = (limit: SpellSchools, spell: { name: string; school?: string | null }): string =>
+  `${spell.name} is ${spell.school}: the class learns ${limit.schools.join(' or ')} spells here.`;
+
 export interface ClassProgression {
   hitDie: number;
   savingThrows: Ability[];
@@ -61,6 +74,11 @@ export interface ClassProgression {
   spellcastingAbility?: Ability;
   /** A class that prepares: the ability's modifier (the spellcasting ability's where absent) plus the class level or half of it. */
   preparedSpells?: { level: 'full' | 'half'; ability?: Ability };
+  spellSchools?: SpellSchools;
+  /** Gold to take in place of the class's starting equipment. */
+  startingWealth?: { dice: string; times?: number };
+  /** What a new character has on top from a level on. */
+  startingAtLevel?: Array<{ level: number; gold?: number; items?: string[] }>;
   /** What multiclassing asks and gives, in place of the SRD tables' entry for the class's name. */
   multiclass?: { minimums?: MulticlassMinimum; proficiencies?: ProfGrant[] };
   /** Features the class may take at a level while the campaign's Optional features rule is on, each added or in the place of `replaces`. */
@@ -87,6 +105,7 @@ export interface SubclassProgression {
   spellcasting?: {
     casterKind: CasterKind;
     spellcastingAbility?: Ability;
+    spellSchools?: SpellSchools;
     /** By class level, 1 to 20. */
     levels?: Array<{ cantripsKnown?: number; spellsKnown?: number }>;
   };
@@ -124,13 +143,13 @@ export interface LevelUpChoices {
   /** An ability score improvement: +2 to one or +1 to two. */
   asi?: Partial<Record<Ability, number>>;
   /** A feat in place of the improvement, as a feature, and the score it raises. */
-  feat?: { name: string; description?: string; uses?: FeatureUses; asi?: Partial<Record<Ability, number>> };
+  feat?: { name: string; /** Its book, for the feature's origin. */ source?: string; description?: string; uses?: FeatureUses; asi?: Partial<Record<Ability, number>> };
   /** The campaign's Optional features rule (rules/optionalRules.ts); off where absent, and then nothing below counts. */
   optionalFeaturesOn?: boolean;
   /** The optional features taken now, by name (optionalFeatureOffers). */
   optionalFeatures?: string[];
   /** Spells learned or added, the levelled class's; `ability` for one a feat gives, which is no class's (pickedLesson). */
-  spells?: Array<{ name: string; level: number; ability?: AbilityKey; ritual?: boolean; concentration?: boolean; librarySpellId?: string; description?: string }>;
+  spells?: Array<{ name: string; level: number; ability?: AbilityKey; alwaysPrepared?: boolean; ritual?: boolean; concentration?: boolean; librarySpellId?: string; description?: string }>;
   /** One known spell given up for another (replaceableSpells); `index` and `name` say which row. */
   replaceSpell?: { index: number; name: string; spell: NonNullable<LevelUpChoices['spells']>[number] };
   /** The class list chosen for a lesson that offers several, by the feature's name. */
@@ -171,8 +190,6 @@ export const raisedScore = (was: number, n: number) => Math.max(was, Math.min(20
 export const MAX_LEVEL = 20;
 /** The most level-ups the sheet keeps, one per level. */
 export const MAX_LEVEL_UPS = 20;
-
-const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
  * The slots the classes give, in their pools (rules/fifthEdition.ts
@@ -282,6 +299,7 @@ export function withSubclassCasting(cls: LibraryClass, subclass?: LibrarySubclas
       ...cls.progression,
       casterKind: casting.casterKind,
       ...(casting.spellcastingAbility && { spellcastingAbility: casting.spellcastingAbility }),
+      ...(casting.spellSchools && { spellSchools: casting.spellSchools }),
       levels: cls.progression.levels.map((row, i) => ({ ...row, ...casting.levels?.[i] })),
     },
   };
@@ -291,11 +309,33 @@ export function withSubclassCasting(cls: LibraryClass, subclass?: LibrarySubclas
 const subclassRow = (rows: readonly LibrarySubclass[] | undefined, className: string, name: string | undefined): LibrarySubclass | undefined =>
   (name ? rows?.find((s) => sameName(s.name, name) && (!s.className || sameName(s.className, className))) : undefined);
 
+/**
+ * Of the books' rows of a subclass a character holds, the one it was built with: the book its features name. An older sheet names
+ * none: then the row whose features up to `level` the sheet has, and no more. Of several alike the one whose texts the sheet has (a
+ * book's are pointers), then the first by source. A switched-off book's (`unlisted`) or another edition's only where the sheet has
+ * more of its features, since the level-up writes the book for good.
+ */
+export function heldSubclassRow<T extends LibrarySubclass & { unlisted?: boolean; otherEdition?: boolean }>(rows: readonly T[], sheet: FifthEditionCharacterData, name: string, level: number): T | undefined {
+  const features = collectSheetFeatures(sheet);
+  const source = features.find((f) => f.origin?.kind === 'subclass' && sameName(f.origin.owner, name) && f.origin.source)?.origin?.source;
+  const named = source ? rows.find((r) => r.source === source) : undefined;
+  if (named) return named;
+  const described = new Map(features.map((f) => [baseFeatureName(f.name), f.description]));
+  const ranked = rows.map((row) => {
+    const due = row.progression.features.filter((f) => f.level <= level).map((f) => baseFeatureName(f.name));
+    const found = due.filter((f) => described.has(f));
+    const texts = found.filter((f) => described.get(f)?.trim() && !!parseFeaturePointer(described.get(f)) === !!row.source.startsWith(IMPORTED_SPELL_PREFIX)).length;
+    return { row, late: (row.unlisted ? 2 : 0) + (row.otherEdition ? 1 : 0), found: found.length, fit: 2 * found.length - due.length, texts };
+  }).sort((a, b) => a.late - b.late || b.fit - a.fit || b.texts - a.texts || (a.row.source < b.row.source ? -1 : 1));
+  return ranked.reduce((best, r) => (r.late > best.late && (r.found > best.found || (r.found === best.found && r.texts > best.texts)) ? r : best), ranked[0])?.row;
+}
+
 /** The choices with the subclass the levelled class has already, by its row in `subclasses`, where none is chosen now: its features come at later levels too. */
 function withHeldSubclass(sheet: FifthEditionCharacterData, choices: LevelUpChoices): LevelUpChoices {
   const held = choices.subclass ? undefined : sheetClasses(sheet, choices.classes).find((c) => sameName(c.name, choices.cls.name))?.subclass;
   const subclass = subclassRow(choices.subclasses, choices.cls.name, held);
-  return subclass ? { ...choices, subclass } : choices;
+  // By the name the sheet has: its class's level is found by it.
+  return subclass ? { ...choices, subclass: { ...subclass, name: held! } } : choices;
 }
 
 /**
@@ -446,6 +486,7 @@ export function addSpells(spellcasting: FifthEditionSpellcasting | undefined, sp
   if (cantrips.length > 0) out.cantrips = [...(out.cantrips ?? []), ...cantrips];
   const rows = spells.filter((s) => !nameOnly(s)).map((s) => ({
     level: s.level, name: s.name, prepared: false, ritual: s.ritual ?? false, concentration: s.concentration ?? false,
+    ...(s.alwaysPrepared && s.level > 0 && { alwaysPrepared: true }),
     ...(s.ability ? { ability: s.ability } : { ...(className && { class: className }), ...(ability && { ability }) }),
     ...(s.description?.trim() ? { description: s.description.trim() } : {}),
     ...(s.librarySpellId ? { librarySpellId: s.librarySpellId } : {}),
@@ -490,8 +531,8 @@ function gainedFeatures(sheet: FifthEditionCharacterData, choices: LevelUpChoice
     subclassFeatures,
     origins: [
       ...preview.features.map((name) => ({ name, origin: { kind: 'class' as const, owner: className, level: preview.classLevel } })),
-      ...subclassFeatures.map((f) => ({ name: f.name, origin: { kind: 'subclass' as const, owner: choices.subclass!.name, level: f.level } })),
-      ...(choices.feat ? [{ name: choices.feat.name.trim(), origin: { kind: 'feat' as const, owner: choices.feat.name.trim() } }] : []),
+      ...subclassFeatures.map((f) => ({ name: f.name, origin: { kind: 'subclass' as const, owner: choices.subclass!.name, level: f.level, source: choices.subclass!.source } })),
+      ...(choices.feat ? [{ name: choices.feat.name.trim(), origin: { kind: 'feat' as const, owner: choices.feat.name.trim(), ...(choices.feat.source && { source: choices.feat.source }) } }] : []),
     ] as Array<{ name: string; origin: FeatureOrigin }>,
   };
 }
@@ -560,14 +601,22 @@ export function offerFromList(offer: LearnOffer, chosen: string | undefined, lis
  */
 export function pickedLesson(
   offers: readonly LearnOffer[], spell: { level: number; classes?: readonly string[] }, own?: string, picked: ReadonlyArray<{ lesson?: string }> = [],
-): { feature: string; room: boolean; ability?: AbilityKey } | undefined {
+): { feature: string; room: boolean; ability?: AbilityKey; alwaysPrepared?: true } | undefined {
   const on = (name: string) => !!spell.classes?.some((c) => sameName(c, name));
   const mine = !!own && on(own);
   const covering = offers.filter((o) => o.pick && spell.level <= o.pick.level && (!o.pick.list || on(o.pick.list)) && (!mine || o.named));
   const open = covering.find((o) => picked.filter((s) => s.lesson === o.feature).length < o.pick!.count);
   const lesson = open ?? covering[0];
-  return lesson && { feature: lesson.feature, room: !!open, ...(open?.ability && { ability: open.ability }) };
+  return lesson && { feature: lesson.feature, room: !!open, ...(open?.ability && { ability: open.ability }), ...(open?.pick?.alwaysPrepared && { alwaysPrepared: true as const }) };
 }
+
+/**
+ * What a picked spell takes from its lesson (pickedLesson): only from one with room left. Past a lesson's count the spell is
+ * the class's own, and held to the class's limits (its schools).
+ */
+export const fromLesson = (lesson: ReturnType<typeof pickedLesson>) => (lesson?.room
+  ? { lesson: lesson.feature, ...(lesson.ability && { ability: lesson.ability }), ...(lesson.alwaysPrepared && { alwaysPrepared: true }) }
+  : {});
 
 /**
  * The always-prepared spells (a mapping's `alwaysSpells`: Domain Spells, Oath
@@ -656,13 +705,17 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, chos
   if (asi.length > 0 && (points !== 2 || asi.length > 2 || asi.some(([, n]) => !Number.isInteger(n) || n! < 1))) {
     throw new Error('An ability score improvement is +2 to one score or +1 to two.');
   }
-  const raises = [...asi, ...Object.entries(choices.feat?.asi ?? {})];
-  if (raises.length > 0) {
-    out.stats = { ...sheet.stats };
-    for (const [ability, n] of raises) {
-      const score = raisedScore(out.stats[ability as Ability].score, n!);
-      out.stats[ability as Ability] = { score, modifier: abilityModifier(score) };
-    }
+  // Each raise is noted among the score's parts with what gives it (rules/scoreParts.ts).
+  const raise = (ability: Ability, score: number, from: Omit<ScoreBonus, 'amount' | 'level'>) => {
+    const was = out.stats[ability].score;
+    if (score === was) return;
+    out.scoreParts = withScoreBonus(out.scoreParts, ability, was, { ...from, amount: score - was, level: preview.level });
+    out.stats = { ...out.stats, [ability]: { score, modifier: abilityModifier(score) } };
+  };
+  const source = `${levelled.name} ${preview.classLevel}`;
+  for (const [ability, n] of asi as Array<[Ability, number]>) raise(ability, raisedScore(out.stats[ability].score, n), { kind: 'improvement', source, what: ASI_FEATURE });
+  for (const [ability, n] of Object.entries(choices.feat?.asi ?? {}) as Array<[Ability, number]>) {
+    raise(ability, raisedScore(out.stats[ability].score, n), { kind: 'feat', source: choices.feat!.name.trim(), what: 'Feat' });
   }
 
   // What a feature the new level gives raises, once, as the level is taken (Primal Champion): the sheet's scores
@@ -673,14 +726,12 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, chos
   const [modsNow, modsBefore] = [sheetModifiers(taken), sheetModifiers(sheet)];
   const featureRaises = (Object.keys(ABILITY_LABELS) as AbilityKey[]).flatMap((key) => {
     const gain = abilityScoreBonus(taken, key, modsNow) - abilityScoreBonus(sheet, key, modsBefore);
-    return gain > 0 ? [[ABILITY_LABELS[key].toLowerCase() as Ability, gain] as const] : [];
+    const by = modsNow.find((mod) => abilityScoreBonus(taken, key, [mod]) > 0)?.source.name;
+    return gain > 0 ? [[ABILITY_LABELS[key].toLowerCase() as Ability, gain, by] as const] : [];
   });
-  if (featureRaises.length > 0) {
-    out.stats = { ...out.stats };
-    for (const [ability, gain] of featureRaises) {
-      const score = Math.max(out.stats[ability].score, Math.min(24, out.stats[ability].score + gain));
-      out.stats[ability] = { score, modifier: abilityModifier(score) };
-    }
+  for (const [ability, gain, by] of featureRaises) {
+    const { score } = out.stats[ability];
+    raise(ability, Math.max(score, Math.min(24, score + gain)), { kind: 'feature', source, ...(by && { what: by }) });
   }
 
   // Hit points: the die or its average plus Constitution, and the whole level
@@ -827,13 +878,18 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, chos
   }
 
   // Proficiencies and expertise the new features give, and a new class's first-level subset (SRD "Multiclassing"): added to what the sheet has.
+  const multiclass = !existing && before.length > 0 ? multiclassSource(cls.name, choices.mappings ?? [], prog.skillChoices?.from, prog.multiclass?.proficiencies) : undefined;
+  // A new class's own first features that give what its multiclass proficiencies gave give it once.
+  const byMulticlass = multiclass?.grants.flatMap((g) => g.give ?? []) ?? [];
   const sources = [
-    ...(!existing && before.length > 0 ? [multiclassSource(cls.name, choices.mappings ?? [], prog.skillChoices?.from, prog.multiclass?.proficiencies)] : []),
-    ...grantSources(features, choices.mappings ?? [], kept),
-  ].filter((s): s is NonNullable<typeof s> => !!s);
+    ...(multiclass ? [multiclass] : []),
+    ...grantSources(features, choices.mappings ?? [], kept).map((s) => (byMulticlass.length ? { ...s, carried: byMulticlass } : s)),
+  ];
   const derived = withStoredTotals(sheet, out);
-  const offers = grantOffers(derived, sources, choices.grantPicks);
-  const result = applyGrants(derived, sources, choices.grantPicks);
+  // A class held already wrote its row's tools when it was taken: its own feature that gives one again gives no second.
+  const carried = { class: existing && prog.proficiencies?.tools ? [prog.proficiencies.tools] : [] };
+  const offers = grantOffers(derived, sources, choices.grantPicks, carried);
+  const result = applyGrants(derived, sources, choices.grantPicks, carried);
   const entry: LevelUpEntry = {
     at: (choices.at ?? new Date()).toISOString(),
     className: levelled.name,
@@ -850,9 +906,27 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, chos
       ...(swap ? { replacedSpell: { from: swap.name, to: swap.spell.name.trim() } } : {}),
       ...(optional.length > 0 ? { optionalFeatures: optional.map((f) => f.name) } : {}),
     },
-    changes: [...(removed.length > 0 ? [{ path: 'featuresAndTraits', removed }] : []), ...sheetChanges(sheet, result)],
+    changes: [...(removed.length > 0 ? [{ path: 'featuresAndTraits', removed }] : []), ...partsOpened(sheet, result), ...sheetChanges(withPartsOpened(sheet, result), result)],
   };
   return { entry, offers, hpParts };
+}
+
+/**
+ * The sheet with an entry, all base, for every score the level gives its first part. Made as changes of their own (partsOpened),
+ * so that the increase itself is always an entry added to a list: undo finds it wherever it stands, and the server what a level gave.
+ */
+function withPartsOpened(sheet: FifthEditionCharacterData, result: FifthEditionCharacterData): FifthEditionCharacterData {
+  if (!result.scoreParts) return sheet;
+  const opened = Object.entries(result.scoreParts).map(([ability, { base }]) => [ability, sheet.scoreParts?.[ability as Ability] ?? { base, bonuses: [] }]);
+  return { ...sheet, scoreParts: Object.fromEntries(opened) as FifthEditionCharacterData['scoreParts'] };
+}
+
+function partsOpened(sheet: FifthEditionCharacterData, result: FifthEditionCharacterData): LevelUpChange[] {
+  const opened = Object.entries(withPartsOpened(sheet, result).scoreParts ?? {}).filter(([ability]) => !sheet.scoreParts?.[ability as Ability]);
+  return [
+    ...(result.scoreParts && !sheet.scoreParts ? [{ path: 'scoreParts', before: undefined, after: {} }] : []),
+    ...opened.map(([ability, entry]) => ({ path: `scoreParts.${ability}`, before: undefined, after: entry })),
+  ];
 }
 
 /** An entry with its spent uses and pool points left out, for matching a feature however many are spent. */
@@ -971,11 +1045,42 @@ export function levelUp(sheet: FifthEditionCharacterData, choices: LevelUpChoice
   return { sheet: applyLevelUp(sheet, entry), entry };
 }
 
+/** A stored total that follows from a score (rules/storedTotals.ts). */
+const TOTAL_PATH = /^((savingThrows|skills)\.\w+\.bonus|passivePerception|initiative|spellcasting\.(spellSaveDC|spellAttackBonus))$/;
+
+/**
+ * The sheet less the increases its last level gave (`entry`), each score lower by what was taken off it, whatever changed the
+ * score since: a typed base, a Tome, a DM's correction. `scores`: the ones done. A sheet without the increase is left to the
+ * recorded changes.
+ */
+function withoutIncreases(sheet: FifthEditionCharacterData, entry: LevelUpEntry): { sheet: FifthEditionCharacterData; scores: Ability[] } {
+  const scores: Ability[] = [];
+  const parts = { ...sheet.scoreParts };
+  const stats = { ...sheet.stats };
+  for (const ability of Object.keys(parts) as Ability[]) {
+    const gave = entry.changes.filter((c) => c.path === `scoreParts.${ability}.bonuses`).flatMap((c) => (c.added ?? []) as ScoreBonus[]);
+    const held = parts[ability]!.bonuses;
+    const bonuses = withoutLevelBonuses(held, gave, entry.level);
+    if (bonuses.length === held.length) continue;
+    const score = Math.max(1, stats[ability].score - bonusSum(held) + bonusSum(bonuses));
+    scores.push(ability);
+    stats[ability] = { score, modifier: abilityModifier(score) };
+    // Parts the level began go with it, unless something was added since.
+    const began = entry.changes.some((c) => c.path === `scoreParts.${ability}`);
+    if (began && bonuses.length === 0) delete parts[ability];
+    else parts[ability] = { base: score - bonusSum(bonuses), bonuses };
+  }
+  if (scores.length === 0) return { sheet, scores };
+  const { scoreParts: _was, ...rest } = sheet;
+  return { sheet: { ...rest, stats, ...(Object.keys(parts).length > 0 && { scoreParts: parts }) }, scores };
+}
+
 /**
  * The sheet with the last level-up taken back where its fields still hold
  * what it wrote: a field changed by hand since keeps the hand's value, and an
  * appended entry is removed only while it is still there as written. Null
- * when there is none to undo. `kept` lists the paths left as they are.
+ * when there is none to undo. `kept` lists the paths left as they are. An ability score is lower by the increase the level gave
+ * it, also where it changed since (withoutIncreases).
  */
 export function undoLastLevelUp(sheet: FifthEditionCharacterData, mappings: readonly MappingRow[] = []): { sheet: FifthEditionCharacterData; kept: string[] } | null {
   const entries = sheet.levelUps ?? [];
@@ -984,9 +1089,20 @@ export function undoLastLevelUp(sheet: FifthEditionCharacterData, mappings: read
   let out: FifthEditionCharacterData = { ...sheet, levelUps: entries.slice(0, -1) };
   if (out.levelUps!.length === 0) delete out.levelUps;
   const kept: string[] = [];
+  const increases = withoutIncreases(out, entry);
+  out = increases.sheet;
+  const done = (path: string) => (increases.scores.length > 0 && path === 'scoreParts') || increases.scores.some((a) => path.startsWith(`scoreParts.${a}`) || path.startsWith(`stats.${a}.`));
+  // Where such a score changed since, the totals that follow from it are worked out from the score as it stands (below).
+  const moved = increases.scores.some((a) => entry.changes.some((c) => c.path === `stats.${a}.score` && !equal(c.after, sheet.stats[a].score)));
+  const followed: Array<{ path: string; by: number }> = [];
   // Last change first, so a list's entries go before anything after them is put back.
   for (const change of [...entry.changes].reverse()) {
+    if (done(change.path)) continue;
     const current = getPath(out, change.path);
+    if (moved && TOTAL_PATH.test(change.path) && typeof current === 'number' && typeof change.before === 'number' && typeof change.after === 'number') {
+      followed.push({ path: change.path, by: change.before - change.after });
+      continue;
+    }
     const row = ROW_PATH.exec(change.path);
     if (row && !change.added && !change.removed) {
       const made = withRow(getPath(out, row[1]), Number(row[2]), change.after, change.before);
@@ -1014,6 +1130,17 @@ export function undoLastLevelUp(sheet: FifthEditionCharacterData, mappings: read
     } else {
       kept.push(change.path);
     }
+  }
+  if (moved) {
+    // What the level gave a total beside the score (proficiency) goes as recorded: the recorded step less the part the score had in it.
+    const recorded = (side: 'before' | 'after') => entry.changes.filter((c) => c.path.startsWith('stats.')).reduce((at, c) => setPath(at, c.path, c[side]) ?? at, sheet);
+    const byScore = withStoredTotals(recorded('after'), recorded('before'));
+    for (const { path, by } of followed) {
+      const now = getPath(sheet, path) as number;
+      out = setPath(out, path, now + by - ((getPath(byScore, path) as number) - now)) ?? out;
+    }
+    // Then every total by what the scores lost now, also one the level itself had left as it was.
+    out = withStoredTotals({ ...out, stats: sheet.stats }, out);
   }
   // An option picked since at the level now gone (a land) brought that level's spells too.
   return { sheet: withoutLaterSpells(out, mappings), kept: [...new Set(kept)] };

@@ -7,7 +7,7 @@ import { Server } from 'socket.io';
 import { throttle } from '../../utils/throttle';
 import { AuthenticatedSocket } from '../auth';
 import { prisma } from '../../config/database';
-import { DOOR_LOCKED, lockedDoorCrossed, storedWalls, wayIsClear } from '../../services/doorLocks';
+import { playerMoveRefused } from '../../services/doorLocks';
 import {
   canActOnTokenPlane, getSpiritVisibilityBatch, filterTokensByRole, filterTokensByLighting, playerSightOnLitMap,
   TIME_OF_DAY_SELECT, tokenForRecipient, viewerIdFor, NO_COVER, type FogCover, type SheetIdSent, type SightFrame,
@@ -16,10 +16,9 @@ import { effectiveGlobalIllumination, type TimeOfDay } from '../../utils/lightsD
 import type { Map as MapRow } from '@prisma/client';
 import type { WallSegment } from '../../types/walls';
 import logger from '../../utils/logger';
-import { lockedDoorRefusal } from './walls';
 import { Token, tokenMoveLimiter, limiterKey, withinCeiling, resendSightAfterChange, broadcastMapData, sendWholeMap } from '../shared';
 import { readTokens, toJson } from '../../utils/prisma-json';
-import { writeThenSend, isOnSnapStep, mayPlaceFreely, roundTokenPosition, clampTokenPosition, type SendTurn } from '../../utils/mapTokens';
+import { writeThenSend, isOnSnapStep, mayPlaceFreely, roundTokenPosition, type SendTurn } from '../../utils/mapTokens';
 import { moveCoupled } from '../../utils/mounts';
 import { fogCoverOf, FOG_SELECT } from '../../services/fogCover';
 import { fogVersionOf } from '../../services/fogChange';
@@ -36,7 +35,7 @@ import { ChangedOnly } from '../changedOnly';
 import { getState as getCombatState } from '../initiativeState';
 import { sightMapReader, withMagicalDarkness } from '../../services/areaZones';
 import { tokenSheetIdsSentTo } from '../../services/sheetHp';
-import { cellOnMap, isHexGrid, shiftCell, tokenCentre } from '../../utils/tokenCentre';
+import { cellOnMap } from '../../utils/tokenCentre';
 import { GRID_FRAME_SELECT } from '../../validators/maps';
 import { canControlToken, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from '../../services/permissions';
 import { bestEffort, campaignSockets, stillInCampaign } from '../utils';
@@ -73,6 +72,8 @@ type DroppedOn = Pick<MapRow, 'lightingEnabled' | 'wallSegments' | 'lights' | 'g
 /** One token of a drop and the square it is put on. */
 interface Drop { tokenId: string; x: number; y: number }
 
+/** The columns of a map that are large and that most of a move does not need: read where they are (the lock, a refusal, a drag). */
+const HEAVY = { wallSegments: true, lights: true, fogData: true } as const;
 /** The most tokens dropped along with one (token.move.end `with`). */
 export const DROPPED_WITH_MAX = 200;
 
@@ -202,7 +203,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
   function frameRecipient(
     cover: FogCover,
     member: AuthenticatedSocket,
-    map: MapRow & Pick<SightFrame, 'sides'> & { campaign: { currentMapId: string | null } & TimeOfDay },
+    map: Omit<MapRow, 'fogData'> & Pick<SightFrame, 'sides'> & { campaign: { currentMapId: string | null } & TimeOfDay },
     tokens: Token[],
     tokenId: string,
     spiritVisibility: Map<string, boolean>,
@@ -217,11 +218,13 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
     const shown = (t: Token) => tokenForRecipient(t, viewer, false, sheetIdSent, map.sides);
     const open = (t: Token) => !cover.covers(t, viewer, member.userId);
     if (!map.lightingEnabled) return { sees: open, shown };
-    const sight = playerSightOnLitMap(
+    // Worked out when first asked for, and not for their own token, which is always in their sight: a refused drop is mostly the mover's.
+    let sight: ReturnType<typeof playerSightOnLitMap> | undefined;
+    const sightNow = () => (sight ??= playerSightOnLitMap(
       forRole(cover), viewer, map.wallSegments as unknown as WallSegment[],
       map, map.lights, effectiveGlobalIllumination(map.globalIllumination, map.campaign)
-    );
-    return { sees: (t) => open(t) && sight.seesToken(t), shown };
+    ));
+    return { sees: (t) => open(t) && (playsToken(viewer, t) || sightNow().seesToken(t)), shown };
   }
 
   /**
@@ -433,6 +436,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
       // touch until it is shown (canReadMap, the rule its fetch applies)
       const map = await prisma.map.findUnique({
         where: { id: mapId },
+        omit: HEAVY,
         include: { campaign: { select: { status: true, currentMapId: true } } },
       });
 
@@ -639,6 +643,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
       // and who is told
       const map = await prisma.map.findUnique({
         where: { id: mapId },
+        omit: HEAVY,
         include: { campaign: { select: { status: true, currentMapId: true, gameSystem: true } } },
       });
 
@@ -687,7 +692,10 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           .filter((a) => a.role !== 'GM' && a.userId)
           .map((a) => a.userId as string);
         const spiritVisibility = await getSpiritVisibilityBatch(campaignId, playerIds);
-        const sightMap = (await sightMapReader(map))(now);
+        // The walls and lights, read only here and for a drag: on a large map they are nearly all of it. Gone meanwhile: nothing to put back.
+        const heavy = await prisma.map.findUnique({ where: { id: mapId }, select: { wallSegments: true, lights: true } });
+        if (!heavy) return;
+        const sightMap = (await sightMapReader({ ...map, ...heavy }))(now);
         const sheetIdsOf = await tokenSheetIdsSentTo(campaignId, members.map((s) => s as unknown as AuthenticatedSocket), now.filter((t) => asked.includes(t.id)));
         // The fog as it is now: it may have changed since the map was read.
         const fogNow = await prisma.map.findUnique({ where: { id: mapId }, select: FOG_SELECT });
@@ -762,7 +770,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
       const actor = { campaignId, userId: socket.userId!, role: socket.role };
       // What frightens them, and whom the first takes along, read before the lock too (services/bindingSources.ts, drag.ts).
       const fear = placeAnyway ? null : await fearOnMove(actor, mapId, drops.map((d) => d.tokenId));
-      const plan = dragging?.data ? await readDrag(actor, mapId, tokenId, dragging.data, map, await bodyWalls(mapId, map, map.campaign.gameSystem)) : null;
+      const plan = dragging?.data ? await readDrag(actor, mapId, tokenId, dragging.data, map, await bodyWalls(mapId, { ...map, wallSegments: (await prisma.map.findUnique({ where: { id: mapId }, select: { wallSegments: true } }))?.wallSegments }, map.campaign.gameSystem)) : null;
       if (plan && 'refused' in plan) {
         socket.emit('error', { message: plan.refused });
         await putBack();
@@ -918,16 +926,16 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           select: {
             tokens: true, ...FOG_SELECT, feetPerSquare: true, snapTokens: true,
             lightingEnabled: true, wallSegments: true, lights: true, globalIllumination: true,
-            campaign: { select: { currentMapId: true, ...TIME_OF_DAY_SELECT } },
+            campaign: { select: { currentMapId: true, rules: true, ...TIME_OF_DAY_SELECT } },
           },
         });
         // Whole squares unless the map lets this mover place freely: a
         // player's drop on a map whose tokens snap, or anyone's on a hex map.
         const tokens = readTokens(fresh.tokens);
-        // Where each stood before the drop, for a walk through a locked door below.
-        const stood = new Map(tokens.map((t) => [t.id, { x: t.position.x, y: t.position.y }]));
         let next = tokens;
         const moved: Token[] = [];
+        /** Those put down themselves: the others of `moved` are their mounts and riders. */
+        const leads = new Set<string>();
         for (const { tokenId: id, x, y } of drops) {
           const token = tokens.find((t) => t.id === id);
           if (token && !isOnSnapStep({ x, y }, token.size) && !mayPlaceFreely(socket.role, fresh)) {
@@ -941,31 +949,12 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           const step = moveCoupled(next, id, { x, y }, fresh);
           next = step.tokens;
           moved.push(...step.moved);
+          leads.add(id);
         }
-        // A player walks no token through a locked door; the GM may (services/doorLocks.ts).
+        // A player walks no token through a locked door, nor through a wall where the table rule says so; the GM may (services/doorLocks.ts).
         if (socket.role !== 'GM') {
-          const walls = storedWalls(fresh.wallSegments);
-          // A drag sends where it carried the token; the others dropped with it went the same way, shifted.
-          const held = tokens.find((t) => t.id === tokenId);
-          const centreAt = (t: Token, position: { x: number; y: number }) => tokenCentre({ ...t, position }, fresh);
-          for (const t of moved) {
-            const was = stood.get(t.id);
-            if (!was) continue;
-            const from = centreAt(t, was);
-            const to = tokenCentre(t, fresh);
-            const door = lockedDoorCrossed(walls, from, to);
-            if (!door) continue;
-            const origin = held && stood.get(held.id)!;
-            if (held && origin && carried?.length) {
-              // No way round off the map, judged by the carried token's centre. One dragged beside it went the same way, shifted and kept on the map.
-              const half = isHexGrid(fresh) ? { x: 0, y: 0 } : { x: (held.size?.width ?? 1) / 2, y: (held.size?.height ?? 1) / 2 };
-              if (carried.every((p) => cellOnMap({ x: p.x + half.x, y: p.y + half.y }, fresh))) {
-                const way = carried.map((p) => centreAt(t, clampTokenPosition(shiftCell(was, origin, p, fresh), t.size ?? { width: 1, height: 1 }, fresh)));
-                if (wayIsClear(walls, [from, ...way, to])) continue;
-              }
-            }
-            return { refused: DOOR_LOCKED, putBack: true, door };
-          }
+          const refusal = playerMoveRefused(fresh, fresh.campaign.rules, { moved, before: tokens, put: leads, held: tokenId, carried });
+          if (refusal) return { refused: refusal, atWall: true, standing: tokens };
         }
         const taken = plan && dragAlong(plan, tokens, next, tokenId);
         if (taken && 'refused' in taken) return { refused: taken.refused, putBack: true };
@@ -978,11 +967,12 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         if ('refused' in closer) return { refused: closer.refused, putBack: true };
         // Judged and counted before anything is written, so a move past the speed sets nothing off.
         if (!placeAnyway) {
-          const speed = await reserveMove(tx, campaignId, mapId, tokens, next, sight, plan && taken ? { ids: plan.ids, halved: taken.halved } : undefined);
+          const speed = await reserveMove(tx, campaignId, mapId, tokens, next, sight, plan && taken ? { ids: plan.ids, halved: taken.halved } : undefined, fresh.wallSegments);
           if ('refused' in speed) return { refused: speed.refused, putBack: true, pastSpeed: true, standing: tokens };
           ({ reserved, told, way } = { told: undefined, way: undefined, ...speed });
         }
-        await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(next) } });
+        // Nothing read back: the whole row, walls and all, would come with it.
+        await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(next) }, select: { id: true } });
         return { written: moved[0], moved, taken, frightened: closer.told, before: tokens, stored: { ...fresh, tokens: next } };
       }, async (dropped, turn) => {
         if ('refused' in dropped) return;
@@ -998,12 +988,17 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         await putBack(dropped.standing);
         return;
       }
+      if ('refused' in dropped && 'atWall' in dropped) {
+        // The token first: it has no business there, and the words can wait.
+        await putBack(dropped.standing);
+        socket.emit('error', { message: dropped.refused });
+        return;
+      }
       if ('refused' in dropped) {
         // TODO(play): a drop refused here for its bounds (the GM shrank the map during the drag) is put back
         // on no screen, so the mover and those the frames reached keep the token where it was carried. Put it
         // back as the refusals above do, judged from the map as read under the lock.
-        const door = 'door' in dropped ? dropped.door : undefined;
-        socket.emit('error', { message: door ? await lockedDoorRefusal(mapId, campaignId, socket.role, socket.userId!, door) : dropped.refused });
+        socket.emit('error', { message: dropped.refused });
         if ('putBack' in dropped) await putBack();
         return;
       }

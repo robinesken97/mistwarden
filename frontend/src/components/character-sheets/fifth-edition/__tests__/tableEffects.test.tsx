@@ -59,6 +59,19 @@ beforeEach(() => {
   forgetCasts();
 });
 
+describe('a state that names a creature', () => {
+  it('may be moved only where the server says it names none', async () => {
+    const oath: EffectView = { ...shield, id: 'fx-oath', effect: { name: 'Test Oath', source: { kind: 'feature', name: 'Test Oath' }, modifiers: [], inState: { key: 'test-oath', foe: true } } };
+    // No name is sent for a creature that is merely out of sight either.
+    useGameStore.setState({ effects: [{ ...oath, marked: true }, { ...oath, id: 'fx-free', markFree: true, effect: { ...oath.effect, name: 'Test Vow', source: { kind: 'feature', name: 'Test Vow' } } }] });
+    render(<WideSheet character={character()} />);
+    await open('Test Oath');
+    expect(screen.queryByRole('button', { name: /^Move Test Oath/ })).toBeNull();
+    await open('Test Vow');
+    expect(screen.getByRole('button', { name: /^Move Test Vow/ })).toBeInTheDocument();
+  });
+});
+
 describe('Dispel from the sheet', () => {
   it('is not offered on a feature\'s effect, and a failed check is said without its DC where the server answers none', async () => {
     useGameStore.setState({ effects: [shield, { ...shield, id: 'fx-rage', effect: { name: 'Rage', source: { kind: 'feature', name: 'Rage' }, modifiers: [] } }] });

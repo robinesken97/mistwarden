@@ -14,11 +14,13 @@
 
 import type { Character, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
+import { inspirationCount } from '../validators/game-systems/fifthEdition.schema';
 import { toJson } from './prisma-json';
 import { ownerStillIn } from './characterCampaign';
 import { collectSheetFeatures, readFeatureUses, usesNotBegun, type FeatureEntry } from './featureEntries';
 import { addGrantedDie, costAmount, costPayerNames, dieActionFor, dieActionFlat, dieActionSides, dieRollsNone, grantDieSides, grantedDieFits, readGrantedDice, REROLL_ROLL_KINDS, sameGrantedDie, spendGrantedDie, type DieAction, type FeatureCost, type GrantedDie } from './rules/fifthEdition';
 import { dieCostAfter, namedCostAfter, namedCostBack, spellDie } from './rules/effects/dice';
+import { innateSpells } from './rules/effects/innate';
 import type { AutomationMode } from './rules/hitPoints';
 import { playsSheet } from './standIns';
 
@@ -185,6 +187,37 @@ export async function takeSpellSlot(tx: Prisma.TransactionClient, characterId: s
   return { ok: true, character: await tx.character.update({ where: { id: characterId }, data: { data: toJson({ ...sheet, spellcasting: next }) } }) };
 }
 
+/**
+ * One cast of a spell a feature gives (rules/effects/innate.ts `key`), as the sheet's own cast spends it (frontend
+ * sheetAfterSpend): its use or its cost, and the warlock slot it takes. A refusal after the use must roll the caller's
+ * transaction back.
+ */
+export async function takeInnate(tx: Prisma.TransactionClient, characterId: string, key: string): Promise<Spent> {
+  const fresh = (await lockAndRead(tx, [characterId])).get(characterId);
+  if (!fresh) return notHere;
+  const sheet = sheetOf(fresh);
+  const spell = innateSpells(sheet).find((s) => s.key === key);
+  if (!spell?.uses) return refused('This spell is no longer given by a feature. Open the sheet again.');
+  let settled: Spent;
+  if (spell.cost) settled = await takeNamedCost(tx, characterId, { from: spell.cost.names, amount: spell.cost.amount });
+  else if (spell.uses.used >= spell.uses.max) return refused(`The free use of ${spell.spell ?? spell.source} is spent.`);
+  else {
+    const spellcasting = (sheet.spellcasting ?? {}) as { innate?: Array<{ key: string }> };
+    const rows = spellcasting.innate ?? [];
+    const innate = [...rows.filter((r) => r.key !== key), { ...rows.find((r) => r.key === key), key, used: spell.uses.used + 1 }];
+    settled = { ok: true, character: await tx.character.update({ where: { id: characterId }, data: { data: toJson({ ...sheet, spellcasting: { ...spellcasting, innate } }) } }) };
+  }
+  if (!settled.ok || !spell.pactSlot) return settled;
+  if (spell.pactSlot !== 'pact') return takeSpellSlot(tx, characterId, spell.pactSlot);
+  // The pact slot alone, as the sheet's own cast: a level slot of the same level is not what the feature takes.
+  const now = sheetOf(settled.character);
+  const spellcasting = (now.spellcasting ?? {}) as { pactSlots?: Record<string, unknown> };
+  const pact = slotCount(spellcasting.pactSlots);
+  if (!hasRoom(pact)) return refused('No pact slot left');
+  const data = { ...now, spellcasting: { ...spellcasting, pactSlots: { ...spellcasting.pactSlots, expended: pact!.expended + 1 } } };
+  return { ok: true, character: await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } }) };
+}
+
 /** The sheet's features written back as the editor writes them (featuresAndTraits, `features` folded in). */
 function withFeatures(sheet: Record<string, unknown>, features: FeatureEntry[]): Record<string, unknown> {
   const { features: _templates, ...rest } = sheet;
@@ -321,4 +354,22 @@ export async function grantSpellDie(giverId: string, spell: string, recipientId:
     const updated = await tx.character.update({ where: { id: recipientId }, data: { data: toJson({ ...recipientSheet, grantedDice: added.dice }) } });
     return { ok: true, giver: giverId === recipientId ? updated : giver, recipient: updated, die, ...(added.warning && { warning: added.warning }) };
   });
+}
+
+/**
+ * One Inspiration off `fromId`'s sheet and onto `toId`'s (SRD 5.1, "Inspiration": a player may give theirs to another
+ * player character), both rows locked. Without `asPoints` a character holds one at most.
+ */
+export async function passInspiration(tx: Prisma.TransactionClient, fromId: string, toId: string, asPoints: boolean): Promise<{ ok: true; from: Character; to: Character } | { ok: false; status: 404 | 400; error: string }> {
+  const rows = await lockAndRead(tx, [fromId, toId]);
+  const from = rows.get(fromId);
+  const to = rows.get(toId);
+  if (!from || !to) return { ok: false, status: 404, error: 'Character not found' };
+  const held = inspirationCount(sheetOf(from).inspiration);
+  const theirs = inspirationCount(sheetOf(to).inspiration);
+  if (held < 1) return { ok: false, status: 400, error: `${from.name} has no Inspiration to give` };
+  if (theirs >= (asPoints ? 99 : 1)) return { ok: false, status: 400, error: `${to.name} already has Inspiration` };
+  const write = (row: Character, inspiration: number) => tx.character.update({ where: { id: row.id }, data: { data: toJson({ ...sheetOf(row), inspiration }) } });
+  // A count kept from when points were on reads as one, so giving it leaves none.
+  return { ok: true, from: await write(from, asPoints ? held - 1 : 0), to: await write(to, theirs + 1) };
 }

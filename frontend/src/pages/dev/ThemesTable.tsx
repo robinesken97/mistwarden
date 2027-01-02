@@ -13,6 +13,7 @@
 //   ?rail=effects|gm|none   the map's right-rail card that is open (default effects)
 //   ?reaction=0      without the reaction card
 //   ?crowd=1         everything over the map at once: a second prompt with a countdown, an open stat block (add ?track= and ?name=)
+//   ?art=figure|round|owl|shade|dragon|none   the ogre is a Bandit Captain with that picture (tokenArt/draw.mjs)
 //   ?block=1         the ogre has its stat block, none is open: a press on it opens it
 //   ?video=1         the YouTube player as a member sees it, without YouTube: no script and no video is loaded
 //   ?layout=wide|tablet|phone|phone-landscape   the arrangement (default: by the window's size, as the page picks it)
@@ -35,6 +36,8 @@ import { LayoutProvider, useTableLayout } from '@/contexts/LayoutContext';
 import { CampaignContext, useCampaign } from '@/contexts/CampaignContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
+import { useWeatherStore } from '@/stores/weatherStore';
+import type { WeatherKind } from '@/utils/weather';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { itemSymbol, spellSymbol } from '@/utils/libraryRowContent';
@@ -70,7 +73,7 @@ import { wideTabSubtitle } from '@/components/campaign/sessionTabs';
 import { InPanelContext, PanelCloseContext, PanelTabsContext } from '@/components/ui/SlideOver';
 import { closeLibrary, useTableChrome } from '@/stores/tableChromeStore';
 import { sampleEvents, sampleRolls } from './eventSample';
-import { Table, token, noop, CAMPAIGN_ID, PLAYER } from './panelHarness';
+import { Table, token, noop, CAMPAIGN_ID, PLAYER, SAMPLE_MOODS } from './panelHarness';
 import { EFFECTS, paladin, sheet as sampleSheet } from './sheet/aldric';
 import { listed, PEOPLE } from './handoutsSample';
 import NpcQuickEditor from '@/components/campaign/NpcQuickEditor';
@@ -78,6 +81,7 @@ import { pressThrough, sketchNote, sketchNotes, sketchSession, SKETCH_SESSIONS, 
 import { GALLERY_VIEW_KEY, handoutFoldedKey } from '@/utils/handouts';
 import dungeonUrl from './themes/dungeon.svg?url';
 import meadowUrl from './themes/meadow.svg?url';
+import { CAPTAIN_BLOCK, tokenArt } from './tokenArt/captain';
 import { castSheet, INN_DOOR, readmeScene, SCENE_SPELLS } from './themes/readmeScenes';
 
 const Q = new URLSearchParams(window.location.search);
@@ -185,6 +189,8 @@ const SOCKET = new Proxy({}, {
 
 // The api reads the Log makes, answered here.
 const stub = api as unknown as Record<string, unknown>;
+stub.listMoods = async () => ({ moods: SAMPLE_MOODS });
+stub.listPlaylists = stub.listOwnPlaylists = async () => ({ playlists: [] });
 stub.listDiceMacros = async () => ({ macros: [] });
 // The Log's history: the same rolls and events, newest first, and two messages.
 stub.getCampaignLog = async () => {
@@ -264,6 +270,8 @@ function SampleLibrary() {
 
 const tk = (id: string, name: string, x: number, y: number, type: TokenType, disposition: TokenDisposition, extra: Partial<Token> = {}) =>
   token(id, name, type, disposition, { position: { x, y }, showHpBar: true, ...extra } as Partial<Token>);
+/** ?art: the picture of the one big figure. */
+const ART = Q.get('art');
 const TABLE_TOKENS: Token[] = [
   tk('aria', 'Aria', 5, 6, TokenType.PLAYER, TokenDisposition.FRIENDLY, { characterId: 'char-aria', hp: { current: 27, max: 31, temp: 0 } } as Partial<Token>),
   tk('borin', 'Borin', 6, 8, TokenType.PLAYER, TokenDisposition.FRIENDLY, { characterId: 'char-borin', hp: { current: 38, max: 44, temp: 5 } } as Partial<Token>),
@@ -276,7 +284,7 @@ const TABLE_TOKENS: Token[] = [
   tk('wisp', 'Wisp', 13, 9, TokenType.NPC, TokenDisposition.NEUTRAL, { layer: TokenLayer.SPIRIT, showHpBar: false }),
 ];
 /** ?tab=sheet: the three figures are the three sheets. */
-const TOKENS = SCENE ? SCENE.tokens : !SHEET ? TABLE_TOKENS : TABLE_TOKENS.map((t, i) => {
+const TOKENS = SCENE ? SCENE.tokens : ART ? TABLE_TOKENS.map((t) => (t.id === 'ogre' ? { ...t, name: Q.get('name') ?? 'Bandit Captain', imageUrl: tokenArt(ART), position: { x: 8, y: 6 }, size: { width: 1, height: 1 }, conditions: [], hp: { current: 52, max: 65, temp: 0 }, showHpBar: true } as Token : t)) : !SHEET ? TABLE_TOKENS : TABLE_TOKENS.map((t, i) => {
   const its = SHEETS[i];
   if (!its) return t;
   const { hp } = its.data as unknown as { hp: { current: number; maximum: number; temporary: number } };
@@ -291,7 +299,7 @@ const area = (id: string, over: Partial<MapArea>): MapArea => ({
   kind: 'area', triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false, triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null,
   createdAt: '2026-12-14T00:00:00.000Z', ...over,
 });
-const AREAS: MapArea[] = SCENE ? SCENE.areas : SHEET || Q.has('target') ? [] : [
+const AREAS: MapArea[] = SCENE ? SCENE.areas : SHEET || Q.has('target') || ART ? [] : [
   area('fb', { spellId: 'fb', label: 'Fireball', element: 'fire', anchorX: 11 * CELL, anchorY: 6 * CELL, sizeFt: 20, damage: '8d6', damageType: 'fire', saveAbility: 'dex', saveDc: 15 }),
   area('cone', { label: 'Cone of Cold', element: 'cold', shape: 'cone', anchorX: 6.5 * CELL, anchorY: 5.5 * CELL, angle: 0.2, sizeFt: 30, damage: '8d8', damageType: 'cold', saveAbility: 'con' }),
 ];
@@ -326,10 +334,13 @@ if (SCENE) Object.assign(window, {
 });
 
 const seed = () => {
+  // ?weather=rain: what falls on the map; ?mood=m3: the mood in force.
+  useWeatherStore.setState({ scene: { mapId: 'keep', weather: { kind: (Q.get('weather') ?? 'none') as WeatherKind | 'none', wind: 0.5, direction: 135, density: 0.5 }, sheltered: [] } });
+  if (Q.get('mood')) useAtmosphereStore.getState().setNowPlaying({ version: 1, assetId: null, source: null, pausedAt: null, mood: { id: Q.get('mood'), hue: SAMPLE_MOODS.find((m) => m.id === Q.get('mood'))?.hue } } as never, Date.now());
   if (Q.has('video')) useAtmosphereStore.getState().setNowPlaying({ version: 1, assetId: null, videoId: 'sample', title: 'Tavern night', source: 'youtube', startedAt: Date.now(), pausedAt: null } as never, Date.now());
   // ?track=name plays a track, for the top bar's widest look.
   if (Q.get('track')) useAtmosphereStore.getState().setNowPlaying({ version: 1, assetId: 'song', title: Q.get('track'), source: 'track', startedAt: Date.now(), pausedAt: null } as never, Date.now());
-  useGameStore.getState().setTokens(CROWD || Q.has('block') ? TOKENS.map((t) => (t.id === 'ogre' ? { ...t, statBlock: OGRE_BLOCK } as Token : t)) : TOKENS, 'keep');
+  useGameStore.getState().setTokens(CROWD || Q.has('block') ? TOKENS.map((t) => (t.id === 'ogre' ? { ...t, statBlock: ART ? CAPTAIN_BLOCK : OGRE_BLOCK } as Token : t)) : TOKENS, 'keep');
   useGameStore.setState({
     selectedTokenId: TURN, selectedTokenIds: [TURN],
     combat: {

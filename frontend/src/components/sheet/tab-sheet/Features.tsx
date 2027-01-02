@@ -1,8 +1,9 @@
 // Added for Mistwarden on 2026-12-23.
 /** The Sheet tab's Features group (5d S2): one group per origin, rows that open, "Use" and the pools' and choices' controls. */
 
+import { useOriginWords } from '@/hooks/useOriginWords';
 import Unfold from '@/components/ui/Unfold';
-import { useLayoutEffect, useRef, useState, type FC, type ReactElement, type ReactNode } from 'react';
+import { useState, type FC, type ReactElement, type ReactNode } from 'react';
 import { Feather, FlameKindling, Moon } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { BlockHeader } from '@/components/ui/Block';
@@ -24,7 +25,7 @@ import { useLibraryReadable } from '@/components/character-sheets/fifth-edition/
 import { useCharacterChoices, type SheetChoices } from '@/hooks/useCharacterChoices';
 import { useFeatureOriginsQuery } from '@/hooks/useFeatureMappings';
 import { collectSheetFeatures, usesNotBegun, type FeatureEntry } from '@/utils/featureEntries';
-import { groupFeatures, originNames, type FeatureGroup } from '@/utils/featureGroups';
+import { kindWord, groupFeatures, originNames, type FeatureGroup } from '@/utils/featureGroups';
 import { grantOptions, sheetPools, type GrantOption, type PoolView } from '@/utils/featureBlocks';
 import { foretoldRolls } from '@/utils/foretold';
 import { classPicture, smiteIcon } from '@/utils/libraryRowContent';
@@ -195,49 +196,22 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
   );
 }
 
-/**
- * A head in a column of the wide page keeps one line: its rules shrink first, then the chip's kind word goes (index.css,
- * `data-short`). Measured after every render, and when the column's width changes.
- */
-function useOneLineHead() {
-  const title = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    const head = title.current?.closest<HTMLElement>('[data-sheet-wide] .group-head');
-    if (!head) return;
-    const measure = () => {
-      head.removeAttribute('data-short');
-      const word = head.querySelector('.group-word')!;
-      const [name, end] = [word.firstElementChild, word.lastElementChild] as [HTMLElement, HTMLElement];
-      // A hidden tab has no heights: it is measured when it shows, its width then changing.
-      if (name !== end && name.offsetHeight > 0 && end.offsetTop >= name.offsetTop + name.offsetHeight) head.setAttribute('data-short', '');
-    };
-    measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    // The frame's callback: a height changed inside the observer's own would be reported as a loop.
-    const watch = new ResizeObserver(() => requestAnimationFrame(measure));
-    watch.observe(head);
-    return () => watch.disconnect();
-  });
-  return title;
-}
-
-/** An origin's head: symbol, name, a class's level, and the library chip that opens its description where this sheet can read it. */
+/** An origin's head: symbol, name, a class's level, and the info sign that opens its description where this sheet can read it. */
 function GroupHead({ group, campaignId }: { group: FeatureGroup; campaignId: string | null }) {
   const [open, setOpen] = useState(false);
   const readable = useLibraryReadable(campaignId);
   const origin = useOriginSymbol(campaignId);
   const chip = !!group.library && group.kind !== 'Feat' && readable;
   const panel = `origin-${group.key}`;
-  const head = useOneLineHead();
   // The symbol inline before the word, cut to its ink as the sketch draws it; a subclass shows its class's.
   const title = group.kind === 'Other' ? group.name : (
     <OriginGlyph kind={group.kind === 'Subclass' ? 'class' : HEAD_SYMBOL[group.kind]} name={group.kind === 'Subclass' ? group.ofClass ?? '' : group.name} symbol={group.kind === 'Species' ? origin('species', group.name) : undefined}>{group.name}</OriginGlyph>
   );
   return (
     <>
-      <BlockHeader ref={head} tone="sub" size={16} count={group.level ? `Level ${group.level}` : undefined}
-        end={chip ? <OriginLink campaignId={campaignId} library={group.library!} owner={group.name} kind={group.kind} open={open} onToggle={() => setOpen(!open)} panelId={panel} />
-          : group.kind === 'Other' ? 'Typed by hand' : group.kind === 'Feat' ? 'Feat' : undefined}>
+      <BlockHeader tone="sub" size={16} count={group.level ? `Level ${group.level}` : undefined}
+        end={chip ? <OriginLink campaignId={campaignId} library={group.library!} owner={group.name} open={open} onToggle={() => setOpen(!open)} panelId={panel} />
+          : group.kind === 'Other' ? 'Typed by hand' : undefined}>
         {title}
       </BlockHeader>
       {chip && <Unfold open={open} data-under-head=""><div id={panel} className="mb-3 pt-3 text-sm leading-5 text-ink"><PointerText campaignId={campaignId} library={group.library!} owner={group.name} sentence={`See ${group.name} in the ${group.library}.`} /></div></Unfold>}
@@ -246,6 +220,7 @@ function GroupHead({ group, campaignId }: { group: FeatureGroup; campaignId: str
 }
 
 const Features: FC<TabProps> = ({ data, core, live, openRow, props }) => {
+  const words = useOriginWords();
   const { character, onSetFeatureUses, onChoicesChanged, foretold } = props;
   const campaignId = character.campaignId ?? null;
   const features = collectSheetFeatures(data);
@@ -292,7 +267,7 @@ const Features: FC<TabProps> = ({ data, core, live, openRow, props }) => {
         </RowGroup>
       )}
       {groups.map((group) => (
-        <RowGroup as="div" key={group.key} role="group" aria-label={group.kind === 'Other' ? 'Other features' : group.kind === 'Feat' ? 'Feats' : `${group.kind}: ${group.name}`}>
+        <RowGroup as="div" key={group.key} role="group" aria-label={group.kind === 'Other' ? 'Other features' : group.kind === 'Feat' ? 'Feats' : `${kindWord(group.kind, words)}: ${group.name}`}>
           <GroupHead group={group} campaignId={campaignId} />
           {group.items.map(({ feature, index }) => (
             <FeatureRow key={index} {...shared} feature={feature} index={index} group={group} pool={pools.find((p) => p.index === index && p.name === feature.name)}

@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-12.
 import type { LastingSpell, LastingKind } from '@/utils/rules/effects/lasting';
 import type { TypedRoll } from '@/types';
+import type { CheckOutcome, CheckRequest } from './tableCards';
 import type { AbilityKey, DamageType, Effect } from '@/utils/rules/effects/model';
 import type { PartDefense } from '@/utils/rules/effects/res';
 
@@ -43,6 +44,8 @@ export interface EffectView {
   canEscape?: true;
   /** Your own character's effect carries a mark, on a creature you are not sent: that one is set, never whose. */
   marked?: true;
+  /** Your own character's state that names a creature names none now: it may be put on another. */
+  markFree?: true;
 }
 
 /**
@@ -74,6 +77,14 @@ export interface EffectHookEvent {
   tokenId?: string;
   /** The effect one press ends, for the DM and the player alike: a rage that may be over. `sheet:rage`: the one the sheet of `characterId` keeps by hand. */
   ends?: string;
+  /** `effect` "Burn time", a light lit from the character's inventory: what burns, and the minutes it has left (0: burned out). For the DM and its holder. */
+  burning?: { characterId: string; gear: 'torch' | 'candle' | 'lamp' | 'lantern'; minutesLeft: number };
+  /** `effect` "Save due", for the DM alone: the saves this creature's diseases and poisons ask for now. `effectId` is what `affliction.advance` takes; `hidden`: the players do not know of it. */
+  saves?: Array<{ effectId: string; affliction: string; name: string; ability: AbilityKey; dc: number; count: number; hidden: boolean }>;
+  /** To the DM: what an asked check or the Search action came to. */
+  outcome?: CheckOutcome;
+  /** To the DM: a `check.request` ready to send, for a search the table does not roll by itself. */
+  ask?: CheckRequest;
 }
 
 /** What `time.pass` takes. */

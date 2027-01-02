@@ -24,6 +24,7 @@ import { BookOpen, Check, Coins, Eye, EyeOff, Gift, Heart, Info, Pencil, RotateC
 import { useCampaign } from '@/contexts/CampaignContext';
 import api from '@/services/api';
 import { queryKeys, useCampaignItemsQuery } from '@/hooks/queries';
+import { useRowsNear } from '@/hooks/useRowsNear';
 import { apiErrorMessage } from '@/utils/errors';
 import { coinsInWords, priceForRow } from '@/utils/itemCost';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
@@ -45,9 +46,9 @@ import { EditorField, EditorHead } from './EditorWindow';
 import { CURSE_NEEDS_TEXT, CurseFields, NEW_CURSE } from './CurseFields';
 import FoldHead from './npcEditor/FoldHead';
 import { FIELD_BOX, NUMBER_BOX } from './npcEditor/shared';
-import { ICON_ON_CAPS_14, ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
+import { ICON_ON_CAPS_14, ICON_ON_CAPS_18, VALUE_WORD } from '@/components/ui/AbilityWord';
 import type { MenuAction, MenuItem } from '@/components/ui/menu';
-import { fromSources, itemDisplayName, itemKindWord, itemMeta, itemSourceTitle, itemSymbol, itemType, libraryItemFacts, pounds, type SourceGroup } from '@/utils/libraryRowContent';
+import { dmOnlyNote, fromSources, itemDisplayName, itemKindWord, itemMeta, itemSourceTitle, itemSymbol, itemType, libraryItemFacts, pounds, type SourceGroup } from '@/utils/libraryRowContent';
 import Price from '@/components/ui/Price';
 import { nameSymbol } from '@/components/ui/nameSymbol';
 import { Block, BlockStack, Hint } from '@/components/ui/Block';
@@ -151,6 +152,8 @@ function ItemLibraryContent() {
       && (kind === '' || i.kind === kind)
       && (rarity === '' || (rarity === MUNDANE ? i.rarity === null : i.rarity === rarity)));
   }, [items, search, sources, rarity, kind]);
+
+  const near = useRowsNear(Math.min(shown.length, SHOWN_MAX), JSON.stringify([search, sources, rarity, kind]));
 
   const refresh = () => campaignId && queryClient.invalidateQueries({ queryKey: queryKeys.campaignItems(campaignId) });
 
@@ -269,7 +272,7 @@ function ItemLibraryContent() {
           )}
           {shown.length > 0 && (
             <RowGroup as="div" title={search.trim() ? 'Results' : 'All items'} count={shown.length}>
-              {shown.slice(0, SHOWN_MAX).map((i) => {
+              {shown.slice(0, near.drawn).map((i) => {
                 const open = openId === i.id;
                 const facts = libraryItemFacts(i);
                 const toggle = () => { setOpenId(open ? null : i.id); setVariant(PLAIN); };
@@ -299,12 +302,14 @@ function ItemLibraryContent() {
                         </BlockStack>
                       ) : undefined,
                       source: itemSourceLine(i, titles),
+                      note: dmOnlyNote(i),
                     }}
                   />
                 );
               })}
             </RowGroup>
           )}
+          {near.drawn < Math.min(shown.length, SHOWN_MAX) && <div ref={near.end} />}
           {shown.length > SHOWN_MAX && <p className={NONE}>Showing the first {SHOWN_MAX}.</p>}
         </div>
       </LibraryScroll>
@@ -405,7 +410,7 @@ export function itemLine(i: ItemSummary, showWeight: boolean, open: boolean, /**
   return [
     ...metaNodes(meta).map((node, n) => healing(i, meta[n].text, node)),
     ...(price && priceForRow(i.costCp) ? [<span className={ICON_PART}><Price costCp={i.costCp} bare className="gap-1" /></span>] : []),
-    ...(i.hidden ? [marked(EyeOff, 'Hidden', 'size-3.5')] : []),
+    ...(i.hidden ? [marked(EyeOff, 'Hidden', 'size-3.5', null)] : []),
   ];
 }
 
@@ -434,8 +439,8 @@ export function itemDetailFacts(i: ItemSummary, showWeight = true): SheetFact[] 
     [<SymbolGlyph src={itemSymbol('weapon', i).src} className="size-3.5" />, 'Damage', i.kind === 'weapon' && i.damage && (dice.length ? <span className="[&_[role=img]>svg]:size-3.5!"><DiceTerm groups={dice} size={18} /></span> : i.damage)],
     [icon(Info), 'Properties', i.kind === 'weapon' && i.properties.length > 0 && <PropertyParts properties={i.properties} />],
     [icon(Shield), 'Armor Class', armor],
-    [icon(Info), 'Requirement', i.strengthReq && <>{nameSymbol('STR', { what: 'ability', size: 14, className: FACT_SYMBOL })}STR {i.strengthReq}</>],
-    [icon(Info), 'Stealth', i.stealthDisadvantage && <>{nameSymbol('Disadvantage', { size: 14, className: FACT_SYMBOL })}Disadvantage</>],
+    [icon(Info), 'Requirement', i.strengthReq && <span className={VALUE_WORD}>{nameSymbol('STR', { what: 'ability', size: 14, className: FACT_SYMBOL })}STR {i.strengthReq}</span>],
+    [icon(Info), 'Stealth', i.stealthDisadvantage && <span className={VALUE_WORD}>{nameSymbol('Disadvantage', { size: 14, className: FACT_SYMBOL })}Disadvantage</span>],
     [icon(Weight), 'Weight', showWeight && i.weightLb !== null && pounds(i.weightLb)],
     [icon(Coins), 'Cost', i.costCp !== null && <Price costCp={i.costCp} exact around={24} />],
   ];

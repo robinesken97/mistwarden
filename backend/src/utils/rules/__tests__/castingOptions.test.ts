@@ -5,10 +5,12 @@
  * and the sorcery points spent through the feature cost path (effects/dice.ts namedCostAfter).
  */
 import {
-  charismaCount, distantRange, empoweredReroll, extendedDuration, knownMetamagic, metamagicCost, metamagicProblem,
+  bonusCastFeature, charismaCount, distantRange, empoweredReroll, extendedDuration, knownMetamagic, metamagicCost, metamagicProblem,
   maximizedDice, metamagicSetProblem, metamagicTotal, namedCostAfter, overchannelProblem, overchannelSelfDamage, ritualCastable, sorceryPayer, sculptCount, sculptProblem,
-  SORCERY_POINTS, type CastFacts,
+  SORCERY_POINTS, sheetModifiers, type CastFacts,
 } from '../effects';
+import { readRerollRule, rerollsFor } from '../fifthEdition';
+import { rerollRuleSchema } from '../../../validators/game-systems/featureEntry.schema';
 import { collectSheetFeatures } from '../../featureEntries';
 import { rollDice } from '../../dice-parser';
 import { damageByType, withDamageParts } from '../effects/damageParts';
@@ -187,5 +189,33 @@ describe('rituals', () => {
     expect(ritualCastable({ classes: [{ name: 'Warlock', level: 3 }], featuresAndTraits: [{ name: 'Book of Ancient Secrets', description: '' }] }, spell)).toBe(true);
     expect(ritualCastable({ classes: [{ name: 'Cleric', level: 3 }], featuresAndTraits: [feat] }, spell)).toBe(true);
     expect(ritualCastable({ classes: [{ name: 'Cleric', level: 3 }], featuresAndTraits: [{ name: 'Ritual Casting', description: '' }] }, spell)).toBe(false);
+  });
+});
+
+describe('a spell as a bonus action', () => {
+  const mods = (...does: string[]) => sheetModifiers({ featuresAndTraits: [{ name: 'Test Swift Caster', effects: [{ name: 'Test Swift Caster', source: { kind: 'feature', name: 'Test Swift Caster' }, modifiers: [{ kind: 'bonusAction', does }] }] }] });
+  const cast = (level: number, school: string, castingTime = '1 action') => ({ level, school, castingTime });
+
+  it('is a cantrip or a spell of a school the feature names, with a casting time of 1 action', () => {
+    expect(bonusCastFeature(mods('castCantrip'), cast(0, 'Evocation'))).toBe('Test Swift Caster');
+    expect(bonusCastFeature(mods('castCantrip'), cast(1, 'Evocation'))).toBeUndefined();
+    expect(bonusCastFeature(mods('castIllusion'), cast(3, 'Illusion'))).toBe('Test Swift Caster');
+    expect(bonusCastFeature(mods('castIllusion'), cast(3, 'Evocation'))).toBeUndefined();
+    expect(bonusCastFeature(mods('castCantrip'), cast(0, 'Evocation', '1 minute'))).toBeUndefined();
+    expect(bonusCastFeature(mods('dash'), cast(0, ''))).toBeUndefined();
+  });
+});
+
+describe('a reroll of healing dice', () => {
+  const rule = { type: 'reroll' as const, on: ['heal' as const], atMost: 2, weaponOnly: true, spellOnly: true as const };
+
+  it('takes any die of a healing roll and of no other, and no extra d20', () => {
+    expect(readRerollRule(rule)).toEqual(rule);
+    expect(rerollRuleSchema.safeParse(rule).success).toBe(true);
+    const of = (kind: string) => rerollsFor([{ name: 'Test Mender', reroll: rule }], kind);
+    expect(of('heal')).toEqual([{ sides: 'any', atMost: 2, reason: 'Test Mender' }]);
+    expect([of('damage'), of('check')]).toEqual([[], []]);
+    expect(readRerollRule({ type: 'extraD20', on: ['heal'] })).toBeUndefined();
+    expect(rerollRuleSchema.safeParse({ type: 'extraD20', on: ['heal'] }).success).toBe(false);
   });
 });

@@ -1,11 +1,11 @@
-// Dev only. Flow 2: roll tables in Library, Options, Tables (components/campaign/RollTables.tsx) and the treasure they give (RollTableResult.tsx),
+// Dev only. Flow 2: roll tables in Library, Tables (components/campaign/RollTables.tsx) and the treasure they give (RollTableResult.tsx),
 // the API answered here. The page opens the category, the row and the roll itself, as a DM would.
 //   /dev/flows?f=tables&s=   open, closed, own, result, text, and beside the drawing: shared (a text the table heard), several (rolls on further tables),
-//                            empty, delete
+//                            empty, delete, harm (what happens to creatures), harmed (after it was applied)
 import { useEffect } from 'react';
 import { LibraryBig } from 'lucide-react';
 import LibraryTabs from '@/components/campaign/LibraryTabs';
-import OptionsLibrary from '@/components/campaign/OptionsLibrary';
+import TablesLibrary from '@/components/campaign/TablesLibrary';
 import { wideTabSubtitle } from '@/components/campaign/sessionTabs';
 import { InPanelContext, PanelTabsContext } from '@/components/ui/SlideOver';
 import { CampaignContext } from '@/contexts/CampaignContext';
@@ -31,21 +31,25 @@ const mine = STATE === 'own' || STATE === 'delete';
 const OWN: CampaignTable[] = mine ? [{ id: 't1', name: 'Roadside finds', die: 'd100', min: 1, max: 100, rows: ROWS }] : [];
 
 const FIND: TableRoll = {
-  steps: [{ tableName: 'Roadside finds', die: 'd100', roll: 54, result: 'A healer’s satchel.', dice: [], given: { coins: [{ coin: 'gp', amount: 70 }], items: [{ name: 'Potion of Healing', count: 1 }, { name: 'Azurite', count: 2, value: 10 }] } }],
+  rollId: 'roll-1', steps: [{ tableName: 'Roadside finds', die: 'd100', roll: 54, result: 'A healer’s satchel.', dice: [], given: { coins: [{ coin: 'gp', amount: 70 }], items: [{ name: 'Potion of Healing', count: 1 }, { name: 'Azurite', count: 2, value: 10 }] } }],
   truncated: false, shared: false, coins: { gp: 70 }, items: [{ name: 'Potion of Healing', count: 1, itemId: 'potion' }, { name: 'Azurite', count: 2, value: 10 }],
 };
 const HOARD: TableRoll = {
   ...FIND, coins: { gp: 70, sp: 45 }, missing: [{ source: SOURCE, key: 'gone' }],
-  steps: [{ tableName: 'Roadside finds', die: 'd100', roll: 95, result: 'A sealed strongbox.' }, { ...FIND.steps[0], tableName: 'Lair hoard', roll: 12, result: 'Coins under a loose stone.' }, { tableName: 'Lair hoard', die: 'd100', roll: 71, result: '3 wolves asleep.', dice: [{ expression: '1d4', total: 3 }], given: { coins: [{ coin: 'sp', amount: 45 }] } }],
+  rollId: 'roll-2', steps: [{ tableName: 'Roadside finds', die: 'd100', roll: 95, result: 'A sealed strongbox.' }, { ...FIND.steps[0], tableName: 'Lair hoard', roll: 12, result: 'Coins under a loose stone.' }, { tableName: 'Lair hoard', die: 'd100', roll: 71, result: '3 wolves asleep.', dice: [{ expression: '1d4', total: 3 }], given: { coins: [{ coin: 'sp', amount: 45 }] } }],
 };
-const WEATHER: TableRoll = { steps: [{ tableName: 'Weather on the pass', die: 'd12', roll: 7, result: 'Sleet from the north.' }], truncated: false, shared: false };
-const roll = async (share: boolean) => ({ ...(STATE === 'text' || STATE === 'shared' ? WEATHER : STATE === 'several' ? HOARD : FIND), shared: share });
+const WEATHER: TableRoll = { rollId: 'roll-3', steps: [{ tableName: 'Weather on the pass', die: 'd12', roll: 7, result: 'Sleet from the north.' }], truncated: false, shared: false };
+const HARM: TableRoll = {
+  rollId: 'roll-4', steps: [{ tableName: 'Roadside finds', die: 'd100', roll: 33, result: 'Spores burst from the wall.', dice: [], given: { damage: [{ amount: 7, type: 'poison' }], effects: [{ name: 'Spore Lung', conditions: ['poisoned'], rounds: 10 }] } }],
+  truncated: false, shared: false, damage: [{ amount: 7, type: 'poison' }], effects: [{ name: 'Spore Lung', conditions: ['poisoned'], rounds: 10 }],
+  ...(STATE === 'harmed' && { applied: [{ name: 'Maren', done: ['7 poison damage', 'Spore Lung'], problems: [] }, { name: 'Crate', done: [], problems: ['It keeps no hit points'] }] }),
+};
+const roll = async (share: boolean) => ({ ...(STATE === 'harm' || STATE === 'harmed' ? HARM : STATE === 'text' || STATE === 'shared' ? WEATHER : STATE === 'several' ? HOARD : FIND), shared: share });
 
 // Dev only: the API answered from the sample data, so the page needs no server or sign-in.
 Object.assign(api, {
   getCampaignSources: async () => ({ edition: '2014', sources: [{ tag: SOURCE, name: 'The Ashen Road', edition: '2014', builtIn: false, allowed: true, isDefault: true, importedAt: '', counts: {} }] }),
   getCampaignCharacters: async () => ({ roster: [{ userName: 'Ida', characters: ['Maren', 'Tovi', 'Ilsa', 'Bram'].map((name) => ({ id: name.toLowerCase(), name, gameSystem: 'FIFTH_EDITION' })) }] }),
-  listCampaignCharacterOptions: async () => ({ species: [], backgrounds: [], feats: [] }),
   listCampaignTables: async () => OWN,
   listLibraryTables: async () => (STATE === 'empty' ? [] : LIBRARY.slice(mine ? 1 : 0).map(({ rows: _rows, ...head }) => head)),
   getLibraryTable: async (_id: string, { key }: { key: string }) => LIBRARY.find((t) => t.key === key)!,
@@ -53,6 +57,7 @@ Object.assign(api, {
   rollLibraryTable: async (_id: string, _ref: object, share = false) => roll(share),
   copyLibraryTable: async () => LIBRARY[0],
   deleteCampaignTable: async () => undefined,
+  applyTableResult: async () => [{ name: 'Maren', done: ['7 poison damage', 'Spore Lung'], problems: [] }],
   giveLoot: async () => ({ characterIds: [] }),
 });
 
@@ -60,14 +65,13 @@ const button = (words: string, within: ParentNode = document) => [...within.quer
 const TITLE = STATE === 'text' || STATE === 'shared' ? 'Weather on the pass' : 'Roadside finds';
 /** What is pressed to come to the state, in order. */
 const PRESSES = [
-  'Category', 'Tables',
   ...(STATE === 'closed' || STATE === 'empty' ? [] : [TITLE]),
-  ...(['result', 'text', 'several'].includes(STATE) ? ['Roll'] : STATE === 'shared' ? ['Roll and tell'] : STATE === 'delete' ? ['More for Roadside finds', 'Delete'] : []),
+  ...(['result', 'text', 'several', 'harm', 'harmed'].includes(STATE) ? ['Roll'] : STATE === 'shared' ? ['Roll and tell'] : STATE === 'delete' ? ['More for Roadside finds', 'Delete'] : []),
 ];
 
 export default function Tables() {
   useEffect(() => {
-    openLibrary('options');
+    openLibrary('tables');
     const left = [...PRESSES];
     const timer = setInterval(() => {
       const next = left.length ? button(left[0]) : undefined;
@@ -81,7 +85,7 @@ export default function Tables() {
       <InPanelContext.Provider value>
         <PanelTabsContext.Provider value={{ title: 'Library', subtitle: wideTabSubtitle('library', true), icon: LibraryBig, tabs: <LibraryTabs isGM /> }}>
           <div className="mx-auto flex h-dvh w-full max-w-md flex-col overflow-hidden bg-paper-white">
-            <OptionsLibrary isOpen onClose={nothing} />
+            <TablesLibrary isOpen onClose={nothing} />
           </div>
         </PanelTabsContext.Provider>
       </InPanelContext.Provider>

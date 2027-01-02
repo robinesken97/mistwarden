@@ -15,6 +15,8 @@
 // from the bottom. A token's footprint is its size in squares from there.
 // ============================================
 
+import { cellCentre, type GridFrame } from './tokenCentre';
+
 export interface Cell {
   x: number;
   y: number;
@@ -40,6 +42,104 @@ export interface MoveRules {
   slowed?: boolean;
   /** Squares the move may not pass, by cellKey: the spaces of foes near the mover's own size (moveSpaces.ts). */
   blocked?: ReadonlySet<string>;
+  /** The map's walls (wallSteps): a diagonal step past a wall corner counts two squares. */
+  walls?: WallSteps;
+}
+
+/** A wall as it stands in the way: its two ends in map pixels. */
+export interface Barrier { x1: number; y1: number; x2: number; y2: number }
+
+/** What the walls do to one step of a token of this size on a square grid. */
+export interface WallSteps {
+  /** The line from the middle of one square to that of the next meets a wall. */
+  crosses(from: Cell, to: Cell, size: MoveRules['size']): boolean;
+  /**
+   * A diagonal step past a wall corner: one of the two ways round it, by either square beside it, meets a wall and the
+   * other does not (SRD 5.1, Playing on a Grid: "Diagonal movement can't cross the corner of a wall"). Where both meet one
+   * the wall runs between the squares, and this says nothing of it. Only a wall that has a corner (wallCorners) within half
+   * a square of the grid point the step passes counts: one that merely runs by, slanted or curved, is none.
+   */
+  cuts(from: Cell, to: Cell, size: MoveRules['size']): boolean;
+}
+
+/** The walls looked up by tiles of this many squares. */
+const WALL_TILE = 8;
+/** Two wall segments that meet and bend less than this are one wall running on (a curve drawn in short pieces). */
+const WALL_BEND_COS = Math.cos((40 * Math.PI) / 180);
+
+/** Each wall's ends where it stops or turns: an end that nothing goes on from, a bend of 40 degrees or more, a junction of three. */
+function wallCorners(walls: readonly Barrier[]): Map<Barrier, Array<{ x: number; y: number }>> {
+  const joints = new Map<string, Array<{ wall: Barrier; x: number; y: number; dx: number; dy: number }>>();
+  for (const w of walls) {
+    for (const [x, y, ox, oy] of [[w.x1, w.y1, w.x2, w.y2], [w.x2, w.y2, w.x1, w.y1]]) {
+      const length = Math.hypot(ox - x, oy - y) || 1;
+      const key = `${Math.round(x)},${Math.round(y)}`;
+      const end = { wall: w, x, y, dx: (ox - x) / length, dy: (oy - y) / length };
+      const there = joints.get(key);
+      if (there) there.push(end);
+      else joints.set(key, [end]);
+    }
+  }
+  const corners = new Map<Barrier, Array<{ x: number; y: number }>>();
+  for (const ends of joints.values()) {
+    // Running on, the other segment leaves the way this one did not come: their directions point apart.
+    if (ends.length === 2 && ends[0].dx * ends[1].dx + ends[0].dy * ends[1].dy < -WALL_BEND_COS) continue;
+    for (const { wall, x, y } of ends) corners.set(wall, [...(corners.get(wall) ?? []), { x, y }]);
+  }
+  return corners;
+}
+
+export function wallSteps(walls: readonly Barrier[], frame: GridFrame): WallSteps {
+  const tile = frame.gridSize * WALL_TILE;
+  const tiles = new Map<string, Barrier[]>();
+  const over = (x1: number, y1: number, x2: number, y2: number, see: (key: string) => boolean): boolean => {
+    for (let x = Math.floor(Math.min(x1, x2) / tile); x <= Math.floor(Math.max(x1, x2) / tile); x++) {
+      for (let y = Math.floor(Math.min(y1, y2) / tile); y <= Math.floor(Math.max(y1, y2) / tile); y++) if (see(`${x},${y}`)) return true;
+    }
+    return false;
+  };
+  for (const w of walls) {
+    over(w.x1, w.y1, w.x2, w.y2, (key) => {
+      const there = tiles.get(key);
+      if (there) there.push(w);
+      else tiles.set(key, [w]);
+      return false;
+    });
+  }
+  const corners = wallCorners(walls);
+  const meets = (a: Cell, b: Cell, only?: (w: Barrier) => boolean): boolean => {
+    const p = cellCentre(a, frame);
+    const q = cellCentre(b, frame);
+    const [rx, ry] = [q.x - p.x, q.y - p.y];
+    return over(p.x, p.y, q.x, q.y, (key) => tiles.get(key)?.some((w) => {
+      if (only && !only(w)) return false;
+      const [sx, sy] = [w.x2 - w.x1, w.y2 - w.y1];
+      const den = rx * sy - ry * sx;
+      if (Math.abs(den) < 1e-9) return false;
+      const t = ((w.x1 - p.x) * sy - (w.y1 - p.y) * sx) / den;
+      const u = ((w.x1 - p.x) * ry - (w.y1 - p.y) * rx) / den;
+      return t >= -1e-9 && t <= 1 + 1e-9 && u >= -1e-9 && u <= 1 + 1e-9;
+    }) === true);
+  };
+  /** Whether `test` holds for any square of the token's footprint, taken from its first one. */
+  const any = (size: MoveRules['size'], test: (dx: number, dy: number) => boolean): boolean => {
+    for (let dx = 0; dx < Math.max(1, Math.ceil(size?.width ?? 1)); dx++) {
+      for (let dy = 0; dy < Math.max(1, Math.ceil(size?.height ?? 1)); dy++) if (test(dx, dy)) return true;
+    }
+    return false;
+  };
+  const moved = (c: Cell, dx: number, dy: number): Cell => ({ x: c.x + dx, y: c.y + dy });
+  return {
+    crosses: (from, to, size) => tiles.size > 0 && any(size, (dx, dy) => meets(moved(from, dx, dy), moved(to, dx, dy))),
+    cuts: (from, to, size) => tiles.size > 0 && from.x !== to.x && from.y !== to.y && any(size, (dx, dy) => {
+      const [a, b] = [moved(from, dx, dy), moved(to, dx, dy)];
+      const [p, q] = [cellCentre(a, frame), cellCentre(b, frame)];
+      // The grid point passed lies half way between the two squares' middles.
+      const near = (w: Barrier) => corners.get(w)?.some((c) => Math.hypot(c.x - (p.x + q.x) / 2, c.y - (p.y + q.y) / 2) <= frame.gridSize / 2 + 1e-6) === true;
+      const by = (side: Cell) => meets(a, side, near) || meets(side, b, near);
+      return by({ x: b.x, y: a.y }) !== by({ x: a.x, y: b.y });
+    }),
+  };
 }
 
 /** The kind of a move, by the speed it uses (TurnEconomy.moving; SRD 5.1, Using Different Speeds). No value: not chosen, which is not the same as walking. */
@@ -68,6 +168,24 @@ export function moveMultiplier(difficult: boolean, slowed: boolean, ground = 1):
 }
 
 export const cellKey = (cell: Cell): string => `${cell.x},${cell.y}`;
+
+/** The kinds of difficult terrain that cost a creature nothing more: what a spell's area makes, other creatures' spaces, areas whose name has one of these words. */
+export interface FreeGround { magical?: true; creatures?: true; named?: string[] }
+
+/** What `terrain` modifiers free a creature of, kind by kind; null for none. Land's Stride and a dash are no kind (`strides`, services/creatureSpeeds.ts). */
+export function freeGround(terrain: ReadonlyArray<{ ignores: string; named?: readonly string[] }>): FreeGround | null {
+  const has = (kind: string) => terrain.some((t) => t.ignores === kind);
+  const named = [...new Set(terrain.flatMap((t) => (t.ignores === 'named' ? t.named ?? [] : [])).map((word) => word.trim().toLowerCase()).filter(Boolean))];
+  return has('magical') || has('creatures') || named.length > 0
+    ? { ...(has('magical') && { magical: true as const }), ...(has('creatures') && { creatures: true as const }), ...(named.length > 0 && { named }) } : null;
+}
+
+/** Whether an area's difficult terrain is of such a kind. `magical`: a spell made it (utils/areaGeometry.ts areaIsMagical). */
+export function isFreeArea(free: FreeGround | null | undefined, area: { label?: string | null; magical: boolean }): boolean {
+  if (!free) return false;
+  const label = ` ${(area.label ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
+  return (free.magical === true && area.magical) || (free.named ?? []).some((word) => label.includes(` ${word.replace(/[^\p{L}\p{N}]+/gu, ' ')} `));
+}
 
 /** A map's stored difficult squares as a set of cellKey, the malformed ones left out. */
 export function difficultCellSet(stored: unknown): Set<string> {
@@ -125,7 +243,8 @@ function groundUnder(cell: Cell, rules: MoveRules): { difficult: boolean; blocke
  * feet per square, twice that where the token's footprint enters difficult
  * terrain, four times where it enters Plant Growth's overgrowth (`costly`),
  * once more while climbing or swimming without the speed (`slowed`);
- * on the alternating rule every second diagonal counts two squares.
+ * on the alternating rule every second diagonal counts two squares, and any
+ * diagonal past a wall corner (`walls`), which has to be walked round.
  */
 export function stepCosts(from: Cell, path: readonly Cell[], rules: MoveRules): number[] {
   let prev = { x: Math.round(from.x), y: Math.round(from.y) };
@@ -135,6 +254,7 @@ export function stepCosts(from: Cell, path: readonly Cell[], rules: MoveRules): 
     if (cell.x !== prev.x && cell.y !== prev.y) {
       diagonals += 1;
       if (rules.diagonalRule === 'alternating' && diagonals % 2 === 0) squares = 2;
+      if (rules.walls?.cuts(prev, cell, rules.size)) squares = 2;
     }
     prev = cell;
     const under = groundUnder(cell, rules);
@@ -159,8 +279,8 @@ export interface Way { path: Cell[]; costFt: number }
  * where every way within `atMostFt` is blocked. Where the straight line is open its cost is the limit instead, so the way
  * is never null and may cost more than `atMostFt`: the caller compares; so too, past the blocked squares, where the line is
  * too long for `atMostFt` even over open ground. A token between squares meets less than the squares it touches: those under
- * its start, and under an end that is not on whole squares, are not blocked, the caller judges the end. On a map of `width` by `height` squares, not
- * looking at walls: the caller knows none here.
+ * its start, and under an end that is not on whole squares, are not blocked, the caller judges the end. On a map of `width` by `height` squares. A way
+ * round never steps through a wall (`walls`); the straight line is not judged by them, only its corners cost.
  * shortcut: beyond WAY_CELLS_MAX squares the search is cut to a narrower stretch, and past that the straight line stands in unless it is blocked; search from both ends once moves get that long.
  */
 export function cheapestWay(from: Cell, to: Cell, given: MoveRules, map: { width: number; height: number }, atMostFt: number): Way | null {
@@ -172,11 +292,11 @@ export function cheapestWay(from: Cell, to: Cell, given: MoveRules, map: { width
     const blocked = new Set(given.blocked);
     for (const cell of onSquares(to, given.size) ? [a] : [a, b]) for (const key of cellsUnder(cell, given.size)) blocked.delete(key);
     const shut = line.some((cell) => groundUnder(cell, { ...given, blocked }).blocked);
-    rules = { ...given, blocked: shut && pathCostFt(a, line, { ...given, difficult: new Set(), costly: undefined }) > atMostFt ? undefined : blocked };
+    rules = { ...given, blocked: shut && pathCostFt(a, line, { ...given, difficult: new Set(), costly: undefined, walls: undefined }) > atMostFt ? undefined : blocked };
   }
   const straight = { path: line, costFt: pathCostFt(a, line, rules) };
   const open = !rules.blocked?.size || !line.some((cell) => groundUnder(cell, rules).blocked);
-  if (open && straight.costFt <= pathCostFt(a, line, { ...rules, difficult: new Set(), costly: undefined })) return straight;
+  if (open && straight.costFt <= pathCostFt(a, line, { ...rules, difficult: new Set(), costly: undefined, walls: undefined })) return straight;
   const otherwise = open ? straight : null;
   const most = open ? Math.ceil(straight.costFt / rules.feetPerSquare) : Math.floor(atMostFt / rules.feetPerSquare);
 
@@ -237,7 +357,11 @@ export function cheapestWay(from: Cell, to: Cell, given: MoveRules, map: { width
           if ((dx === 0 && dy === 0) || x + dx < 0 || x + dx >= wide || y + dy < 0 || y + dy >= high) continue;
           const at = (y + dy) * wide + x + dx;
           const diagonal = alternating && dx !== 0 && dy !== 0;
-          const total = Math.ceil(spent + (diagonal && odd ? 2 : 1) * footAt(x + dx, y + dy, at));
+          const from = { x: left + x, y: low + y };
+          const into = { x: from.x + dx, y: from.y + dy };
+          if (rules.walls?.crosses(from, into, rules.size)) continue;
+          const squares = (diagonal && odd) || rules.walls?.cuts(from, into, rules.size) ? 2 : 1;
+          const total = Math.ceil(spent + squares * footAt(x + dx, y + dy, at));
           const next = at * 2 + (diagonal ? 1 - odd : odd);
           const aside = off[node] + 1 - onLine[at];
           if (total > most || total > cost[next] || (total === cost[next] && aside >= off[next])) continue;
@@ -265,8 +389,8 @@ export function gridFeet(from: Cell, to: Cell, feetPerSquare: number, diagonalRu
 export function movementRule(automation: unknown): 'auto' | 'manual' {
   const stored = automation && typeof automation === 'object' ? (automation as Record<string, unknown>) : {};
   if (stored.movement !== undefined) return stored.movement === 'manual' ? 'manual' : 'auto';
-  // `dice`, `reactionTimeout` and `playerResults` are no rules with a mode.
-  const modes = Object.entries(stored).filter(([key, mode]) => !['dice', 'reactionTimeout', 'playerResults'].includes(key) && mode !== undefined).map(([, mode]) => mode);
+  // `dice`, `reactionTimeout`, `playerResults` and `encounters` are no rules with a mode.
+  const modes = Object.entries(stored).filter(([key, mode]) => !['dice', 'reactionTimeout', 'playerResults', 'encounters'].includes(key) && mode !== undefined).map(([, mode]) => mode);
   return modes.length > 0 && modes.every((mode) => mode === 'manual') ? 'manual' : 'auto';
 }
 

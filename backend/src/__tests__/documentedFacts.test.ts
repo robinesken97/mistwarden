@@ -726,8 +726,8 @@ describe('the dependency check SECURITY.md describes', () => {
 
   // The check reported and passed whatever it found, while the advisories it
   // found then were being cleared. SECURITY.md now says it fails the run.
-  it('fails the run on a high or critical advisory in what an instance runs, in both projects', () => {
-    expect(productionAudits.map((step) => /working-directory: (\w+)/.exec(step)?.[1]).sort()).toEqual(['backend', 'frontend']);
+  it('fails the run on a high or critical advisory in what an instance or the MCP server runs', () => {
+    expect(productionAudits.map((step) => /working-directory: (\w+)/.exec(step)?.[1]).sort()).toEqual(['backend', 'frontend', 'mcp']);
     for (const step of productionAudits) {
       expect(step).toMatch(/--audit-level=high\b/);
       expect(step).not.toMatch(/continue-on-error:\s*true/);
@@ -848,6 +848,15 @@ describe('the keyboard shortcuts the guides list', () => {
     Esc: 'escape',
     '?': 'question mark',
     S: 'press s for',
+    M: 'm to measure',
+    A: 'a for a spell area',
+    P: 'p to ping',
+    D: 'd to draw',
+    L: 'l for the laser',
+    G: 'g for the grid',
+    'Ctrl + Z': 'control z',
+    'Ctrl + Y': 'control y',
+    'Ctrl + Shift + Z': 'control y',
   };
   it("are each named in the map's screen-reader hint", () => {
     const hint = /export const MAP_KEYS_HINT =\s*'([^']*)'/.exec(source)?.[1];

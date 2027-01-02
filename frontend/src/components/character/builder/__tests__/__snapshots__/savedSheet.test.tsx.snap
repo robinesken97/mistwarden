@@ -57,6 +57,32 @@ exports[`what the builder saves > a blank draft 1`] = `
         "proficient": false,
       },
     },
+    "scoreParts": {
+      "charisma": {
+        "base": 8,
+        "bonuses": [],
+      },
+      "constitution": {
+        "base": 13,
+        "bonuses": [],
+      },
+      "dexterity": {
+        "base": 14,
+        "bonuses": [],
+      },
+      "intelligence": {
+        "base": 12,
+        "bonuses": [],
+      },
+      "strength": {
+        "base": 15,
+        "bonuses": [],
+      },
+      "wisdom": {
+        "base": 10,
+        "bonuses": [],
+      },
+    },
     "skills": {
       "acrobatics": {
         "bonus": 2,
@@ -258,6 +284,32 @@ exports[`what the builder saves > a draft without a campaign, from a species and
         "proficient": false,
       },
     },
+    "scoreParts": {
+      "charisma": {
+        "base": 8,
+        "bonuses": [],
+      },
+      "constitution": {
+        "base": 8,
+        "bonuses": [],
+      },
+      "dexterity": {
+        "base": 8,
+        "bonuses": [],
+      },
+      "intelligence": {
+        "base": 8,
+        "bonuses": [],
+      },
+      "strength": {
+        "base": 9,
+        "bonuses": [],
+      },
+      "wisdom": {
+        "base": 8,
+        "bonuses": [],
+      },
+    },
     "skills": {
       "acrobatics": {
         "bonus": -1,
@@ -426,6 +478,7 @@ exports[`what the builder saves > a full guided build that joins its campaign 1`
         "origin": {
           "kind": "species",
           "owner": "Elf",
+          "source": "srd",
         },
       },
       {
@@ -434,6 +487,7 @@ exports[`what the builder saves > a full guided build that joins its campaign 1`
         "origin": {
           "kind": "species",
           "owner": "High Elf",
+          "source": "srd",
         },
       },
       {
@@ -442,6 +496,7 @@ exports[`what the builder saves > a full guided build that joins its campaign 1`
         "origin": {
           "kind": "background",
           "owner": "Acolyte",
+          "source": "srd",
         },
       },
       {
@@ -486,6 +541,7 @@ exports[`what the builder saves > a full guided build that joins its campaign 1`
           "kind": "subclass",
           "level": 2,
           "owner": "School of Evocation",
+          "source": "srd",
         },
       },
     ],
@@ -570,6 +626,52 @@ exports[`what the builder saves > a full guided build that joins its campaign 1`
       "wisdom": {
         "bonus": 2,
         "proficient": true,
+      },
+    },
+    "scoreParts": {
+      "charisma": {
+        "base": 8,
+        "bonuses": [],
+      },
+      "constitution": {
+        "base": 13,
+        "bonuses": [
+          {
+            "amount": 1,
+            "kind": "own",
+            "source": "A blessing",
+          },
+        ],
+      },
+      "dexterity": {
+        "base": 14,
+        "bonuses": [
+          {
+            "amount": 2,
+            "kind": "race",
+            "source": "High Elf",
+            "what": "Ability Score Increase",
+          },
+        ],
+      },
+      "intelligence": {
+        "base": 15,
+        "bonuses": [
+          {
+            "amount": 1,
+            "kind": "race",
+            "source": "High Elf",
+            "what": "Ability Score Increase",
+          },
+        ],
+      },
+      "strength": {
+        "base": 12,
+        "bonuses": [],
+      },
+      "wisdom": {
+        "base": 10,
+        "bonuses": [],
       },
     },
     "skills": {
@@ -778,6 +880,7 @@ exports[`what the builder saves > the books of a campaign without joining it, ro
         "origin": {
           "kind": "species",
           "owner": "Elf",
+          "source": "srd",
         },
       },
       {
@@ -786,6 +889,7 @@ exports[`what the builder saves > the books of a campaign without joining it, ro
         "origin": {
           "kind": "species",
           "owner": "High Elf",
+          "source": "srd",
         },
       },
     ],
@@ -830,6 +934,46 @@ exports[`what the builder saves > the books of a campaign without joining it, ro
       "wisdom": {
         "bonus": 1,
         "proficient": false,
+      },
+    },
+    "scoreParts": {
+      "charisma": {
+        "base": 12,
+        "bonuses": [],
+      },
+      "constitution": {
+        "base": 12,
+        "bonuses": [],
+      },
+      "dexterity": {
+        "base": 12,
+        "bonuses": [
+          {
+            "amount": 2,
+            "kind": "race",
+            "source": "High Elf",
+            "what": "Ability Score Increase",
+          },
+        ],
+      },
+      "intelligence": {
+        "base": 12,
+        "bonuses": [
+          {
+            "amount": 1,
+            "kind": "race",
+            "source": "High Elf",
+            "what": "Ability Score Increase",
+          },
+        ],
+      },
+      "strength": {
+        "base": 12,
+        "bonuses": [],
+      },
+      "wisdom": {
+        "base": 12,
+        "bonuses": [],
       },
     },
     "skills": {

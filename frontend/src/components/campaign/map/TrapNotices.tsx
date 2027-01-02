@@ -8,6 +8,8 @@
 // else, and the page mounts none of it for a player.
 // ============================================
 
+import { cn } from '@/utils/cn';
+import { VALUE_WORD } from '@/components/ui/AbilityWord';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Search, ShieldCheck } from 'lucide-react';
 import { useOptionalWebSocket, useWebSocket } from '@/contexts/WebSocketContext';
@@ -29,12 +31,12 @@ import RuleText from '@/components/ui/RuleText';
 import { symbolPart } from '@/components/ui/nameSymbol';
 
 /** What a trap is called where its label is empty, as in the DM's list of areas. */
-export const trapName = (area: Pick<MapArea, 'label'> | undefined) => area?.label ?? 'Trigger';
+export const trapName = (area: Pick<MapArea, 'label'> | undefined) => area?.label ?? 'Trap';
 /** Whether the players have this trap on their map (the server's areaSentTo). */
 export const playersHave = (area: Pick<MapArea, 'audience' | 'hiddenFromPlayers'>) => area.audience === 'ALL' && !area.hiddenFromPlayers;
 
 /** "[shield] DC 15", as the damage and save cards say a DC. */
-export const TrapDc = ({ dc }: { dc: number }) => <span className="whitespace-nowrap"><ShieldCheck aria-hidden="true" className={`mr-1 inline-block size-4 text-ink-secondary ${ICON_ON_CAPS_16}`} />DC {dc}</span>;
+export const TrapDc = ({ dc }: { dc: number }) => <span className={cn('whitespace-nowrap', VALUE_WORD)}><ShieldCheck aria-hidden="true" className={`mr-1 inline-block size-4 ${ICON_ON_CAPS_16}`} />DC {dc}</span>;
 
 const Parts = ({ parts }: { parts: ReactNode[] }) => <span className="library-row-parts">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>;
 
@@ -81,7 +83,7 @@ export function TrapNoticeCard({ name, detectDc, magical, characters, unasked = 
       primary={{ label: 'Done', onClick: onClose }}
     >
       {characters.length === 0
-        ? <p className="hint text-sm text-ink-muted">No character is on this map.</p>
+        ? <p className="hint text-sm text-ink-muted">No character is on this scene.</p>
         : <PartsLine spoken className="hint text-ink-muted" parts={trapChecks(magical).map((check, i) => (i ? check : `Checks: ${check}`))} />}
     </PromptCard>
   );

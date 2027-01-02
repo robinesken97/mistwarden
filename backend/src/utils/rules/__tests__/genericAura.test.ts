@@ -47,6 +47,7 @@ describe('whom a generic aura reaches', () => {
     expect(reached('enemies', villain)).toEqual([true, true, false, false, false]);
     expect(reached('enemies', merchant)).toEqual([false, false, false, false, false]);
   });
+  it('others: every creature but its holder', () => expect(reached('others', pc)).toEqual([false, true, true, true, true]));
   it('all: every creature, its holder too', () => expect(reached('all', pc)).toEqual([true, true, true, true, true]));
 });
 
@@ -145,6 +146,19 @@ describe('the stored shape (validators/effects.ts)', () => {
     expect([{ abilities: ['wis'] }, {}].map((d) => ok({ kind: 'aura', feet: 10, grants: { saveDisadvantage: d } }))).toEqual([false, false]);
     expect(auraGrantEffect({ saveDisadvantage }, null)).toMatchObject({ harmful: true, modifiers: ['fire', 'cold'].map((t) => ({ kind: 'roll', on: { kind: 'save', ability: 'wis' }, mode: 'dis', when: ['vsAuraHolder', `vsDamage:${t}`] })) });
     expect(auraGrantEffect({ saveDisadvantage: 'all' }, null).modifiers).toEqual([{ kind: 'roll', on: { kind: 'save' }, mode: 'dis' }]);
+  });
+  it('takes a save disadvantage against spells alone, and with damage types against spells that deal them', () => {
+    expect(ok({ kind: 'aura', feet: 60, grants: { saveDisadvantage: { spells: true } } })).toBe(true);
+    expect(auraGrantEffect({ saveDisadvantage: { spells: true } }, null).modifiers).toEqual([{ kind: 'roll', on: { kind: 'save' }, mode: 'dis', when: ['vsSpell'] }]);
+    expect(auraGrantEffect({ saveDisadvantage: { spells: true, damage: ['fire', 'radiant'] } }, null).modifiers)
+      .toEqual(['fire', 'radiant'].map((t) => ({ kind: 'roll', on: { kind: 'save' }, mode: 'dis', when: ['vsSpell', `vsDamage:${t}`] })));
+  });
+  it('takes a condition that comes from the holder, and whom it spares', () => {
+    const of = (limit: object) => ok({ kind: 'aura', feet: 10, grants: { speed: 0, ...limit } });
+    expect([{ onlyIf: { condition: 'frightened', ofHolder: true } }, { spares: { immuneTo: 'frightened' } }, { spares: { unaware: true } }].map(of)).toEqual([true, true, true]);
+    // Only a charm and a fear have a source.
+    expect([{ onlyIf: { condition: 'prone', ofHolder: true } }, { onlyIf: { condition: 'frightened' } }, { spares: {} }].map(of)).toEqual([false, false, false]);
+    expect(ok({ kind: 'aura', feet: 10, grants: { spares: { unaware: true } } })).toBe(false);
   });
   it('takes a save that is asked on entering, and carries it with its DC worked out', () => {
     const save = { ability: 'wis' as const, dc: 13, gives: 'frightened' as const, immuneRounds: 14400 };

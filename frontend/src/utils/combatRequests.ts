@@ -55,6 +55,8 @@ export interface RequestContext {
   secret: boolean;
   /** The asker is the GM: only then the request may carry a DC or what a passed save does (the server refuses it from a player). */
   gm?: boolean;
+  /** The acting creature's stat block makes its weapon attacks magical (attacks.ts magicWeaponsTrait). */
+  magicWeapons?: boolean;
 }
 
 /**
@@ -135,6 +137,8 @@ export interface WeaponAttackInput {
   damageParts?: Array<{ expression: string; type: string | null }>;
   /** A worked-out row of a versatile weapon held in both hands: its one-handed dice, which a throw rolls (attacks.ts DerivedAttack). */
   oneHandedDamageRoll?: string;
+  /** What features add where it is thrown (attacks.ts DerivedAttack). */
+  whenThrown?: readonly AttackOptionOffer[];
   riders?: AttackRider[];
   /** Dice an effect adds to the roll (Bless): the sheet shows them, the server adds them to its roll by itself. */
   toHitDice?: Array<{ label: string; dice: string }>;
@@ -230,7 +234,8 @@ export function weaponAttackRequest(ctx: RequestContext, targetTokenId: string, 
   // A versatile weapon thrown from both hands rolls its one-handed dice (SRD 5.1, Versatile: the larger die is a melee attack's).
   if (o.situation?.thrownRange !== undefined && attack.oneHandedDamageRoll) return weaponAttackRequest(ctx, targetTokenId, { ...attack, damageRoll: attack.oneHandedDamageRoll, oneHandedDamageRoll: undefined }, o);
   const situation = o.situation ?? {};
-  const onOptions = o.options ?? [];
+  // What features add to a throw alone joins the options that are on.
+  const onOptions = [...(o.options ?? []), ...(situation.thrownRange !== undefined ? attack.whenThrown ?? [] : [])];
   const toHit = attack.attackBonus + onOptions.reduce((sum, offer) => sum + offer.toHit, 0);
   // Only what the options and riders add: the row's own terms the sheet joins to them (sheetRollTerms.ts requestWithTerms).
   const byOption = onOptions.filter((offer) => offer.toHit).map((offer) => namedTerm(offer.name, offer.toHit));
@@ -399,6 +404,8 @@ export function creatureActionRequest(ctx: RequestContext, action: { name: strin
         kind: 'attack', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenId: targetTokenIds[0], roll,
         ...(typed.length > 0 && { damage: { expression: typed.map((p) => p.expression).join('+'), parts: typed } }),
         ...cover, ...situationFields(situation),
+        // A creature whose stat block makes its weapon attacks magical; the server counts the trait on the hit.
+        ...(ctx.magicWeapons && /\bweapon attack\b/i.test(text) && { traits: { magical: true } }),
         // The action's name for the log ("attacks with Scimitar"), as a weapon attack names its row; the server masks it where it masks the creature.
         ...(action.spell ? { spell: { name: action.spell } } : name && name.length <= NAME_MAX && { weapon: { name } }),
         ...secretOf(ctx),

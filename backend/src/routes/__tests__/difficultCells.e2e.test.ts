@@ -72,4 +72,20 @@ describe('difficult terrain on a map', () => {
     expect(copy.status).toBe(201);
     expect(copy.body.map.difficultCells).toEqual([{ x: 1, y: 2 }, { x: 9, y: 7 }]);
   });
+
+  it('stays on the picture when the grid or the size changes', async () => {
+    const painted = async () => (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).difficultCells;
+    expect((await put({ difficultCells: [{ x: 1, y: 2 }, { x: 9, y: 0 }] })).status).toBe(200);
+    // Squares of half the side over the same picture: each old one is four.
+    expect((await put({ width: 20, height: 16, gridSize: 25 })).status).toBe(200);
+    expect(await painted()).toEqual([
+      { x: 2, y: 5 }, { x: 3, y: 5 }, { x: 2, y: 4 }, { x: 3, y: 4 },
+      { x: 18, y: 1 }, { x: 19, y: 1 }, { x: 18, y: 0 }, { x: 19, y: 0 },
+    ]);
+    // A picture at a size of its own stays put as the frame grows downward: two rows more count two up, and stay bare.
+    expect((await put({ width: 10, height: 8, gridSize: 50 })).status).toBe(200);
+    expect((await put({ pictureWidth: 500, pictureHeight: 400 })).status).toBe(200);
+    expect((await put({ height: 10 })).status).toBe(200);
+    expect(await painted()).toEqual([{ x: 1, y: 4 }, { x: 9, y: 2 }]);
+  });
 });

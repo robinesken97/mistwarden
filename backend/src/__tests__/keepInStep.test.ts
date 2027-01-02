@@ -239,6 +239,7 @@ import { FIFTH_EDITION_CHECK_DISADVANTAGE_CONDITIONS } from '../utils/rules/init
 import { HORROR_D100_FIXED_SKILLS, HORROR_D100_SPECIALISED_SKILLS } from '../utils/rules/horrorD100';
 import { HorrorD100SheetSchema } from '../validators/game-systems/horrorD100Sheet.schema';
 import { SRD_SPELL_OVERRIDES } from '../services/spellSeed';
+import { PLAYER_COLORS } from '../utils/memberColors';
 
 const root = path.resolve(__dirname, '../../..');
 const read = (rel: string) => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -438,7 +439,7 @@ describe('the combat state the server sends and the client reads', () => {
 
   // Fields the server keeps and never sends (projectCombatState names the sent ones one by one): the client type has none of them.
   // Only of CombatState: projectCombatState spreads a CombatantEntry to every player, so a server-only line there would be sent.
-  const serverOnly = new Set(['turnsBegun?: Record<string, number>;', 'stirred?: string[];', "dice?: Record<string, 'screen' | 'hand'>;", "elsewhere?: Record<string, Array<'action' | 'bonus'>>;", 'turns?: BegunTurn[];', 'lairRound?: number;']);
+  const serverOnly = new Set(['turnsBegun?: Record<string, number>;', 'stirred?: string[];', "dice?: Record<string, 'screen' | 'hand'>;", "elsewhere?: Record<string, Array<'action' | 'bonus'>>;", 'turns?: BegunTurn[];', 'lairRolls?: Record<string, number>;', 'lairRound?: number;', 'trapRounds?: Record<string, number>;', 'asked?: string[];']);
 
   it.each(['CombatantEntry', 'CombatState'])('%s has the same fields on both sides', (name) => {
     expect(interfaceFields(client, name)).toEqual(interfaceFields(server, name).filter((line) => name !== 'CombatState' || !serverOnly.has(line)));
@@ -661,6 +662,18 @@ describe('a drawing as a campaign archive carries it', () => {
   });
 });
 
+describe('one row per name', () => {
+  it('is the same file in the browser and on the server', () => {
+    expect(read('frontend/src/utils/onePerName.ts')).toBe(read('backend/src/utils/onePerName.ts'));
+  });
+});
+
+describe('the word for a race or species', () => {
+  it('is decided by the same file in the browser and on the server', () => {
+    expect(read('frontend/src/utils/originWords.ts')).toBe(read('backend/src/utils/originWords.ts'));
+  });
+});
+
 describe('the token centre', () => {
   it('is the same file in the browser and on the server', () => {
     expect(read('frontend/src/utils/tokenCentre.ts')).toBe(read('backend/src/utils/tokenCentre.ts'));
@@ -715,7 +728,12 @@ describe('the attack rules', () => {
     expect(read('frontend/src/utils/rules/srdTraps.ts')).toBe(read('backend/src/utils/rules/srdTraps.ts'));
   });
 
+  it('read what an ability score is made of with the same file in the browser and on the server', () => {
+    expect(read('frontend/src/utils/rules/scoreParts.ts')).toBe(read('backend/src/utils/rules/scoreParts.ts'));
+  });
+
   it('read a stat block\'s traits with the same file in the browser and on the server', () => {
+    expect(read('frontend/src/utils/rules/hitDiceRules.ts')).toBe(read('backend/src/utils/rules/hitDiceRules.ts'));
     expect(read('frontend/src/utils/rules/creatureTraits.ts')).toBe(read('backend/src/utils/rules/creatureTraits.ts'));
   });
 
@@ -1578,8 +1596,8 @@ describe('the spell areas', () => {
 
   it('are sent with the fields area:add takes, and the id, author and time the server sets', () => {
     const sent = fieldsOf(read('backend/src/services/mapAreas.ts'), 'AreaSent');
-    // A condition's four are sent only where the area gives one, a caster only to the GM, a trap's fourteen only to the GM.
-    expect(sent.map((f) => f.replace(/^(condition\w*|casterCharacterId|detectDc|disableDc|magical|dispelDc|disabled|attack|extraDamage\w*|damageOnSave|escapeDc|escapeAbility|fallFt)\?$/, '$1')).sort()).toEqual([...Object.keys(NewAreaSchema.shape), 'authorId', 'createdAt', 'id'].sort());
+    // A condition's four are sent only where the area gives one, a caster only to the GM, a trap's fifteen only to the GM.
+    expect(sent.map((f) => f.replace(/^(condition\w*|casterCharacterId|detectDc|disableDc|magical|dispelDc|disabled|turnOrder|attack|extraDamage\w*|damageOnSave|escapeDc|escapeAbility|fallFt)\?$/, '$1')).sort()).toEqual([...Object.keys(NewAreaSchema.shape), 'authorId', 'createdAt', 'id'].sort());
     expect(fieldsOf(types, 'MapArea')).toEqual(sent);
   });
 
@@ -1619,4 +1637,21 @@ it('lists the diseases, poisons and madness tables in the browser as the server 
     failedByFive: a.kind === 'poison' && a.failedByFive ? 'true' : undefined,
     step: a.kind === 'disease' ? (a.longRestSave ? 'save' : 'rest') : a.kind === 'poison' && a.repeat ? 'save' : undefined,
   })));
+});
+
+describe('the member colours', () => {
+  it('are the same file in the browser and on the server', () => {
+    expect(read('frontend/src/utils/memberColors.ts')).toBe(read('backend/src/utils/memberColors.ts'));
+  });
+
+  it('are the ones the migration gave the members already there', () => {
+    const migration = read('backend/prisma/migrations/20270101000000_member_color/migration.sql');
+    expect(migration).toContain(`ARRAY[${PLAYER_COLORS.map((c) => `'${c}'`).join(', ')}]`);
+  });
+});
+
+describe('the in-game date and the firearm properties', () => {
+  it.each(['calendar.ts', 'firearms.ts'])('%s is the same file on the server and the client', (file) => {
+    expect(read(`frontend/src/utils/${file}`)).toBe(read(`backend/src/utils/${file}`));
+  });
 });

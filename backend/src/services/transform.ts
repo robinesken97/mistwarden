@@ -55,7 +55,6 @@ import { rescaleSenses } from '../utils/tokenSenses';
 import type { Token } from '../websocket/shared';
 import { withMapsLocked } from '../utils/mapTokens';
 import { parseChallengeRating, sheetClassLevel, sheetProficiencyBonus } from '../utils/rules/fifthEdition';
-import { SRD_FEATURES, mappingKeyParts, type FeatureMapping } from '../utils/rules/effects/srdFeatures';
 import { mappingName, type MappingRow } from '../utils/rules/effects/resync';
 import { readFeatureUses } from '../utils/featureEntries';
 import {
@@ -64,7 +63,7 @@ import {
   wildShapeUnlimited,
 } from '../utils/rules/transform';
 import type { Effect } from '../utils/rules/effects/model';
-import { collectModifiers, replacedFeatures, type SourcedModifier, printedSenses } from '../utils/rules/effects/evaluate';
+import { collectModifiers, type SourcedModifier, printedSenses } from '../utils/rules/effects/evaluate';
 import { defensesAgainst, hitAfterDefenses, statBlockDefenses, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
 import { heldEffectsOn, sheetConditions, sheetWithoutHiddenConditions } from '../utils/sheetConditions';
 import { INCAPACITATING } from '../utils/creatureState';
@@ -87,13 +86,14 @@ import { sheetWithoutHiddenSaves } from '../utils/concentrationSaves';
 import { formOf, withStoredForm } from './storedForm';
 
 export { formOf, withStoredForm };
-import { mappingRows } from './featureMappings';
+import { rowsInPlay, mappingsOnSheet } from './featureMappings';
 // A cycle (effects.ts reaches this file through effectConditions.ts), used at call time only.
 import { endRows, isSource, resendEffects, type EndedRow } from './effects';
 import { endConcentrationOfEffects } from './areaConcentration';
 // A cycle (creatureCombat.ts reaches this file), used at call time only.
+import { throughForm } from './effectSize';
 import { backFromCreature, intoCreature, isStatBlockCreature, mapOfToken, sendCreatureState } from './creatureCombat';
-import { campaignLibrary, type CampaignLibrary } from './librarySources';
+import { campaignLibrary, type CampaignLibrary, type LibraryReader } from './librarySources';
 import { playsSheet } from '../utils/standIns';
 
 /** A form as the sheet keeps it in `hp.form`. */
@@ -185,36 +185,29 @@ export async function trimStoredFormCopies(client: typeof prisma = prisma): Prom
 
 // ── A feature's limits ──
 
-/** The mappings that apply to the sheet with a `transform` block: the instance's rows over the SRD table's of the same key. */
-function transformingMappings(sheet: unknown, rows: readonly MappingRow[]): Array<{ name: string; mapping: FeatureMapping }> {
-  const all = new Map<string, FeatureMapping>(Object.entries(SRD_FEATURES));
-  for (const row of rows) all.set(`${row.kind}:${row.owner}:${row.name}`.toLowerCase(), row.mapping);
-  const s = rec(sheet);
-  const replaced = replacedFeatures(sheet);
-  const listed = new Set((Array.isArray(s.featuresAndTraits) ? s.featuresAndTraits : []).map((e) => mappingName(typeof e === 'string' ? e : String(rec(e).name ?? ''))));
-  const subclasses = (Array.isArray(s.classes) ? s.classes : []).map(rec).flatMap((c) =>
-    typeof c.subclass === 'string' && typeof c.level === 'number' ? [{ subclass: c.subclass.trim().toLowerCase(), level: c.level }] : []);
-  return [...all.entries()].flatMap(([key, mapping]) => {
-    if (!mapping.transform) return [];
-    const { kind, owner, name } = mappingKeyParts(key);
-    const from = mapping.level ?? 1;
-    const applies = kind === 'class' && owner !== '*'
-      ? sheetClassLevel(sheet, owner) >= from && !replaced.has(`${owner}:${name}`)
-      : kind === 'subclass' && owner !== '*'
-        ? subclasses.some((c) => c.subclass === owner && c.level >= from)
-        : listed.has(name);
-    return applies ? [{ name, mapping }] : [];
-  });
-}
-
 /** What the sheet's transforming features allow, and the feature whose uses a start spends; null without one. */
-export function featureLimits(sheet: unknown, rows: readonly MappingRow[]): { limits: LimitsAtLevel; spends: string | null } | null {
-  const found = transformingMappings(sheet, rows);
-  const limits = widestLimits(found.map(({ mapping }) => limitsAtLevel(mapping.transform!, sheetClassLevel(sheet, mapping.transform!.class))));
+export function featureLimits(sheet: unknown, rows: readonly MappingRow[]): { limits: LimitsAtLevel; spends: string | null; choices: FormChoice[] } | null {
+  const found = mappingsOnSheet(sheet, rows, (m) => !!m.transform);
+  // A block that costs more and whose challenge ratings begin at a later level is not there yet: it would set no limit.
+  const blocks = found.map(({ mapping }) => ({ uses: mapping.transform!.uses ?? 1, steps: !!mapping.transform!.maxCr, limits: limitsAtLevel(mapping.transform!, sheetClassLevel(sheet, mapping.transform!.class)) }))
+    .filter((b) => b.uses === 1 || !b.steps || b.limits.maxCr !== null);
+  const limits = widestLimits(blocks.map((b) => b.limits));
   if (!limits) return null;
   const spends = found.find(({ mapping }) => mapping.uses)?.name ?? null;
-  return { limits, spends: spends === 'wild shape' && wildShapeUnlimited(sheet) ? null : spends };
+  // What costs one use is one shape together; each block that costs more is judged by itself, cheapest first, with the
+  // others' challenge rating, types, barred speeds and hours where it names none.
+  const base = widestLimits(blocks.filter((b) => b.uses === 1).map((b) => b.limits));
+  const costly = blocks.filter((b) => b.uses > 1).sort((a, b) => a.uses - b.uses).map(({ uses, limits: own }) => ({
+    uses, rule: featureRule({ maxCr: own.maxCr ?? base?.maxCr ?? null, types: own.types ?? base?.types ?? null, noSpeeds: own.noSpeeds ?? base?.noSpeeds ?? null, hours: own.hours ?? base?.hours ?? null }),
+  }));
+  return { limits, spends: spends === 'wild shape' && wildShapeUnlimited(sheet) ? null : spends, choices: [...(base ? [{ uses: 1, rule: featureRule(base) }] : []), ...costly] };
 }
+
+/** The first of the choices that allows the creature; where none does, the first, whose refusal says why. */
+export const formChoice = (choices: readonly FormChoice[], creature: FormCreature): FormChoice => choices.find((c) => formRefusal(creature, c.rule) === null) ?? choices[0];
+
+/** A shape a feature allows, and the uses taking it costs. */
+export interface FormChoice { uses: number; rule: TransformRule }
 
 /** A form's senses as its tokens carry them (utils/visibilityRule.ts formSensed), in the map's squares. */
 function formSight(senses: unknown, feetPerSquare: number | null): FormSight {
@@ -249,8 +242,8 @@ export async function withFormSight<T extends { characterId?: string | null; for
   });
 }
 
-/** `sheet` with one use of the feature named `name` (as a mapping key holds it) spent, or why not. */
-function spendUse(sheet: unknown, name: string): Record<string, unknown> | string {
+/** `sheet` with `count` uses of the feature named `name` (as a mapping key holds it) spent, or why not. */
+function spendUse(sheet: unknown, name: string, count = 1): Record<string, unknown> | string {
   const s = rec(sheet);
   const list = Array.isArray(s.featuresAndTraits) ? [...s.featuresAndTraits] : [];
   const index = list.findIndex((e) => typeof e !== 'string' && mappingName(String(rec(e).name ?? '')) === name);
@@ -259,7 +252,8 @@ function spendUse(sheet: unknown, name: string): Record<string, unknown> | strin
   const uses = readFeatureUses(entry.uses);
   if (!uses) return `${entry.name} has no count of uses`;
   if (uses.used >= uses.max) return `No uses of ${entry.name} left`;
-  list[index] = { ...entry, uses: { ...uses, used: uses.used + 1 } };
+  if (uses.used + count > uses.max) return `That form takes ${count} uses of ${entry.name}, and ${uses.max - uses.used} is left`;
+  list[index] = { ...entry, uses: { ...uses, used: uses.used + count } };
   return { ...s, featuresAndTraits: list };
 }
 
@@ -283,9 +277,11 @@ export const choosable = (member: FormMember, hidden: CampaignLibrary['hidden'])
   ],
 });
 
+const readerOf = (member: FormMember): LibraryReader => ({ userId: member.userId, isGm: member.role === 'GM' });
+
 /** The creature `creatureId`, where the member may choose it. */
 export async function libraryCreature(member: FormMember, creatureId: string) {
-  const { hidden } = await campaignLibrary(member.campaignId);
+  const { hidden } = await campaignLibrary(member.campaignId, readerOf(member));
   return prisma.creatureTemplate.findFirst({
     where: { id: creatureId, ...choosable(member, hidden) },
     select: { id: true, name: true, challengeRating: true, creatureType: true, statBlock: true, imageUrl: true, size: true },
@@ -308,16 +304,24 @@ export async function formOptions(member: FormMember, characterId: string): Prom
   const character = await prisma.character.findFirst({ where: { id: characterId, campaignId: member.campaignId }, select: { id: true, userId: true, gameSystem: true, data: true } });
   if (!character || !ownsOrRuns(member, character)) return refuse('Character not found');
   if (character.gameSystem !== 'FIFTH_EDITION') return refuse(NOT_5E);
-  const found = featureLimits(character.data, await mappingRows());
+  const found = featureLimits(character.data, await rowsInPlay(member.campaignId, character.data));
   if (!found) return refuse(NO_FEATURE);
-  const rule = featureRule(found.limits);
-  const { maxCr, types, noSpeeds } = rule;
-  return { ok: true, limit: { maxCr, types, noSpeeds }, options: await optionsFor(member, rule) };
+  const { maxCr, types, noSpeeds } = featureRule(found.limits);
+  const allowed: FormOption[] = [];
+  for (const { rule } of found.choices) allowed.push(...(await optionsFor(member, rule)));
+  return { ok: true, limit: { maxCr, types, noSpeeds }, options: inOrder(allowed) };
+}
+
+/** By challenge and then name, one per name, challenge, type and speed. */
+function inOrder(options: readonly FormOption[]): FormOption[] {
+  const challenge = (o: FormOption) => parseChallengeRating(o.challengeRating) ?? 0;
+  const distinct = new Map(options.map((o) => [JSON.stringify([o.name.toLowerCase(), o.challengeRating, o.creatureType, o.speed]), o]));
+  return [...distinct.values()].sort((a, b) => challenge(a) - challenge(b) || a.name.localeCompare(b.name));
 }
 
 /** The creatures the member may choose from that `rule` allows, by challenge and then name, one per name. */
 export async function optionsFor(member: FormMember, rule: TransformRule): Promise<FormOption[]> {
-  const { hidden, prefers } = await campaignLibrary(member.campaignId);
+  const { hidden, prefers } = await campaignLibrary(member.campaignId, readerOf(member));
   // One of a name before the rule is asked, as the library lists them; the stat blocks are read only for the types and the
   // challenge it allows, by the columns alone. A row whose column is empty is judged by its block.
   const tooHigh = (c: { challengeRating: string | null }): boolean => rule.maxCr !== null && (parseChallengeRating(c.challengeRating) ?? 0) > rule.maxCr;
@@ -343,9 +347,7 @@ export async function optionsFor(member: FormMember, rule: TransformRule): Promi
     const picture = await listedPicture(member, c.imageUrl);
     return { id: c.id, name: c.name, challengeRating: c.challengeRating ?? text(block.challengeRating), creatureType: c.creatureType ?? text(block.creatureType), speed: text(block.speed), ...(picture && { picture }) };
   }));
-  const challenge = (o: FormOption) => parseChallengeRating(o.challengeRating) ?? 0;
-  const distinct = new Map(options.map((o) => [JSON.stringify([o.name.toLowerCase(), o.challengeRating, o.creatureType, o.speed]), o]));
-  return [...distinct.values()].sort((a, b) => challenge(a) - challenge(b) || a.name.localeCompare(b.name));
+  return inOrder(options);
 }
 
 export const NOT_5E = 'Only a 5E character can take a creature\'s shape';
@@ -371,6 +373,8 @@ export interface FormPlan {
   source: StoredForm['source'];
   /** The feature a use of which it takes. */
   spends?: string | null;
+  /** How many of its uses; 1 where absent. */
+  uses?: number;
   spellLevel?: number;
   /** Whose spell it is, by sheet or by token (a stat block): its concentration holds the form, its turns count it down. */
   caster?: { characterId: string } | { tokenId: string } | null;
@@ -412,9 +416,10 @@ export async function startForm(io: Server, member: FormMember, data: FormStart)
     if (spell.noEffectAtZero && typeof own === 'number' && own <= 0) return refuse(`${titleOf(data.source.name)} has no effect on a creature with 0 hit points`);
     plan = { rule: spellRule(spell, typeof level === 'number' ? level : 1), source: { kind: 'spell', name: titleOf(data.source.name) }, spellLevel: spell.level, caster: caster ? { characterId: caster } : null };
   } else {
-    const found = featureLimits(character.data, await mappingRows());
+    const found = featureLimits(character.data, await rowsInPlay(campaignId, character.data));
     if (!found) return refuse(NO_FEATURE);
-    plan = { rule: featureRule(found.limits), source: { kind: 'feature', name: titleOf(found.spends ?? 'Wild Shape') }, spends: found.spends };
+    const { rule, uses } = formChoice(found.choices, creature);
+    plan = { rule, source: { kind: 'feature', name: titleOf(found.spends ?? 'Wild Shape') }, spends: found.spends, uses };
   }
   return turnCharacter(io, member, character, creature, plan);
 }
@@ -470,7 +475,7 @@ export async function turnCharacter(io: Server, member: FormMember, character: {
     if (late) return refuse(late);
     let sheet: unknown = fresh.data;
     if (plan.spends) {
-      const spent = spendUse(sheet, plan.spends);
+      const spent = spendUse(sheet, plan.spends, plan.uses);
       if (typeof spent === 'string') return refuse(spent);
       sheet = spent;
     }
@@ -480,7 +485,8 @@ export async function turnCharacter(io: Server, member: FormMember, character: {
       const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true, feetPerSquare: true, ...FOG_SELECT } });
       if (!map) continue;
       let touched = false;
-      const tokens = readTokens(map.tokens).map((t) => {
+      // The looks keep each token's size without the effects that change it (services/effectSize.ts).
+      const into = (own: Token[]) => own.map((t) => {
         if (t.characterId !== character.id) return t;
         touched = true;
         // Every token of the character senses as the form does; only the looks kept for its end are limited.
@@ -489,6 +495,7 @@ export async function turnCharacter(io: Server, member: FormMember, character: {
         looks.push({ tokenId: t.id, imageUrl: t.imageUrl, size: t.size });
         return { ...sensed, ...(creature.imageUrl && { imageUrl: creature.imageUrl }), ...(size.success && { size: size.data }) };
       });
+      const { tokens } = (await throughForm(tx, campaignId, { characterId: character.id }, map, readTokens(map.tokens), (own) => ({ tokens: into(own) })))!;
       if (touched) {
         await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
         changed.set(mapId, map);
@@ -531,7 +538,7 @@ export async function turnToken(io: Server, member: FormMember, { mapId, tokenId
   const size = TokenSizeSchema.safeParse(creature.size);
   const effectId = randomUUID();
   const written = await withMapsLocked([mapId], async (tx): Promise<FormOutcome<{ token: Token; was: FoggedTokens }>> => {
-    const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true, snapTokens: true, feetPerSquare: true, ...FOG_SELECT } });
+    const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true, snapTokens: true, wallSegments: true, feetPerSquare: true, ...FOG_SELECT } });
     const token = readTokens(map?.tokens ?? null).find((t) => t.id === tokenId);
     if (!map || !isStatBlockCreature(token)) return refuse('Token not found on this map');
     if (token.turned) return refuse('The creature is in a form already: end that first');
@@ -540,11 +547,12 @@ export async function turnToken(io: Server, member: FormMember, { mapId, tokenId
     const { int, wis, cha } = rec(rec(token.statBlock).abilities);
     // shortcut: of its own mind (Shapechange) only the three scores stay; its proficiencies when a stat block casts it at a table.
     const abilities = { ...rec(block.abilities), ...((rule.ownScores || rule.mind === 'own') && { int, wis, cha }) };
-    const tokens = intoCreature(readTokens(map.tokens), tokenId, {
+    const into = (own: Token[]) => intoCreature(own, tokenId, {
       statBlock: { creatureType: creature.creatureType ?? undefined, challengeRating: creature.challengeRating ?? undefined, ...block, abilities },
       creatureTemplateId: creature.id, formSight: formSight(block.senses, map.feetPerSquare), hpMax: Math.trunc(block.hpMax as number),
       ...(creature.imageUrl && { imageUrl: creature.imageUrl }), ...(size.success && { size: size.data }),
     }, { effectId, name: creature.name, source, ...(spellLevel !== undefined && { spellLevel }), ...(rule.permanentAfterFull && { permanentAfterFull: true }) }, map);
+    const { tokens } = (await throughForm(tx, campaignId, { tokenId }, map, readTokens(map.tokens), (own) => ({ tokens: into(own) })))!;
     await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
     await writeFormRow(tx, member, effectId, { tokenId }, creature.name, plan);
     return { ok: true, token: tokens.find((t) => t.id === tokenId)!, was: map };
@@ -566,14 +574,14 @@ async function endTokenForm(io: Server, campaignId: string, tokenId: string, eff
   const mapId = (await mapOfToken(campaignId, tokenId))?.mapId;
   if (!mapId) return;
   const done = await withMapsLocked([mapId], async (tx) => {
-    const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true, snapTokens: true, ...FOG_SELECT } });
+    const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true, snapTokens: true, wallSegments: true, feetPerSquare: true, ...FOG_SELECT } });
     const stored = readTokens(map?.tokens ?? null);
     const turned = stored.find((t) => t.id === tokenId)?.turned;
     if (!map || turned?.effectId !== effectId) return null;
     const lasts = reason === 'duration' && turned.permanentAfterFull && !turned.permanent;
     const tokens = lasts
       ? stored.map((t) => (t.id === tokenId ? { ...t, turned: { ...turned, effectId: randomUUID(), permanent: true as const } } : t))
-      : backFromCreature(stored, tokenId, map);
+      : (await throughForm(tx, campaignId, { tokenId }, map, stored, (own) => ({ tokens: backFromCreature(own, tokenId, map) })))!.tokens;
     const token = tokens.find((t) => t.id === tokenId)!;
     if (lasts) await tx.activeEffect.create({ data: { id: token.turned!.effectId, campaignId, targetTokenId: tokenId, hidden, effect: lastingEffect(turned) as unknown as Prisma.InputJsonValue } });
     await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
@@ -772,15 +780,17 @@ export async function formEnded(
     const mapIds = maps.filter((m) => readTokens(m.tokens).some((t) => back.has(t.id) || sensed(t))).map((m) => m.id);
     const changed = mapIds.length ? await withMapsLocked(mapIds, async (tx) => {
       const out: Before = new Map();
+      const sheet = (await tx.character.findUnique({ where: { id: characterId }, select: { data: true } }))?.data;
       for (const mapId of mapIds) {
-        const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true, ...FOG_SELECT } });
+        const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true, feetPerSquare: true, ...FOG_SELECT } });
         if (!map) continue;
-        const tokens = readTokens(map.tokens).map((t) => {
-          const { formSight: _gone, ...own } = t;
-          const bare = sensed(t) ? own : t;
+        const itself = (own: Token[]) => own.map((t) => {
+          const { formSight: _gone, ...rest } = t;
+          const bare = sensed(t) ? rest : t;
           const look = back.get(t.id);
           return look ? { ...bare, imageUrl: look.imageUrl, size: look.size } : bare;
         });
+        const { tokens } = (await throughForm(tx, campaignId, { characterId }, map, readTokens(map.tokens), (own) => ({ tokens: itself(own) }), sheet))!;
         await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
         out.set(mapId, map);
       }
