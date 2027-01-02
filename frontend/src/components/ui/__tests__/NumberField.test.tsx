@@ -270,3 +270,38 @@ describe('a fraction box', () => {
     expect(box().value).toBe(read);
   });
 });
+
+describe('a number that others depend on (onSettle)', () => {
+  const field = (min?: number) => {
+    const onChange = vi.fn(), onSettle = vi.fn();
+    function Box() {
+      const [n, setN] = useState(9);
+      return <NumberField value={n} min={min} onChange={(v) => { onChange(v); setN(v); }} onSettle={(v) => { onSettle(v); setN(v); }} aria-label="score" />;
+    }
+    render(<Box />);
+    fireEvent.focus(box());
+    return { onChange, onSettle, type: (...values: string[]) => values.forEach((value) => fireEvent.change(box(), { target: { value } })) };
+  };
+
+  it('commits every key, and settles once on leaving', () => {
+    const { onChange, onSettle, type } = field();
+    type('1', '12');
+    expect(onChange.mock.calls).toEqual([[1], [12]]);
+    expect(onSettle).not.toHaveBeenCalled();
+    fireEvent.blur(box());
+    expect(onSettle.mock.calls).toEqual([[12]]);
+    fireEvent.focus(box());
+    fireEvent.blur(box());
+    expect(onSettle).toHaveBeenCalledTimes(1);
+  });
+
+  it('settles on Enter, within the range', () => {
+    const { onSettle, type } = field(5);
+    type('2');
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    expect(onSettle.mock.calls).toEqual([[5]]);
+    expect(box().value).toBe('5');
+    fireEvent.blur(box());
+    expect(onSettle).toHaveBeenCalledTimes(1);
+  });
+});

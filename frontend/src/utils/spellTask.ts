@@ -121,3 +121,21 @@ export function spellTask(c: OpenClassSpells, taught?: Taught): SpellTask {
     ] : [],
   };
 }
+
+/**
+ * What the spells a level-up adds go past: the builder's notes, of the class as it stands after the level, that a spell added now is
+ * part of. A spell a lesson brings (`lesson`) is held to that lesson. `book`: how many a book gains with the level.
+ */
+export function learnedNotes(c: OpenClassSpells, learned: ReadonlyArray<{ name: string; level: number; lesson?: string }>, book?: number): RuleNote[] {
+  const own = learned.filter((s) => !s.lesson);
+  const levelled = own.filter((s) => s.level > 0);
+  const names = new Set(own.map((s) => spellKey(s.name)));
+  const about = (n: RuleNote) => (n.id === 'cantrips' ? levelled.length < own.length
+    : n.id === 'spells' ? c.way === 'known' && levelled.length > 0
+      : n.id === 'schools' ? levelled.length > 0 : n.id.startsWith('list:') && names.has(n.id.slice(5)));
+  const inBook = c.way === 'book' ? overNote('book', levelled.length, book, 'spells for the book', `${sentence(aClass(c.name))} writes ${book} with this level.`) : null;
+  const rows = [...c.cantripSpells, ...c.levels.flatMap((l) => l.spells)];
+  const listless = own.filter((s) => c.listed && rows.some((h) => spellKey(h.name) === spellKey(s.name) && !h.spell));
+  return [...(inBook ? [inBook] : []), ...spellTask(c).notes.filter(about),
+    ...listless.map((s) => ({ id: `listless:${spellKey(s.name)}`, text: `${s.name} is on no spell list.`, advice: takeBack(1) }))];
+}

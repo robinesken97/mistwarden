@@ -65,7 +65,7 @@ interface SkillsListProps {
   editable?: boolean;
 
   /** Edit mode: the parts of the skills block that changed, each whole. */
-  onChange?: (changed: Partial<HorrorD100SheetSkills>) => void;
+  onChange?: (changed: Partial<HorrorD100SheetSkills>, /** A rating on its way: what it cuts waits for the next call, without it. */ typing?: boolean) => void;
 
   /** Click to roll 1d100. Omit outside campaign context. */
   onRoll?: (expression: string, purpose: string) => void;
@@ -125,7 +125,7 @@ const SkillRow: React.FC<{
   takesCheck: boolean;
   editable: boolean;
   tickColour?: string;
-  onChange?: (patch: SkillPatch) => void;
+  onChange?: (patch: SkillPatch, typing?: boolean) => void;
   onRoll?: (expression: string, purpose: string) => void;
   /** Edit mode: the row's name is typed, after `prefix` ("Knowledge"). */
   nameBox?: RowTextBox & { prefix: string };
@@ -233,7 +233,8 @@ const SkillRow: React.FC<{
             <NumberField
               aria-label={`Value of ${controlName}`}
               value={skill.value}
-              onChange={(v: number) => onChange?.({ value: v })}
+              onChange={(v: number) => onChange?.({ value: v }, true)}
+              onSettle={(v: number) => onChange?.({ value: v })}
               className="w-full text-center text-sm font-semibold text-ink bg-paper border border-ink/20 rounded-sm px-1 py-0.5 focus:outline-hidden focus:ring-2 focus:ring-brand"
               min={0}
               max={HORROR_D100_VALUE_MAX}
@@ -377,7 +378,7 @@ function controlNames(names: string[]): string[] {
  * SkillsList - every skill, by category
  */
 export const SkillsList: React.FC<SkillsListProps> = ({ skills, characteristics = {}, tickColour, editable = false, onChange, onRoll }) => {
-  const change = (part: Partial<HorrorD100SheetSkills>) => onChange?.(part);
+  const change = (part: Partial<HorrorD100SheetSkills>, typing?: boolean) => onChange?.(part, typing);
 
   const specialties = (key: HorrorD100SpecialisedSkillKey): HorrorD100SheetSpecialty[] => {
     const held = skills[key];
@@ -434,8 +435,8 @@ export const SkillsList: React.FC<SkillsListProps> = ({ skills, characteristics 
     const language = key === 'languageOther';
     const names = entries.map((entry) => horrorD100SpecialtyName(key, typeof entry.specialty === 'string' ? entry.specialty : ''));
     const controls = controlNames(names);
-    const set = (index: number, patch: Partial<HorrorD100SheetSpecialty>) =>
-      change({ [key]: entries.map((entry, i) => (i === index ? { ...entry, ...patch } : entry)) });
+    const set = (index: number, patch: Partial<HorrorD100SheetSpecialty>, typing?: boolean) =>
+      change({ [key]: entries.map((entry, i) => (i === index ? { ...entry, ...patch } : entry)) }, typing);
     if (entries.length === 0) return null;
     return (
       <div key={key} className="space-y-0.5">
@@ -451,7 +452,7 @@ export const SkillsList: React.FC<SkillsListProps> = ({ skills, characteristics 
               editable={editable}
               tickColour={tickColour}
               onRoll={onRoll}
-              onChange={(patch) => set(index, patch)}
+              onChange={(patch, typing) => set(index, patch, typing)}
               nameBox={{
                 prefix: language ? 'Language' : name,
                 value: entry.specialty ?? '',

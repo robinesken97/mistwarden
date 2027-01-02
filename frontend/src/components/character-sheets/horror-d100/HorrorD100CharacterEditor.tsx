@@ -67,6 +67,7 @@ import {
   withHorrorD100Characteristic,
   withHorrorD100Edu,
   withHorrorD100Skills,
+  withinMaximumSanity,
 } from './sheetForm';
 import { parsePossessions, formatPossessions } from './possessions';
 import { HORROR_D100_VALUE_MAX, SHEET_LIST_MAX, SHEET_LONG_TEXT_MAX, SHEET_NAME_MAX, SHEET_SHORT_TEXT_MAX } from '@/constants/sheetLimits';
@@ -831,9 +832,11 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
         characteristics={characteristics}
         tickColour={isCustomColor ? customColorHex : themeColor.hex}
         editable
-        onChange={(changed) => setFormData((prev) => {
+        onChange={(changed, typing) => setFormData((prev) => {
           const skills = withHorrorD100MissingBlocks(prev).skills;
-          return skills ? withHorrorD100Skills(prev, { ...skills, ...changed }) : prev;
+          if (!skills) return prev;
+          const next = withHorrorD100Skills(prev, { ...skills, ...changed }, typing);
+          return changed.knowledge && !typing ? withinMaximumSanity(next) : next;
         })}
       />
     </div>

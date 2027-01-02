@@ -21,6 +21,14 @@ import { useEffect, useRef, useState } from 'react';
 interface NumberFieldProps {
   value: number | undefined | null;
   onChange: (value: number) => void;
+  /**
+   * For a number that others depend on (the uses spent, of this many). Every
+   * key commits through `onChange`, "1" on the way to "12" too, so nothing is
+   * cut to it there. Once something was typed and the box is left or Enter is
+   * pressed, the final number comes here instead, to be written with what it
+   * cuts.
+   */
+  onSettle?: (value: number) => void;
   /** Applied on blur, not per keystroke. */
   min?: number;
   max?: number;
@@ -59,6 +67,7 @@ interface NumberFieldProps {
 export default function NumberField({
   value,
   onChange,
+  onSettle,
   min,
   max,
   step,
@@ -83,6 +92,8 @@ export default function NumberField({
   };
   // What an entry that turns out to be no number goes back to.
   const before = useRef(value);
+  /** Something was typed since the box was entered or last settled. */
+  const typed = useRef(false);
   // What the box shows. Tracks `value` except while the user is mid-edit, which
   // is the whole point — "" and "-" are valid things to be typing and neither is
   // a number yet.
@@ -101,6 +112,7 @@ export default function NumberField({
 
   const handleChange = (next: string) => {
     setText(next);
+    typed.current = true;
 
     // Commit as soon as it is a number, so downstream derived values (modifiers,
     // totals) keep up as you type. Leave the box alone if it is not — an empty
@@ -113,6 +125,14 @@ export default function NumberField({
     }
   };
 
+  /** The final number, or null where none is committed: what was typed on the way then stands. */
+  const commit = (final: number | null | undefined) => {
+    const settles = typed.current && onSettle;
+    typed.current = false;
+    if (settles) { const last = final ?? value; if (last != null) settles(last); }
+    else if (final != null && final !== value) onChange(final);
+  };
+
   const handleBlur = () => {
     const resolvedFallback = fallback === null ? null : fallback === 'before' ? before.current ?? min ?? 0 : fallback ?? min ?? 0;
     // Now that editing has finished, settle on something valid. A value that
@@ -122,16 +142,17 @@ export default function NumberField({
       // A box that began empty may have stored the digits typed so far ("1" of "1,000"): those go too.
       const back = before.current ?? (value == null ? null : resolvedFallback);
       setText(format(back ?? value));
-      if (back != null && back !== value) onChange(back);
+      commit(back);
       return;
     }
     if (text.trim() === '' || text === '-') {
       if (resolvedFallback === null) {
         setText(format(value));
+        commit(null);
         return;
       }
       setText(format(resolvedFallback));
-      if (resolvedFallback !== value) onChange(resolvedFallback);
+      commit(resolvedFallback);
       return;
     }
 
@@ -141,11 +162,12 @@ export default function NumberField({
     if (max !== undefined && settled > max) settled = max;
 
     setText(format(settled));
-    if (settled !== value) onChange(settled);
+    commit(settled);
   };
 
   // The arrow keys a number box steps with, for the text box a fraction needs.
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (onSettle && e.key === 'Enter') handleBlur();
     if (integer || disabled || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
     e.preventDefault();
     const by = Number(step) || 1;

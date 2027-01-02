@@ -37,11 +37,11 @@ const ON_SAVE = [['half', 'Half'], ['none', 'None'], ['full', 'Full']] as const;
 const WIDE = `${GHOST_IN_ROW} max-w-44 [--select-col:11rem]`;
 
 /** A number box with its unit or sign beside it, so that every figure says what it is. */
-function Num({ label, value, onChange, unit, before, min = 0, max }: { label: string; value: number; onChange: (n: number) => void; unit?: ReactNode; before?: ReactNode; min?: number; max?: number }) {
+function Num({ label, value, onChange, onSettle, unit, before, min = 0, max }: { label: string; value: number; onChange: (n: number) => void; onSettle?: (n: number) => void; unit?: ReactNode; before?: ReactNode; min?: number; max?: number }) {
   return (
     <span className="flex items-center gap-1.5">
       {before && <span className="text-sm text-ink-muted">{before}</span>}
-      <NumberField value={value} onChange={onChange} min={min} max={max} aria-label={label} className={`${NUMBER_BOX} w-14`} />
+      <NumberField value={value} onChange={onChange} onSettle={onSettle} min={min} max={max} aria-label={label} className={`${NUMBER_BOX} w-14`} />
       {unit && <span className="text-sm text-ink-muted">{unit}</span>}
     </span>
   );
@@ -182,7 +182,7 @@ export default function TrapRulesWindow({ rules, card, doors, onDone, onClose }:
                 </Select>
               </SettingsRow>
             )}
-            {hasBurst(draft) && <SettingsRow label="Burst" hint="Everyone this close is hit. 0: only who set it off."><Num label="Burst radius in feet" value={draft.burstFt} onChange={(ft) => set({ burstFt: ft === 0 ? 0 : Math.max(AREA_LIMITS.minSizeFt, ft) })} unit="ft" max={AREA_LIMITS.maxSizeFt} /></SettingsRow>}
+            {hasBurst(draft) && <SettingsRow label="Burst" hint="Everyone this close is hit. 0: only who set it off."><Num label="Burst radius in feet" value={draft.burstFt} onChange={(burstFt) => set({ burstFt })} onSettle={(ft) => set({ burstFt: ft === 0 ? 0 : Math.max(AREA_LIMITS.minSizeFt, ft) })} unit="ft" max={AREA_LIMITS.maxSizeFt} /></SettingsRow>}
           </div>
         </FoldHead>
         <FoldHead title="In the initiative order" value={draft.acts ? turnWords(draft.turn) : 'no'}>
@@ -200,7 +200,7 @@ export default function TrapRulesWindow({ rules, card, doors, onDone, onClose }:
           <div>
             <SettingsRow label="Spell" hint="Its card names it when it fires, for you to cast."><input type="text" aria-label="Stored spell" value={draft.spellName} onChange={(e) => set({ spellName: e.target.value })} maxLength={AREA_LIMITS.maxStoredSpellNameLength} placeholder="Hold Person" autoComplete="off" className={`${DICE_BOX} w-40!`} /></SettingsRow>
             <SettingsRow label="Spell level"><Num label="Spell level" value={draft.spellLevel} onChange={(spellLevel) => set({ spellLevel })} min={AREA_LIMITS.minStoredSpellLevel} max={spellLevelMax(draft.glyphSlot)} /></SettingsRow>
-            <SettingsRow label={slotPart('Glyph slot')} hint="3 to 9. Holds a spell up to this level."><Num label="Glyph slot level" value={draft.glyphSlot} onChange={(glyphSlot) => set({ glyphSlot, spellLevel: Math.min(draft.spellLevel, spellLevelMax(glyphSlot)) })} min={AREA_LIMITS.minGlyphSlotLevel} max={AREA_LIMITS.maxGlyphSlotLevel} /></SettingsRow>
+            <SettingsRow label={slotPart('Glyph slot')} hint="3 to 9. Holds a spell up to this level."><Num label="Glyph slot level" value={draft.glyphSlot} onChange={(glyphSlot) => set({ glyphSlot })} onSettle={(glyphSlot) => set({ glyphSlot, spellLevel: Math.min(draft.spellLevel, spellLevelMax(glyphSlot)) })} min={AREA_LIMITS.minGlyphSlotLevel} max={AREA_LIMITS.maxGlyphSlotLevel} /></SettingsRow>
           </div>
         </FoldHead>
         {problem && <Hint role="alert" className="mt-4 text-danger-ink">{problem}</Hint>}

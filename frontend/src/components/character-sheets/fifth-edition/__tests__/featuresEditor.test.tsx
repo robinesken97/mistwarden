@@ -230,6 +230,21 @@ describe('saving', () => {
 });
 
 describe("a feature's uses (Mistwarden, 2026-12-06)", () => {
+  it('keep what is spent while "12" goes over "1", and cut it once the box is left', async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(<FifthEditionCharacterEditor character={characterWith({ featuresAndTraits: [{ name: 'Rage', description: '', uses: { max: 9, used: 5, recharge: 'long' } }, { name: 'Ki', description: '', uses: { max: 9, used: 5, recharge: 'short' } }] })} onSave={onSave} onCancel={vi.fn()} />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Features' }));
+    for (const value of ['1', '12']) fireEvent.change(box('Feature 1 uses'), { target: { value } });
+    fireEvent.blur(box('Feature 1 uses'));
+    for (const value of ['0', '03']) fireEvent.change(box('Feature 2 uses'), { target: { value } });
+    fireEvent.blur(box('Feature 2 uses'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect((onSave.mock.calls[0][0] as Record<string, unknown>).featuresAndTraits).toMatchObject([
+      { uses: { max: 12, used: 5, recharge: 'long' } }, { uses: { max: 3, used: 3, recharge: 'short' } },
+    ]);
+  });
+
   it('are set by hand with their recharge, kept on save, and cleared with 0', async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(<FifthEditionCharacterEditor character={characterWith({ featuresAndTraits: ['Second Wind', { name: 'Rage', description: '', uses: { max: 2, used: 1, recharge: 'long' } }] })} onSave={onSave} onCancel={vi.fn()} />);

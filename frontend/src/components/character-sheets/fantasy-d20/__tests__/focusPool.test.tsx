@@ -58,7 +58,16 @@ describe('the focus pool', () => {
     expect(screen.getByLabelText('Focus points left')).toHaveAttribute('max', '2');
 
     fireEvent.change(total, { target: { value: '1' } });
+    fireEvent.blur(total);
     expect(await save()).toEqual({ total: 1, current: 1 });
+  });
+
+  it('keeps the points left while another total is typed', async () => {
+    const save = open(3, 2, [spell('Lay on Hands')]);
+    const total = screen.getByLabelText('Focus point total');
+    for (const value of ['1', '', '3']) fireEvent.change(total, { target: { value } });
+    fireEvent.blur(total);
+    expect(await save()).toEqual({ total: 3, current: 2 });
   });
 
   it('opens a pool stored with more points left than it holds within it, and says so', async () => {
