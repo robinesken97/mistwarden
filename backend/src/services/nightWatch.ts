@@ -159,7 +159,7 @@ export async function passNight(io: Server, member: { campaignId: string; userId
       // A fight that started meanwhile found nobody asleep.
       const fight = getState(campaignId);
       if (fight.active) await sleepersIntoFight(campaignId, fight.combatants);
-      await say(' The long rest is broken. After less than an hour of combat or travel it can go on, after an hour or more it starts over.');
+      await say(' The long rest is broken.');
       await tellNight(campaignId);
       return { ok: true, ended, night: await viewOf(campaignId, night) };
     }
