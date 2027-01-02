@@ -1428,8 +1428,8 @@ router.delete('/:campaignId', authenticated, async (req: AuthenticatedRequest, r
       // Its hidden concentration saves were its GM's (utils/concentrationSaves.ts sheetWithoutHiddenSaves elsewhere).
       prisma.$executeRaw`
         UPDATE "Character"
-        SET data = jsonb_set(data::jsonb, '{concentration,pendingSaves}', jsonb_path_query_array(data::jsonb, '$.concentration.pendingSaves[*] ? (!(@.hidden == true))')), "updatedAt" = NOW()
-        WHERE "campaignId" = ${campaignId} AND jsonb_path_exists(data::jsonb, '$.concentration.pendingSaves[*] ? (@.hidden == true)')`,
+        SET data = jsonb_set(data::jsonb, '{concentration,pendingSaves}', jsonb_path_query_array(data::jsonb, '$.concentration.pendingSaves[*] ? (!(@.hidden == true || (@.total == null && !(@.own == true))))')), "updatedAt" = NOW()
+        WHERE "campaignId" = ${campaignId} AND jsonb_path_exists(data::jsonb, '$.concentration.pendingSaves[*] ? (@.hidden == true || (@.total == null && !(@.own == true)))')`,
       // So were the conditions its hidden effects gave (utils/sheetConditions.ts sheetWithoutHiddenConditions elsewhere).
       prisma.$executeRaw`
         UPDATE "Character"

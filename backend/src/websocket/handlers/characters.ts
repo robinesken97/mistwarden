@@ -1806,7 +1806,8 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
    * sheet and the table, the owner's auto roll) finds none and does nothing.
    * A failure ends the concentration in the campaign's `auto` mode; in
    * `suggest` and `manual` the owner decides. `concentration.result` goes to
-   * the owner and the GM. The owner or the GM; counts against the dice budget.
+   * the owner and the GM, one the GM rolled in secret to the GM alone, and its failure waits for the GM in `auto` too.
+   * The owner or the GM; counts against the dice budget.
    */
   socket.on('concentration.roll', async (data: { characterId?: unknown; mode?: unknown; tokenId?: unknown; mapId?: unknown; secret?: unknown }) => {
     try {
@@ -1854,26 +1855,29 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         return;
       }
       const total = rolled.roll.result;
+      const forDm = socket.role === 'GM' && (shared ? rolled.roll.secret === true : data.secret === true && !playsSheet(socket.userId, character));
+      const inSecret = forDm || (shared && rolled.roll.secret === true);
       // A feature of the holder's may keep it after all (services/concentration.ts keepByFeature).
-      const keptBy = total >= taken.save.dc ? null : await keepByFeature(characterId, taken.spell);
-      const passed = total >= taken.save.dc || keptBy !== null;
+      const keptBy = total >= taken.save.dc ? null : await keepByFeature(characterId, taken.spell, forDm);
+      const passed = total >= taken.save.dc || (keptBy !== null && !keptBy.could);
+      // Rolled by the DM in secret from somebody who reads the sheet: to them it is as if the DM had put the save aside. So the
+      // DM alone hears of it, and a failure waits for the DM in every mode, as an end at that moment would tell of it.
       // A held spell is lost by a failed save in every mode that keeps one: there is nothing to go on holding.
       const holding = !!(taken.sheet as ConcentrationSheet)?.concentration?.holding;
-      const ends = !passed && (holding || await campaignConcentrationMode(socket.campaignId) === 'auto');
-      // Left to somebody to end: kept on the sheet as the offer, so a reload does not lose it. Its total is what the
-      // sheet's readers may see of the roll.
+      const ends = !passed && !forDm && (holding || await campaignConcentrationMode(socket.campaignId) === 'auto');
+      // Left to somebody to end: kept on the sheet as the offer, so a reload does not lose it (utils/concentrationSaves.ts says who is sent it).
       if (!passed && !ends) {
-        await takeConcentrationSave(characterId, { back: { ...taken.save, total: shared && rolled.roll.secret ? null : total }, of: (taken.sheet as ConcentrationSheet).concentration });
+        await takeConcentrationSave(characterId, { back: { ...taken.save, total: inSecret ? null : total, ...(inSecret && !forDm && { own: true as const }) }, of: (taken.sheet as ConcentrationSheet).concentration });
       }
       // Ended only while it still holds the spell the save was for.
       const { character: updated } = await endConcentrationOf(socket.campaignId, { characterId }, (sheet) => ends && (sheet as ConcentrationSheet)?.concentration?.spell === taken.spell);
       await emitCharacterUpdated(socket.campaignId, updated, { characterId, userId: socket.userId, tokensChanged: false });
-      if (keptBy) await say(io, socket.campaignId, character, keptBy, `concentration on ${taken.spell} is kept`, !shared);
+      if (keptBy) await say(io, socket.campaignId, character, keptBy.name, keptBy.could ? `it could keep the concentration on ${taken.spell}. Take a use of it by hand, as the roll was secret` : `concentration on ${taken.spell} is kept`, !shared || forDm);
       const { hidden, ...numbers } = taken.save;
       const result = { characterId, spell: taken.spell, total, passed, ended: ends };
       for (const s of stillInCampaign(await campaignSockets(io, socket.campaignId), socket.campaignId)) {
         const { role, userId } = s as unknown as AuthenticatedFields;
-        if (role === 'GM' || (role !== 'SPECTATOR' && playsSheet(userId, character))) s.emit('concentration.result', { ...result, ...((role === 'GM' || !hidden) && numbers) });
+        if (role === 'GM' || (!forDm && role !== 'SPECTATOR' && playsSheet(userId, character))) s.emit('concentration.result', { ...result, ...((role === 'GM' || !hidden) && numbers) });
       }
     } catch (error) {
       logger.error('concentration.roll failed', { err: error });

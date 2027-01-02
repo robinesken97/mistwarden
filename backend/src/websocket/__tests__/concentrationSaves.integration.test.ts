@@ -231,6 +231,79 @@ describe('concentration.roll', () => {
     expect(await prisma.diceRoll.count({ where: { campaignId } })).toBe(rolls);
   });
 
+  describe('rolled by the DM in secret', () => {
+    /** What the owner hears and may read once the DM has rolled a save that passes or fails, as the DM has it beside it. */
+    const secretly = async (owed: { dc: number; damage: number }, more: object = {}) => {
+      await setSheet({ ...sheet(30, [owed]), ...more });
+      const [gm, owner] = [await connect('gm'), await connect('owner')];
+      const heard: Array<[string, unknown]> = [];
+      owner.onAny((event: string, payload: { character?: { data?: Sheet } }) => heard.push([event, payload?.character?.data ?? payload]));
+      const result = waitForEvent<{ passed: boolean; ended: boolean }>(gm, 'concentration.result');
+      gm.emit('concentration.roll', { characterId, secret: true });
+      const said = await result;
+      // A line of the DM's to everybody comes after all the save sent.
+      const marked = waitForEvent(owner, 'dice.rolled');
+      gm.emit('dice.roll', { expression: '1d4', purpose: 'Mark' });
+      await marked;
+      const agent = request.agent(createTestApp());
+      expect((await agent.post('/api/auth/login').send({ email: ownerEmail, password: TEST_PASSWORD })).status).toBe(200);
+      const read = (await agent.get(`/api/characters/${characterId}`)).body.character.data as Sheet;
+      return { said, agent, read, heard: heard.filter(([event]) => event !== 'dice.rolled') };
+    };
+    afterEach(async () => { await prisma.activeEffect.deleteMany({ where: { campaignId } }); await prisma.diceRoll.deleteMany({ where: { campaignId } }); });
+
+    it.each([['suggest', {}], ['auto', {}], ['manual', {}], ['auto', { concentration: { spell: 'Bless', holding: 'readied' } }]] as const)('reads the same to its player passed or failed (%s, %j)', async (mode, more) => {
+      await setMode(mode);
+      const held = (owed: Owed) => ('concentration' in more ? { concentration: { ...more.concentration, pendingSaves: [owed] } } : {});
+      const pass = await secretly({ dc: 1, damage: 2 }, held({ dc: 1, damage: 2 }));
+      expect(pass.said).toMatchObject({ passed: true });
+      const fail = await secretly({ dc: 40, damage: 80 }, held({ dc: 40, damage: 80 }));
+      expect(fail.said).toMatchObject({ passed: false, ended: false });
+      // Only that no save is owed any more, as after one the DM put aside.
+      expect(fail.heard).toEqual(pass.heard);
+      expect(fail.heard.map(([event]) => event)).toEqual(['character.updated']);
+      expect(fail.read).toEqual(pass.read);
+      expect(fail.read.concentration).toMatchObject({ spell: 'Bless', pendingSaves: [] });
+      // The DM has it, to end it or to let it go on.
+      const offer = { dc: 40, damage: 80, total: null };
+      expect((await stored()).concentration?.pendingSaves).toEqual([offer]);
+      // And keeps it through a save of the sheet by its player, until they concentrate on something else.
+      expect((await fail.agent.put(`/api/characters/${characterId}`).send({ data: { ...fail.read, personalityTraits: 'Calm' } })).status).toBe(200);
+      expect((await stored()).concentration?.pendingSaves).toEqual([offer]);
+      expect((await fail.agent.put(`/api/characters/${characterId}`).send({ data: { ...fail.read, concentration: { spell: 'Bane' } } })).status).toBe(200);
+      expect((await stored()).concentration).toEqual({ spell: 'Bane' });
+    });
+
+    it('spends no use of a feature that would keep it, which its player would see: the DM is told', async () => {
+      await prisma.featureMapping.create({ data: { kind: 'class', owner: '*', name: `held mind ${runId}`, source: 'custom', mapping: { uses: { max: 1, recharge: 'long' }, keepsConcentration: {} } as never } });
+      try {
+        const features = { featuresAndTraits: [{ name: `Held Mind ${runId}`, description: '', origin: { kind: 'class', owner: 'Fighter' }, uses: { max: 1, used: 0, recharge: 'long' } }] };
+        const gm = await connect('gm');
+        const told = waitForEvent<{ text: string }>(gm, 'effect.hook');
+        const fail = await secretly({ dc: 40, damage: 80 }, features);
+        expect(fail.said).toMatchObject({ passed: false });
+        expect((await told).text).toContain(`Held Mind ${runId}`);
+        expect((fail.read as unknown as { featuresAndTraits: Array<{ uses: object }> }).featuresAndTraits[0].uses).toMatchObject({ used: 0 });
+        expect(fail.heard.map(([event]) => event)).toEqual(['character.updated']);
+      } finally {
+        await prisma.featureMapping.deleteMany({ where: { name: `held mind ${runId}` } });
+      }
+    });
+
+    it('rolled in secret by its player, a failure is offered to them and the DM, and no other reader of the sheet', async () => {
+      await setSheet(sheet(30, [{ dc: 40, damage: 80 }]));
+      const [owner, other] = [await connect('owner'), await connect('other')];
+      const copies: Record<string, Sheet> = {};
+      for (const [who, socket] of [['owner', owner], ['other', other]] as const) socket.on('character.updated', (p: { character: { data: Sheet } }) => { copies[who] = p.character.data; });
+      const result = waitForEvent(owner, 'concentration.result');
+      owner.emit('concentration.roll', { characterId, secret: true });
+      expect(await result).toMatchObject({ passed: false, ended: false });
+      await until(async () => !!copies.other);
+      expect(copies.owner.concentration?.pendingSaves).toEqual([{ dc: 40, damage: 80, total: null, own: true }]);
+      expect(copies.other.concentration?.pendingSaves).toEqual([]);
+    });
+  });
+
   it('goes as the character\'s hidden token rolls: secret, so another player hears nothing of it', async () => {
     const mapId = (await prisma.map.create({
       data: {

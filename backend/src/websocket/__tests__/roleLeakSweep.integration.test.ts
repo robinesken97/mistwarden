@@ -4908,7 +4908,7 @@ describe('a failed concentration save offered on a player\'s sheet, its numbers 
     for (const who of WHO) heard[who] = [];
     heard.alice.length = 0;
     sockets.gm.emit('concentration.roll', { characterId: wizardId, secret: true });
-    await until(() => of('alice', 'concentration.result').length > 0, 'the save at its player');
+    await until(() => of('gm', 'concentration.result').length > 0, 'the save at the DM');
     await barrier();
   });
 
@@ -4917,7 +4917,7 @@ describe('a failed concentration save offered on a player\'s sheet, its numbers 
     await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(before) } });
   });
 
-  it('gives no member its DC, its damage or the total of the DM\'s secret roll, live or read again', async () => {
+  it('tells no member that or how the DM rolled it, its DC or its damage, live or read again', async () => {
     const stored = (await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data as { concentration: { pendingSaves: unknown[] } };
     expect(stored.concentration.pendingSaves).toEqual([{ dc: 93, damage: 187, hidden: true, total: null }]);
     const agent = request.agent(app);
@@ -4926,7 +4926,9 @@ describe('a failed concentration save offered on a player\'s sheet, its numbers 
     const text = JSON.stringify([...MEMBERS.map((who) => heard[who]), read]);
     expect(text).toContain('pendingSaves');
     for (const number of ['"dc":93', '"damage":187']) expect(text).not.toContain(number);
-    expect(JSON.stringify(read.character?.data?.concentration ?? read.data?.concentration)).toContain('"pendingSaves":[{"hidden":true,"total":null}]');
+    expect(JSON.stringify(read.character?.data?.concentration ?? read.data?.concentration)).toContain('"pendingSaves":[]');
+    expect(text).not.toContain('"total":null');
+    expect(MEMBERS.map((who) => of(who, 'concentration.result'))).toEqual([[], [], [], []]);
   });
 });
 

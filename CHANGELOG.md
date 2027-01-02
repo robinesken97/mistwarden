@@ -257,6 +257,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Even spacing through the app: the same air above and below the lines between rows, and the same distance from a text, a row or a closed group to the next heading, among others in the libraries, the character creator, the token window and the cards for a contest.
 - A reset of the practice campaign, or of its fight, takes every attack off the table: cards that say what was not set, a hit that waits before its roll and the outlines of casts stayed until the page was loaded again.
 - The name of a class feature nobody typed vouches for an option of a **DM only** book only where it is a whole part of the name, not one word of it.
+- A concentration save the DM rolls in secret is the DM's alone. The player was sent the total, and a failed one was offered on their sheet or ended the spell. Now the save only goes from the sheet, as when the DM puts it aside, and the DM ends the concentration or lets it go on.
 - The head of a 5E sheet shows what is there when the library's answer lacks a part.
 
 ## [2.0.0] - 2026-12-27

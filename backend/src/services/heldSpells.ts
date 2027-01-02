@@ -25,6 +25,7 @@ import { randomUUID } from 'crypto';
 import type { Character } from '@prisma/client';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
+import { openSave } from '../utils/concentrationSaves';
 import { slotsOnCastMode, takeInnate, takeSpellSlot } from '../utils/featureSpend';
 import { toJson } from '../utils/prisma-json';
 import { spellCostKind } from '../utils/rules/fifthEdition';
@@ -75,8 +76,8 @@ const concentrationOf = (sheet: unknown): SheetConcentration | null => {
 const holds = (sheet: unknown, as?: Holding): boolean => { const h = concentrationOf(sheet)?.holding; return as ? h === as : h === 'readied' || h === 'casting'; };
 
 export const SAVE_FIRST = 'Roll the concentration save first.';
-/** A held spell whose concentration still owes a save (SRD 5.1, Concentration): it goes off only after that one. */
-export const saveOwed = (sheet: unknown): boolean => holds(sheet) && !!concentrationOf(sheet)?.pendingSaves?.length;
+/** A held spell whose concentration still owes a save (SRD 5.1, Concentration): it goes off only after that one. What the DM rolled in secret holds up nothing, which would tell of it. */
+export const saveOwed = (sheet: unknown): boolean => holds(sheet) && !!concentrationOf(sheet)?.pendingSaves?.some(openSave);
 
 /** Whether the sheet concentrates on this very spell itself: it was cast. */
 const concentratesOn = (sheet: unknown, spell: HeldSpell): boolean => {
