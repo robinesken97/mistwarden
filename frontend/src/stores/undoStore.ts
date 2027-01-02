@@ -30,12 +30,10 @@ interface UndoState {
   didEvent: (id: string) => void;
   /** The event is a step now, or never will be. */
   eventStood: (id: string) => void;
-  /** Register what was done. Returns its id, for `take` and `forget`. */
-  did: (step: UndoStep) => number;
+  /** Register what was done. */
+  did: (step: UndoStep) => void;
   /** Take back a step, the newest by default, or do the last one again; null where there is none. */
   take: (how?: { id?: number; again?: true }) => Promise<(Taken & { again: boolean; redoable: boolean }) | null>;
-  /** Another way took it back: it is no step any more. */
-  forget: (id: number) => void;
   clear: () => void;
 }
 
@@ -50,11 +48,7 @@ export const useUndo = create<UndoState>()((set, get) => ({
   events: [],
   didEvent: (id) => set((s) => (s.events.includes(id) ? s : { events: [...s.events, id].slice(-STEPS_MAX) })),
   eventStood: (id) => set((s) => ({ events: s.events.filter((kept) => kept !== id) })),
-  did: (step) => {
-    const id = ++lastId;
-    set((s) => ({ steps: [...s.steps, { ...step, id }].slice(-STEPS_MAX), undone: [] }));
-    return id;
-  },
+  did: (step) => set((s) => ({ steps: [...s.steps, { ...step, id: ++lastId }].slice(-STEPS_MAX), undone: [] })),
   take: ({ id, again } = {}) => {
     const run = async () => {
       const [from, to] = again ? (['undone', 'steps'] as const) : (['steps', 'undone'] as const);
@@ -72,6 +66,5 @@ export const useUndo = create<UndoState>()((set, get) => ({
     line = mine;
     return mine;
   },
-  forget: (id) => set((s) => ({ steps: s.steps.filter((step) => step.id !== id) })),
   clear: () => set({ steps: [], undone: [], events: [] }),
 }));
