@@ -21,12 +21,14 @@ import { OriginLink, PointerText } from '@/components/character-sheets/fifth-edi
 import { ForetoldRolls } from '@/components/character-sheets/fifth-edition/components/ForetoldRolls';
 import { FormPicker } from '@/components/character-sheets/fifth-edition/components/FormPicker';
 import GiveDie from '@/components/character-sheets/fifth-edition/components/GiveDie';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useLibraryReadable } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { useCharacterChoices, type SheetChoices } from '@/hooks/useCharacterChoices';
 import { useFeatureOriginsQuery } from '@/hooks/useFeatureMappings';
 import { collectSheetFeatures, usesNotBegun, type FeatureEntry } from '@/utils/featureEntries';
 import { kindWord, groupFeatures, originNames, type FeatureGroup } from '@/utils/featureGroups';
 import { grantOptions, sheetPools, type GrantOption, type PoolView } from '@/utils/featureBlocks';
+import { aheadOf, aheadRule } from '@/utils/featureUseBlocks';
 import { foretoldRolls } from '@/utils/foretold';
 import { classPicture, smiteIcon } from '@/utils/libraryRowContent';
 import type { DiscSymbol } from '@/utils/optionIcons';
@@ -40,6 +42,7 @@ import { featureNotes } from '@/utils/rules/effects/evaluate';
 import SheetRow, { SheetRowButton } from '../SheetRow';
 import { useFeatureAim, type FeatureAim } from '../target/useFeatureAim';
 import type { TabProps } from '../types';
+import { featureBlocks } from './FeatureBlocks';
 import { featureUse, paidUses, useFeatureTable, type FeatureTable } from './FeatureUse';
 import { featureHealOf } from '@/utils/rules/effects/heal';
 import { featureCount, featureHelps, RECHARGE_WORDS } from './rest/model';
@@ -84,6 +87,8 @@ interface Shared {
   /** Targets chosen on the map (target/useFeatureAim.ts). */
   place: ReturnType<typeof useFeatureAim>['place'];
   aim: FeatureAim;
+  /** The dice are thrown at the table: what they show is typed. */
+  realDice: boolean;
   /** What the rules give by the feature of this name, for its second line. */
   rules: (name: string) => string[];
 }
@@ -97,7 +102,7 @@ interface RowProps extends Shared {
   pooledAbove: boolean;
 }
 
-function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId, foretoldValues, foretold, onSetUses, poolActions, onHealByHand, choices, spellcasting, openRow, onChoose, rules, data, table, views, place, aim }: RowProps) {
+function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId, foretoldValues, foretold, onSetUses, poolActions, onHealByHand, choices, spellcasting, openRow, onChoose, rules, data, table, views, place, aim, realDice }: RowProps) {
   const [dialog, setDialog] = useState<'give' | 'shape' | null>(null);
   const key = `feature:${index}`;
   const pointer = parseFeaturePointer(feature.description);
@@ -149,7 +154,10 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
   } else if (table && onSetUses) {
     control = featureUse({ table, place, views, sheet: data, index, feature, icon: glyphOf(group), onSetUses });
   }
-  if (!control && amount && poolActions) {
+  // The sorcery row has its slots in the menu above.
+  const blocks = table && onSetUses && !isSorcery(feature.name) ? featureBlocks({ table, sheet: data, feature, index, icon: glyph }, realDice) : null;
+  // What is asked first stands in the opened row.
+  if (!control && ((amount && poolActions) || blocks)) {
     control = { node: <SheetRowButton aria-label={`Use ${feature.name}`} onClick={() => { if (openRow.key !== key) openRow.toggle(key); }}>Use</SheetRowButton> };
   }
   const trailing = control?.node ?? (spend && <SheetRowButton disabled={count.left <= 0} aria-label={`Use ${feature.name}`} onClick={spend}>Use</SheetRowButton>);
@@ -174,15 +182,17 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
       {giveBack && spentSome && <Button type="button" variant="soft" onClick={giveBack}>Give one back</Button>}
     </div>
   );
-  const body = description || buttons || (amount && poolActions) || feature.foretold ? (
+  const held = blocks ? [] : aheadOf(data, feature);
+  const body = description || buttons || (amount && poolActions) || feature.foretold || held.length > 0 ? (
     <div className="flex flex-col gap-3">
       {description}
       {amount && points && poolActions && <PoolAmount view={points} actions={poolActions} />}
       {buttons}
       {feature.foretold && <ForetoldRolls name={feature.name} values={foretoldValues} actions={foretold} />}
+      {held.length > 0 && <ForetoldRolls name={feature.name} ahead={aheadRule(data, held[0])?.does ?? 'add'} values={held.map((d) => d.value)} />}
     </div>
   ) : undefined;
-  const details = body || facts.length ? { facts, actions: body, source: pointer ? pointer.library[0].toUpperCase() + pointer.library.slice(1) : undefined } : undefined;
+  const details = body || facts.length || blocks ? { first: blocks ?? undefined, facts, actions: body, source: pointer ? pointer.library[0].toUpperCase() + pointer.library.slice(1) : undefined } : undefined;
   const parts = [...rules(feature.name), count.text, count.recharge, control?.part].filter((part): part is string => !!part);
   return (
     <>
@@ -239,10 +249,11 @@ const Features: FC<TabProps> = ({ data, core, live, openRow, props }) => {
   const notes = featureNotes(data);
   const table = useFeatureTable(character.id, campaignId, !!onSetFeatureUses);
   const { place, aim } = useFeatureAim(props, core);
+  const diceAtTable = useOptionalCampaign()?.campaign?.automation?.dice === 'table';
   // Font of Magic and Sorcery Points are one pool: the first of them counts and pays.
   const [, ...pooledAbove] = pools.filter((p) => isSorcery(p.name)).map((p) => p.index);
   const shared: Shared = {
-    data, table, views: [...core.mods.applied, ...core.mods.heldBack], place, aim, campaignId, foretoldValues: foretoldRolls(data), openRow, onChoose: choose, spellcasting: data.spellcasting, choices,
+    data, table, views: [...core.mods.applied, ...core.mods.heldBack], place, aim, campaignId, realDice: !!props.realDice || diceAtTable, foretoldValues: foretoldRolls(data), openRow, onChoose: choose, spellcasting: data.spellcasting, choices,
     // Someone who only looks at the sheet gets no control at all.
     foretold, onSetUses: onSetFeatureUses, poolActions: live?.featurePools, onHealByHand: live?.healByHand,
     // The sketch's rules lines ("Immune to disease", "2 attacks per action"), from the features' own modifiers.

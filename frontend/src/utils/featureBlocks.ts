@@ -46,6 +46,7 @@ import type { Effect } from '@/utils/rules/effects/model';
 import { attackFits, baseFeatureName, canSneakAttack, countsForWeapon, markedWeapons, UNARMED_STRIKE, type DerivedAttack } from '@/utils/rules/effects';
 import type { EffectView } from '@/types/effects';
 import { FORETOLD_D20 } from '@/utils/foretold';
+import { aheadRule } from '@/utils/featureUseBlocks';
 import { rollKindLabel } from '@/utils/rollKinds';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
 
@@ -165,7 +166,8 @@ export function dieRollKind(purpose: string): RerollRollKind | null {
 export type DieUse =
   | { type: 'die'; index: number; name: string; do: DieDo; sides?: number; /** How many times it takes its number, where it may more than once. */ picks?: number }
   | { type: 'granted'; die: HeldDie }
-  | { type: 'extraD20'; index: number; name: string };
+  | { type: 'extraD20'; index: number; name: string }
+  | { type: 'ahead'; id: string };
 
 /** A row the roll menu lists under its modes: what it does to the roll, and what it spends. */
 export interface DieRow {
@@ -182,8 +184,8 @@ const left = (n: number | undefined) => (n === undefined ? '' : `, ${n} left`);
  * The rows the roll menu lists for a roll of `kind` whose Normal expression is
  * `expression`, in this order: the sheet's own dice actions that can be used
  * now (a die to add, or a d20 that counts as 20 on a plain d20 test), the dice
- * granted to the sheet that fit the roll, and the extra d20 of a feature with a
- * use left. A die another creature's roll gets (`whose: 'other'`) is no row.
+ * granted to the sheet that fit the roll, the extra d20 of a feature with a
+ * use left, and the dice a feature rolled ahead that are for this roll. A die another creature's roll gets (`whose: 'other'`) is no row.
  */
 export function dieRows(sheet: Sheet, kind: RerollRollKind | null, expression: string): DieRow[] {
   if (!kind) return [];
@@ -202,7 +204,13 @@ export function dieRows(sheet: Sheet, kind: RerollRollKind | null, expression: s
   const extra = extraD20Expression(expression) !== null && kind !== 'damage'
     ? extraD20Options(sheet, kind).map((o): DieRow => ({ key: `extra-${o.index}`, label: `Extra d20 (${o.name}, ${o.usesLeft} left)`, use: { type: 'extraD20', index: o.index, name: o.name } }))
     : [];
-  return [...actions, ...granted, ...extra];
+  const ahead = (sheet.aheadDice ?? []).flatMap((d): DieRow[] => {
+    const rule = aheadRule(sheet, d);
+    if (!rule || (rule.on && !rule.on.includes(kind)) || (rule.does === 'replace' && !plainD20)) return [];
+    const text = { add: `Add ${d.value}`, subtract: `Subtract ${d.value}`, replace: `Use ${d.value} as the d20` }[rule.does];
+    return [{ key: `ahead-${d.id}`, label: `${text} (${d.feature}, rolled ahead)`, use: { type: 'ahead', id: d.id } }];
+  });
+  return [...actions, ...granted, ...extra, ...ahead];
 }
 
 /**
