@@ -393,6 +393,7 @@ export function modifierTitle(m: Modifier): string | null {
     }
     case 'absorb': return m.points === undefined ? 'Takes damage before you do' : `A ward that takes ${formulaText(m.points) ?? 'some'} damage first`;
     case 'rollAhead': return `Roll ${typeof m.count === 'number' ? m.count : 'some '}d${m.sides} ahead of time`;
+    case 'makesItem': return `Make ${m.item.quantity && m.item.quantity > 1 ? `${m.item.quantity} × ` : ''}${m.item.name}`;
     case 'allyActs': return `An ally may ${m.does.map((d) => (d === 'attack' ? 'attack' : `move${m.half ? ' half its speed' : ''}`)).join(' or ')} at once`;
     case 'teleport': return m.who === 'other' ? `Teleport a willing creature ${m.feet} ft` : `Teleport ${m.feet} ft${m.who === 'swap' ? ' or swap places' : ''}`;
     default: return null;
@@ -489,6 +490,13 @@ export function modifierLine(m: Modifier): string {
     return [onAction(m.action), `for ${m.least ?? 1}${most === String(m.least ?? 1) ? '' : ` to ${most ?? 'some'}`} of ${m.from ? [m.from].flat()[0] : 'its own points or uses'}`, m.to && `one creature within ${m.feet ?? 5} ft`].filter(Boolean).join(', ');
   }
   if (m.kind === 'rollAhead') return [`Later one ${{ add: 'is added to a roll', subtract: 'is taken off a roll', replace: 'stands for the d20 of a roll' }[m.does]}`, m.on && `of the kind ${m.on.join(' or ')}`, m.perTurn && `${m.perTurn} a turn`].filter(Boolean).join(', ');
+  if (m.kind === 'makesItem') {
+    const most = formulaText(m.atMost) ?? 'some';
+    return [
+      onAction(m.action), m.cost && `uses ${[m.cost.from].flat()[0]}`, `${most} at once${m.oldestGoes ? ', or the oldest is gone' : ''}`,
+      m.lasts && ('rounds' in m.lasts ? `gone after ${m.lasts.rounds} ${m.lasts.rounds === 1 ? 'round' : 'rounds'}` : m.lasts.until === 'dawn' ? 'gone at dawn' : `gone after a ${m.lasts.until} rest`),
+    ].filter(Boolean).join(', ');
+  }
   if (m.kind === 'allyActs') return [onAction(m.action), m.cost && `uses ${[m.cost.from].flat()[0]}`, `within ${m.feet} ft`, m.reaction && 'with its reaction', m.safe && 'without opportunity attacks'].filter(Boolean).join(', ');
   if (m.kind === 'extraAttack') return EXTRA_AFTER[m.after];
   if (m.kind === 'itemGate') return 'For anyone else its effects do nothing.';

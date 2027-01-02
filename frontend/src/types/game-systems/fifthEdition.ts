@@ -253,6 +253,8 @@ export interface FifthEditionInventoryItem {
   useRollPerCharge?: string;
   /** The damage type `useRoll` rolls (force for Magic Missile). */
   useRollType?: DamageType;
+  /** The feature that made it, its own id, who made it and when; the server writes it (backend services/madeItems.ts). */
+  madeBy?: { feature: string; id: string; maker: string; at: number };
   /** Using it uses one up (utils/sheetMechanics.ts consumeItem). */
   consumable?: boolean;
   /** What its `useRoll` rolls is healing: using it adds the roll to the hit points at once (the mark is the player's consent). A potion without it offers the roll as Heal n. */

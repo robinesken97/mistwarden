@@ -555,6 +555,12 @@
         "spell": "spell 3921",
         "level": 2
       },
+      "madeBy": {
+        "feature": "feature 9003",
+        "id": "id 9004",
+        "maker": "maker 9005",
+        "at": 1798848000000
+      },
       "itemSpellIds": [
         "item spell id 9001"
       ]

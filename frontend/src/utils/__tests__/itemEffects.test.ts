@@ -104,6 +104,7 @@ describe('in words', () => {
     [{ kind: 'absorb', points: 8, stays: true, refills: 'long' }, 'A ward that takes 8 damage first', 'While in use, waits at 0 for its refill or a long rest'],
     [{ kind: 'absorb' }, 'Takes damage before you do', 'While in use'],
     [{ kind: 'rollAhead', count: 3, sides: 6, does: 'add', on: ['attack', 'save'], perTurn: 1 }, 'Roll 3d6 ahead of time', 'Later one is added to a roll, of the kind attack or save, 1 a turn'],
+    [{ kind: 'makesItem', item: { name: 'Test Charm', quantity: 3 }, atMost: 2, oldestGoes: true, lasts: { until: 'long' }, action: 'action' }, 'Make 3 × Test Charm', 'Action, 2 at once, or the oldest is gone, gone after a long rest'],
   ])('%j', (m, title, line) => { expect([modifierTitle(m), modifierLine(m)]).toEqual([title, line]); });
 
   it.each<[Trigger, string, string, string]>([

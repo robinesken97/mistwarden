@@ -38,12 +38,14 @@ import { answeredOnce, type Repeated } from './answeredOnce';
 import { slotClaim, takeClaim } from './combatCosts';
 import { oneAtATime, sheetOf } from './combatEvents';
 import { rollForMember, TURN_HAD_ITS_DICE } from './dice';
-import { campaignEffectsMode, resolveTargets } from './effects';
+import { clearEffectConditions, type EndedRow } from './effectConditions';
+import { applyEffect, campaignEffectsMode, endRows, resendEffects, resolveTargets } from './effects';
 import { tellGms } from './falls';
 import { featureUser, oneUseAtATime, type HealMember } from './featureHeal';
 import { NotPaid } from './featureSave';
 import { say } from './featureTurn';
 import { resendInitiativeState } from './initiative';
+import { addMade, madeSource, rowToMake } from './madeItems';
 import { afterUse, carryUse, holderOfCharacter, type MomentHolder } from './moments';
 import { canReact, endOffer, giveFreeMove, isDown, offerOpen, offerReaction, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, type EventCardClose } from './reactions';
 import { sidesOf } from './sides';
@@ -88,6 +90,7 @@ const run = (using: Using): Promise<FeatureUsed> => {
     case 'trade': return trade(using, data);
     case 'spend': return spend(using, data);
     case 'order': return order(using, data);
+    case 'make': return make(using, data);
     case 'rollAhead': return rollAhead(using, data);
     case 'spendAhead': return spendAhead(using, data);
   }
@@ -97,9 +100,9 @@ const done = ({ warnings }: Using, more: object = {}): FeatureUsed => ({ ok: tru
 
 /**
  * Take the turn's `action`, then `write` in one transaction: the sheet it gives back is sent. NotPaid in there takes all of it back.
- * `payers`: whose points were spent, which may open a bonus attack (services/turnEvents.ts).
+ * `payers`: whose points were spent, which may open a bonus attack (services/turnEvents.ts). `land`: what opens the transaction, where more goes with it.
  */
-async function carryOut(using: Using, action: 'action' | 'bonus' | undefined, write: (tx: Prisma.TransactionClient) => Promise<Character | null>, payers: readonly string[] = []): Promise<{ ok: true } | { ok: false; error: string }> {
+async function carryOut(using: Using, action: 'action' | 'bonus' | undefined, write: (tx: Prisma.TransactionClient) => Promise<Character | null>, payers: readonly string[] = [], land: (write: (tx: Prisma.TransactionClient) => Promise<Character | null>) => Promise<Character | null> = (run) => prisma.$transaction(run)): Promise<{ ok: true } | { ok: false; error: string }> {
   const { io, member, character, own, settings, entry, data, warnings } = using;
   const { campaignId } = member;
   const claim = own && action && slotClaim(member.role, character.gameSystem, settings, action, data.spend);
@@ -108,7 +111,7 @@ async function carryOut(using: Using, action: 'action' | 'bonus' | undefined, wr
   warnings.push(...turn.warnings);
   let written: Character | null;
   try {
-    written = await prisma.$transaction(write);
+    written = await land(write);
   } catch (error) {
     if (turn.undo?.()) await resendInitiativeState(io, campaignId);
     if (error instanceof NotPaid) return refuse(error.message);
@@ -335,5 +338,48 @@ async function spendAhead(using: Using, { die: id }: FeatureUseOf<'spendAhead'>)
   if (!made.ok) { back(); return made; }
   const what = { add: `${die.value} is added to another creature's roll`, subtract: `${die.value} is taken off another creature's roll`, replace: `${die.value} stands for the d20 of another creature's roll` }[rule.does];
   await say(io, campaignId, character, entry.name.slice(0, 100), `${what} (change it by hand)`, own?.token.visible === false);
+  return done(using);
+}
+
+// ── An item it makes (model.ts MakesItem) ──
+
+/** One made for a time comes with the effect that counts it, in one transaction: neither stands without the other. */
+async function make(using: Using, { at }: FeatureUseOf<'make'>): Promise<FeatureUsed> {
+  const { io, member, character, sheet, entry, gm, warnings } = using;
+  const { campaignId, userId } = member;
+  const block = blocksOf(sheet, entry, 'makesItem')[at ?? 0];
+  if (!block) return refuse(`${entry.name} makes no item`);
+  const id = randomUUID();
+  const feature = entry.name.slice(0, 100);
+  const row = await rowToMake(campaignId, { userId, isGm: gm }, block);
+  const made: { written: Character[]; gone: string[] } = { written: [], gone: [] };
+  const ended: EndedRow[] = [];
+  const write = async (tx: Prisma.TransactionClient): Promise<Character | null> => {
+    await payUse(tx, using, block.cost);
+    const added = await addMade(tx, campaignId, character.id, { row, id, feature, atMost: Math.max(1, formulaValue(block.atMost, sheet)), oldestGoes: block.oldestGoes === true });
+    if ('problem' in added) throw new NotPaid(added.problem);
+    Object.assign(made, added);
+    // The one that gave way needs no time any more.
+    for (const old of added.gone) await endRows(tx, { campaignId, effect: { path: ['source', 'id'], equals: madeSource(old) } }, ended);
+    return added.written[added.written.length - 1];
+  };
+  const { lasts } = block;
+  const land = !lasts ? undefined : async (run: typeof write): Promise<Character | null> => {
+    let written: Character | null = null;
+    const put = await applyEffect(io, { campaignId, userId, role: 'GM' }, {
+      targets: [{ characterId: character.id }], sourceCharacterId: character.id,
+      effect: { name: row.name as string, source: { kind: 'feature', name: feature, id: madeSource(id) }, modifiers: [], duration: lasts, tone: 'neutral' },
+    }, async (tx) => { written = await run(tx); });
+    if (!put.ok) throw new NotPaid(put.error);
+    return written;
+  };
+  const paid = await carryOut(using, block.action, write, block.cost ? costPayerNames(block.cost) : [], land);
+  if (!paid.ok) return paid;
+  for (const other of made.written.slice(0, -1)) await emitCharacterUpdated(campaignId, other, { characterId: other.id, tokensChanged: false });
+  if (ended.length > 0) {
+    await resendEffects(campaignId, io);
+    await clearEffectConditions(ended);
+  }
+  if (made.gone.length > 0) warnings.push('The oldest is gone');
   return done(using);
 }

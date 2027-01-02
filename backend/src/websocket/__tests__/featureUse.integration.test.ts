@@ -117,6 +117,7 @@ afterAll(async () => {
   await prisma.map.deleteMany({ where: { campaignId } });
   await prisma.character.deleteMany({ where: { campaignId } });
   await prisma.spellTemplate.deleteMany({ where: { campaignId } });
+  await prisma.itemTemplate.deleteMany({ where: { campaignId } });
   await prisma.campaign.delete({ where: { id: campaignId } });
   await cleanupUsers([gmId, playerId, otherId]);
 });
@@ -485,5 +486,68 @@ describe('dice rolled ahead of time', () => {
     expect(await use({ do: 'spendAhead', die: 'a' }, name)).toMatchObject({ ok: true });
     await eventually(() => said.gm, (s) => s.some((t) => t.includes(name) && t.includes('4')));
     expect([await held(), await use({ do: 'spendAhead', die: 'a' }, name)]).toMatchObject([[], { ok: false }]);
+  });
+});
+
+describe('an item a feature makes', () => {
+  const name = 'Test Craft';
+  const craft = (block: Extra = {}, entry: Extra = uses(5), extra: Extra = {}) => store([feature(name, [{ kind: 'makesItem', item: { name: 'Test Charm', quantity: 2, notes: 'Warm to the touch' }, atMost: 2, ...block } as Modifier], entry)], extra);
+  const make = (requestId = randomUUID()) => call(player, 'feature.use', { requestId, characterId: heroId, featureIndex: 0, featureName: name, do: 'make' });
+  const bag = async (id = heroId) => ((await read(id)).inventory ?? []).map((r) => r.name);
+
+  it('puts it in the inventory for a use, for good, and once for a double press', async () => {
+    await craft({}, uses(5), { inventory: [{ name: 'Rope', quantity: 1 }] });
+    const requestId = randomUUID();
+    expect((await Promise.all([make(requestId), make(requestId)])).every((a) => a.ok)).toBe(true);
+    expect([await bag(), await spentOf(), await rows()]).toEqual([['Rope', 'Test Charm'], 1, []]);
+    expect((await read()).inventory![1]).toMatchObject({ quantity: 2, notes: 'Warm to the touch', madeBy: { feature: name } });
+  });
+
+  it('makes no more than may exist at once, those given away counted, or the oldest goes', async () => {
+    await craft({ atMost: 1 });
+    await make();
+    const row = (await read()).inventory![0];
+    await prisma.character.update({ where: { id: allyId }, data: { data: toJson(sheet('Oda', [], { inventory: [row] })) } });
+    await craft({ atMost: 1 });
+    expect(await make()).toMatchObject({ ok: false, error: expect.stringContaining('1') });
+    expect([await bag(), await spentOf()]).toEqual([[], 0]);
+    await craft({ atMost: 1, oldestGoes: true });
+    expect(await make()).toMatchObject({ ok: true });
+    expect([await bag(), await bag(allyId)]).toEqual([['Test Charm'], []]);
+  });
+
+  it('is gone with the time it has, whoever carries it, and nothing else with it', async () => {
+    await craft({ lasts: { rounds: 10 } }, uses(5), { inventory: [{ name: 'Test Charm', quantity: 1 }] });
+    await make();
+    await make();
+    expect(await rows()).toHaveLength(2);
+    const [, first, second] = (await read()).inventory!;
+    await prisma.character.update({ where: { id: allyId }, data: { data: toJson(sheet('Oda', [], { inventory: [first] })) } });
+    await craft({ lasts: { rounds: 10 } }, uses(5), { inventory: [{ name: 'Test Charm', quantity: 1 }, second] });
+    await call(gm, 'time.pass', { minutes: 1 });
+    await eventually(() => bag(allyId), (b) => b.length === 0);
+    expect((await read()).inventory).toMatchObject([{ name: 'Test Charm', quantity: 1 }]);
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it('goes as its effect is ended by hand, and its effect as the oldest gives way', async () => {
+    await craft({ lasts: { until: 'long' }, atMost: 1, oldestGoes: true });
+    await make();
+    await make();
+    const [row, ...more] = await rows();
+    expect([more, await bag()]).toEqual([[], ['Test Charm']]);
+    expect(await call(player, 'effect.end', { id: row.id })).toMatchObject({ ok: true });
+    await eventually(bag, (b) => b.length === 0);
+  });
+
+  it('is the library\'s own row where the library has one its player may read', async () => {
+    await prisma.itemTemplate.create({ data: { id: randomUUID(), campaignId, name: 'Test Blade', kind: 'weapon', damage: '1d8 slashing', properties: ['Versatile (1d10)'], source: 'custom', createdById: gmId } });
+    await prisma.itemTemplate.create({ data: { id: randomUUID(), campaignId, name: 'Test Relic', kind: 'weapon', damage: '3d12 force', properties: [], source: 'custom', createdById: gmId, hidden: true } });
+    await craft({ item: { name: 'Test Blade' } });
+    await make();
+    await craft({ item: { name: 'Test Relic' } }, uses(5), { inventory: (await read()).inventory });
+    await make();
+    expect((await read()).inventory).toMatchObject([{ name: 'Test Blade', damage: '1d8 slashing' }, { name: 'Test Relic' }]);
+    expect(JSON.stringify((await read()).inventory)).not.toContain('3d12');
   });
 });

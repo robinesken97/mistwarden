@@ -18,6 +18,8 @@ export const FeatureUseSchema = z.discriminatedUnion('do', [
   z.object({ ...base, do: z.literal('trade'), way: z.enum(['slot', 'points']), level }).strict(),
   /** So many points of the price its user chooses, on `target` where it falls on another creature. */
   z.object({ ...base, do: z.literal('spend'), points: z.number().int().min(1).max(999), target: creature.optional() }).strict(),
+  /** The item the feature makes. */
+  z.object({ ...base, do: z.literal('make') }).strict(),
   /** The feature's dice rolled ahead of time, anew. */
   z.object({ ...base, do: z.literal('rollAhead') }).strict(),
   /** One of them, by its id, for another creature's roll, which the DM changes by hand; one's own roll names it itself (validators/dice.ts `ahead`). */

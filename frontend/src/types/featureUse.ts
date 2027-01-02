@@ -11,6 +11,8 @@ export type FeatureUseRequest = Use & (
   | { do: 'trade'; way: 'slot' | 'points'; level: number }
   /** So many points of a price that is chosen, on `target` where it falls on another creature. */
   | { do: 'spend'; points: number; target?: Creature }
+  /** The item the feature makes. */
+  | { do: 'make' }
   /** The feature's dice rolled ahead of time, anew. */
   | { do: 'rollAhead' }
   /** One of them, by its id, for another creature's roll. */

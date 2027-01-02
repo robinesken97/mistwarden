@@ -35,6 +35,7 @@ import {
   EFFECT_TONES,
   EFFECT_UNTIL,
   EFFECTS_PER_SOURCE_MAX,
+  MADE_KINDS,
   MODIFIERS_PER_EFFECT_MAX,
   MOMENTS,
   PROFICIENCY_LEVELS,
@@ -242,6 +243,8 @@ const ofTypes = { types: z.array(damageType).min(1).max(DAMAGE_TYPES.length).opt
 const ofAlly = (r: { on: string; self?: true }) => !r.self || r.on === 'allyHit';
 const SELF_OF_ALLY = { path: ['self'], error: 'self counts the holder in where another creature is hit' };
 
+/** The longest an effect lasts in rounds: thirty days (Quivering Palm: a day for each monk level). */
+export const EFFECT_ROUNDS_MAX = 30 * 14400;
 /** The feature that pays, or the names it goes by. */
 const payer = z.union([shortText.min(1).max(60), z.array(shortText.min(1).max(60)).min(1).max(4)]);
 
@@ -578,6 +581,17 @@ const modifierUnion = z.discriminatedUnion('kind', [
     .refine((m) => !m.each.rounds || (!!m.duration && 'rounds' in m.duration), { path: ['each'], message: 'Only a number of rounds grows' })
     .refine((m) => grows(m.does as Pick<ChosenCost, 'does'>['does'], m.each), { path: ['each'], message: 'There are no such dice, or no such number, to grow' }),
   z.object({
+    kind: z.literal('makesItem'),
+    item: z.object({
+      name: shortText.trim().min(1).max(200), quantity: whole(1, 999).optional(), notes: shortText.max(500).optional(), kind: z.enum(MADE_KINDS).optional(), damage: shortText.min(1).max(60).optional(),
+      properties: z.array(shortText.min(1).max(60)).min(1).max(10).optional(), bonus: whole(1, 3).optional(), value: z.number().min(0).max(1_000_000).optional(), weight: z.number().min(0).max(10_000).optional(),
+      useRoll: shortText.min(1).max(60).optional(), useRollType: damageType.optional(), heals: z.literal(true).optional(), consumable: z.literal(true).optional(),
+    }).strict(),
+    atMost: formulaSchema, oldestGoes: z.literal(true).optional(),
+    lasts: z.union([z.object({ rounds: whole(1, EFFECT_ROUNDS_MAX) }).strict(), z.object({ until: z.enum(['short', 'long', 'dawn']) }).strict()]).optional(),
+    cost: fromReader(readFeatureCost, 'cost').optional(), action: z.enum(['action', 'bonus']).optional(),
+  }).strict(),
+  z.object({
     kind: z.literal('rollAhead'), count: formulaSchema, sides: diceFormula.shape.sides, does: z.enum(['add', 'subtract', 'replace']),
     on: z.array(z.enum(REROLL_ROLL_KINDS as unknown as [RerollRollKind, ...RerollRollKind[]])).min(1).max(4).optional(), perTurn: whole(1, 10).optional(),
   }).strict().refine((m) => m.does !== 'replace' || (m.sides === 20 && !m.on?.includes('damage')), { path: ['does'], message: 'Only a d20 stands for the d20 of a roll' }),
@@ -611,8 +625,6 @@ const hookAction = z.union([
   z.object({ endApart: apart }).strict(),
 ]);
 const turnHook = z.object({ at: z.enum(['turnStart', 'turnEnd']), of: z.enum(['target', 'source']), action: hookAction, atZeroHp: z.literal(true).optional(), last: z.literal(true).optional(), notOn: z.array(shortText.min(1).max(40)).min(1).max(20).optional() });
-/** The longest an effect lasts in rounds: thirty days (Quivering Palm: a day for each monk level). */
-export const EFFECT_ROUNDS_MAX = 30 * 14400;
 const duration = z.union([z.object({ rounds: whole(1, EFFECT_ROUNDS_MAX) }).strict(), z.object({ until: z.enum(EFFECT_UNTIL) }).strict()]);
 const isMoment = (on: string): boolean => (MOMENTS as readonly string[]).includes(on);
 /** What asks something of an attack, which a moment has none of. */

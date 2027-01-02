@@ -413,7 +413,9 @@ export type Modifier =
   /** A use that lets an ally act at once (services/featureUse.ts). */
   | ({ kind: 'allyActs' } & AllyActs)
   /** Dice rolled ahead of time and used later (utils/aheadDice.ts, services/featureUse.ts). */
-  | ({ kind: 'rollAhead' } & RollAhead);
+  | ({ kind: 'rollAhead' } & RollAhead)
+  /** An item its holder's use makes (services/madeItems.ts). */
+  | ({ kind: 'makesItem' } & MakesItem);
 /**
  * What a `knack` does:
  * - `neverSurprised`: no suggestion names its holder as surprised while it is conscious (services/stealth.ts suggestSurprise);
@@ -519,7 +521,7 @@ export interface AuraGrants {
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
 export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType });
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'cover', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'reach', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'creatureType', 'size', 'situation', 'grantMore', 'actSurprised', 'knack', 'teleport', 'turning', 'summonBuff', 'itemGate', 'slotTrade', 'chosenCost', 'allyActs', 'rollAhead'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'cover', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'reach', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'creatureType', 'size', 'situation', 'grantMore', 'actSurprised', 'knack', 'teleport', 'turning', 'summonBuff', 'itemGate', 'slotTrade', 'chosenCost', 'allyActs', 'rollAhead', 'makesItem'];
 
 /**
  * A spell modifier, by what it does:
@@ -692,6 +694,23 @@ export interface RollAhead {
 }
 /** The most of them a sheet holds. */
 export const AHEAD_DICE_MAX = 20;
+
+/**
+ * An item made and put in the inventory: the Item Library's of that name where there is one, with what else is written here in place of its own fields.
+ * `atMost` of the feature exist at once, and one more is refused, or with `oldestGoes` the oldest is gone. `lasts`: gone once that is over, else it stays.
+ */
+export interface MakesItem {
+  item: {
+    name: string; quantity?: number; notes?: string; kind?: (typeof MADE_KINDS)[number]; damage?: string; properties?: string[]; bonus?: number; value?: number; weight?: number;
+    useRoll?: string; useRollType?: DamageType; heals?: true; consumable?: true;
+  };
+  atMost: Formula;
+  oldestGoes?: true;
+  lasts?: { rounds: number } | { until: 'short' | 'long' | 'dawn' };
+  cost?: FeatureCost;
+  action?: 'action' | 'bonus';
+}
+export const MADE_KINDS = ['weapon', 'armor', 'shield', 'gear', 'tool', 'wondrous', 'potion', 'ring', 'rod', 'scroll', 'staff', 'wand'] as const;
 
 /** The shapes a feature's save reaches over; `one`: a single creature within `feet`. */
 export const SAVE_ATTACK_SHAPES = ['cone', 'line', 'sphere', 'one'] as const;

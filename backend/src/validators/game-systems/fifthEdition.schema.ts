@@ -419,6 +419,8 @@ const inventoryItemSchema = z.object({
     attackBonus: z.number().int().min(-10).max(20).optional(),
   }).optional(),
   scroll: z.object({ spell: shortText.min(1), level: z.number().int().min(0).max(9).optional() }).optional(),
+  // Mistwarden (2027-01-02): the feature that made the item, its own id, who made it and when (services/madeItems.ts). The server writes it.
+  madeBy: z.object({ feature: shortText.min(1), id: z.string().min(1).max(100), maker: z.string().min(1).max(40), at: z.number().int().min(0) }).optional(),
   // Mistwarden (2027-01-01): the DM only spells of the library this item casts, as the server links them where a DM gives it (services/itemLinks.ts linkItemSpells).
   itemSpellIds: z.array(z.string().min(1).max(100)).max(ITEM_SPELLS_MAX + 1).optional(),
 });
