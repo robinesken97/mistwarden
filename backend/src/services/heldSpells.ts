@@ -60,6 +60,7 @@ import { askedByToken } from './heldEntries';
 import { castInFormRefusal, isSpoken, spellRowOf, tableMap } from './combatEvents';
 import { endReadyCard } from './reactions';
 import { endHiding } from './stealth';
+import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { tellGms } from './falls';
 import { changeEconomy, emitToTokenPeople, modeOf, spendsSlot, type CampaignSettings, type EconomyActor, type Outcome } from './turnEconomy';
 
@@ -99,7 +100,7 @@ const tellHolder = (io: Server, campaignId: string, token: Pick<Token, 'id' | 'c
 // ── Beginning ──
 
 /** What of the spell the server knows: its row, its level, and why this creature cannot hold it. */
-interface Known { sheet: { id: string; data: unknown } | null; /** Cast by what a feature gives: no slot, its use is the sheet's to count. */ innate?: true; /** The key of the feature's use this cast takes. */ use?: string; /** That use is spent, where the asker may go on. */ spent?: string; /** Not on the sheet: the DM's word. */ unlisted?: true; ritual: boolean; row: Awaited<ReturnType<typeof spellRowOf>>; level: number; castingTime: string | null }
+interface Known { sheet: { id: string; data: unknown } | null; /** Cast by what a feature gives: no slot, its use is the sheet's to count. */ innate?: true; /** The key of the feature's use this cast takes. */ use?: string; /** That use is spent, where the asker may go on. */ spent?: string; /** Not on the sheet: the DM's word. */ unlisted?: true; /** Without a row, but of the list of a class that prepares: said, and held all the same (services/combatCosts.ts unpreparedNote). */ note?: string; ritual: boolean; row: Awaited<ReturnType<typeof spellRowOf>>; level: number; castingTime: string | null }
 
 async function knownSpell(campaignId: string, token: Token, spell: AskedSpell, { dm, automation, ritual }: { dm: boolean; automation: unknown; ritual?: boolean }): Promise<Outcome<Known>> {
   const row = await spellRowOf(campaignId, spell);
@@ -123,13 +124,14 @@ async function knownSpell(campaignId: string, token: Token, spell: AskedSpell, {
   const noRow = own.level === undefined && given.length === 0 && !cantrip;
   // One a feature keeps always prepared is the character's, with a row or without.
   const always = noRow && (await keptPrepared(campaignId, data, spell.name));
-  const unlisted = noRow && !always;
+  const note = noRow && !always ? await unpreparedNote(campaignId, data, spell, row, undefined) : null;
+  const unlisted = noRow && !always && !note;
   if (unlisted && !dm) return refuse(`${spell.name} is not among this character's spells`);
   const form = formOf(data);
   const inForm = form ? await castInFormRefusal(campaignId, spell, data, form.mind, false) : null;
   if (inForm) return refuse(inForm);
   const level = row?.level ?? (typeof own.level === 'number' ? own.level : noRow ? spell.slotLevel ?? 0 : cantrip ? 0 : given[0]?.level ?? 0);
-  return { ok: true, sheet: { id: character.id, data }, row, level, castingTime: row?.castingTime ?? (typeof own.castingTime === 'string' ? own.castingTime : null), ...(innate && { innate }), ...(free?.uses && { use: free.key }), ...(spent && { spent }), ...(unlisted && { unlisted }),
+  return { ok: true, sheet: { id: character.id, data }, row, level, castingTime: row?.castingTime ?? (typeof own.castingTime === 'string' ? own.castingTime : null), ...(innate && { innate }), ...(free?.uses && { use: free.key }), ...(spent && { spent }), ...(unlisted && { unlisted }), ...(note && { note }),
     ritual: named.some((s) => ritualCastable(data, { ...s, ...(always && { alwaysPrepared: true }), ritual: s.ritual === true || row?.ritual === true })) };
 }
 
@@ -243,6 +245,11 @@ async function begin(io: Server, actor: EconomyActor, token: Token, known: Known
   }
 }
 
+/** The DM is told of a player's spell that is not prepared, as at a cast (combatCosts.ts turnClaim); the DM who holds it reads it in the answer. */
+function tellNote(actor: EconomyActor, token: Token, { note }: Known, spell: AskedSpell): void {
+  if (note && actor.role !== 'GM') void tellGms(actor.campaignId, spell.name, `${tokenDisplayName(token)}: ${note}.`, token.id);
+}
+
 /** Ready a spell (the head of this file). */
 export async function readySpell(io: Server, actor: EconomyActor, token: Token, settings: CampaignSettings, data: EconomyUse, warning?: string): Promise<Held> {
   const asked = await askedByToken(actor.campaignId, data.spell!, actor.role === 'GM', token.characterId);
@@ -255,7 +262,7 @@ export async function readySpell(io: Server, actor: EconomyActor, token: Token, 
   const strict = modeOf(settings.automation, 'standardActions') === 'auto' && actor.role !== 'GM';
   const refused = sheet ? preparedProblem(sheet.data, asked, row, undefined, undefined, slotLevel !== null) : null;
   if (refused && strict) return refuse(refused);
-  const unprepared = refused ?? (sheet && !known.innate ? await unpreparedNote(actor.campaignId, sheet.data, asked, row, undefined) : null);
+  const unprepared = refused ?? known.note;
   const ends = asksToEnd(known, data, 'Readying a spell');
   if (ends) return refuse(ends);
   const creature = await creatureHold(io, actor, token, known, asked, 'readied', settings, data);
@@ -276,9 +283,11 @@ export async function readySpell(io: Server, actor: EconomyActor, token: Token, 
     if (!taken.ok) throw new NotPaid(taken.error);
     return taken.character;
   } : materials?.pay;
-  return begin(io, actor, token, known, spell, 'readied', settings, data,
+  const begun = await begin(io, actor, token, known, spell, 'readied', settings, data,
     (e) => (e.reaction ? 'The reaction is used this round: nothing to ready it with' : { ...withoutHeld(e, 'casting'), readied: { trigger: data.trigger!, spell } }),
     { slot: sheet && !known.unlisted && slotLevel !== null && (slots === 'auto' || (slots === 'suggest' && data.spendSlot !== false)) ? slotLevel : null, warnings: [warning, unprepared, known.spent, voice.warning, materials?.warning, byHand], pay, cast: voice.cast, creature });
+  if (begun.ok) tellNote(actor, token, known, asked);
+  return begun;
 }
 
 /** Begin a casting time of a minute or more, or go on with it (the head of this file). */
@@ -314,7 +323,8 @@ export async function castLong(io: Server, actor: EconomyActor, token: Token, se
   if (!voice.ok) return voice;
   const slotLevel = known.level === 0 || known.innate || data.ritual ? null : asked.slotLevel ?? known.level;
   const spell: HeldSpell = { ...(known.row?.id && { id: known.row.id }), name: known.row?.name ?? asked.name, slotLevel, ...(data.ritual && { ritual: true as const }) };
-  const begun = await begin(io, actor, token, known, spell, 'casting', settings, data, (e) => ({ ...withoutHeld(e, 'readied'), casting: { spell, rounds, done: 1, at: now } }), { slot: null, warnings: [warning, known.spent, voice.warning], cast: voice.cast, creature });
+  const begun = await begin(io, actor, token, known, spell, 'casting', settings, data, (e) => ({ ...withoutHeld(e, 'readied'), casting: { spell, rounds, done: 1, at: now } }), { slot: null, warnings: [warning, known.note, known.spent, voice.warning], cast: voice.cast, creature });
+  if (begun.ok) tellNote(actor, token, known, asked);
   if (begun.ok && tableRulesOf(settings.rules).longCasting) noticeRule(campaignId, settings.rules, 'longCasting');
   return begun;
 }

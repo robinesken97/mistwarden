@@ -20,7 +20,7 @@ import {
 } from './fifthEdition';
 import { innateSpells } from './effects/innate';
 import { mappingName, resolveMapping, type MappingRow } from './effects/resync';
-import { mappingKeyParts, type FeatureOrigin } from './effects/srdFeatures';
+import { baseFeatureName, mappingKeyParts, type FeatureOrigin } from './effects/srdFeatures';
 import { collectSheetFeatures, listClassesAt, listSpellsAt, type ListSpell } from '../featureEntries';
 
 /** SRD 5.1, "Spellcasting Ability" of each class. */
@@ -101,6 +101,16 @@ export const joinedSpells = (data: unknown): JoinedSpell[] => joined(data, listS
 /** The whole class lists the features add, the same way: `name` is the class whose list it is. */
 export const joinedLists = (data: unknown): JoinedSpell[] => joined(data, listClassesAt);
 
+/** Whether two names are one subclass: a sheet may say more in brackets ("Circle of the Land (Forest)"). */
+export const sameSubclass = (a: unknown, b: unknown): boolean => lower(a) !== '' && typeof a === 'string' && typeof b === 'string' && baseFeatureName(a) === baseFeatureName(b);
+
+/** The classes of the sheet with this subclass. A sheet that keeps no list of classes says none: then its only class. */
+export function classesOfSubclass(data: unknown, subclass: string): string[] {
+  const held = list(rec(data).classes).map(rec);
+  const names = sheetClassLevels(data).map((c) => c.name);
+  return held.length || names.length !== 1 ? held.filter((c) => sameSubclass(c.subclass, subclass)).map((c) => String(c.name).trim()) : names;
+}
+
 /** A spell a class or subclass feature of the sheet keeps always prepared. */
 export interface AlwaysSpell {
   name: string;
@@ -125,7 +135,7 @@ export function alwaysFromFeatures(data: unknown, rows: readonly MappingRow[] = 
   const sheetClasses = list(rec(data).classes).map(rec);
   const names = sheetClassLevels(data).map((c) => c.name);
   const owners: FeatureOrigin[] = [
-    ...sheetClasses.flatMap((c) => (lower(c.subclass) ? [{ kind: 'subclass' as const, owner: String(c.subclass) }] : [])),
+    ...sheetClasses.flatMap((c) => (lower(c.subclass) ? [{ kind: 'subclass' as const, owner: baseFeatureName(String(c.subclass)) }] : [])),
     ...names.map((owner) => ({ kind: 'class' as const, owner })),
   ];
   const features = collectSheetFeatures(data);
@@ -138,7 +148,7 @@ export function alwaysFromFeatures(data: unknown, rows: readonly MappingRow[] = 
     if (origin?.kind !== 'class' && origin?.kind !== 'subclass') return [];
     const found = resolved(origin, f.name);
     if (!found?.mapping.alwaysSpells) return [];
-    const classes = origin.kind === 'class' ? names.filter((n) => same(n, origin.owner)) : sheetClasses.filter((c) => same(c.subclass, origin.owner)).map((c) => String(c.name).trim());
+    const classes = origin.kind === 'class' ? names.filter((n) => same(n, origin.owner)) : classesOfSubclass(data, origin.owner);
     const named = (/\(([^()]*)\)\W*$/.exec(f.name)?.[1] ?? '').split(',').map(lower);
     const picked = list(rec(data).choices).map(rec).filter((p) => lower(p.feature) === lower(found.key)).map((p) => lower(p.option));
     return found.mapping.alwaysSpells.filter((g) => g.option === undefined || named.includes(lower(g.option)) || picked.includes(lower(g.option)))

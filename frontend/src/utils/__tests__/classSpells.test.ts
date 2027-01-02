@@ -157,6 +157,12 @@ describe('the spells open to a class', () => {
     expect(find(rowed, 'Spider Climb')).toMatchObject({ state: 'always', rows: [0], sources: [{ text: 'Circle of the Land: Circle Spells' }] });
   });
 
+  it('have them on a sheet that names the land beside the subclass, or keeps no list of classes', () => {
+    const over = { featuresAndTraits: [{ name: 'Circle Spells (Forest)', description: '', origin: { kind: 'subclass', owner: 'Circle of the Land', level: 3 } }] };
+    expect(find(sheet([{ name: 'Druid', level: 3, subclass: 'Circle of the Land (Forest)' }], over), 'Spider Climb')).toMatchObject({ state: 'always' });
+    expect(find(sheet([{ name: 'Druid', level: 3 }], { ...over, classes: undefined }), 'Spider Climb')).toMatchObject({ state: 'always' });
+  });
+
   it('have what a subclass adds to the list, which counts as the list\'s own do', () => {
     const fiend = sheet([{ name: 'Warlock', level: 3, subclass: 'The Fiend' }], { featuresAndTraits: [{ name: 'Expanded Spell List', description: '', origin: { kind: 'subclass', owner: 'The Fiend', level: 1 } }] });
     expect(find(fiend, 'Burning Hands')).toMatchObject({ state: 'open', sources: [{ kind: 'added', text: 'Expanded Spell List' }] });
@@ -231,6 +237,19 @@ describe('spells given on top of what the class has', () => {
     const druid = (n: number) => sheet([{ name: 'Druid', level: 2, subclass: 'Circle of the Land' }], { featuresAndTraits: [entry('subclass', 'Circle of the Land', 'Bonus Cantrip')], spellcasting: { spells: rows(some(n), 0, 'Druid') } });
     expect(counts(druid(3)).cantrips).toEqual({ kind: 'open', count: 3, limit: 3, why: 'A Druid of level 2 knows 2 cantrips, and Bonus Cantrip gives 1 more.' });
     expect(counts(druid(4)).cantrips.kind).toBe('over');
+  });
+
+  it('do so whatever the sheet\'s words: the land beside the subclass, no list of classes, a name of one\'s own, the entry twice', () => {
+    const base = { featuresAndTraits: [entry('subclass', 'Circle of the Land', 'Bonus Cantrip')], spellcasting: { spells: rows(some(3), 0, 'Druid') } };
+    const druid = (over: object, subclass = 'Circle of the Land') => sheet([{ name: 'Druid', level: 2, subclass }], { ...base, ...over });
+    const three = { kind: 'open', count: 3, limit: 3 };
+    expect(counts(druid({}, 'Circle of the Land (Forest)')).cantrips).toMatchObject(three);
+    expect(counts(druid({ featuresAndTraits: ['Bonus Cantrip'] }, 'Circle of the Land (Forest)')).cantrips).toMatchObject(three);
+    for (const featuresAndTraits of [base.featuresAndTraits, ['Bonus Cantrip']]) expect(counts(druid({ classes: undefined, class: 'Druid', featuresAndTraits })).cantrips).toMatchObject(three);
+    expect(counts(druid({ featuresAndTraits: [{ ...entry('subclass', 'Circle of the Land', 'Moss Trick'), origin: { kind: 'subclass', owner: 'Circle of the Land', level: 2 } }] })).cantrips).toMatchObject({ ...three, why: 'A Druid of level 2 knows 2 cantrips, and Moss Trick gives 1 more.' });
+    expect(counts(druid({ featuresAndTraits: [...base.featuresAndTraits, ...base.featuresAndTraits] })).cantrips).toMatchObject(three);
+    // Another feature of the land, by its own name, is not taken for it.
+    expect(counts(druid({ featuresAndTraits: [{ name: 'Natural Recovery', description: '', origin: { kind: 'subclass', owner: 'Circle of the Land', level: 2 } }] })).cantrips).toMatchObject({ kind: 'over', limit: 2 });
   });
 
   it('are left out by name where a feature gives them outright: a domain\'s Light', () => {
@@ -329,6 +348,19 @@ describe('preparing', () => {
     const moved = dawn(true);
     moved.spellcasting!.spells = moved.spellcasting!.spells!.slice(1);
     expect(prepareSpell(moved, CLERIC, find(dawn(true), 'Bless', 0, RULES, library)!, false).spellcasting?.spells).toMatchObject([{ name: 'Bless of Dawn', prepared: false }]);
+  });
+
+  it('goes by the name for a row whose link is dead, and adds no second one', () => {
+    const dead = (prepared: boolean) => sheet([{ name: 'Cleric', level: 3 }], { spellcasting: { spells: [{ name: 'Bless', level: 1, prepared, ritual: false, concentration: true, class: 'Cleric', librarySpellId: 'gone' }] } });
+    const shown = find(cleric, 'Bless')!;
+    // Shown before the row came, and asked for by the library's row alone.
+    for (const target of [shown, { name: 'Bless', level: 1, spell: shown.spell }]) {
+      expect(prepareSpell(dead(false), CLERIC, target, true).spellcasting?.spells).toMatchObject([{ name: 'Bless', prepared: true, librarySpellId: 'gone' }]);
+      expect(prepareSpell(dead(true), CLERIC, target, false).spellcasting?.spells).toMatchObject([{ prepared: false }]);
+    }
+    // One that is linked to another spell is that one's, though it has the name.
+    const other = sheet([{ name: 'Cleric', level: 3 }], { spellcasting: { spells: [{ name: 'Bless', level: 1, prepared: true, ritual: false, concentration: false, class: 'Cleric', librarySpellId: 'srd:Command' }] } });
+    expect(prepareSpell(other, CLERIC, find(other, 'Bless')!, false)).toBe(other);
   });
 
   it('goes by them for a row without a class, where a book\'s row without class lists stands first', () => {

@@ -27,9 +27,9 @@ import {
 import { ritualCastable } from './effects/castingOptions';
 import { innateSpells, type InnateSpell } from './effects/innate';
 import { mappingName, resolveMapping, type MappingRow } from './effects/resync';
-import { mappingKeyParts, type FeatureOrigin } from './effects/srdFeatures';
+import { SRD_FEATURES, baseFeatureName, mappingKeyParts, type FeatureOrigin } from './effects/srdFeatures';
 import {
-  alwaysFromFeatures, castingClasses, classSpellAbility, isSpellOfClass, joinedLists, joinedSpells, listedSpellsNamed, sheetSpellAbility, spellLists,
+  alwaysFromFeatures, castingClasses, classesOfSubclass, classSpellAbility, isSpellOfClass, joinedLists, joinedSpells, listedSpellsNamed, sameSubclass, sheetSpellAbility, spellLists,
   type AbilitySpell, type AlwaysSpell,
 } from './spellAbility';
 
@@ -72,7 +72,8 @@ export interface SpellClassRow {
 export interface SpellSubclassRow {
   name: string;
   className?: string;
-  progression: { spellcasting?: { casterKind: CasterKind; spellcastingAbility?: string; spellSchools?: ClassSchools; levels?: readonly SpellCounts[] } };
+  /** `features`: to know one named anew on the sheet. */
+  progression: { features?: ReadonlyArray<{ level: number; name: string }>; spellcasting?: { casterKind: CasterKind; spellcastingAbility?: string; spellSchools?: ClassSchools; levels?: readonly SpellCounts[] } };
 }
 
 export interface SpellRules {
@@ -190,26 +191,49 @@ interface Taught {
   pick?: { count: number; cantrips: boolean; list?: string };
 }
 
-function taughtOf(data: unknown, mappings: readonly MappingRow[]): Taught[] {
+/** The features a class or subclass of the library gives, by name as a mapping has it, with their level. */
+function libraryFeatures(rules: SpellRules, origin: FeatureOrigin): Array<{ name: string; level: number }> {
+  const named = origin.kind === 'class' ? rules.classes?.find((c) => same(c.name, origin.owner))?.progression.levels.flatMap((l, i) => (l.features ?? []).map((name) => ({ name, level: i + 1 })))
+    : origin.kind === 'subclass' ? rules.subclasses?.find((s) => sameSubclass(s.name, origin.owner))?.progression.features : undefined;
+  return (named ?? []).map((f) => ({ name: mappingName(f.name), level: f.level }));
+}
+
+function taughtOf(data: unknown, rules: SpellRules): Taught[] {
   const features = collectSheetFeatures(data);
-  const wanted = new Set(features.map((f) => mappingName(f.name)));
-  const mine = mappings.filter((m) => wanted.has(lower(m.name)));
+  const mine = (rules.mappings ?? []).filter((m) => m.mapping.learn || SRD_FEATURES[`${m.kind}:${m.owner}:${m.name}`.toLowerCase()]?.learn);
   const held = list(rec(data).classes).map(rec);
   const names = sheetClassLevels(data).map((c) => c.name);
   const race = rec(data).race;
+  const learnOf = (origin: FeatureOrigin, name: string) => resolveMapping({ ...origin, ...(origin.kind === 'subclass' && { owner: baseFeatureName(origin.owner) }) }, name, mine);
   const owners: FeatureOrigin[] = [
     ...held.flatMap((c) => (lower(c.subclass) ? [{ kind: 'subclass' as const, owner: String(c.subclass) }] : [])), ...names.map((owner) => ({ kind: 'class' as const, owner })),
     ...(lower(race) ? [{ kind: 'species' as const, owner: String(race) }] : []),
   ];
+  // A sheet without a list of classes names no subclass: that of its one class whose feature it is, where only one is.
+  const unsaid = (name: string): FeatureOrigin | undefined => {
+    if (held.length || names.length !== 1) return undefined;
+    const found = (rules.subclasses ?? []).filter((s) => (!s.className || same(s.className, names[0])) && learnOf({ kind: 'subclass', owner: s.name }, name)?.mapping.learn);
+    return found.length === 1 ? { kind: 'subclass', owner: found[0].name } : undefined;
+  };
+  const listed = new Set(features.map((f) => mappingName(f.name)));
+  // A feature named anew by hand keeps its origin: it is the one of that class or subclass, at its level, that the sheet does not list.
+  const renamed = (origin: FeatureOrigin, name: string): string | undefined => {
+    const all = libraryFeatures(rules, origin);
+    if (!all.length || all.some((f) => f.name === mappingName(name))) return undefined;
+    const missing = all.filter((f) => !listed.has(f.name) && (origin.level === undefined || f.level === origin.level) && learnOf(origin, f.name)?.mapping.learn);
+    return missing.length === 1 ? missing[0].name : undefined;
+  };
   // An option of a choice keeps its spells on rows of its own, which count toward nothing (effects/choices.ts).
   const options = new Set(spellRows(data).flatMap((row) => (row.fromChoice ? [lower(rec(row.fromChoice).option)] : [])));
+  const seen = new Set<string>();
   return features.flatMap((f): Taught[] => {
-    const learnOf = (origin: FeatureOrigin) => resolveMapping(origin, f.name, mine)?.mapping.learn;
-    const origin = f.origin ?? [...owners, { kind: 'feat' as const, owner: f.name }].find(learnOf);
-    const learn = origin && learnOf(origin);
-    if (!learn || options.has(mappingName(f.name))) return [];
-    const classes = origin.kind === 'class' ? names.filter((n) => same(n, origin.owner))
-      : origin.kind === 'subclass' ? held.filter((c) => same(c.subclass, origin.owner)).map((c) => String(c.name).trim()) : null;
+    const origin = f.origin ?? [...owners, { kind: 'feat' as const, owner: f.name }].find((o) => learnOf(o, f.name)?.mapping.learn) ?? unsaid(f.name);
+    const found = origin && (learnOf(origin, f.name) ?? learnOf(origin, renamed(origin, f.name) ?? ''));
+    const learn = found?.mapping.learn;
+    // The same entry standing twice by mistake is one feature.
+    if (!learn || options.has(mappingName(f.name)) || seen.has(found.key)) return [];
+    seen.add(found.key);
+    const classes = origin!.kind === 'class' ? names.filter((n) => same(n, origin!.owner)) : origin!.kind === 'subclass' ? classesOfSubclass(data, origin!.owner) : null;
     const pick = learn.pick && !learn.pick.withinKnown && !learn.pick.alwaysPrepared ? learn.pick : undefined;
     return [{ feature: f.name, classes, names: learn.cantrips ?? [], ...(pick && { pick: { count: pick.count, cantrips: pick.level === 0, ...(pick.list && { list: pick.list }) } }) }];
   });
@@ -356,6 +380,8 @@ export interface FoundRows {
   ids: readonly string[];
   classes: readonly string[];
   rows: Array<{ index: number; name: string; librarySpellId?: string; class?: string }>;
+  /** The library links of rows that have this name but are another spell's. */
+  others: readonly string[];
 }
 
 export interface OpenSpell<S extends LibrarySpell = LibrarySpell> {
@@ -437,7 +463,7 @@ class Gathered<S extends LibrarySpell> {
   readonly entries = new Map<string, OpenSpell<S>>();
   add(key: string, said: { name: string; level: number; spell?: S }, source: SpellSource): OpenSpell<S> {
     let entry = this.entries.get(key);
-    if (!entry) this.entries.set(key, entry = { ...said, rows: [], sources: [], found: { ids: [], classes: [], rows: [] }, state: 'open', castable: false, ritual: false, counts: false });
+    if (!entry) this.entries.set(key, entry = { ...said, rows: [], sources: [], found: { ids: [], classes: [], rows: [], others: [] }, state: 'open', castable: false, ritual: false, counts: false });
     if (!entry.sources.some((s) => s.text === source.text)) entry.sources.push(source);
     return entry;
   }
@@ -460,6 +486,7 @@ export function openSpells<S extends LibrarySpell>(data: unknown, library: reado
   const index = indexOf(library);
   const rows = spellRows(data);
   const keyOfRow = (row: { name: string; librarySpellId?: string }) => (row.librarySpellId ? index.keyOfId.get(row.librarySpellId) : undefined) ?? keyOf(row.name);
+  const linkedElsewhere = (row: SheetRow, key: string) => !!row.librarySpellId && (index.keyOfId.get(row.librarySpellId) ?? key) !== key && keyOf(String(row.name ?? '')) === key;
   const always = alwaysFromFeatures(data, rules.mappings);
   const added = joinedSpells(data);
   const addedLists = joinedLists(data);
@@ -562,7 +589,7 @@ export function openSpells<S extends LibrarySpell>(data: unknown, library: reado
   }
 
   const limit = fifthEditionPreparedMax(data, rules.edition);
-  const taught = taughtOf(data, rules.mappings ?? []);
+  const taught = taughtOf(data, rules);
   const apart = rows.filter((_, i) => !mine.has(i));
   const preparing = ways.filter((w) => w.way !== 'known').length;
   return {
@@ -578,7 +605,7 @@ export function openSpells<S extends LibrarySpell>(data: unknown, library: reado
         if (entry.state === 'always' || isArcanum(way.name, entry.level) || (entry.level === 0 && given.has(keyOf(entry.name)))) entry.counts = false;
         if (arcanumReached(way, entry.level) && entry.state === 'known') entry.rule ??= 'once without a slot, back after a long rest';
         const known = index.byKey.get(keyOf(entry.name));
-        entry.found = { ids: known?.ids ?? [], classes: known?.classes ?? [], rows: entry.rows.map((i) => refOf(rows[i], i)) };
+        entry.found = { ids: known?.ids ?? [], classes: known?.classes ?? [], rows: entry.rows.map((i) => refOf(rows[i], i)), others: rows.flatMap((row) => (linkedElsewhere(row, keyOf(entry.name)) ? [row.librarySpellId!] : [])) };
         entry.castable ||= ['always', 'prepared', 'known'].includes(entry.state);
         const ritual = entry.spell?.ritual || entry.rows.some((i) => rows[i].ritual);
         if (ritual && entry.state !== 'open' && entry.state !== 'given') {
@@ -631,8 +658,9 @@ function rowsToPrepare(data: unknown, spells: readonly SheetRow[], className: st
     return at >= 0 ? [at] : [];
   });
   const lists = found?.classes ?? spell?.classes ?? undefined;
-  // A row linked to a spell of another name is that one's, whatever it is called.
-  const since = spells.flatMap((row, i) => (row.level > 0 && (row.librarySpellId && ids.length ? ids.includes(row.librarySpellId) : keyOf(String(row.name ?? '')) === key)
+  // By the link, else by the name, as a link may be dead. A row linked to a spell of another name is that one's, whatever it is called.
+  const since = spells.flatMap((row, i) => (row.level > 0
+    && ((!!row.librarySpellId && ids.includes(row.librarySpellId)) || (keyOf(String(row.name ?? '')) === key && !found?.others.includes(row.librarySpellId ?? '')))
     && isSpellOfClass(data, row, className, lists) ? [i] : []));
   return [...new Set([...again, ...since])].filter((i) => spells[i].level > 0);
 }
@@ -742,7 +770,7 @@ export interface SpellGain {
 
 /** The class's own cantrips or levelled spells on the sheet that its table counts: without what features give on top. */
 function heldOf(data: unknown, name: string, cantrips: boolean, rules: SpellRules): number {
-  const taught = taughtOf(data, rules.mappings ?? []);
+  const taught = taughtOf(data, rules);
   const given = new Set(taught.filter((t) => !t.classes || t.classes.some((c) => same(c, name))).flatMap((t) => t.names.map(keyOf)));
   const counts = (spell: string) => !cantrips || !given.has(keyOf(spell));
   const all = spellRows(data);
