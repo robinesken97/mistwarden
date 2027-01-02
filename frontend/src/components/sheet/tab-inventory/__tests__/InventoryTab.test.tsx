@@ -137,16 +137,16 @@ describe('Inventory tab', () => {
 
   it('unpacks a pack from its opened row, by the name it has', async () => {
     const inventory = [{ name: "Explorer's pack" }, { name: 'Torch', quantity: 2 }];
+    const items = vi.spyOn(api, 'listCampaignItems').mockResolvedValue([]);
     let now: Array<{ name: string; quantity?: number }> = [];
     const addItems: SheetLive['addItems'] = async (add) => { now = add([{ name: 'Rope' }, ...inventory]); return true; };
     show({ live: fake({ addItems }), data: { ...gear, inventory } });
     open('Torch');
     expect(screen.queryByRole('button', { name: 'Unpack Torch' })).toBeNull();
     open("Explorer's pack");
-    const unpack = screen.getByRole('button', { name: "Unpack Explorer's pack" });
-    await waitFor(() => expect(unpack).toBeEnabled());
-    fireEvent.click(unpack);
-    expect(now.map((row) => [row.name, row.quantity ?? 1]).slice(0, 3)).toEqual([['Rope', 1], ['Backpack', 1], ['Torch', 12]]);
+    fireEvent.click(screen.getByRole('button', { name: "Unpack Explorer's pack" }));
+    await waitFor(() => expect(now.map((row) => [row.name, row.quantity ?? 1]).slice(0, 3)).toEqual([['Rope', 1], ['Backpack', 1], ['Torch', 12]]));
+    items.mockRestore();
   });
 
   it('keeps an item in a container and says when one is overfull, only where the campaign checks it', () => {

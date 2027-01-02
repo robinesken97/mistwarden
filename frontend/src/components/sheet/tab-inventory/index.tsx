@@ -11,7 +11,7 @@
 import { PREVIEW_OFF, useTableChrome } from '@/stores/tableChromeStore';
 import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode, useId } from 'react';
 import { createPortal } from 'react-dom';
-import { useQuery } from '@tanstack/react-query';
+import { QueryClientContext, useQuery } from '@tanstack/react-query';
 import { Coins, FlameKindling, Hash, Heart, Info, Plus, ShieldHalf, Skull, Sparkles, Sword, Trash2, WandSparkles, Weight, type LucideIcon } from 'lucide-react';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency } from '@/types/game-systems';
 import type { ItemSummary } from '@/types/items';
@@ -19,7 +19,7 @@ import { pickConflict, type SheetLive } from '@/components/character-sheets/fift
 import { LibraryChangedNotice, WithLinkedItems } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import ChargeSpend, { SpendAsk } from '@/components/character-sheets/fifth-edition/components/ChargeSpend';
 import { itemAreaAoE, makesArea } from '@/utils/itemAreas';
-import { useCampaignItemsQuery, useCampaignSpellsQuery } from '@/hooks/queries';
+import { campaignItemsQuery, useCampaignSpellsQuery } from '@/hooks/queries';
 import { unpackPack } from '@/utils/unpackPack';
 import { UsePips } from '@/components/character-sheets/fifth-edition/components/FeatureUses';
 import { wholeNumber } from '@/components/character-sheets/fifth-edition/components/LivePanels';
@@ -297,8 +297,7 @@ interface TableKit {
 const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; kit?: TableKit }> = ({ data, roll, live, core, openRow, props, inventory, linked, kit }) => {
   const toast = useOptionalToast();
   const campaignId = props.character.campaignId ?? null;
-  // What a pack is unpacked into is taken from the library.
-  const packItems = useCampaignItemsQuery(campaignId, !!live?.addItems && inventory.some((row) => packContentsOf(row.name)));
+  const client = useContext(QueryClientContext);
   const firearms = tableRulesOf(props.rollRules?.rules).firearms;
   const selected = useGameStore((s) => s.selectedTokenId);
   const showWeight = props.trackEncumbrance ?? true;
@@ -566,13 +565,16 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     if (quantity >= 1 && scrollSpellOf(row) && table) {
       acts.push({ id: 'read', word: 'Read', label: `Read ${name}`, loading: items!.busy === `read ${index}`, disabled: !!items!.busy, run: () => table.read(index, name) });
     }
-    if (quantity >= 1 && !row.curse && live.addItems && packContentsOf(name)) acts.push({ id: 'unpack', word: 'Unpack', label: `Unpack ${shownName}`, disabled: packItems.isLoading, run: () => {
+    if (quantity >= 1 && !row.curse && live.addItems && packContentsOf(name)) acts.push({ id: 'unpack', word: 'Unpack', label: `Unpack ${shownName}`, run: () => void (async () => {
+      // What is in it comes from the library; one that cannot be read leaves the names.
+      const library = (await client?.fetchQuery(campaignItemsQuery(campaignId)).catch(() => null)) ?? [];
       // The list may have moved since: the pack is found again by its name.
-      void live.addItems!((stored) => {
+      const done = await live.addItems!((stored) => {
         const at = stored[index]?.name === name ? index : stored.findIndex((r) => r.name === name);
-        return at < 0 ? stored : unpackPack(stored, at, packItems.data ?? [], containers);
-      }).then((done) => { if (done) toast?.(`${shownName} is unpacked.`, 'success'); });
-    } });
+        return at < 0 ? stored : unpackPack(stored, at, library, containers);
+      });
+      if (done) toast?.(`${shownName} is unpacked.`, 'success');
+    })() });
     if (ammo) acts.push({ id: 'spend', word: 'Spend', label: `Spend one of ${name}`, disabled: quantity < 1, run: () => items!.fire(index, name) });
     if (ammo && table) acts.push({ id: 'recover', word: 'Recover', label: `Recover ${name}`, loading: items!.busy === 'recover' && !!spent, disabled: !spent || !!table.noSearch || !!items!.busy, run: () => table.recover() });
     if (arms && reloadSize(row) !== null) acts.push({ id: 'reload', word: 'Reload', label: `Reload ${shownName}`, disabled: !shotsFired(row) || kit!.gear.busy, run: () => void kit!.gear.use(index, name, { fire: 'reload' }, shownName) });
