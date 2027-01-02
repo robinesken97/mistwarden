@@ -287,6 +287,8 @@ export default function DesktopTable({
   if (statusSeen !== campaign.status) { setStatusSeen(campaign.status); setBannerClosed(false); }
   // Only a touch screen: no key to press a shortcut with.
   const touchOnly = useMediaQuery(TOUCH_ONLY);
+  // Panel, creature sheet and tool rail together leave less of the map than a creature sheet is wide.
+  const narrow = useMediaQuery('(max-width: 1279px)');
   const { status } = useWebSocket();
   const isGM = userRole === 'GM';
   const guide = isGM ? DM_GUIDE : PLAYER_GUIDE;
@@ -613,7 +615,7 @@ export default function DesktopTable({
       // A tablet's sheet is narrow and centred: where it leaves the map tools' strip free, they reach down to the tabs.
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       const aside = !!lying && !!tabList.current && room.clientWidth - lying.offsetLeft - lying.offsetWidth >= TOOLS_STRIP_REM * rem;
-      useTableChrome.setState({ sheetUp: !!sheet && !aside, toolbarFoot: aside ? room.clientHeight - tabList.current!.offsetTop : null });
+      useTableChrome.setState({ mapTop: room.getBoundingClientRect().top, sheetUp: !!sheet && !aside, toolbarFoot: aside ? room.clientHeight - tabList.current!.offsetTop : null });
       const bar = titleBar.current;
       next.top = bar ? bar.offsetTop + bar.offsetHeight + banner : 0;
       // A phone on its side has its tabs in the top bar, so only its panel lies on the left.
@@ -645,7 +647,7 @@ export default function DesktopTable({
     for (const el of [room, titleBar.current, tabList.current, sideCard.current, dockPanel.current, targetCard.current, ...(titleBar.current?.children ?? [])]) if (el) observer?.observe(el);
     return () => observer?.disconnect();
   }, [layout, docked, dockHeld, dock.size, dragHeight, keyboard, sideHeld, banner, drawnPeek, notices, mapRail, targetsOnMap]);
-  useLayoutEffect(() => () => { useTableChrome.setState({ mapCover: NO_COVER, headerRoom: null, sheetHead: null, tabCorner: null }); }, []);
+  useLayoutEffect(() => () => { useTableChrome.setState({ mapCover: NO_COVER, mapTop: 0, headerRoom: null, sheetHead: null, tabCorner: null }); }, []);
   const coverLeft = useTableChrome((st) => st.mapCover.left);
   const dockStyle = (dragged = dockDrag, size = dock.size): React.CSSProperties => {
     if (dragged !== null) return { bottom: dockFoot, height: dragged };
@@ -767,8 +769,8 @@ export default function DesktopTable({
       onClick={() => panel.choose({ open: false, part: panel.part })}
       aria-label="Fold panel"
       title="Fold panel"
-      // Only where the panel lies over the map: the tour folds it there before a step about the map.
-      data-tour={layout === 'wide' ? undefined : 'fold-panel'}
+      // Only where the panel leaves the map too little room: the tour folds it there before a step about the map.
+      data-tour={layout === 'wide' && !narrow ? undefined : 'fold-panel'}
       className={cn('inline-flex shrink-0 items-center justify-center text-ink-secondary hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:outline-brand',
         inSheet ? 'hit-44 size-8 rounded-lg' : 'size-11 rounded-xl focus-visible:outline-offset-2')}
     >
@@ -1111,7 +1113,7 @@ export default function DesktopTable({
             style={docked ? { bottom: dockFoot } : { left: coverLeft + 8 }}
             className={docked
               ? cn(TABLET_SHEET, layout === 'tablet' && TABLET_SHEET_WIDTH, 'z-40')
-              : cn(TABLE_CARD, 'absolute bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-[34] w-96')}
+              : cn(TABLE_CARD, 'absolute bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-[34] w-96 overflow-hidden')}
           />
         )}
         {librarySheet}

@@ -89,7 +89,7 @@ export const AUTOMATION_PRESET_OPTIONS = [['digital', 'Digital'], ['hybrid', 'Hy
 
 export const AUTOMATION_PRESET_NOTES: Record<AutomationPreset, string> = {
   digital: 'Digital: the app rolls the dice and applies every rule itself.',
-  hybrid: 'Hybrid: dice at the table, the app keeps slots, uses, durations and saves in step.',
+  hybrid: 'Hybrid: players roll real dice. The app rolls for your creatures and keeps track of slots, uses, durations and saves.',
   table: 'Table: dice and every rule stay at the table, the app is only sheet and map.',
   custom: 'Custom: your own mix of the rows under Automation in detail.',
 };

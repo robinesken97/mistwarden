@@ -61,7 +61,7 @@ function Panel({ live, core, name, onMaximum, onClose }: { live: SheetLive; core
 
   return (
     // With the menu open, Escape is the menu's.
-    <div role="group" aria-label="Change hit points" data-hp-panel="" className="mt-3" onKeyDown={(e) => { if (e.key === 'Escape' && !menu) { e.stopPropagation(); onClose(); } }}>
+    <div role="group" aria-label="Change hit points" data-hp-panel="" data-tour="sheet-hp-panel" className="mt-3" onKeyDown={(e) => { if (e.key === 'Escape' && !menu) { e.stopPropagation(); onClose(); } }}>
       <div className="grid grid-cols-[3.5rem_auto_auto_auto_2.75rem] gap-1.5 max-[389px]:[&>button]:text-sm!">
         <input autoFocus inputMode="numeric" aria-label="Amount" aria-invalid={!!error} value={text}
           onChange={(e) => { setText(e.target.value); setError(null); }}

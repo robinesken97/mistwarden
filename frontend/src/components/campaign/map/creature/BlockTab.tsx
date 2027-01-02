@@ -9,6 +9,7 @@ import { attackPressed, useCriticalDamage } from '@/utils/critDamage';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { tableRulesOf } from '@/utils/rules/tableRules';
 import CrowdAttack from './CrowdAttack';
+import { tourAnchor } from '@/components/campaign/tour/tourSteps';
 import { withoutOtherDamage } from '@/utils/crowdAttacks';
 import { actionRolls } from '@/utils/npcRolls';
 import type { RollOption } from '@/utils/characterRolls';
@@ -111,7 +112,7 @@ function AimedRow({ start, aiming, ...row }: SheetRowProps & { start: () => void
       {...row}
       openHint={`Shift+Enter or a right click ${row.open ? 'closes' : 'opens'} the details.`}
       onToggle={row.open ? toggle : start}
-      rowProps={{ ...hold, className: aiming && !row.open ? '-mx-2 mt-2 mb-1 rounded-xl bg-fill px-2 [&_button]:[--color-fill:var(--color-fill-on)] [&>:first-child]:border-t-0! [&+[data-row-item]>:first-child]:border-t-0!' : undefined }}
+      rowProps={{ ...row.rowProps, ...hold, className: aiming && !row.open ? '-mx-2 mt-2 mb-1 rounded-xl bg-fill px-2 [&_button]:[--color-fill:var(--color-fill-on)] [&>:first-child]:border-t-0! [&+[data-row-item]>:first-child]:border-t-0!' : undefined }}
     />
   );
 }
@@ -231,6 +232,7 @@ export default function BlockTab({ source = '', statBlock, creature, onRoll, sta
           )}
         </div>
       ) },
+      rowProps: { 'data-tour': tourAnchor('entry', item.name) },
       open: open === key,
       onToggle: toggle(key),
       children: dice || extra ? <div className="pb-3">{dice}{extra}</div> : null,

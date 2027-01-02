@@ -10,7 +10,7 @@ import { SheetRowButton, type SheetRowProps } from './SheetRow';
 export function PlaceAreaButton({ area, hint = 'Shows the area, spends nothing.' }: { area: SpellAoE; hint?: string }) {
   return (
     <Tooltip className="block! min-w-0 flex-1" side="bottom" content={hint}>
-      <SheetRowButton className="w-full px-2!" icon={Target} onClick={() => requestSpellArea(area)}>Place area</SheetRowButton>
+      <SheetRowButton data-tour="area-button" className="w-full px-2!" icon={Target} onClick={() => requestSpellArea(area)}>Place area</SheetRowButton>
     </Tooltip>
   );
 }

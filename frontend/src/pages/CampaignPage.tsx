@@ -61,6 +61,7 @@ import TokenTemplateLibrary from '@/components/campaign/TokenTemplateLibrary';
 import TokenRoster from '@/components/campaign/TokenRoster';
 import LibraryTabs from '@/components/campaign/LibraryTabs';
 import ShortcutsPanel from '@/components/campaign/ShortcutsPanel';
+import PracticeTour from '@/components/campaign/PracticeTour';
 import TableTour from '@/components/campaign/TableTour';
 import SessionPanels from '@/components/campaign/SessionPanels';
 import DesktopTable from '@/components/campaign/DesktopTable';
@@ -434,15 +435,17 @@ function CampaignPageContent() {
       {/* An encounter in sight for the DM, and a player asked for initiative */}
       {(userRole === 'GM' || userRole === 'PLAYER') && <TableEncounters isGm={userRole === 'GM'} campaign={campaign} />}
 
-      {/* Mistwarden, 2026-11-28: the guided tour, started from its Tour button. */}
-      <TableTour
-        campaignId={campaign.id}
-        kind={userRole === 'GM' ? 'gm' : 'player'}
-        practice={campaign.isPractice === true}
-        live={campaign.status === CampaignStatus.ACTIVE}
-        userId={user?.id}
-        role={userRole}
-      />
+      {/* Mistwarden, 2026-11-28: the guided tour, started from its Tour button; the DM chooses a chapter. */}
+      {userRole === 'GM' ? <PracticeTour campaign={campaign} userId={user?.id} /> : (
+        <TableTour
+          campaignId={campaign.id}
+          kind="player"
+          practice={campaign.isPractice === true}
+          live={campaign.status === CampaignStatus.ACTIVE}
+          userId={user?.id}
+          role={userRole}
+        />
+      )}
     </div>
   );
 }
