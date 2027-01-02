@@ -1859,12 +1859,13 @@ describe('drawDynamicLighting', () => {
 
     it('paints a flame again only when its light or its clip changes', () => {
       const painted: number[] = [];
+      const flames = document.createElement('div');
       vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
-        painted.push(1);
+        // Its picture, not the canvas all flames are drawn on at each frame.
+        if (!flames.contains(this)) painted.push(1);
         return recordingContext(this).ctx;
       } as never);
       const s = scene();
-      const flames = document.createElement('div');
       s.draw({ flames });
       s.draw({ flames }, { zoom: 2 });
       expect(painted).toHaveLength(1);

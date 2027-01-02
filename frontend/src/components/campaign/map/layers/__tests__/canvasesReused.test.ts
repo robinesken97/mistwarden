@@ -4,23 +4,112 @@
  * its canvas, and one that is replaced gives its pixels back.
  */
 
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import type { LightSource } from '@/types/walls';
 import type { Token } from '@/types';
 import { recordDrawing } from '@/test/recordingCanvas';
 import { createVisionCache } from '../../vision';
 import { drawDynamicLighting } from '../drawLights';
-import { placeFlames } from '../fireGlow';
+import { burnAt, moveFlames, placeFlames } from '../fireGlow';
 import type { Viewport } from '../types';
 
 const drawn = recordDrawing();
 const lamp: LightSource = { id: 'l1', x: 200, y: 200, brightRadius: 1, dimRadius: 2, color: '#ffaa00', enabled: true };
 
-describe('a flame painted again', () => {
-  it('keeps its canvas and size, cleared first, and its clip does not stay', () => {
-    const layer = document.createElement('div');
+/** Every canvas made from here on. */
+function watchMade(): HTMLCanvasElement[] {
+  const made: HTMLCanvasElement[] = [];
+  const create = document.createElement.bind(document);
+  vi.spyOn(document, 'createElement').mockImplementation(((name: string) => { const el = create(name); if (name === 'canvas') made.push(el as HTMLCanvasElement); return el; }) as never);
+  return made;
+}
+const view = (zoom: number, x = 0, y = 0) => ({ current: { zoom, pan: { x, y } } });
+const torches = (n: number) => Array.from({ length: n }, (_, i) => ({ light: { ...lamp, id: `l${i}`, x: 100 + i * 300 } }));
+const layerIn = () => document.body.appendChild(document.createElement('div'));
+const shown = (canvas: HTMLCanvasElement) => drawn.take(canvas).filter((c) => c.method === 'drawImage').map((c) => (c.args as number[]).slice(1).map((v) => Math.round(v)));
+afterEach(() => { vi.restoreAllMocks(); document.body.replaceChildren(); });
+
+describe('the flames of a scene', () => {
+  // Each was a canvas in the page, and so a layer of its own on the graphics card: some 870 MB for 76 of them in Safari.
+  it('share one canvas in the page, over the whole view, however many they are', () => {
+    const layer = layerIn();
+    const made = watchMade();
+    moveFlames(layer, view(1), { width: 800, height: 600 });
+    placeFlames(layer, torches(76), 50);
+
+    expect(layer.querySelectorAll('canvas')).toHaveLength(1);
+    const one = layer.firstElementChild as HTMLCanvasElement;
+    expect([one.width, one.height]).toEqual([400, 300]);
+    expect([one.style.width, one.style.height]).toEqual(['800px', '600px']);
+    // Their own pictures stay off the page, each at most 256 a side.
+    const pictures = made.filter((c) => c !== one);
+    expect(pictures).toHaveLength(76);
+    expect(pictures.every((c) => !c.isConnected && c.width <= 256 && c.height <= 256)).toBe(true);
+
+    placeFlames(layer, []);
+    expect(layer.children).toHaveLength(0);
+    expect(made.every((c) => c.width === 0)).toBe(true);
+  });
+
+  it('are drawn where the view shows them, and no others, in the frame the view moves', () => {
+    const layer = layerIn();
+    const at = view(1);
+    moveFlames(layer, at, { width: 800, height: 600 });
+    placeFlames(layer, torches(10), 50);
+    const one = layer.firstElementChild as HTMLCanvasElement;
+    // At 100, 400 and 700, and the one at 1000 is 100 wide: out of sight.
+    expect(shown(one)).toHaveLength(3);
+
+    at.current = { zoom: 1, pan: { x: -1890, y: 0 } };
+    moveFlames(layer, at, { width: 800, height: 600 });
+    const now = shown(one);
+    expect(now).toHaveLength(3);
+    now.forEach(([x, , w], i) => expect(Math.abs(x + w / 2 - (10 + i * 300))).toBeLessThanOrEqual(1));
+
+    // The same view again draws nothing anew: the next frame does.
+    moveFlames(layer, at, { width: 800, height: 600 });
+    expect(shown(one)).toHaveLength(0);
+  });
+
+  it('burn from frame to frame, and stop with the layer', () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((run) => frames.push(run));
+    const layer = layerIn();
+    moveFlames(layer, view(1), { width: 800, height: 600 });
+    placeFlames(layer, torches(1), 50);
+    placeFlames(layer, torches(1), 50);
+    expect(frames).toHaveLength(1);
+    const one = layer.firstElementChild as HTMLCanvasElement;
+    drawn.take(one);
+    frames[0](500);
+    expect(shown(one)).toHaveLength(1);
+    expect(frames).toHaveLength(2);
+
+    // Every second frame while the view rests.
+    frames[1](516);
+    expect(shown(one)).toHaveLength(0);
+    frames[2](533);
+    expect(shown(one)).toHaveLength(1);
+
+    layer.remove();
+    frames[3](550);
+    expect(frames).toHaveLength(4);
+    expect(one.width).toBe(0);
+  });
+
+  it('are as bright and as large through a turn as they were', () => {
+    expect(burnAt(0)).toEqual({ opacity: 0.72, scale: 1 });
+    expect(burnAt(0.47).opacity).toBeCloseTo(0.55);
+    expect(burnAt(0.58)).toEqual({ opacity: 1, scale: 1.025 });
+    expect(burnAt(0.525).opacity).toBeCloseTo(0.775);
+    expect(burnAt(1).opacity).toBeCloseTo(0.72);
+  });
+
+  it('keep their picture when painted again, cleared first, and the clip does not stay', () => {
+    const layer = layerIn();
+    const made = watchMade();
     placeFlames(layer, [{ light: lamp }], 50, (ctx) => ctx.clip(), [1]);
-    const flame = layer.firstElementChild as HTMLCanvasElement;
+    const [flame] = made;
     drawn.take(flame);
     let sized = 0;
     const width = flame.width;
@@ -28,7 +117,6 @@ describe('a flame painted again', () => {
 
     placeFlames(layer, [{ light: lamp }], 50, (ctx) => ctx.clip(), [2]);
 
-    expect(layer.firstElementChild).toBe(flame);
     expect(sized).toBe(0);
     const methods = drawn.take(flame).map((c) => c.method);
     expect(methods.slice(0, 2)).toEqual(['save', 'clearRect']);

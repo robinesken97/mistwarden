@@ -1136,7 +1136,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     controls: mapControls, anchoredRef, markDirty,
   });
   moveViewRef.current = (dirty) => {
-    if (flamesRef.current) moveFlames(flamesRef.current, mapControls.viewRef.current);
+    if (flamesRef.current) moveFlames(flamesRef.current, mapControls.viewRef, canvasSize);
     return beforeDraw(dirty);
   };
   const exploredPictureRef = useRef<MemoryPicture | null>(null);
