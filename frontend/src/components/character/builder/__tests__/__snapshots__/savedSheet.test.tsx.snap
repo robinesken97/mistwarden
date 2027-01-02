@@ -254,6 +254,14 @@ exports[`what the builder saves > a draft without a campaign, from a species and
     "initiative": -1,
     "inventory": [],
     "level": 1,
+    "originPicks": [
+      {
+        "id": "species:lamplit:origin",
+        "names": [
+          "Lamplit",
+        ],
+      },
+    ],
     "passivePerception": 9,
     "proficienciesAndLanguages": [],
     "proficiencyBonus": 2,
@@ -584,6 +592,49 @@ exports[`what the builder saves > a full guided build that joins its campaign 1`
       },
     ],
     "level": 4,
+    "originPicks": [
+      {
+        "id": "species:elf:origin",
+        "names": [
+          "Elf",
+          "High Elf",
+        ],
+      },
+      {
+        "id": "species:elf:languages",
+        "names": [
+          "Draconic",
+        ],
+      },
+      {
+        "id": "background:acolyte:languages",
+        "names": [
+          "Dwarvish",
+          "Infernal",
+        ],
+      },
+      {
+        "id": "background:acolyte:gear",
+        "names": [
+          "1 A holy symbol",
+          "1 Vestments",
+        ],
+      },
+      {
+        "id": "class:wizard:skills",
+        "names": [
+          "Arcana",
+          "History",
+        ],
+      },
+      {
+        "id": "class:wizard:gear",
+        "names": [
+          "1 Dagger",
+          "1 Spellbook",
+        ],
+      },
+    ],
     "passivePerception": 12,
     "personality": {
       "traits": "Curious.",
@@ -902,6 +953,15 @@ exports[`what the builder saves > the books of a campaign without joining it, ro
     "initiative": 2,
     "inventory": [],
     "level": 1,
+    "originPicks": [
+      {
+        "id": "species:elf:origin",
+        "names": [
+          "Elf",
+          "High Elf",
+        ],
+      },
+    ],
     "passivePerception": 13,
     "proficienciesAndLanguages": [
       "Longsword",

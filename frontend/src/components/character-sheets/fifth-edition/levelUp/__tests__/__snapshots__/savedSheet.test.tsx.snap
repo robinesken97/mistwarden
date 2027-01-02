@@ -165,6 +165,24 @@ exports[`what the level-up saves > a feat with a choice 1`] = `
             ],
             "path": "scoreParts.wisdom.bonuses",
           },
+          {
+            "after": [
+              {
+                "id": "feat:test nerves:test nerves#0/0",
+                "names": [
+                  "Stealth",
+                ],
+              },
+              {
+                "id": "class:fighter:feat 4",
+                "names": [
+                  "Test Nerves",
+                ],
+              },
+            ],
+            "before": undefined,
+            "path": "originPicks",
+          },
         ],
         "choices": {
           "feat": "Test Nerves",
@@ -174,6 +192,20 @@ exports[`what the level-up saves > a feat with a choice 1`] = `
         "className": "Fighter",
         "hpGain": 8,
         "level": 4,
+      },
+    ],
+    "originPicks": [
+      {
+        "id": "feat:test nerves:test nerves#0/0",
+        "names": [
+          "Stealth",
+        ],
+      },
+      {
+        "id": "class:fighter:feat 4",
+        "names": [
+          "Test Nerves",
+        ],
       },
     ],
     "passivePerception": 10,

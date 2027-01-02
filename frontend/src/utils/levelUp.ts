@@ -46,6 +46,7 @@ import { hitDiceMaximum } from '@/utils/hitDice';
 import { IMPORTED_SPELL_PREFIX, levelInWords } from '@/utils/spells';
 import { addFeaturesWithUses } from '@/utils/featureUses';
 import { collectSheetFeatures, readFeatureEntries, type FeatureEntry, type FeatureUses, type ListSpell } from '@/utils/featureEntries';
+import { classFeatId, withPickRecords } from '@/utils/originPicks';
 import { applyGrants, grantOffers, grantSources, multiclassSource, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
 import { baseFeatureName, mappedEntry, mappingName, readFeatureOrigin, recountedUses, resolveMapping, withAlwaysPrepared, withoutLaterSpells, type FeatureOrigin, type LearnSpells, type MappingRow, type ProfGrant } from '@/utils/rules/effects';
 
@@ -890,6 +891,11 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, chos
   const carried = { class: existing && prog.proficiencies?.tools ? [prog.proficiencies.tools] : [] };
   const offers = grantOffers(derived, sources, choices.grantPicks, carried);
   const result = applyGrants(derived, sources, choices.grantPicks, carried);
+  const records = [
+    ...offers.map((o) => ({ id: o.id, names: o.chosen })),
+    ...(choices.feat ? [{ id: classFeatId(levelled.name, preview.classLevel), names: [choices.feat.name] }] : []),
+  ].filter((p) => p.names.length > 0);
+  if (records.length > 0) result.originPicks = withPickRecords(sheet.originPicks, records);
   const entry: LevelUpEntry = {
     at: (choices.at ?? new Date()).toISOString(),
     className: levelled.name,
@@ -906,7 +912,7 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, chos
       ...(swap ? { replacedSpell: { from: swap.name, to: swap.spell.name.trim() } } : {}),
       ...(optional.length > 0 ? { optionalFeatures: optional.map((f) => f.name) } : {}),
     },
-    changes: [...(removed.length > 0 ? [{ path: 'featuresAndTraits', removed }] : []), ...partsOpened(sheet, result), ...sheetChanges(withPartsOpened(sheet, result), result)],
+    changes: [...(removed.length > 0 ? [{ path: 'featuresAndTraits', removed }] : []), ...levelChanges(sheet, result)],
   };
   return { entry, offers, hpParts };
 }
@@ -928,6 +934,10 @@ function partsOpened(sheet: FifthEditionCharacterData, result: FifthEditionChara
     ...opened.map(([ability, entry]) => ({ path: `scoreParts.${ability}`, before: undefined, after: entry })),
   ];
 }
+
+/** What a level changed, as its entry records it. */
+export const levelChanges = (sheet: FifthEditionCharacterData, result: FifthEditionCharacterData): LevelUpChange[] =>
+  [...partsOpened(sheet, result), ...sheetChanges(withPartsOpened(sheet, result), result)];
 
 /** An entry with its spent uses and pool points left out, for matching a feature however many are spent. */
 function withoutUsed(value: unknown): unknown {
