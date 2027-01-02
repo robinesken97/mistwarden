@@ -915,8 +915,8 @@ function linkScout(campaignId: string, tokens: Token[], characterId: string, pla
 }
 
 /**
- * The courtyard and the yard, ready to write. Wolf and Skeleton show the stat block of the instance's creature of the
- * same name, the SRD one first, else one imported for the whole instance; without either the seed's own (PRACTICE_STAT_BLOCKS).
+ * The courtyard and the yard, ready to write. Wolf and Skeleton show the stat block of the SRD's creature of the same name
+ * in the instance's library, where players may see it; without one the seed's own (PRACTICE_STAT_BLOCKS).
  */
 async function scenesWithCreatures(tx: Prisma.TransactionClient, pictureId: string) {
   const found = await tx.creatureTemplate.findMany({

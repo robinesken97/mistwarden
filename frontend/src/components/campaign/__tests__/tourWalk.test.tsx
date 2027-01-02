@@ -9,9 +9,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render } from '@testing-library/react';
 import { LayoutProvider } from '@/contexts/LayoutContext';
-import { useGameStore, type Token } from '@/stores/gameStore';
+import { useGameStore } from '@/stores/gameStore';
 import { NO_COVER, useTableChrome } from '@/stores/tableChromeStore';
 import { useTargets, type TargetChoice } from '@/stores/targetStore';
+import type { Token } from '@/types';
 import TableTour from '../TableTour';
 import { saveTour, TOURS, type PlayWay, type TourKind } from '../tour/tourSteps';
 import walked from './tourWalk.json?raw';
@@ -25,6 +26,9 @@ interface Walk {
   card: Rect; shape: Shape; sizes: Partial<Record<Shape, [number, number]>>; tokens: Record<string, Rect>; free: [string, Rect][]; tree: number[];
 }
 const { nodes, walks } = JSON.parse(walked) as { nodes: [string, Record<string, string>, Rect, number][]; walks: Walk[] };
+
+// A shape the card never took on that walk.
+const SIZES: Record<Shape, [number, number]> = { open: [352, 420], task: [352, 110], line: [248, 52] };
 
 const rects = new WeakMap<Element, Rect>();
 const box = ([x, y, width, height]: Rect) => new DOMRect(x, y, width, height);
@@ -59,9 +63,9 @@ async function cardOn(walk: Walk): Promise<Rect> {
     (made[parent] ?? document.body).append(el);
     made.push(el);
   }
-  const size = (card: HTMLElement) => {
+  const size = (card: HTMLElement): [number, number] => {
     const shape: Shape = !card.querySelector('[aria-label="Show the step"]') ? 'open' : card.querySelector('p:not(.sr-only):not([id] p)') ? 'task' : 'line';
-    return walk.sizes[shape] ?? { open: [352, 420], task: [352, 110], line: [248, 52] }[shape];
+    return walk.sizes[shape] ?? SIZES[shape];
   };
   vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return size(this)[0]; });
   vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return size(this)[1]; });
@@ -77,7 +81,8 @@ async function cardOn(walk: Walk): Promise<Rect> {
   if (made.some((el) => el.hasAttribute('data-target-bar'))) act(() => useTargets.setState({ choice: {} as TargetChoice }));
   await act(() => vi.advanceTimersByTimeAsync(4000));
   const card = document.querySelector<HTMLElement>('[data-tour-card]')!;
-  return [parseFloat(card.style.left), parseFloat(card.style.top), ...size(card)];
+  const [width, height] = size(card);
+  return [parseFloat(card.style.left), parseFloat(card.style.top), width, height];
 }
 
 const meets = ([x, y, width, height]: Rect, [left, top, wide, high]: Rect) =>

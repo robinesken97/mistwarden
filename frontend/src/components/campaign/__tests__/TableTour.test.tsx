@@ -12,7 +12,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import { useStatBlockCards } from '../map/statCardSlots';
 import { useTableChrome } from '@/stores/tableChromeStore';
-import { useTargets, type TargetChoice } from '@/stores/targetStore';
+import { useGameStore } from '@/stores/gameStore';
+import { useTargets, type TargetChoice, type TargetResult } from '@/stores/targetStore';
 import TableTour from '../TableTour';
 
 const toast = vi.hoisted(() => ({ showToast: vi.fn(), dismissToast: vi.fn() }));
@@ -192,6 +193,44 @@ describe('TableTour', () => {
     rerender(page(true));
     await waitFor(() => expect(scrolled).toHaveBeenCalledWith('entry-bite'));
     Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  });
+
+  it('points at the attack on the creature’s sheet, and at the map again while its target is chosen and the result is up', async () => {
+    saveTour('c1', 'fight', 0);
+    render(<LayoutProvider compact={false}><div data-tour="map" /><div data-tour="entry-bite" /><TableTour campaignId="c1" kind="fight" practice live userId="u1" role="GM" /></LayoutProvider>);
+    at(document.querySelector('[data-tour="map"]')!, 0, 0, 1024, 768);
+    at(document.querySelector('[data-tour="entry-bite"]')!, 700, 400, 300, 160);
+    const card = await screen.findByRole('dialog', { name: 'The Wolf’s Bite' });
+    const ring = (left: string) => waitFor(() => expect(card.parentElement!.querySelector<HTMLElement>('.outline-brand')?.style.left).toBe(left));
+    await ring('696px');
+    act(() => useTargets.setState({ choice: {} as TargetChoice }));
+    await ring('4px');
+    act(() => useTargets.setState({ choice: null, result: { eventIds: [] } as unknown as TargetResult }));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await ring('4px');
+    act(() => useTargets.setState({ result: null }));
+    await ring('696px');
+  });
+
+  it('follows a target that slides on with every look, without an end to its own redraws', async () => {
+    saveTour('c1', 'map', MAP_TOUR.findIndex((step) => step.id === 'initiative'));
+    render(<><div data-tour="panel-initiative" />{tour()}</>);
+    const panel = document.querySelector('[data-tour="panel-initiative"]')!;
+    let top = 100;
+    panel.getBoundingClientRect = () => new DOMRect(90, top += 0.1, 380, 300);
+    document.elementsFromPoint = () => [panel];
+    await screen.findByRole('dialog', { name: 'Initiative' });
+    const before = top;
+    await waitFor(() => expect(top).toBeGreaterThan(before));
+    expect(screen.getByRole('dialog', { name: 'Initiative' })).toBeInTheDocument();
+  });
+
+  it('lets go of the picked token as a step opens', async () => {
+    useGameStore.setState({ selectedTokenId: 'wolf' });
+    saveTour('c1', 'map', 1);
+    render(tour());
+    await screen.findByRole('dialog', { name: 'The map' });
+    expect(useGameStore.getState().selectedTokenId).toBeNull();
   });
 
   it("stands in the upper left corner of the map's free part, not beside the map", async () => {

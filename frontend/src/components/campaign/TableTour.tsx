@@ -287,6 +287,8 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
   // A step that points at nothing, such as the first, has nothing to try.
   const asks = !!step && note?.kind === 'task' && step.targets.length > 0;
   const choosing = useTargets((state) => state.choice !== null);
+  // What the press brought has done its part once a target is being chosen or the result is up.
+  const used = useTargets((state) => state.choice !== null || state.result !== null);
   // Scrolled in once as it comes, not held there; two looks of one frame find it still while the row around it grows.
   const scrolled = useRef(false);
   // Where the target is now, and the card's place beside it.
@@ -295,7 +297,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
     if (!targets || !step || !card) return;
     const brought = brings ? pageDom.find(brings)[0] : undefined;
     scrolled.current = !!brought && (scrolled.current || (pageDom.scrollIn(brought) && pageDom.shown(brought)));
-    const el = findShown(targets.includes('map') ? [COMBAT_CARD, ...targets] : targets, pageDom);
+    const el = findShown(targets.includes('map') ? [COMBAT_CARD, ...(brings && !used ? [brings] : []), ...targets] : targets, pageDom);
     // While its menu is open no ring runs round it, and the card leaves its side.
     const next = el && !el.matches('[aria-haspopup][aria-expanded="true"]') ? boxOf(el, compact) : null;
     if (next) found.current = true;
@@ -324,8 +326,10 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
         ?? free('line') ?? free('line', { ...room, height: window.innerHeight - 2 * GAP }) ?? leastPlace(corner, sizes.current.line, room, all);
     if (!same(stand, { at, shape: fits })) setStand({ at, shape: fits });
   });
-  // Before the browser draws: the card's size and what it holds may have changed.
-  useLayoutEffect(() => { if (revealed) follow(); });
+  // Before the browser draws: the card's size and what it holds may have changed. A few rounds between two looks at the
+  // most: a page that answers the card's place with another one must not keep it moving for ever.
+  const rounds = useRef(0);
+  useLayoutEffect(() => { if (revealed && rounds.current++ < 6) follow(); });
 
   // Then the target followed, found again where it is redrawn.
   useEffect(() => {
@@ -333,7 +337,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
     found.current = false;
     scrolled.current = false;
     // shortcut: looked at every 150 ms rather than observed; enough to keep up with a sheet or a column.
-    const timer = window.setInterval(follow, 150);
+    const timer = window.setInterval(() => { rounds.current = 0; follow(); }, 150);
     window.addEventListener('resize', follow);
     return () => {
       window.clearInterval(timer);
