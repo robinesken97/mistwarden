@@ -85,7 +85,7 @@ describe('saving typed cantrips', () => {
     );
 
     fireEvent.click(screen.getByRole('radio', { name: /Spells/ }));
-    fireEvent.change(screen.getByPlaceholderText(/Enter cantrips separated by commas/), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Cantrips' }), {
       target: { value: 'Fire Bolt, Light' },
     });
     await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(true));

@@ -53,7 +53,7 @@ describe.each([
 });
 
 describe('the cantrips box', () => {
-  const cantrips = () => screen.getByPlaceholderText(/Enter cantrips separated by commas/) as HTMLTextAreaElement;
+  const cantrips = () => screen.getByRole('textbox', { name: 'Cantrips' }) as HTMLTextAreaElement;
 
   it('does not take a third cantrip, and says why', () => {
     open(/Spells/, { spellcasting: { ability: 'Wisdom', cantrips: ['Light', 'Mage Hand'] } });
