@@ -19,6 +19,7 @@ const said = vi.hoisted(() => ({
   logLine: undefined as ((text: string) => Promise<boolean>) | undefined,
   rollTotal: undefined as ((expression: string, purpose: string) => Promise<number | null>) | undefined,
   shown: undefined as { now: () => boolean } | undefined,
+  drawn: 0,
 }));
 const rollDice = vi.fn();
 const sendChatMessage = vi.fn();
@@ -60,7 +61,7 @@ vi.mock('@/components/character/useSheetActions', async (original) => {
   } };
 });
 vi.mock('../Sheet', () => ({
-  default: ({ character, onRoll, rollRules, switchTo, onOpenLarge }: { character: { name: string }; onRoll?: (expression: string, purpose: string) => void; rollRules?: { secret?: boolean }; switchTo?: Array<{ name: string; run: () => void }>; onOpenLarge?: () => void }) => (
+  default: ({ character, onRoll, rollRules, switchTo, onOpenLarge }: { character: { name: string }; onRoll?: (expression: string, purpose: string) => void; rollRules?: { secret?: boolean }; switchTo?: Array<{ name: string; run: () => void }>; onOpenLarge?: () => void }) => (said.drawn++,
     <section aria-label={`Sheet of ${character.name}`} data-secret={rollRules?.secret} data-large={Boolean(onOpenLarge)}>
       {onRoll && <button type="button" onClick={() => onRoll('1d20+3', 'Perception')}>Perception</button>}
       {switchTo?.map(({ name, run }) => <button key={name} type="button" onClick={run}>{`Switch to ${name}`}</button>)}
@@ -126,6 +127,18 @@ describe('a rest card that was accepted', () => {
     expect(screen.queryByRole('dialog', { name: 'Long rest' })).toBeNull();
     useTableCards.getState().reset(true);
   });
+});
+
+it('draws the sheet again for its token\'s picture, not for its steps', async () => {
+  setTokens(token('tok-1'));
+  await mount();
+  await ask({ characterId: 'lich', tokenId: 'tok-1', mapId: 'map-table' });
+  expect(sheet('Lich')).not.toBeNull();
+  said.drawn = 0;
+  for (const x of [1, 2, 3]) await act(async () => setTokens(token('tok-1', { position: { x, y: 0 } })));
+  expect(said.drawn).toBe(0);
+  await act(async () => setTokens(token('tok-1', { imageUrl: '/api/assets/tokens/bear' })));
+  expect(said.drawn).toBeGreaterThan(0);
 });
 
 describe('the rolls of a sheet opened from a token', () => {
