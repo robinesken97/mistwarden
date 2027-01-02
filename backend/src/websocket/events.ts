@@ -61,6 +61,7 @@ import { registerEncounterHandlers } from './handlers/encounters';
 import { registerMovementHooks } from '../services/movement';
 import { registerDeathSaveHooks } from '../services/deathSavePrompt';
 import { registerFrenzyHooks } from '../services/frenzy';
+import { registerGearLightHooks } from '../services/itemUse';
 import { registerBindingHooks } from '../services/bindingConditions';
 import { registerHeldSpellHooks } from '../services/heldSpells';
 import { registerPlayerResultHooks } from '../services/combatEvents';
@@ -100,6 +101,7 @@ export function registerEventHandlers(io: Server): void {
   // A creature healed or stable owes no death save (services/deathSavePrompt.ts); before the next hook, which sends the order.
   registerDeathSaveHooks();
   registerFrenzyHooks();
+  registerGearLightHooks();
   // A combatant's sheet change sends its movement budget again (services/movement.ts).
   registerMovementHooks();
   // A Wild Shape ends as its druid falls unconscious (services/transform.ts).
@@ -195,12 +197,12 @@ export function registerEventHandlers(io: Server): void {
     // next.
     //
     // Counted before it is queued, so a flood cannot grow the chain.
-    socket.on('authenticate', (data: { campaignId: string }) => {
+    socket.on('authenticate', (data: { campaignId: string; keepsWalls?: unknown }) => {
       if (!withinCeiling(socket, 'authenticate')) return;
       socket.authenticating = (socket.authenticating ?? Promise.resolve()).then(() => authenticateInto(data));
     });
 
-    async function authenticateInto(data: { campaignId: string }): Promise<void> {
+    async function authenticateInto(data: { campaignId: string; keepsWalls?: unknown }): Promise<void> {
       try {
         logger.debug('authenticate', { campaignId: data.campaignId, userId: socket.userId });
 
@@ -218,6 +220,8 @@ export function registerEventHandlers(io: Server): void {
           return;
         }
 
+        // How the page reads `map.changed`, whichever campaign it joins. What it holds is kept either way: it is this connection's.
+        socket.keepsWalls = data.keepsWalls === true;
         const result = await authenticateCampaign(socket, data.campaignId);
 
         if (!result.success) {

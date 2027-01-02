@@ -169,6 +169,8 @@ export interface EconomyUseRequest {
   /** The concentration held now may end. */
   endsConcentration?: true;
   ritual?: true;
+  /** With Search: the Perception total thrown with real dice, where `standardActions` is auto. */
+  typed?: TypedRoll;
 }
 
 /** `economy.set`: the economy by hand; `readied: null` drops a readied action, `casting: null` breaks a long casting off. */
@@ -189,7 +191,10 @@ export interface EconomySetRequest {
 }
 
 /** `ki`: the move an `undo` took back had cost ki, so it goes back to the sheet. */
-export type EconomyAck = { ok: true; economy: TurnEconomy; ki?: true; warning?: string; /** Action Surge's answer: false where nothing was spent (the action not used yet, the surge used), so its use stays on the sheet. */ spent?: boolean } | { ok: false; error: string };
+export type EconomyAck = { ok: true; economy: TurnEconomy; ki?: true; warning?: string; /** Action Surge's answer: false where nothing was spent (the action not used yet, the surge used), so its use stays on the sheet. */ spent?: boolean; /** What Search rolled, where the table rolls it. */ search?: { total: number; rollId: string } }
+  /** Help with a check while no fight runs: whom it helps, and no turn to show. */
+  | { ok: true; helped: string; warning?: string; economy?: undefined; ki?: undefined; spent?: undefined; search?: undefined }
+  | { ok: false; error: string };
 
 /**
  * `economy.equip`: a change of equipment, charged as the campaign's rules say

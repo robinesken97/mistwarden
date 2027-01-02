@@ -24,7 +24,7 @@ import logger from '../utils/logger';
 import { withMapsLocked } from '../utils/mapTokens';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { cellOnMap, isHexGrid, type GridFrame } from '../utils/tokenCentre';
-import { rescaleSenses } from '../utils/tokenSenses';
+import { litFromGear, rescaleSenses } from '../utils/tokenSenses';
 import { sizeOnMap } from '../utils/tokenSize';
 import { isTravelMap, readTravel } from '../utils/travelMap';
 import { MapTravelSchema, TravelSceneSchema, type TravelSceneRequest } from '../validators/mapTravel';
@@ -99,12 +99,14 @@ function characterBody(character: { id: string; name: string; tokenImageUrl: str
   const was = elsewhere && rescaleSenses(elsewhere.token, elsewhere.feetPerSquare, feetPerSquare);
   const kept = was && Object.fromEntries((['name', 'type', 'visible', 'nameHidden', 'obscured', 'revealedTo', 'imageUrl', 'displayMode', 'disposition', 'showHpBar', 'icon', 'light', 'visionEnabled', 'sightRadius', 'blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness'] as const)
     .flatMap((field) => (was[field] === undefined ? [] : [[field, was[field]]])));
-  return { name: character.name, imageUrl: character.tokenImageUrl, type: npc ? 'npc' : 'player', visible: !npc, ...kept, characterId: character.id, size: ONE };
+  // A light their own gear set stays theirs, to put out and to burn down.
+  const gear = was && litFromGear(was) ? { metadata: { lantern: was.metadata?.lantern, gearLight: was.metadata?.gearLight } } : {};
+  return { name: character.name, imageUrl: character.tokenImageUrl, type: npc ? 'npc' : 'player', visible: !npc, ...kept, ...gear, characterId: character.id, size: ONE };
 }
 
 /** The bodies of the creatures met, hidden from the players, each named and numbered. One the library does not know is a plain token of that name. */
-async function creatureBodies(campaignId: string, met: NonNullable<TravelSceneRequest['creatures']>, feetPerSquare: number): Promise<Array<Record<string, unknown> & { size: Size }>> {
-  const known = await creaturesNamed(campaignId, met.map((c) => c.name));
+async function creatureBodies(campaignId: string, userId: string, met: NonNullable<TravelSceneRequest['creatures']>, feetPerSquare: number): Promise<Array<Record<string, unknown> & { size: Size }>> {
+  const known = await creaturesNamed(campaignId, userId, met.map((c) => c.name));
   const rows = new Map((await prisma.creatureTemplate.findMany({ where: { id: { in: [...known.values()].map((c) => c.id) } } })).map((c) => [c.id, c]));
   const { useCreatureSize } = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { useCreatureSize: true } });
   return met.flatMap(({ name, count }) => {
@@ -145,10 +147,10 @@ async function openScene(campaignId: string, mapId: string, userId: string, { sc
   const maps = await prisma.map.findMany({ where: { campaignId, isTemplate: false }, select: { id: true, tokens: true, feetPerSquare: true }, orderBy: { updatedAt: 'desc' } });
   const standing = (id: string) => maps.flatMap((m) => readTokens(m.tokens).filter((t) => t.characterId === id).map((token) => ({ token, feetPerSquare: m.feetPerSquare })))[0];
   const people = ids.map((id) => characterBody(characters.find((c) => c.id === id)!, standing(id), ground.feetPerSquare, !played.has(id)));
-  const met = creatures ? await creatureBodies(campaignId, creatures, ground.feetPerSquare) : [];
+  const met = creatures ? await creatureBodies(campaignId, userId, creatures, ground.feetPerSquare) : [];
   const prepared: TokenToAdd[] = [];
   for (const body of [...people, ...met]) {
-    const one = await tokenToAdd(campaignId, userId, { ...body, position: { x: 0, y: 0 } });
+    const one = await tokenToAdd(campaignId, { userId, isGm: true }, { ...body, position: { x: 0, y: 0 } });
     if ('status' in one) return refuse(one.status === 404 || one.status === 409 ? one.status : 400, one.message);
     prepared.push(one);
   }

@@ -168,7 +168,7 @@ import { burningSideArea, isBurningSide } from './map/spellWalls';
 import { trapDoors } from './map/trapRules';
 import { tokenLightAreas } from './map/spellLights';
 import type { NewArea } from '@/types/areas';
-import { blocksSight, isPointVisible } from '@/utils/raycasting';
+import { blocksSight, insidePolygon } from '@/utils/raycasting';
 
 /** A player's revealed set before the server has answered: nothing revealed. */
 const EMPTY_REVEALED: ReadonlySet<number> & Set<number> = new Set<number>();
@@ -270,6 +270,7 @@ import { useStatBlockCards } from './map/statCardSlots';
 import { resizeUpdate } from './map/tokenResize';
 import MapMenuRows, { MAP_MENU_BOX } from '@/components/campaign/MapMenuRows';
 import { findCommand, flipOntoScreen, moveFocus } from '@/components/ui/menu';
+import { useByContent } from '@/hooks/useByContent';
 import { useWallHistory } from '@/hooks/useWallHistory';
 import Toast, { useToast } from '@/components/Toast';
 import FloatingLayer from '@/components/ui/FloatingLayer';
@@ -1152,10 +1153,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const coneRule = campaign?.gameSystem === GameSystem.FANTASY_D20 ? 'quarter-circle' as const : 'width-equals-distance' as const;
   // Who is in an area, by the campaign's table rule (utils/rules/tableRules.ts areaHit), as the server reads it.
   const { areaHit, lineHit, wallsStopAreas } = tableRulesOf(campaign?.rules);
-  const areaFrame = useMemo<AreaFrame | null>(
-    () => (currentMap ? { ...gridFrame(currentMap), feetPerSquare: currentMap.feetPerSquare ?? 5, coneRule, areaHit, lineHit } : null),
-    [currentMap, coneRule, areaHit, lineHit]
-  );
+  // The frame by what it says, not by the map's object, which is a new one with every map.changed (a torch that moves): what is
+  // worked out from it, over every wall of a large map, is kept, and so is the lighting drawn with it.
+  const mapFrame = useByContent(useMemo(() => (currentMap ? { ...gridFrame(currentMap), feetPerSquare: currentMap.feetPerSquare ?? 5 } : null), [currentMap]));
+  const areaFrame = useMemo<AreaFrame | null>(() => (mapFrame ? { ...mapFrame, coneRule, areaHit, lineHit } : null), [mapFrame, coneRule, areaHit, lineHit]);
   // The same frame for who a spell's area reaches: walls, closed doors and the walls spells raise that nothing passes stop it, as on the server (backend services/areaZones.ts
   // coveredFrame). Not for the terrain the ruler counts, which the server counts through walls. A secret door is sent to players as a wall.
   const reachFrame = useMemo<AreaFrame | null>(() => {
@@ -1517,10 +1518,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const creaturesOnMap = useMemo(() => ({ sides, isDown: (t: Token) => isTokenDowned(t, characterHpCache) }), [sides, characterHpCache]);
   // The walls a move is judged by (backend services/movement.ts): those drawn but open doors, and the walls spells raise that every player is sent.
   const moveWalls = useMemo(() => {
-    if (!currentMap || !areaFrame || (campaign?.gameSystem ?? GameSystem.FIFTH_EDITION) !== GameSystem.FIFTH_EDITION) return undefined;
+    if (!mapFrame || !areaFrame || (campaign?.gameSystem ?? GameSystem.FIFTH_EDITION) !== GameSystem.FIFTH_EDITION) return undefined;
     const raised = areaWalls(mapAreas.areas.filter((a) => a.audience === 'ALL' && !a.hiddenFromPlayers), areaFrame).filter((w) => w.blocksMovement);
-    return wallSteps([...wallSegments.filter((w) => w.type !== 'door-open'), ...raised], gridFrame(currentMap));
-  }, [currentMap, areaFrame, campaign?.gameSystem, wallSegments, mapAreas.areas]);
+    return wallSteps([...wallSegments.filter((w) => w.type !== 'door-open'), ...raised], mapFrame);
+  }, [mapFrame, areaFrame, campaign?.gameSystem, wallSegments, mapAreas.areas]);
   const movePath = useMovePath(currentMap, tokens, showRuler ? effectiveRulerOrigin : null, selectedTokenId, areaTerrain, movementCounted, areaCosts, slowedByDrag, magicTerrain, socket, creaturesOnMap, moveWalls, groundWithout);
   // A token being carried, against the same budget (heldOver, below).
   const heldTurn = useTurnMovement(draggedToken?.id);
@@ -2560,7 +2561,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    */
   const ruleFor = useCallback((myTokens: readonly Token[], viewport: Viewport, held: ReadonlyMap<string, Position> | null = null, seesAll = false) => {
     const globalIllumination = globalLightNow;
-    const inside: InsideFn = (p, poly) => poly.points.length >= 3 && isPointVisible(p, poly);
+    const inside: InsideFn = (p, poly) => poly.points.length >= 3 && insidePolygon(p, poly);
     // Lights tokens carry, at their centres. Like sight, a light moves when
     // its token is put down, unless `held` places it where a hand carries it
     // (the lighting layer's drag preview). A player holds only
@@ -2696,13 +2697,16 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const mapHeightPx = (currentMap?.height ?? 0) * (currentMap?.gridSize ?? 0);
   const wholeMapSights = useMemo(() => [wholeMapSight(mapWidthPx, mapHeightPx)], [mapWidthPx, mapHeightPx]);
 
+  // What the terrain takes from the map, by what it says: the grey copy below is made again when it changes, and every map.changed is a new map object.
+  const groundLook = useByContent(useMemo(() => (currentMap ? { gridLinesHidden: currentMap.gridLinesHidden, grid: gridLookOf(currentMap), difficultCells: currentMap.difficultCells } : null), [currentMap]));
+
   /**
    * The terrain as this viewer has it, in map pixels: map image, grid and spirit imagery, with what
    * `underSpirit` draws. A player's remembered ground is a grey copy of it (drawLights.ts
    * drawRemembered), made again when this function changes: nothing in it may move by itself.
    */
   const paintGround = useCallback((ctx: CanvasRenderingContext2D, viewport: Viewport, visible: { minX: number; minY: number; maxX: number; maxY: number } | null, underSpirit?: () => void) => {
-    if (!currentMap || !terrainSource) return;
+    if (!groundLook || !terrainSource) return;
     const renderIsGM = isGM && !previewing;
     // isInSpiritRealm is true if the campaign-wide toggle is on OR this
     // specific non-GM player has personally crossed into the spirit realm. A
@@ -2727,11 +2731,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     drawDrawings(ctx, { drawings: mapDrawings.drawings, layer: 'GROUND', showGmOnly: renderIsGM, visible, cache: drawingCache }, viewport);
 
     // 2. Grid overlay
-    if (showGrid && !currentMap.gridLinesHidden) {
-      drawGrid(ctx, { ...gridLookOf(currentMap), visible }, viewport);
+    if (showGrid && !groundLook.gridLinesHidden) {
+      drawGrid(ctx, { ...groundLook.grid, visible }, viewport);
     }
     // 2b. The squares of difficult terrain (p08), for everyone.
-    drawDifficult(ctx, currentMap.difficultCells, viewport);
+    drawDifficult(ctx, groundLook.difficultCells, viewport);
     if (travelOverlay && (!isGM || previewing)) drawTravel(ctx, travelOverlay, viewport);
 
     underSpirit?.();
@@ -2747,7 +2751,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         gmViewBothPlanes,
       }, viewport);
     }
-  }, [campaign?.spiritLayerEnabled, currentMap, drawingCache, gmViewBothPlanes, isGM, mapDrawings.drawings, paint.on, playerSpiritVisible, previewedPlane, previewing, showGrid, spiritLayerImage, spiritLayerOpacity, terrainSource, travelOverlay, userRole]);
+  }, [campaign?.spiritLayerEnabled, groundLook, drawingCache, gmViewBothPlanes, isGM, mapDrawings.drawings, paint.on, playerSpiritVisible, previewedPlane, previewing, showGrid, spiritLayerImage, spiritLayerOpacity, terrainSource, travelOverlay, userRole]);
   // The overlay holds that copy.
   useEffect(() => {
     if (exploredPicture) markDirty('overlay');

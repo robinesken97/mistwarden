@@ -111,9 +111,13 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
   const [notice, setNotice] = useState<string | null>(null);
   const [gmCampaigns, setGmCampaigns] = useState<Campaign[]>([]);
 
+  /** The newest list asked for: an older answer that comes after it is dropped. */
+  const asked = useRef(0);
+
   // ── Fetch templates ──
   const fetchTemplates = useCallback(async () => {
     if (!campaign) return;
+    const ask = ++asked.current;
     setIsLoading(true);
     setError(null);
     setNotice(null);
@@ -124,13 +128,14 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
         limit: 100,
         offset: 0,
       });
+      if (ask !== asked.current) return;
       setTemplates(result.templates);
       setTotal(result.total);
       if (!searchQuery && !typeFilter) setNoneAtAll(result.total === 0);
     } catch {
-      setError('Failed to load the saved tokens.');
+      if (ask === asked.current) setError('Failed to load the saved tokens.');
     } finally {
-      setIsLoading(false);
+      if (ask === asked.current) setIsLoading(false);
     }
   }, [campaign, searchQuery, typeFilter]);
 

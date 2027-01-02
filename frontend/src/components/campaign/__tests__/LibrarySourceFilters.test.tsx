@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import CreatureLibrary from '../CreatureLibrary';
@@ -135,6 +135,31 @@ describe('Library › Creatures filters', () => {
     await act(async () => late({ creatures: [creature('Stale')], total: 1, importedSources: [] }));
     expect(screen.queryByText('Stale')).toBeNull();
     expect(screen.getByText('Newest')).toBeInTheDocument();
+  });
+
+  it("does not ask for the filters' entries again while somebody types, and keeps those it has", async () => {
+    const creature = { id: 'c1', name: 'Wolf', source: 'srd', campaignId: null, challengeRating: '1', creatureType: 'beast', statBlock: null };
+    // As the route answers: without the entries where the request leaves them out.
+    api.listCreatures.mockImplementation((_c: string, p?: { menus?: string }) =>
+      Promise.resolve({ creatures: [creature], total: 1, ...(p?.menus !== '0' && { importedSources: ['custom:tome'], creatureKinds: ['Beast'] }) }));
+    render(<CreatureLibrary isOpen onClose={() => {}} />);
+    const source = await screen.findByRole('combobox', { name: 'Source' });
+    await waitFor(() => expect(entries(source)).toContain('TOME'));
+    const asked = () => api.listCreatures.mock.calls.map((c) => c[1] as { search?: string; menus?: string });
+    expect(asked().map((p) => p.menus)).toEqual([undefined]);
+
+    // Three letters, one request.
+    for (const typed of ['w', 'wo', 'wol']) fireEvent.change(screen.getByRole('searchbox'), { target: { value: typed } });
+    await waitFor(() => expect(asked()).toHaveLength(2));
+    expect(asked()[1]).toMatchObject({ search: 'wol', menus: '0' });
+    await screen.findByText('Results');
+    expect(entries(source)).toContain('TOME');
+    expect(entries(screen.getByRole('combobox', { name: 'Creature type' }))).toEqual(['All types', 'Beast']);
+
+    // A filter reads them anew.
+    chooseOption(source, 'srd');
+    await waitFor(() => expect(asked()).toHaveLength(3));
+    expect(asked()[2].menus).toBeUndefined();
   });
 });
 

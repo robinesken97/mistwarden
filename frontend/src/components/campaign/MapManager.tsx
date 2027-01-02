@@ -64,6 +64,7 @@ import {
 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useCompactLayout } from '@/contexts/LayoutContext';
+import { sharedRows, useRowsNear } from '@/hooks/useRowsNear';
 import { useTableSwitch } from '@/hooks/useTableSwitch';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore, useTokenListIgnoringMovement } from '@/stores/gameStore';
@@ -219,6 +220,9 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
     decision: UvttImportDecision;
   } | null>(null);
   const [includeObjectWalls, setIncludeObjectWalls] = useState(false);
+
+  /** The scenes near the part on screen, over all folders. */
+  const near = useRowsNear(Infinity, JSON.stringify([tab, search, flat]));
 
   // Fetch maps when the panel opens; `quiet` after a change, without the spinner.
   const fetchMaps = useCallback(async (quiet = false) => {
@@ -634,7 +638,8 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
       </Fragment>
     );
   };
-  const rows = (list: CampaignMap[]) => <div className="row-list">{list.map(sceneRow)}</div>;
+  const shared = sharedRows(near.drawn);
+  const rows = (list: CampaignMap[]) => <div className="row-list">{shared.take(list).map(sceneRow)}</div>;
   const group = (title: string, list: CampaignMap[], { count = true } = {}) => list.length > 0 && (
     <RowGroup key={title} title={title} count={count ? list.length : undefined}>{rows(list)}</RowGroup>
   );
@@ -780,6 +785,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
               <div {...menuHandlers}>
                 {tab === 'templates' && <p className="pt-6 text-sm leading-5 text-ink-muted">Templates are never active and never reach players.</p>}
                 {sceneList()}
+                {shared.more() && <div ref={near.end} />}
               </div>
             )}
           </LibraryScroll>

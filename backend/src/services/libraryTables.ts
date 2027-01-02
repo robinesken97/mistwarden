@@ -28,7 +28,7 @@ import { sendChatMessage } from './chat';
 import { campaignEffectsMode } from './effects';
 import { ImportSourceFields, importSource, type ImportOutcome } from './creatureImport';
 import { campaignItems } from './itemLinks';
-import { campaignLibrary, forgetEmptySource, recordLibrarySource } from './librarySources';
+import { campaignLibrary, forgetEmptySource, recordLibrarySource, SERVER } from './librarySources';
 import {
   libraryRefs, MAX_TABLE_DEPTH, prepareRows, refKey, rollFrom, tableIds, totalRange, type StoredTable, type TableResult, type TableRow,
 } from './randomTables';
@@ -111,9 +111,9 @@ const heading = (t: Pick<LibraryTable, 'source' | 'key' | 'name' | 'die'>) => {
 
 /** The tables of the sources the campaign lists, without their rows. */
 export async function listLibraryTables(campaignId: string) {
-  const { hidden } = await campaignLibrary(campaignId);
+  const { off } = await campaignLibrary(campaignId, SERVER);
   const tables = await prisma.libraryTable.findMany({
-    where: { source: { notIn: hidden.NOT.source.in } }, select: { source: true, key: true, name: true, die: true }, orderBy: [{ source: 'asc' }, { name: 'asc' }, { key: 'asc' }],
+    where: { source: { notIn: off } }, select: { source: true, key: true, name: true, die: true }, orderBy: [{ source: 'asc' }, { name: 'asc' }, { key: 'asc' }],
   });
   return tables.map(heading);
 }
@@ -147,12 +147,12 @@ function byName<T extends { name: string; campaignId: string | null }>(rows: rea
   return found;
 }
 
-/** The creatures of the campaign's library with these names, case aside, by the name in lower case: the campaign's own before the instance's. */
-export async function creaturesNamed(campaignId: string, names: readonly string[]) {
+/** The creatures of the campaign's library with these names as its DM `userId` sees it, case aside, by the name in lower case: the campaign's own before the instance's. */
+export async function creaturesNamed(campaignId: string, userId: string, names: readonly string[]) {
   return byName(names.length === 0 ? [] : await prisma.creatureTemplate.findMany({
     where: { AND: [
       { OR: [{ campaignId: null }, { campaignId }] },
-      (await campaignLibrary(campaignId)).hidden,
+      (await campaignLibrary(campaignId, { userId, isGm: true })).hidden,
       { OR: names.map((name) => ({ name: { equals: escapeLikePattern(name), mode: 'insensitive' as const } })) },
     ] },
     select: { id: true, name: true, campaignId: true, challengeRating: true },
@@ -166,7 +166,7 @@ async function withLinks(campaignId: string, userId: string, result: TableResult
   // A family entry ("Armor, +1, +2, or +3") is no item of its own: its name stays text.
   const items = wanted ? byName((await campaignItems(campaignId, { userId, isGm: true }, true)).filter((i) => !isItemFamily(i.name))) : null;
   const names = result.creatures?.map((c) => c.name) ?? [];
-  const creatures = await creaturesNamed(campaignId, names);
+  const creatures = await creaturesNamed(campaignId, userId, names);
   return {
     ...result,
     ...(result.items && { items: result.items.map((item) => {

@@ -18,6 +18,7 @@ import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websoc
 import { cleanupCampaigns, cleanupUsers, createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import * as effectClock from '../../services/effectClock';
 import * as libraryTables from '../../services/libraryTables';
+import { litFromGear, withGearLight } from '../../utils/tokenSenses';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { afflictionById, afflictionEffect, startState } from '../../utils/afflictions';
 import { WalkWrites } from '../../services/travelUndo';
@@ -330,6 +331,16 @@ describe('the scene', () => {
     const again = await scene({ sceneId: pond, characterIds: [aldra, brin], creatures });
     expect(again.body.map.tokens).toHaveLength(4);
   });
+  it('keeps a torch a character lit their own, to put out and to burn down', async () => {
+    const torch = withGearLight(token('torchbearer', { characterId: aldra, type: 'player', position: { x: 1, y: 1 } }), { brightRadius: 4, dimRadius: 8, color: '#ffcc66', enabled: true }, 'Torch');
+    const yard = (await prisma.map.create({ data: { campaignId, name: 'Yard', imageUrl: '', baseLayerUrl: '', width: 9, height: 9, gridSize: 50, annotations: [], tokens: toJson([torch]) } })).id;
+    await scene({ sceneId: pond });
+    const placed = readTokens((await mapRow(pond)).tokens).find((t) => t.characterId === aldra)!;
+    expect(placed.light).toMatchObject({ enabled: true, dimRadius: 8 });
+    expect([litFromGear(placed), placed.metadata?.gearLight]).toEqual([true, 'Torch']);
+    await prisma.map.delete({ where: { id: yard } });
+  });
+
   it('made from a template is one scene, pressed twice at once', async () => {
     await walk(east(4));
     const both = await Promise.all([scene({ templateId: template, creatures }), scene({ templateId: template, creatures })]);
