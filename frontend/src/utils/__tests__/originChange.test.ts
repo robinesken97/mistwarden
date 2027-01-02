@@ -408,7 +408,7 @@ describe('a sheet from before the record', () => {
     const made = older(build('Fighter', 5));
     const more = { ...made, skills: { ...made.skills!, survival: { ...made.skills!.survival, proficient: true } } };
     const { rows, sheet } = planChange(more, toClass('Wizard'), LIBRARY);
-    expect(rows.filter((r) => r.why === 'unsure').map((r) => r.name).sort()).toEqual(['Acrobatics', 'Animal Handling', 'Survival']);
+    expect(rows.filter((r) => r.why === 'unsure').map((r) => r.name).sort()).toEqual(['Acrobatics', 'Animal Handling', 'Fighter 4', 'Survival']);
     expect(sheet.skills!.survival.proficient).toBe(true);
   });
 
@@ -431,6 +431,162 @@ describe('a sheet from before the record', () => {
   it.each(['High Elf', 'Elf (High Elf)', 'Elf, High Elf', 'High Elf Elf'])('reads the subspecies out of "%s"', (race) => {
     expect(storedState({ ...older(build('Fighter', 1)), race }, LIBRARY).species).toMatchObject({ name: 'Elf', subspecies: 'High Elf' });
   });
+});
+
+describe('what the person made their own, and what nobody can tell', () => {
+  const longsword: Partial<BuilderState> = { weaponPicks: { '1:A martial weapon and a shield': [{ name: 'Longsword', quantity: 1 }] } };
+  const item = (over: object) => ({ id: 'ls', name: 'Longsword', source: 'srd', gameSystem: null, campaignId: null, kind: 'weapon', subtype: 'Martial melee weapon', rarity: null, requiresAttunement: false, attunementNote: null, costCp: 1500, weightLb: 3, damage: '1d8 slashing', properties: ['Versatile (1d10)'], armorClass: null, strengthReq: null, bonus: null, stealthDisadvantage: false, hidden: false, baseItemId: null, updatedAt: '2027-01-01', ...over }) as unknown as NonNullable<ChangeLibrary['items']>[number];
+  const withRow = (sheet: Sheet, name: string, over: object): Sheet => ({ ...sheet, inventory: sheet.inventory!.map((i) => (i.name === name ? { ...i, ...over } : i)) });
+  const left = (sheet: Sheet, library = LIBRARY) => planChange(sheet, toClass('Wizard', {}, null), library).sheet.inventory!.map((i) => i.name);
+
+  it.each<[string, string, object]>([
+    ['a bonus', 'Longsword', { bonus: 1 }], ['armor’s bonus', 'Chain mail', { armor: { kind: 'heavy', base: 16, strengthReq: 13, stealthDisadvantage: true, bonus: 2 } }], ['a bonus to Armor Class', 'Longsword', { acBonus: 1 }],
+    ['charges', 'Longsword', { charges: { max: 3, used: 0, recharge: 'dawn' } }], ['a rarity', 'Longsword', { rarity: 'rare' }], ['spells', 'Longsword', { itemSpells: { spells: [{ name: 'Light' }] } }],
+    ['being the chosen weapon', 'Longsword', { chosenWeapon: true }], ['its own damage', 'Longsword', { damage: '2d6 slashing' }], ['another armor value', 'Chain mail', { armor: { kind: 'heavy', base: 18 } }],
+  ])('starting gear with %s stays', (_what, name, over) => {
+    const fighter = build('Fighter', 1, longsword);
+    expect(left(fighter)).not.toContain(name);
+    expect(left(withRow(fighter, name, over))).toContain(name);
+  });
+
+  it('a linked row goes while it is as its item, and stays once it differs', () => {
+    const library = { ...LIBRARY, items: [item({})] };
+    const linked = withRow(build('Fighter', 1, longsword), 'Longsword', { libraryItemId: 'ls', kind: 'weapon', subtype: 'Martial melee weapon', damage: '1d8 slashing', properties: ['Versatile (1d10)'], weight: 3, value: 15 });
+    expect(left(linked, library)).not.toContain('Longsword');
+    expect(left(withRow(linked, 'Longsword', { damage: '1d10 slashing' }), library)).toContain('Longsword');
+  });
+
+  it('an attack keeps its numbers when its weapon goes, the others follow their rows', () => {
+    const fighter = build('Fighter', 1, longsword);
+    const made = { ...fighter, inventory: [...fighter.inventory!, { name: 'Old club', quantity: 1 }] };
+    const at = (name: string) => made.inventory.findIndex((i) => i.name === name);
+    const attack = (name: string) => ({ name, attackBonus: 5, derivedFrom: { inventoryIndex: at(name), libraryItemId: name }, mode: 'manual' as const });
+    const { sheet, rows } = planChange({ ...made, attacks: [attack('Longsword'), attack('Old club')] }, toClass('Wizard', {}, null), LIBRARY);
+    expect(sheet.attacks![0]).toEqual({ name: 'Longsword', attackBonus: 5, mode: 'manual' });
+    expect(sheet.inventory![sheet.attacks![1].derivedFrom!.inventoryIndex!].name).toBe('Old club');
+    expect(rows).toContainEqual({ group: 'kept', what: 'attack', name: 'Longsword', why: 'own' });
+  });
+
+  const without = (name: string): ChangeLibrary => ({ ...LIBRARY, classes: SRD_CLASSES.filter((c) => c.name !== name) });
+  const totals = (sheet: Sheet) => Object.values(sheet.spellcasting!.slots!).map((s) => s.total);
+
+  it('an old class the library lacks: its slots go by the classes that are known, its saves stay as unsure', () => {
+    const { sheet, rows } = planChange(build('Wizard', 5), toClass('Fighter'), without('Wizard'));
+    expect(totals(sheet).every((n) => n === 0)).toBe(true);
+    expect(rows.filter((r) => r.what === 'save' && r.group === 'kept')).toEqual([{ group: 'kept', what: 'save', name: 'Intelligence', why: 'unsure' }, { group: 'kept', what: 'save', name: 'Wisdom', why: 'unsure' }]);
+  });
+
+  it('slots stay, with a row, where another class is missing or they are typed', () => {
+    const two = gain(build('Wizard', 3), 'Cleric');
+    const missing = planChange(two, { ...toClass('Fighter'), of: 'Wizard' }, without('Cleric'));
+    expect(totals(missing.sheet)).toEqual(totals(two));
+    expect(missing.rows).toContainEqual({ group: 'kept', what: 'slots', name: 'Spell slots', why: 'unsure' });
+    const typed = { ...build('Wizard', 3), slotsMode: 'manual' as const };
+    const kept = planChange(typed, toClass('Fighter'), LIBRARY);
+    expect(totals(kept.sheet)).toEqual(totals(typed));
+    expect(kept.rows).toContainEqual({ group: 'kept', what: 'slots', name: 'Spell slots', why: 'own' });
+  });
+
+  it('a species the library lacks leaves its bonuses in an older sheet’s scores, and says so', () => {
+    const { scoreParts: _parts, ...made } = older(build('Fighter', 1));
+    const { rows } = planChange({ ...made, race: 'Star Child' } as Sheet, toSpecies('Half-Orc'), LIBRARY);
+    expect(rows).toContainEqual({ group: 'kept', what: 'score', name: 'Bonuses of Star Child', why: 'unsure' });
+  });
+});
+
+describe('what a feat of the new origin lets pick', () => {
+  const mappings = [
+    { kind: 'feat', owner: 'Handy', name: 'Handy', mapping: { grants: [{ what: 'skill', pick: { count: 3 } }] } },
+    { kind: 'feat', owner: 'Hedge Study', name: 'Hedge Study', mapping: { learn: { pick: { count: 1, level: 0, list: 'wizard' } } } },
+  ] as unknown as NonNullable<ChangeLibrary['mappings']>;
+  const wanderer = (name: string, feat: string) => ({ ...SRD_BACKGROUNDS[0], id: name, name, data: { ...SRD_BACKGROUNDS[0].data, feat, languageChoices: 0 } });
+  const library: ChangeLibrary = {
+    ...LIBRARY, mappings, backgrounds: [...SRD_BACKGROUNDS, wanderer('Tinker', 'Handy'), wanderer('Hedge Scholar', 'Hedge Study')],
+    species: [...SRD_SPECIES, { ...SRD_SPECIES.find((s) => s.name === 'Human')!, id: 'free', name: 'Free Folk', data: { ...SRD_SPECIES.find((s) => s.name === 'Human')!.data, abilityBonuses: [], languageChoices: 0, featChoices: 1 } }],
+  };
+  const to = (name: string, more: Partial<BuilderState> = {}): OriginChange => ({ what: 'background', state: { background: { name }, ...more } });
+
+  it('is asked for, written, kept on record and taken away with it', () => {
+    const before = build('Fighter', 1);
+    const offer = planChange(before, to('Tinker'), library).open.find((o) => o.kind === 'grant');
+    expect(offer).toMatchObject({ left: 3, offer: { what: 'skill', count: 3 } });
+    const id = offer!.kind === 'grant' ? offer!.offer.id : '';
+    const made = planChange(before, to('Tinker', { grantPicks: { [id]: ['Arcana', 'History', 'Stealth'] } }), library);
+    expect(skilled(made.sheet)).toEqual(expect.arrayContaining(['arcana', 'history', 'stealth']));
+    expect(made.sheet.originPicks).toContainEqual({ id, names: ['Arcana', 'History', 'Stealth'] });
+    const gone = planChange(made.sheet, to('Acolyte'), library).sheet;
+    expect(skilled(gone)).toEqual(skilled(before));
+    expect(gone.originPicks!.some((p) => p.id.startsWith('feat:'))).toBe(false);
+  });
+
+  it('a lesson of spells the same way, and for a species’ feat', () => {
+    const before = build('Fighter', 1);
+    const first = planChange(before, to('Hedge Scholar'), library).open.find((o) => o.kind === 'lesson');
+    expect(first).toMatchObject({ field: 'lessons', left: 1 });
+    const key = first!.kind === 'lesson' ? first!.lesson.key : '';
+    const { sheet } = planChange(before, to('Hedge Scholar', { lessons: { [key]: { spells: [{ name: 'Light', level: 0 }] } } }), library);
+    expect(sheet.spellcasting!.spells!.map((s) => s.name)).toEqual(['Light']);
+    expect(sheet.originPicks).toContainEqual({ id: `lesson:${key.toLowerCase()}`, names: ['Light'] });
+    const gone = planChange(sheet, to('Acolyte'), library).sheet;
+    expect(gone.spellcasting!.spells).toEqual([]);
+    expect(gone.originPicks!.some((p) => p.id.startsWith('lesson:hedge'))).toBe(false);
+    const folk = planChange(before, toSpecies('Free Folk', undefined, { speciesFeats: [{ name: 'Handy' }] }), library);
+    expect(folk.open).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'grant', left: 3 })]));
+  });
+});
+
+describe('a tool held twice since a class change', () => {
+  const library: ChangeLibrary = { ...LIBRARY, backgrounds: [...SRD_BACKGROUNDS, { ...SRD_BACKGROUNDS[0], id: 'lock', name: 'Locksmith', data: { ...SRD_BACKGROUNDS[0].data, tools: ["Thieves' tools"] } }] };
+  const smith = () => planChange(build('Fighter', 1), { what: 'background', state: { background: { name: 'Locksmith' } } }, library).sheet;
+
+  it('offers another, writes it, and takes it back with the class', () => {
+    const before = smith();
+    const offer = planChange(before, toClass('Rogue', {}, null), library).open.flatMap((o) => (o.kind === 'grant' && o.offer.instead ? [o.offer] : []));
+    expect(offer).toMatchObject([{ what: 'tool', instead: "Thieves' tools", count: 1 }]);
+    const { sheet } = planChange(before, toClass('Rogue', { grantPicks: { [offer[0].id]: ['Disguise kit'] } }, null), library);
+    expect(boxes(sheet).tools).toEqual(['disguise kit', "thieves' tools"]);
+    expect(sheet.originPicks).toContainEqual({ id: offer[0].id, names: ['Disguise kit'] });
+    const back = planChange(sheet, toClass('Fighter', {}, null), library).sheet;
+    expect(boxes(back).tools).toEqual(["thieves' tools"]);
+    expect(back.originPicks!.some((p) => p.id === offer[0].id)).toBe(false);
+  });
+
+  it('one that stood before the change is not asked again', () => {
+    const rogue = planChange(smith(), toClass('Rogue', {}, null), library).sheet;
+    const open = planChange(rogue, toSpecies('Human'), library).open;
+    expect(open.some((o) => o.kind === 'grant' && o.offer.instead)).toBe(false);
+  });
+});
+
+describe('bonuses placed by Custom origin', () => {
+  const made = () => build('Fighter', 1, { customOrigin: { strength: 2, constitution: 1 } });
+
+  it('have a name of their own and stay with another species, whose own do not come beside them', () => {
+    const before = made();
+    expect(before.scoreParts!.strength!.bonuses).toEqual([{ kind: 'own', source: 'Custom origin', what: 'Ability Score Increase', amount: 2 }]);
+    const { sheet, open } = planChange(before, toSpecies('Half-Elf'), LIBRARY);
+    expect(sheet.stats).toEqual(before.stats);
+    expect(sheet.scoreParts).toEqual(before.scoreParts);
+    expect(open.some((o) => o.kind === 'abilities')).toBe(false);
+    // Switched off, they make room for the species' own.
+    const off = planChange(before, toSpecies('Half-Orc', undefined, { customOrigin: null }), LIBRARY).sheet;
+    expect(off.scoreParts!.strength!.bonuses).toMatchObject([{ kind: 'race', source: 'Half-Orc', amount: 2 }]);
+    expect(off.stats.strength.score).toBe(before.stats.strength.score);
+  });
+
+  it('under the species’ name, as older sheets have them, they stay and a row says so', () => {
+    const before = made();
+    const named = Object.fromEntries(Object.entries(before.scoreParts!).map(([a, p]) => [a, { ...p, bonuses: p!.bonuses.map((b) => ({ ...b, kind: 'race' as const, source: 'High Elf' })) }]));
+    const { sheet, rows } = planChange({ ...before, scoreParts: named }, toSpecies('Half-Orc'), LIBRARY);
+    expect(sheet.stats).toEqual(before.stats);
+    expect(rows).toContainEqual({ group: 'kept', what: 'score', name: 'Custom origin', why: 'unsure' });
+  });
+});
+
+it('a new improvement counts from the score as it is, the species’ bonus once', () => {
+  const wizard = build('Wizard', 6, { species: { name: 'Tiefling', id: 'tiefling' }, languages: [], base: { strength: 10, dexterity: 10, constitution: 10, intelligence: 17, wisdom: 10, charisma: 10 } });
+  const { sheet } = planChange(wizard, toClass('Fighter', { improvements: { 6: { mode: 'one', abilities: ['intelligence'], feat: null } } }), LIBRARY);
+  expect([wizard.stats.intelligence.score, sheet.stats.intelligence.score]).toEqual([18, 20]);
 });
 
 it('a book’s text never reaches the sheet with a new class', () => {

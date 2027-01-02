@@ -34,7 +34,7 @@ import { listEntry } from '@/utils/proficiencies';
 import { addFeaturesWithUses } from '@/utils/featureUses';
 import type { FeatureEntry } from '@/utils/featureEntries';
 import { mappedEntry, type FeatureOrigin, type MappingRow } from '@/utils/rules/effects';
-import { withScoreBonus, type ScoreBonus, type ScorePartsField } from '@/utils/rules/scoreParts';
+import { CUSTOM_ORIGIN, withScoreBonus, type ScoreBonus, type ScorePartsField } from '@/utils/rules/scoreParts';
 import { lessonId, originId, withPickRecords } from '@/utils/originPicks';
 import { applyGrants, classToolSource, grantOffers, grantSources, type GrantOffer, type GrantPicks, boxHas, twiceSource } from '@/utils/profGrants';
 import { ASI_FEATURE, addSpells, learnOffers, offerFromList, offersOf, rowSpellAbility, type AlwaysSpellSource, type LearnOffer, averageHitDie, featureText, levelUp, raisedScore, type Ability, type ClassProgression, type LevelUpChoices, type LibraryClass, type LibrarySubclass } from '@/utils/levelUp';
@@ -271,7 +271,7 @@ function startingParts(state: BuilderState, numbers: SpeciesNumbers, feats: Feat
     scores[a] += amount;
   };
   const species = speciesBonus(state, numbers);
-  for (const a of ABILITIES) add(a, species[a], { kind: 'race', source: state.species?.subspecies || state.species?.name || 'Own choice', what: 'Ability Score Increase' });
+  for (const a of ABILITIES) add(a, species[a], state.customOrigin ? { kind: 'own', source: CUSTOM_ORIGIN, what: 'Ability Score Increase' } : { kind: 'race', source: state.species?.subspecies || state.species?.name || 'Own choice', what: 'Ability Score Increase' });
   for (const e of state.abilityExtras) if (e.ability) add(e.ability, e.value, { kind: 'own', source: e.source.trim() || 'Own choice' });
   for (const f of [...chosenSpeciesFeats(state, numbers), ...chosenExtraFeats(state)]) {
     for (const [a, n] of Object.entries(featBonus(f, feats) ?? {}) as Array<[Ability, number]>) add(a, raisedScore(scores[a], n) - scores[a], { kind: 'feat', source: f.name.trim(), what: 'Feat' });

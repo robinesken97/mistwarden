@@ -11,7 +11,7 @@ import { isDeepStrictEqual } from 'util';
 import { rowVersions, sameName, type OnePerName } from './onePerName';
 import { abilityScoreBonus } from './rules/effects/evaluate';
 import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, sheetClassLevels, type FifthEditionAbilityName } from './rules/fifthEdition';
-import type { ScoreBonus, ScorePartsField } from './rules/scoreParts';
+import { isCustomOrigin, type ScoreBonus, type ScorePartsField } from './rules/scoreParts';
 
 type Rec = Record<string, unknown>;
 const rec = (value: unknown): Rec => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Rec) : {});
@@ -75,7 +75,8 @@ function gives({ fixed, choices, flexible }: Given, race: string, sent: Bonuses)
 
 function afterSpecies(had: Bonuses, sent: Bonuses, race: string, species: OriginRows['species']): Bonuses {
   const same = FIFTH_EDITION_ABILITY_NAMES.every((a) => isDeepStrictEqual(had[a].filter(ofRace), sent[a].filter(ofRace)));
-  if (same) return had;
+  // Bonuses placed by "Custom origin" stand in place of a species': none comes beside them.
+  if (same || FIFTH_EDITION_ABILITY_NAMES.some((a) => had[a].some(isCustomOrigin))) return had;
   const given = speciesGiven(race, species);
   // A species of the player's own gives nothing, so nothing is what it may have.
   if (!(given.length ? given : [{ fixed: {}, choices: 0, flexible: false }]).some((g) => gives(g, race, sent))) return had;

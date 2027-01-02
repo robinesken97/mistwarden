@@ -305,6 +305,16 @@ describe('another species or class, for a player in a campaign', () => {
     expect([now.scoreParts!.dexterity.bonuses, now.scoreParts!.intelligence.bonuses]).toEqual([[race('High Elf', 2)], [race('High Elf', 1)]]);
   });
 
+  it('beside bonuses placed by Custom origin none of a species comes', async () => {
+    const own: ScoreBonus = { kind: 'own', source: 'Custom origin', what: 'Ability Score Increase', amount: 2 };
+    await keep(made({ strength: [10, [own]] }, { race: 'High Elf' }));
+    const both = made({ strength: [10, [race('Half-Orc', 2), own]], constitution: [10, [race('Half-Orc', 1)]] }, { race: 'Half-Orc' });
+    expect((await put(player, both)).body.scoreBonusesKept).toEqual(expect.arrayContaining(['strength']));
+    expect((await stored()).stats.strength.score).toBe(12);
+    const alone = made({ strength: [10, [own]] }, { race: 'Half-Orc' });
+    expect((await put(player, alone)).body).not.toHaveProperty('scoreBonusesKept');
+  });
+
   it('a DM only species is one the library lacks, to a player', async () => {
     await elf();
     const [open, hidden] = ['Parts Lampling', 'Parts Ashling'];

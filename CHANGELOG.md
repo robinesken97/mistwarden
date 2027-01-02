@@ -7,6 +7,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added
 
 - A new 5E character keeps where its picked skills, languages, tools, feats and starting gear came from, and a level up adds its own, so that another class, species or background can later take away what the old one gave.
+- Ability score bonuses placed with **Custom origin** in the character creator are kept under that name, not the species', so that another species leaves them.
 - A player in a campaign who changes a 5E character's species or class gets exactly the ability score bonuses the new one gives by the campaign's library; anything else is put back, as before. A change of class counts as no level-up, and as no multiclass where it is the character's only one.
 - A campaign export carries the DM's own notes with their folders, which lore the players read and the pictures in the text, and an import brings them back. Whoever gets the archive can read them. Nobody else's notes are in it. Turning **Include my notes** off leaves them out.
 - As time passes, the DM is told which saves a creature's disease or poison asks for: after a long rest for Cackle Fever and Sewer Plague, every 24 hours for Pale Tincture. One line a creature, with the DC; nothing is rolled, and players are not told.
