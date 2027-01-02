@@ -376,7 +376,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     if (!up.includes(toastId)) {
       originToasts.set(character.id, [...up, toastId]);
       // At the table the same Undo is a step of the one in the top bar, also once the message is closed.
-      if (socket) useUndo.getState().did({ key: toastId, label: done.told.replace(/\.$/, ''), undo: () => undo() });
+      if (socket) useUndo.getState().did({ key: toastId, label: done.told.replace(/\.$/, ''), sign: { kind: done.what, name: done.now }, undo: () => undo() });
     }
     showToast?.(said, type, 0, {
       label: 'Undo', waits: true, toastId, onClick: async () => { await undo(); },
@@ -1184,7 +1184,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         />
       )}
       {origin && (
-        <ChangeOriginWindow character={character} {...origin} isGm={isGm} onClose={() => setOrigin(null)}
+        <ChangeOriginWindow character={character} {...origin} isGm={isGm} atTable={!!socket} onClose={() => setOrigin(null)}
           onApplied={(saved, done, bonusesKept) => {
             setOrigin(null);
             keepOwner(saved);

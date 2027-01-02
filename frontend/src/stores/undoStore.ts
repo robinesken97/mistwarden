@@ -13,7 +13,12 @@ import { create } from 'zustand';
 export type Taken = { ok: true; said: string } | { ok: false; error: string; gone?: true };
 type Take = () => Promise<Taken>;
 
-export interface UndoStep { label: string; undo: Take; /** Do it again after an undo; none where that is not possible. */ redo?: Take; /** Its name for `forget`. */ key?: string }
+/** What a step was, for the symbol before its words (StepSymbol): the server's own kinds, and those of a step this page makes. `name`: of its condition, effect, spell or weapon. */
+export interface StepSign {
+  kind: 'move' | 'condition' | 'effect' | 'hp' | 'xp' | 'added' | 'deleted' | 'hidden' | 'shown' | 'initiative' | 'turn' | 'other' | 'spell' | 'weapon' | 'attack' | 'save' | 'heal' | 'class' | 'species' | 'background';
+  name?: string;
+}
+export interface UndoStep { label: string; sign?: StepSign; undo: Take; /** Do it again after an undo; none where that is not possible. */ redo?: Take; /** Its name for `forget`. */ key?: string }
 interface Kept extends UndoStep { id: number }
 
 /** The history of a map tool that is up (walls, fog, paint): its steps come first. `what` stands after "Undo". */

@@ -38,14 +38,13 @@ describe('TopBarMenu', () => {
     expect(screen.getByRole('button', { name: 'View' })).toHaveFocus();
   });
 
-  it('moves over rather than off the page where its button has too little room beside it', () => {
-    const wide = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(288);
+  it('stays flush with its button, no wider than the page beside it', () => {
     const page = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(390);
     const at = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ bottom: 56, left: 238, right: 282 } as DOMRect);
     render(<TopBarMenu label="Undo" icon={Eye} align="right"><MenuRow label="Goblin moved" onSelect={vi.fn()} /></TopBarMenu>);
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    // 108 px would be flush with the button, and the list would begin 6 px outside the page.
-    expect(screen.getByRole('group', { name: 'Undo' }).style.right).toBe('94px');
-    for (const spy of [wide, page, at]) spy.mockRestore();
+    const { right, maxWidth } = screen.getByRole('group', { name: 'Undo' }).style;
+    expect([right, maxWidth]).toEqual(['108px', '274px']);
+    for (const spy of [page, at]) spy.mockRestore();
   });
 });

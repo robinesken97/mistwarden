@@ -547,13 +547,17 @@ describe('the DM\'s Undo of what was applied', () => {
     gm({ effects: 'auto' });
     expect(useUndo.getState().steps).toEqual([]);
     act(() => store().eventArrived(applied([on('imp', 'Imp')])));
-    expect(useUndo.getState()).toMatchObject({ steps: [{ label: 'Fireball applied' }], events: [] });
+    expect(useUndo.getState()).toMatchObject({ steps: [{ label: 'Fireball: Imp', sign: { kind: 'spell', name: 'Fireball' } }], events: [] });
     let taken: object | null = null;
     await act(async () => { taken = await useUndo.getState().take(); });
     expect(socket.undoCombatEvent).toHaveBeenLastCalledWith('e1', {}, true);
     expect(taken).toMatchObject({ ok: true, said: 'Fireball is taken back.' });
     await act(async () => { taken = await useUndo.getState().take({ again: true }); });
     expect(socket.undoCombatEvent).toHaveBeenLastCalledWith('e1', { again: true }, true);
+    useUndo.setState({ events: ['e2', 'e3'] });
+    act(() => store().eventArrived(applied([on('imp', 'Imp'), on('orc', 'Grak')], { id: 'e2' })));
+    act(() => store().eventArrived(applied([on('imp', 'Imp')], { id: 'e3', spell: undefined, weapon: { name: 'Longsword' } as never })));
+    expect(useUndo.getState().steps.slice(-2)).toMatchObject([{ label: 'Fireball: 2 targets' }, { label: 'Longsword: Imp', sign: { kind: 'weapon', name: 'Longsword' } }]);
   });
 
   it('for one of several, and for the rest; a target nothing is on has none', async () => {
