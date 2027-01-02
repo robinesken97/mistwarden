@@ -213,7 +213,7 @@ function turnings(props: Omit<UseProps, 'icon'>): ReactElement[] {
 }
 
 /** One press at a time, and what the server says of it. */
-function useAsked() {
+export function useAsked() {
   const { showToast } = useToast();
   const running = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -225,7 +225,7 @@ function useAsked() {
   };
   return { busy, once, refused: (text: string) => showToast(text, 'error'), told: (text: string) => showToast(sentence(text), 'info') };
 }
-const sentence = (text: string) => `${text.replace(/\.$/, '')}.`;
+export const sentence = (text: string) => `${text.replace(/\.$/, '')}.`;
 
 function TurnUse({ table, sheet, feature, name, turning, icon, place, onSetUses, short, word = 'Use' }: Omit<UseProps, 'icon' | 'index'> & {
   name: string; /** A turning the feature's own mapping says (rules/effects/turning.ts). */ turning?: FeatureTurning; icon?: ReactElement; short?: boolean; /** Beside another button of the row. */ word?: string;
