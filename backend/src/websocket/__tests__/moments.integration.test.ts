@@ -17,7 +17,6 @@ import { switchableStates } from '../../utils/rules/effects/evaluate';
 import { effectSchema } from '../../validators/effects';
 import type { Effect, Modifier, Trigger } from '../../utils/rules/effects/model';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
-import { momentsTakenBack } from '../../services/moments';
 import { clearState, getState, setState } from '../initiativeState';
 
 jest.setTimeout(40000);
@@ -711,8 +710,18 @@ describe('a hit taken back', () => {
     await eventually(rows, (r) => r.length === 1 && r[0].id !== before.id);
     return eventId;
   };
-  /** What the server keeps in memory of what was taken back, gone, as by a restart. */
-  const forget = async () => { for (let i = 0; i < 500; i += 1) await momentsTakenBack(null as never, campaignId, randomUUID()); };
+  /** A server started anew on the same database, with every module loaded again: nothing the first one kept in memory is there. */
+  const restarted = async <T>(work: (fresh: ClientSocket) => Promise<T>): Promise<T> => {
+    let done: T;
+    await jest.isolateModulesAsync(async () => {
+      const { createWsTestServer: start } = jest.requireActual<typeof import('../../__tests__/helpers/websocket-test-server')>('../../__tests__/helpers/websocket-test-server');
+      const { prisma: own } = jest.requireActual<typeof import('../../config/database')>('../../config/database');
+      const again = await start();
+      const fresh = await again.connectAndAuth(await again.loginAs(gmId), campaignId);
+      try { done = await work(fresh); } finally { fresh.disconnect(); await again.close(); await own.$disconnect(); }
+    });
+    return done!;
+  };
 
   it('takes the effect its moment set with it, and the damage stands', async () => {
     const eventId = await felled([glory()]);
@@ -819,11 +828,50 @@ describe('a hit taken back', () => {
       expect(await rows()).toHaveLength(0);
     });
 
-    it('nor after the server has forgotten all but what is stored', async () => {
+    it('nor after a restart of the server', async () => {
       const { first, second } = await both();
       expect(await undo(first)).toMatchObject({ ok: true });
-      await forget();
-      await undoApplied(second);
+      await settled();
+      await restarted(async (fresh) => expect(await call(fresh, 'combat.undo', { eventId: second })).toEqual({ ok: true }));
+      expect(await rows()).toHaveLength(0);
+    });
+
+    it('the use of the second taken back, the first\'s effect returns also from under a third', async () => {
+      const { second, earlier } = await both();
+      expect(await undo(second)).toMatchObject({ ok: true });
+      await eventually(rows, (r) => r.length === 1 && r[0].id === earlier.id);
+      await undoApplied(await thirdHit());
+      expect((await rows()).map((r) => r.id)).toEqual([earlier.id]);
+    });
+
+    it('the use of the second taken back, the first is the last there is: the DM can take it back', async () => {
+      const { first, second, earlier } = await both();
+      expect(await undo(second)).toMatchObject({ ok: true });
+      await eventually(rows, (r) => r.length === 1 && r[0].id === earlier.id);
+      await undoApplied(first);
+      expect(await rows()).toHaveLength(0);
+    });
+
+    it('the first taken back from under a third, the second\'s use too: the third goes and comes alone', async () => {
+      const { first, second, earlier } = await both();
+      const third = await thirdHit();
+      expect(await undo(second)).toMatchObject({ ok: true });
+      await undoApplied(first);
+      await undoApplied(third);
+      expect(await rows()).toHaveLength(0);
+      await undoApplied(third, { again: true });
+      const [again, ...others] = await rows();
+      expect([again.id === earlier.id, others]).toEqual([false, []]);
+    });
+
+    it('two events said to have ended each other\'s effects, both uses taken back, hold nothing up', async () => {
+      const { first, second } = await both();
+      const [later] = await rows();
+      const third = await thirdHit();
+      await prisma.appliedChange.create({ data: { campaignId, eventId: first, kind: 'effect', rowId: later.id, change: toJson({ was: later, is: null }) } });
+      expect(await undo(first)).toMatchObject({ ok: true });
+      expect(await undo(second)).toMatchObject({ ok: true });
+      await undoApplied(third);
       expect(await rows()).toHaveLength(0);
     });
 

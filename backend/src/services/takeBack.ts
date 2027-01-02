@@ -483,7 +483,10 @@ class Turn {
 
   // ── Effects and areas ──
 
-  private async row(tx: Tx, c: AppliedChange): Promise<void> {
+  /** `seen`: the changes of other events this one was reached by, as what comes or goes in their stead. Each is turned once. */
+  private async row(tx: Tx, c: AppliedChange, seen: Set<number> = new Set()): Promise<void> {
+    const inStead = seen.size > 0;
+    seen.add(c.id);
     const change = c.change as unknown as Differing | Whole;
     const isEffect = c.kind === 'effect';
     const live = isEffect ? await tx.activeEffect.findFirst({ where: { id: c.rowId, campaignId: this.campaignId } }) : await tx.mapArea.findFirst({ where: { id: c.rowId, map: { campaignId: this.campaignId } } });
@@ -499,15 +502,15 @@ class Turn {
     const wanted = this.again ? change.is : change.was;
     if (isEffect && change.is === null) {
       // Its own moment ended it, and the use of the turn behind that was taken back (services/moments.ts): this one stands, applied again or not.
-      if (this.again && c.eventId === this.event.id && (await this.endedForNothing(tx, c, change.was!))) return;
+      if (this.again && !inStead && (await this.endedForNothing(tx, c, change.was!))) return;
       // It came with a hit or cast whose use was taken back, and is over with it: what it took the place of comes and goes in its stead.
       const event = await fromTakenBack(tx, this.campaignId, change.was!.effect);
       if (event) {
-        for (const e of await this.changesOf(tx, event)) if ((e.change as unknown as Whole).is === null && inPlace(change.was!, (e.change as unknown as Whole).was)) await this.row(tx, e);
+        for (const e of await this.changesOf(tx, event)) if (!seen.has(e.id) && (e.change as unknown as Whole).is === null && inPlace(change.was!, (e.change as unknown as Whole).was)) await this.row(tx, e, seen);
         return this.store(tx, c, change);
       }
     }
-    if (isEffect) await this.inOrder(tx, c, change);
+    if (isEffect && !inStead) await this.inOrder(tx, c, change);
     if (live && !wanted) {
       // As it is now: that is what comes back with the next press.
       const now = JSON.parse(JSON.stringify(live)) as Plain;
@@ -532,8 +535,8 @@ class Turn {
 
   /** The effects that came, went or went on with that event. */
   private changesOf = (tx: Tx, eventId: string) => tx.appliedChange.findMany({ where: { campaignId: this.campaignId, eventId, kind: 'effect' }, orderBy: { id: 'asc' } });
-  /** Whether what took the place of this row in the event came with a use of the turn that was taken back. */
-  private async endedForNothing(tx: Tx, c: AppliedChange, was: Plain): Promise<boolean> {
+  /** Whether what took the place of this row in the event came with a use of the turn that was taken back: that end counts no more. */
+  private async endedForNothing(tx: Tx, c: Pick<AppliedChange, 'eventId'>, was: Plain): Promise<boolean> {
     for (const { change } of await this.changesOf(tx, c.eventId)) {
       const { was: before, is } = change as unknown as Partial<Whole>;
       if (before === null && is && inPlace(is, was) && (await fromTakenBack(tx, this.campaignId, is.effect))) return true;
@@ -546,8 +549,13 @@ class Turn {
    * by none that stands after that. One whose cast is taken back does not return with the hit that had broken the concentration on it.
    */
   private async standsNow(tx: Tx, c: AppliedChange): Promise<boolean> {
-    const all = (await tx.appliedChange.findMany({ where: { campaignId: this.campaignId, rowId: c.rowId, kind: c.kind }, orderBy: { id: 'asc' } }))
-      .flatMap(({ id, undone, change }) => { const { was, is } = change as unknown as Partial<Whole>; return was === undefined ? [] : [{ came: !was, went: !is, undone: id === c.id ? !this.again : undone }]; });
+    const all: Array<{ came: boolean; went: boolean; undone: boolean }> = [];
+    for (const e of await tx.appliedChange.findMany({ where: { campaignId: this.campaignId, rowId: c.rowId, kind: c.kind }, orderBy: { id: 'asc' } })) {
+      const { was, is } = e.change as unknown as Partial<Whole>;
+      if (was === undefined) continue;
+      const over = e.id !== c.id && c.kind === 'effect' && !!was && !is && (await this.endedForNothing(tx, e, was));
+      all.push({ came: !was, went: !is, undone: over || (e.id === c.id ? !this.again : e.undone) });
+    }
     return all.reduce((there, { came, went, undone }) => (undone ? there : came ? true : went ? false : there), !all.some((a) => a.came));
   }
 
@@ -564,7 +572,7 @@ class Turn {
     /** Whether that event puts this very spell on. */
     const casts = async (eventId: string) => (await recorded({ eventId })).some((e) => e.was === null && this.labelOf(c, e.is ?? null) === name);
     if (change.was === null && !this.again) {
-      for (const { eventId, is } of await recorded({ rowId: c.rowId, undone: false, eventId: { not: this.event.id } })) if (is === null && (await casts(eventId))) throw new Told(later);
+      for (const { eventId, is } of await recorded({ rowId: c.rowId, undone: false, eventId: { not: this.event.id } })) if (is === null && (await casts(eventId)) && !(await this.endedForNothing(tx, { eventId }, change.is!))) throw new Told(later);
       const events = await tx.combatEvent.findMany({ where: { campaignId: this.campaignId, id: { not: this.event.id }, createdAt: { gte: new Date(Date.now() - KEPT_MS) }, data: { path: ['stage'], equals: 'applied' } }, select: { data: true } });
       if (events.some(({ data }) => (data as unknown as CombatEvent).targets.some((t) => !t.takenBack && t.consequences?.some((q) => q.effectId === c.rowId)))) throw new Told(`${name} on ${on} comes from another cast too. End it by hand.`);
     }
