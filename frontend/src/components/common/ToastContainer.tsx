@@ -6,7 +6,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useMotionExit } from '@/utils/motion';
+import { TOAST_EXIT, TOAST_MOVE, useMotionExit } from '@/utils/motion';
 import { useToastStack } from '@/contexts/ToastContext';
 import type { ToastItem } from '@/contexts/ToastContext';
 import { ToastFace } from '@/components/Toast';
@@ -21,7 +21,7 @@ import { setToastHost } from './toastHost';
 // ============================================
 
 function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: string) => void }) {
-  const cardExit = useMotionExit({ opacity: 0, x: 60, scale: 0.9 });
+  const cardExit = useMotionExit(TOAST_EXIT);
   // Auto-dismiss timer. `onDismiss` is the provider's stable dismissToast, so
   // the timer runs once from when the card appears: a fresh function on each
   // draw restarted every card's timer whenever another message arrived.
@@ -34,10 +34,8 @@ function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: str
   return (
     <motion.div
       layout
-      initial={{ opacity: 0, x: 60, scale: 0.95 }}
-      animate={{ opacity: 1, x: 0, scale: 1 }}
+      {...TOAST_MOVE}
       exit={cardExit}
-      transition={{ duration: 0.2 }}
     >
       <ToastFace type={toast.type} message={toast.message} action={toast.action} onClose={() => { toast.action?.onClose?.(); onDismiss(toast.id); }} closeLabel="Dismiss notification" />
       {toast.action?.question}

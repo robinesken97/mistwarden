@@ -37,6 +37,7 @@ import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import PortraitHead, { usePortrait } from './TokenPortrait';
 import ApplyEffectDialog from './ApplyEffectDialog';
 import { BlockStack } from '@/components/ui/Block';
+import { cardMotion, tokenCardMotion } from '@/components/ui/slideAway';
 import ActionsSlot from './tokenCard/ActionsSlot';
 import ConditionsSection from './tokenCard/ConditionsSection';
 import EffectsSection from './tokenCard/EffectsSection';
@@ -243,7 +244,7 @@ export default function TokenDetailsCard({ token, hp, imageSrc: drawn, mayMove, 
   // while a held token has moved), and Close; the sections under it.
   if (!docked) {
     return (
-      <div data-token-card={onClose ? '' : undefined} data-token-hover={onClose ? undefined : ''} className={`absolute bottom-2 left-2 z-20 flex ${onClose ? 'w-96' : 'w-max'} max-w-[calc(100%-1rem)] max-h-[calc(100%-1rem)] flex-col p-4 ${TABLE_CARD} pointer-events-none`}>
+      <div ref={tokenCardMotion} data-token-card={onClose ? '' : undefined} data-token-hover={onClose ? undefined : ''} className={`absolute bottom-2 left-2 z-20 flex ${onClose ? 'w-96' : 'w-max'} max-w-[calc(100%-1rem)] max-h-[calc(100%-1rem)] flex-col p-4 ${TABLE_CARD} pointer-events-none`}>
         {head('w-11 h-11')}
         {actions}
         {sections('w-[24rem] min-w-[calc(100%+1.25rem)] max-w-[calc(100%+1.25rem)]')}
@@ -255,7 +256,7 @@ export default function TokenDetailsCard({ token, hp, imageSrc: drawn, mayMove, 
   return (
     <>
       {above && <div className="self-start">{above}</div>}
-      <div className={`${DOCKED_BOX} pointer-events-none`}>
+      <div ref={cardMotion.below} className={`${DOCKED_BOX} pointer-events-none`}>
         {/* The symbol large enough to recognise the art: on the map a token is often only a few dozen pixels at play zoom. */}
         {head('w-18 h-18')}
         {actions}
