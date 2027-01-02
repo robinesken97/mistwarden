@@ -141,6 +141,8 @@ export const SRD_AREA_PRESETS: Readonly<Record<string, SpellAreaPreset>> = {
   'flaming sphere': { area: sphere(5), element: 'fire', damageWhen: 'turnEnd', damage: { dice: '2d6', type: 'fire', save: 'dex' } },
   // Areas around the caster, or of a set size, the seed's reading leaves out.
   'holy aura': { area: sphere(30) },
+  // No magic works in it (services/antimagic.ts reads the spell's name); it moves with its caster.
+  'antimagic field': { effect: 'none', area: sphere(10), damage: null },
   'pass without trace': { area: sphere(30) },
   hallow: { area: sphere(60) },
   forcecage: { area: { shape: 'cube', sizeFt: 20 } },

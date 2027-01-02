@@ -10,6 +10,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { siegeTokenBody } from '../../utils/rules/siegeWeapons';
 import { randomUUID } from 'crypto';
 import { isDeepStrictEqual } from 'util';
 import request from 'supertest';
@@ -90,7 +91,7 @@ const VALUES: Record<string, Row[]> = {
     { ...area, label: 'glyph', shape: 'sphere', sizeFt: 5, kind: 'trigger', burstFt: 20, storedSpellId: 'stored', storedSpellName: 'Bane', storedSpellLevel: 5, glyphSlotLevel: 5 },
   ],
   CreatureTemplate: [{ name: 'Bell Ghoul', gameSystem: 'FIFTH_EDITION', challengeRating: '1', creatureType: 'Medium undead', alignment: 'chaotic evil', statBlock: { ac: 12, hp: { current: 22, max: 22 }, speed: '30 ft.', abilities: { str: 12, dex: 14, con: 12, int: 4, wis: 10, cha: 6 } }, size: { width: 2, height: 2 }, disposition: 'neutral', displayMode: 'top-down' }],
-  TokenTemplate: [{ name: 'Guard', type: 'object', disposition: 'neutral', displayMode: 'top-down', size: { width: 2, height: 1 }, notes: 'Sleeps', hp: { current: 9, max: 11, temp: 1 }, showHpBar: true, statBlock: { ac: 12, hp: { current: 22, max: 22 }, speed: '30 ft.', abilities: { str: 12, dex: 14, con: 12, int: 4, wis: 10, cha: 6 } }, sightRadius: 60 }],
+  TokenTemplate: [{ name: 'Guard', type: 'object', disposition: 'neutral', displayMode: 'top-down', size: { width: 2, height: 1 }, notes: 'Sleeps', hp: { current: 9, max: 11, temp: 1 }, showHpBar: true, statBlock: { ac: 12, hp: { current: 22, max: 22 }, speed: '30 ft.', abilities: { str: 12, dex: 14, con: 12, int: 4, wis: 10, cha: 6 } }, sightRadius: 60, object: { substance: 'wood', sturdiness: 'resilient', ac: 14 }, siege: { ...siegeTokenBody('ballista').siege, done: 1 } }],
   SpellTemplate: [{
     name: 'Bell Toll', gameSystem: 'FIFTH_EDITION', level: 2, school: 'Necromancy', castingTime: '1 bonus action', range: '60 feet', components: 'V', duration: '1 minute', concentration: true, ritual: true, description: 'It tolls.', area: { shape: 'sphere', sizeFt: 20 }, element: 'necrotic',
     damage: '2d8', saveAbility: 'wisdom', attackType: 'ranged', higherLevel: 'More.', healing: '1d4', projectiles: 3, projectilesPerSlot: 1, delayedDamage: '1d6', missEffect: 'half', hpPool: '5d8', noCastDamage: true, damageAddsUp: true, scaledDamage: 'all', saveEffect: 'none', classes: ['Cleric'],

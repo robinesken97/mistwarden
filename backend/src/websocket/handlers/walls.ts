@@ -3,66 +3,32 @@
 // walls:request
 // ============================================
 
-import { fogCoverOf, FOG_SELECT } from '../../services/fogCover';
 import { Server } from 'socket.io';
 import { AuthenticatedSocket } from '../auth';
 import { prisma } from '../../config/database';
 import { WallSegmentSchema, WallSegmentsArraySchema, DUPLICATE_WALL_ID_MESSAGE, MAX_WALL_SEGMENTS, TOO_MANY_WALLS_MESSAGE } from '../../validators/walls';
-import type { FogState, WallSegment } from '../../types/walls';
-import { doorBesideRevealed } from '../../utils/doorFog';
-import { squareOrigin } from '../../utils/tokenCentre';
+import type { WallSegment } from '../../types/walls';
 import logger from '../../utils/logger';
 import { emitToMapReaders, emitToMapReadersAs } from '../utils';
 import {
-  filterTokensByRole, getSpiritVisibility, playerSightOnLitMap, viewerIdFor, wallChangeReachesPlayers, wallChangeSentTo,
-  TIME_OF_DAY_SELECT, wallListChangeReachesPlayers, wallSentTo, wallsReplacedSentTo, wallsSentTo, type PlayerSight,
+  wallChangeReachesPlayers, wallChangeSentTo,
+  wallListChangeReachesPlayers, wallSentTo, wallsReplacedSentTo, wallsSentTo,
 } from '../../utils/spirit-layer';
-import { effectiveGlobalIllumination } from '../../utils/lightsDecide';
-import { withinCeiling, mapEditLimiter, MAP_EDITS_PER_SECOND, TOO_MANY_MAP_EDITS_MESSAGE, limiterKey, stateRequestAllowed, resendSightAfterChange, loadFogState, FogTooLargeError } from '../shared';
+import { withinCeiling, mapEditLimiter, MAP_EDITS_PER_SECOND, TOO_MANY_MAP_EDITS_MESSAGE, limiterKey, stateRequestAllowed, resendSightAfterChange } from '../shared';
 import { emitNewestState } from '../outgoingQueue';
 import { toJson } from '../../utils/prisma-json';
 import { canReadMap, canToggleDoor } from '../../services/permissions';
-import { wallOutsideMap, WALL_OUTSIDE_MAP_MESSAGE, GRID_FRAME_SELECT } from '../../validators/maps';
+import { wallOutsideMap, WALL_OUTSIDE_MAP_MESSAGE } from '../../validators/maps';
 import { withMapsLocked } from '../../utils/mapTokens';
-import { withMagicalDarkness, zonesAfterWalls } from '../../services/areaZones';
+import { zonesAfterWalls } from '../../services/areaZones';
 import { echoedOpId } from '../opId';
 import { ackFrom, refuseRequest } from '../ack';
 import { readTokens } from '../../utils/prisma-json';
-import { announceDoors, arcaneLockApplied, arcaneLocksApplied, closedByPlayer, KNOCK_GM_ONLY, creaturesOf, DOOR_LOCKED, isDoor, knock, openedDoors, playerMayOpen, storedWalls } from '../../services/doorLocks';
+import { announceDoors, arcaneLockApplied, arcaneLocksApplied, closedByPlayer, KNOCK_GM_ONLY, creaturesOf, DOOR_BROKEN, DOOR_LOCKED, isDoor, knock, openedDoors, playerMayOpen, storedWalls } from '../../services/doorLocks';
 import { triggersAfterDoorOpened } from '../../services/areaTriggers';
+import { doorSightFor, EXTENT, seesDoor, seesWall } from '../../services/doorSight';
 import { tryDoor } from '../../services/doorTry';
 import { DoorKnockSchema, DoorTrySchema } from '../../validators/walls';
-
-/** What a wall edit reads of the map to check it: whose it is, and its extent. */
-const EXTENT = { campaignId: true, ...GRID_FRAME_SELECT } as const;
-
-/**
- * Whether a door on a map with manual fog is beside a revealed square
- * (utils/doorFog.ts). A map too large for fog has none revealed: its players
- * are sent no revealed squares, so their whole screen is covered.
- */
-function doorBesideRevealedFog(
-  door: WallSegment,
-  map: { width: number; height: number; gridSize: number; gridOffsetX: number; gridOffsetY: number; fogData: unknown }
-): boolean {
-  let fog: FogState;
-  try {
-    fog = loadFogState(map, map.fogData as FogState | null);
-  } catch (error) {
-    if (error instanceof FogTooLargeError) return false;
-    throw error;
-  }
-  const origin = squareOrigin(map);
-  return doorBesideRevealed(door, { ...fog, originX: origin.x, originY: origin.y }, (cell) => fog.revealed[cell] === true);
-}
-
-/** Whether a player sees a door, given their sight of a lit map (doorSightFor): the rule their toggle answers by. */
-function seesDoor(door: WallSegment, map: Parameters<typeof doorBesideRevealedFog>[1] & { lightingEnabled: boolean; fogEnabled: boolean }, sight: PlayerSight | null): boolean {
-  // On a lit map one of their tokens sees it, by the rule the map shows doors by; with no sight worked out, no door is seen yet.
-  if (map.lightingEnabled && !(sight?.seesPoint((door.x1 + door.x2) / 2, (door.y1 + door.y2) / 2) ?? false)) return false;
-  // Under manual fog, only a door beside a revealed square: one wholly under fog is covered on their screen.
-  return !map.fogEnabled || doorBesideRevealedFog(door, map);
-}
 
 /**
  * Every edit below reads the map's whole wall list, changes it and writes it
@@ -72,37 +38,6 @@ function seesDoor(door: WallSegment, map: Parameters<typeof doorBesideRevealedFo
  * last. A refusal is returned as its message.
  */
 type Locked<T> = { refused: string; current?: WallSegment } | { done: T };
-
-/**
- * What a player's tokens can see of a lit map, for which doors they may open
- * or close: null on a map without dynamic lighting, where every door is
- * theirs to try, and on one they may not read, which the toggle then refuses.
- * Read without the map's lock: it reads the player's plane, which is a
- * database read of its own, and casts rays from each of their tokens, and a
- * player can send forty toggles a second.
- */
-async function doorSightFor(
-  mapId: string,
-  campaignId: string,
-  role: string | undefined,
-  userId: string
-): Promise<PlayerSight | null> {
-  const map = await prisma.map.findUnique({
-    where: { id: mapId },
-    select: {
-      ...EXTENT, ...FOG_SELECT, id: true, feetPerSquare: true, wallSegments: true, tokens: true, lightingEnabled: true, lights: true, globalIllumination: true,
-      campaign: { select: { currentMapId: true, ...TIME_OF_DAY_SELECT } },
-    },
-  });
-  if (!map || map.campaignId !== campaignId || !map.lightingEnabled) return null;
-  if (!canReadMap(role, mapId, map.campaign.currentMapId)) return null;
-  const [spiritVisible, cover] = await Promise.all([getSpiritVisibility(campaignId, userId), fogCoverOf(campaignId, map)]);
-  const sightMap = await withMagicalDarkness(map);
-  return playerSightOnLitMap(
-    filterTokensByRole(cover, map.tokens, role ?? 'PLAYER', spiritVisible, userId, undefined, sightMap.sides), viewerIdFor(role, userId), map.wallSegments,
-    sightMap, map.lights, effectiveGlobalIllumination(map.globalIllumination, map.campaign)
-  );
-}
 
 export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): void {
   /**
@@ -269,6 +204,7 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
           // refused if it went out of it.
           const door = existing[idx];
           if (!seesDoor(door, map, sight)) return { refused: 'You cannot see that door', current: door };
+          if (door.broken) return { refused: DOOR_BROKEN, current: door };
           const targetType = sent.type;
           const currentType = existing[idx].type;
           // Locked doors cannot be opened by players, but for an Arcane Lock's
@@ -315,7 +251,7 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
       // The sender's page skips the echo of its own edit, having drawn it. Where what is stored is not what it drew (a
       // secret door shut, a wall again; a stuck one freed), the event goes without the id, so the page takes it.
       const theirs = wallSentTo(role, after);
-      const asDrawn = role === 'GM' ? theirs.stuck === sent.stuck : theirs.type === sent.type;
+      const asDrawn = role === 'GM' ? theirs.stuck === sent.stuck && theirs.broken === sent.broken && theirs.structure?.hp.current === sent.structure?.hp.current : theirs.type === sent.type;
       await emitToMapReadersAs(io, campaignId, mapId, 'wall:updated', (role) =>
         wallChangeSentTo(role, mapId, before, after, asDrawn ? echoedOpId(data) : {})
       );
@@ -410,11 +346,7 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
       const role = socket.role;
       const userId = socket.userId!;
       const outcome = await tryDoor(io, { campaignId, userId, role }, parsed.data, {
-        sees: async (mapId, door) => {
-          const sight = await doorSightFor(mapId, campaignId, role, userId);
-          const map = await prisma.map.findUnique({ where: { id: mapId }, select: { ...EXTENT, ...FOG_SELECT, lightingEnabled: true } });
-          return !!map && seesDoor(door, map, sight);
-        },
+        sees: (mapId, door) => seesWall({ campaignId, userId, role }, mapId, door),
         changed: async (mapId, before, after) => {
           await announceDoors(io, campaignId, mapId, [{ before, after }]);
           // A Glyph of Warding on the door goes off (services/areaTriggers.ts).
@@ -479,7 +411,7 @@ export function registerWallHandlers(io: Server, socket: AuthenticatedSocket): v
       // unlocked, is told nothing, and is not sent the map again.
       const { before, stored } = outcome.done;
       // Without the sender's id where a door was freed, as wall:update: the page takes the list, not writing `stuck` back.
-      const asDrawn = stored.every((wall, i) => wall.stuck === next[i].stuck);
+      const asDrawn = stored.every((wall, i) => wall.stuck === next[i].stuck && wall.broken === next[i].broken && wall.structure?.hp.current === next[i].structure?.hp.current);
       await emitToMapReadersAs(io, campaignId, mapId, 'walls:replaced', (role) =>
         wallsReplacedSentTo(role, mapId, before, stored, asDrawn ? echoedOpId(data) : {})
       );

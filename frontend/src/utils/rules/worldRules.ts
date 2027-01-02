@@ -315,3 +315,26 @@ export function objectHit<P extends { amount: number; type?: DamageType | null }
     }),
   };
 }
+
+// ── Doors and wall pieces as objects ──
+
+/** What the DM says a door or a wall piece is made of, with its hit points (types/walls.ts `structure`): the DM's alone. */
+export interface WallStructure {
+  substance: ObjectSubstance;
+  hp: { current: number; max: number };
+  ac?: number;
+  damageThreshold?: number;
+  /** What it was before it broke, for who mends it. */
+  was?: 'wall' | 'window' | 'door-closed' | 'door-open' | 'door-locked';
+}
+
+/** A door nobody described: a Medium resilient object of wood (SRD 5.1, Objects). */
+export const PLAIN_DOOR: WallStructure = { substance: 'wood', hp: { current: 18, max: 18 } };
+
+/** A door or wall piece as something that can be hit: its own, a plain door's for a door without, null for a wall the DM gave no hit points and for what is broken already. */
+export function structureOf(wall: { type: string; structure?: WallStructure; broken?: true }): WallStructure | null {
+  if (wall.broken) return null;
+  return wall.structure ?? (wall.type.startsWith('door-') ? PLAIN_DOOR : null);
+}
+
+export const structureArmorClass = ({ ac, substance }: WallStructure): number => ac ?? objectArmorClass(substance);

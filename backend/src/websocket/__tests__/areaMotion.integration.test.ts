@@ -23,7 +23,7 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, expectNoEvent, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { readTokens, toJson } from '../../utils/prisma-json';
-import { tokenCentre } from '../../utils/tokenCentre';
+import { cellCentre, tokenCentre } from '../../utils/tokenCentre';
 import { onAreaTurn, passAreaTime, type AreaDamageEvent } from '../../services/areaZones';
 import { areasFor, resendAreas } from '../../services/mapAreas';
 import { clearRammed } from '../../services/areaMove';
@@ -151,6 +151,23 @@ afterAll(async () => {
   await prisma.campaign.deleteMany({ where: { id: campaignId } });
   await prisma.user.deleteMany({ where: { id: { in: [gmId, playerId, otherId] } } });
   await prisma.$disconnect();
+});
+
+describe('area.move on a hex map', () => {
+  afterEach(() => prisma.map.update({ where: { id: mapId }, data: { gridType: 'square' } }));
+
+  it('moves a Moonbeam by the hexes it crosses, at most its 60 ft, and the sphere to the middle of a hex', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { gridType: 'hexPointy' } });
+    const HEXES = { ...FRAME, gridType: 'hexPointy' };
+    const from = cellCentre({ x: 2, y: 3 }, HEXES);
+    const place = (label: string, damageWhen: string) => prisma.mapArea.create({ data: { mapId, shape: 'sphere', anchorX: from.x + 4, anchorY: from.y, angle: 0, sizeFt: 5, exact: true, label, damageWhen } });
+    const beam = await place('Moonbeam', 'startTurn');
+    const to = cellCentre({ x: 2, y: 9 }, HEXES);
+    expect(await call(gm, 'area.move', { mapId, areaId: beam.id, to })).toMatchObject({ ok: true, moved: true, result: { to: { x: 2, y: 9 }, movedFt: 30, anchor: { x: expect.closeTo(to.x + 4), y: expect.closeTo(to.y) } } });
+    expect(await call(gm, 'area.move', { mapId, areaId: beam.id, to: cellCentre({ x: 18, y: 9 }, HEXES) })).toMatchObject({ ok: true, result: { to: { x: 14, y: 9 }, movedFt: 60 } });
+    const sphere = await place('Flaming Sphere', 'turnEnd');
+    expect(await call(gm, 'area.move', { mapId, areaId: sphere.id, to })).toMatchObject({ ok: true, result: { anchor: { x: expect.closeTo(to.x), y: expect.closeTo(to.y) } } });
+  });
 });
 
 describe('token.push', () => {

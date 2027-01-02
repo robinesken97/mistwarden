@@ -98,7 +98,7 @@ import { formCreatureOf, formOf } from './transform';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { targetContext, tokenDistanceFt, type ContextEffect, type ContextMap, type CreatureSize } from '../utils/rules/targetContext';
 import { asHidden, FOG_SELECT } from './fogCover';
-import { afterUse } from './moments';
+import { afterUse, momentsTakenBack } from './moments';
 import { applyEffect, endRows, mayName, seenBy, sendEffectsState, termsReadBy, type EffectMember } from './effects';
 import { tellAttackOutsideFight } from './encounters';
 import { checkBonus } from './rollRequests';
@@ -649,6 +649,8 @@ export async function setEconomy(io: Server, actor: EconomyActor, data: EconomyS
   if (readied === null || casting === null) await settleHeldSpell(actor.campaignId, found.token.characterId, data.tokenId);
   // The attack that began a frenzy is taken back, and the frenzy with it: no exhaustion follows.
   if (frenzy && (await endRows(prisma, { campaignId: actor.campaignId, id: frenzy, effect: { path: ['name'], equals: FRENZY } })) > 0) await sendEffectsState(io, actor.campaignId);
+  // And what its moments set goes with the hit or the cast.
+  if (undo && 'event' in undo) await bestEffort('moments.takenBack', () => momentsTakenBack(io, actor.campaignId, undo.event));
   // So does a Dodge taken back end its Dodging (the clock is the creature's own token).
   if (undo && 'action' in undo && undo.action === 'dodge' && (await endRows(prisma, { campaignId: actor.campaignId, clockTokenId: data.tokenId, effect: { path: ['name'], equals: DODGING_EFFECT.name } })) > 0) await sendEffectsState(io, actor.campaignId);
   // Marked on its own turn: the turn prompt is said now.
