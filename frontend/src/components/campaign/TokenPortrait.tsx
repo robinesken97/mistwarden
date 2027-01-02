@@ -141,12 +141,14 @@ interface PortraitHeadProps {
   onFail: () => void;
   /** Pin and Close, in the card's top right corner. */
   buttons?: ReactNode;
+  /** A lower banner: a character's sheet, which needs the height. */
+  low?: boolean;
   /** Name and second line. */
   children: ReactNode;
 }
 
 /** The caller's head pads 16 px at the sides and over it, the banner reaches the card's edge through them. */
-export default function PortraitHead({ src, name, token, gmView, onFail, buttons, children }: PortraitHeadProps) {
+export default function PortraitHead({ src, name, token, gmView, onFail, buttons, low, children }: PortraitHeadProps) {
   const [shown, setShown] = useState(false);
   const [words, setWords] = useState<HTMLElement | null>(null);
   const picture = usePictureCut(src, useNameBox(words, name), undefined, onFail);
@@ -155,10 +157,10 @@ export default function PortraitHead({ src, name, token, gmView, onFail, buttons
   // The DM framed it while it was open.
   if (shown && !whole) setShown(false);
   // In a phone's sheet it runs up under the handle to the sheet's own corners, 12 px taller for it.
-  const banner = 'portrait-banner absolute inset-x-0 top-0 h-44 max-sm:h-36 max-sm:in-data-sheet:h-39 overflow-hidden rounded-t-2xl in-data-sheet:rounded-none';
+  const banner = cn('portrait-banner absolute inset-x-0 top-0 overflow-hidden rounded-t-2xl in-data-sheet:rounded-none', low ? 'h-30' : 'h-44 max-sm:h-36 max-sm:in-data-sheet:h-39');
   return (
     <>
-      <div data-portrait="" className="relative -mx-4 -mt-4 px-4 pt-31 max-sm:pt-24 max-sm:in-data-sheet:pt-27">
+      <div data-portrait="" className={cn('relative -mx-4 -mt-4 px-4', low ? 'pt-17' : 'pt-31 max-sm:pt-24 max-sm:in-data-sheet:pt-27')}>
         {whole ? (
           <button
             type="button" onClick={() => setShown(true)} aria-haspopup="dialog" aria-label={`Show the picture of ${name}`} title="Show the whole picture."
