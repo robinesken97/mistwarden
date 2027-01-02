@@ -365,6 +365,19 @@ describe('what a feature can add to the roll (Mistwarden, 2026-12-13)', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it('draws a die rolled already as the die it is, and says what a press does', () => {
+    const faces = (sides?: number) => {
+      const { unmount } = render(<SheetRollPopup at={at(40, 40)} expression="1d20+2" purpose="Dexterity Save" gameSystem="FIFTH_EDITION" onRoll={vi.fn()}
+        dice={[{ key: 'a', label: 'Add 4 (Test Gift, rolled ahead)', sides }]} onDie={vi.fn()} onClose={vi.fn()} />);
+      expect(screen.getByText('Press a die to roll this save with it.')).toBeInTheDocument();
+      const drawn = screen.getByRole('button', { name: /^Add 4/ }).querySelector('svg')!.outerHTML;
+      unmount();
+      return drawn;
+    };
+    expect(faces(6)).not.toBe(faces());
+    expect(faces(20)).toBe(faces());
+  });
+
   it('gives up a held die without a roll, on its row alone', () => {
     const onDropDie = vi.fn();
     const onClose = vi.fn();

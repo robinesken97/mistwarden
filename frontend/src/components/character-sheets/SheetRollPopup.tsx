@@ -37,6 +37,7 @@ import { nameSymbol } from '@/components/ui/nameSymbol';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { SAVE_ICON } from './fifth-edition/components/skillIcons';
 import { attackSymbol } from './fifth-edition/components/AttacksList';
+import { dieRollKind } from '@/utils/featureBlocks';
 import { applyRollMode, getModeLabels, systemSupportsAdvantage, type RolledInMode, type RollMode } from '@/utils/rollModes';
 import { DieIcon } from '@/components/ui/DieButton';
 import RollEntry from '@/components/ui/RollEntry';
@@ -112,7 +113,7 @@ export interface SheetRollPopupProps {
    * What a feature, a granted die or an extra d20 can add to this roll (Mistwarden, 2026-12-13): one row each, each
    * rolling it at once. Absent or empty: no rows.
    */
-  dice?: ReadonlyArray<{ key: string; label: string; drop?: string }>;
+  dice?: ReadonlyArray<{ key: string; label: string; sides?: number; drop?: string }>;
   onDie?: (key: string) => void;
   /** Told whether a target is picked here: the row the roll came from spends what an attack at one spends. */
   onTargeted?: (targeted: boolean) => void;
@@ -363,6 +364,7 @@ export function RollPanel({ expression, purpose, breakdown, workings, mode: base
   const situationRows = counting && (frightened || attack || sunlight || !!rules.offers?.length);
   // Without `onDie` nothing is rolled for the table (conditions on rolls by hand): the rows only give a held die up.
   const dieRows = dice && dice.length > 0 && (onDie || onDropDie) ? dice : [];
+  const pressSays = `Press a die to roll this ${dieRollKind(purpose) ?? 'roll'} with it.`;
   const DieTag = onDie ? 'button' : 'div';
 
   return (
@@ -469,14 +471,14 @@ export function RollPanel({ expression, purpose, breakdown, workings, mode: base
                 {...(onDie && { type: 'button' as const, onClick: () => { onDie(row.key); onDone(); } })}
                 className={cn('flex min-w-0 flex-1 min-h-11 items-center gap-3 rounded-lg py-3 text-left text-base text-ink', onDie && 'transition-colors hover:bg-ink/[.06] focus-visible:outline-2 focus-visible:outline-brand')}
               >
-                <DieIcon face={dieForExpression(row.label) ?? 20} />
+                <DieIcon face={dieForExpression(row.sides ? `d${row.sides}` : row.label) ?? 20} />
                 <span className="min-w-0 [text-box:trim-both_cap_alphabetic]">{row.label}</span>
               </DieTag>
               {row.drop && onDropDie && <IconButton icon={X} ghost size="hit" label={row.drop} className="mr-1.5" onClick={(e) => { if (e.detail < 2) onDropDie(row.key); }} />}
               </div>
             ))}
           </div>
-          <Hint>{!onDie ? 'Roll it at the table. The X removes it.' : onDropDie && dieRows.some((r) => r.drop) ? 'Each rolls at once. The X removes a die whose time is over.' : 'Each rolls at once.'}</Hint>
+          <Hint>{!onDie ? 'Roll it at the table. The X removes it.' : onDropDie && dieRows.some((r) => r.drop) ? `${pressSays} The X removes a die whose time is over.` : pressSays}</Hint>
         </Block>
       )}
       {foretold && foretold.length > 0 && onForetold && (

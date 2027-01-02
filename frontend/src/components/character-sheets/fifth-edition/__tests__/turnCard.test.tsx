@@ -414,6 +414,15 @@ describe('a reaction with a choice', () => {
     text: 'Cult Fanatic\'s attack hits you.', mode: 'auto', expiresAt: null, options: [{ key: 'dodge', name: 'Uncanny Dodge' }, { key: 'shield', name: 'Shield', slotLevels: [1, 3] }],
   };
 
+  it('asks about a feature just used in its name, not as a reaction', () => {
+    fight({ action: false, bonus: false, reaction: false, movementFt: 0 });
+    wrap(<><TableNoticeHost /><TableTurnPrompts userId="u1" isGm={false} /></>);
+    act(() => useCombatEvents.getState().offerArrived({ ...offer, id: 'r5', title: 'Test Gift', text: 'Test Gift: heal 8?', options: [{ key: 'Test Gift', name: 'Test Gift (1 point)' }] }));
+    expect(screen.getByRole('heading', { name: 'Test Gift' })).toBeInTheDocument();
+    expect(screen.queryByText('Reaction')).toBeNull();
+    act(() => useCombatEvents.getState().reset());
+  });
+
   it('asks for the new total where the failed save was typed, and sends it', async () => {
     wrap(<ReactionCard offer={{ ...offer, text: "You failed the save against Orc's Fireball.", options: [{ key: 'again', name: 'Test Resolve', typed: true }] }} isGm={false} />);
     const use = screen.getByRole('button', { name: 'Use' });
