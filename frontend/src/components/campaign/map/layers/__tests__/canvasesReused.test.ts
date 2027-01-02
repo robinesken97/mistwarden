@@ -144,35 +144,6 @@ describe('the flames of a scene', () => {
     expect(at(1).opacity).toBeCloseTo(0.72);
   });
 
-  it('are drawn from a still copy once the browser has made it, which is let go when they are painted again', async () => {
-    const copies: Array<{ close: ReturnType<typeof vi.fn> }> = [];
-    vi.stubGlobal('createImageBitmap', vi.fn(async () => { const copy = { close: vi.fn() }; copies.push(copy); return copy; }));
-    const layer = layerIn();
-    const at = view(1);
-    moveFlames(layer, at, { width: 800, height: 600 });
-    placeFlames(layer, torches(1), 50, () => {}, [1]);
-    const one = layer.firstElementChild as HTMLCanvasElement;
-    const sources = () => drawn.take(one).filter((c) => c.method === 'drawImage').map((c) => c.args[0]);
-    expect(sources()[0]).toBeInstanceOf(HTMLCanvasElement);
-    await Promise.resolve();
-    at.current = { zoom: 1, pan: { x: 5, y: 0 } };
-    moveFlames(layer, at, { width: 800, height: 600 });
-    expect(sources()).toEqual([copies[0]]);
-
-    // Painted again twice before the browser answers: the first answer is out of date.
-    placeFlames(layer, torches(1), 50, () => {}, [2]);
-    expect(copies[0].close).toHaveBeenCalledTimes(1);
-    placeFlames(layer, torches(1), 50, () => {}, [3]);
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(copies[1].close).toHaveBeenCalledTimes(1);
-    expect(copies[2].close).not.toHaveBeenCalled();
-
-    placeFlames(layer, []);
-    expect(copies[2].close).toHaveBeenCalledTimes(1);
-    vi.unstubAllGlobals();
-  });
-
   it('keep their picture when painted again, cleared first, and the clip does not stay', () => {
     const layer = layerIn();
     const made = watchMade();
