@@ -43,7 +43,7 @@ import LevelUpWizard from '../character-sheets/fifth-edition/levelUp/LevelUpWiza
 import ChangeOriginWindow, { type ChangeDone } from './changeOrigin/ChangeOriginWindow';
 import OriginUndoDialog from './changeOrigin/OriginUndoDialog';
 import type { OriginChange } from '@/utils/originChange';
-import { changedSince, gearStays, wentBack } from '@/utils/originUndo';
+import { changedNames, changedSince, gearStays, wentBack } from '@/utils/originUndo';
 import { undoLastLevelUp } from '@/utils/levelUp';
 import UndoLevelUpDialog from '@/components/character/UndoLevelUpDialog';
 import { setFeatureUsed, takeRest, type RestKind, type RestTable } from '@/utils/featureUses';
@@ -341,7 +341,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
 
   // The sheet from before the change comes back whole. Was something changed since, that is asked first, by name (`asked`, with the
   // sheet it was asked about); not saved, the same button is there again, for that sheet is here alone.
-  const offerUndo = (said: string, type: 'success' | 'warning' | 'error', saved: Character, done: ChangeDone, asked?: { parts: string[]; about: FifthEditionCharacterData; gear: boolean }) => {
+  const offerUndo = (said: string, type: 'success' | 'warning' | 'error', saved: Character, done: ChangeDone, asked?: { parts: string[]; names: Record<string, string[]>; about: FifthEditionCharacterData; gear: boolean }) => {
     const toastId = `origin:${character.id}:${saved.updatedAt}`;
     const up = originToasts.get(character.id) ?? [];
     if (!up.includes(toastId)) originToasts.set(character.id, [...up, toastId]);
@@ -356,7 +356,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
           // Undone already, its answer lost on the way.
           if (!changedSince(sheet, back).length) return sheet;
           // A yes is for the sheet it was asked about.
-          if (parts.length && !(agreed && !changedSince(sheet, agreed).length)) { ask = { parts, about: sheet, gear }; throw new Error('Ask first'); }
+          if (parts.length && !(agreed && !changedSince(sheet, agreed).length)) { ask = { parts, names: changedNames(sheet, right), about: sheet, gear }; throw new Error('Ask first'); }
           return back;
         }, undefined, (abilities) => { kept = abilities; });
       } catch (error) {
@@ -374,7 +374,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     };
     showToast?.(said, type, 0, {
       label: 'Undo', waits: true, toastId, onClick: () => undoChange(),
-      question: asked && <OriginUndoDialog parts={asked.parts} stays={asked.gear && inventoryStays(isGm)} edition={campaign?.edition} onGoBack={() => undoChange(asked.about)} onKeep={() => offerUndo(said, type, saved, done)} />,
+      question: asked && <OriginUndoDialog parts={asked.parts} names={asked.names} stays={asked.gear && inventoryStays(isGm)} edition={campaign?.edition} onGoBack={() => undoChange(asked.about)} onKeep={() => offerUndo(said, type, saved, done)} />,
     });
   };
 

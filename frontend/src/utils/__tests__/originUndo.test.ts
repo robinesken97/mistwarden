@@ -7,7 +7,7 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import { buildCharacter, emptyBuilderState, previewBuild, type BuilderState } from '../characterBuilder';
 import { levelUp, type LibraryClass, type LibrarySubclass } from '../levelUp';
 import { planChange, storedState, type ChangeLibrary, type OriginChange } from '../originChange';
-import { changedSince, gearStays, wentBack } from '../originUndo';
+import { changedNames, changedSince, gearStays, wentBack } from '../originUndo';
 import { readProficiencyGroups } from '../proficiencies';
 import { settleDerivedStats } from '../sheetMechanics';
 import srdLibrary from './fixtures/srdLibrary.json';
@@ -311,4 +311,10 @@ describe('random characters, another class, race or background', () => {
   it('a feature with the library’s own text goes without a word about texts', () => {
     expect(planChange(stored(build('Fighter', 5)), toClass('Wizard', 5), LIBRARY).rows.filter((row) => row.what === 'ownText')).toEqual([]);
   });
+});
+
+it('names what is another in the features, spells and attacks', () => {
+  const then = { featuresAndTraits: [{ name: 'Rage', description: '' }, { name: 'Trance', description: '' }], spellcasting: { cantrips: ['Light'], spells: [] }, attacks: [{ name: 'Club' }] } as unknown as Sheet;
+  const now = { featuresAndTraits: [{ name: 'Rage', description: 'Mine.' }, { name: 'Lucky', description: '' }], spellcasting: { cantrips: ['Light', 'Mending'], spells: [{ name: 'Shield', level: 1 }] }, attacks: [{ name: 'Club' }] } as unknown as Sheet;
+  expect(changedNames(now, then)).toEqual({ Features: ['Rage changed', 'Lucky added', 'Trance removed'], Spells: ['Mending added', 'Shield added'], Attacks: [] });
 });

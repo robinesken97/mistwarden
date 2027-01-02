@@ -8,6 +8,7 @@
 // ============================================
 
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import { readFeatureEntries } from '@/utils/featureEntries';
 import { sameValue } from '@/utils/reapplyEdits';
 import { settleDerivedStats } from '@/utils/sheetMechanics';
 
@@ -54,6 +55,24 @@ export function changedSince(now: Sheet, then: Sheet): string[] {
     const part = (key as string) === 'hiddenConditions' ? null : key in PARTS ? PARTS[key] : 'Other notes';
     return part === null || (key === 'hp' ? is.hp?.maximum === was.hp?.maximum : sameValue(is[key], was[key])) ? [] : [part];
   }))];
+}
+
+/** The parts of PARTS that are lists, by their entries. */
+const LISTS: Record<string, (sheet: Sheet) => { name: string }[]> = {
+  Features: (sheet) => readFeatureEntries(sheet.featuresAndTraits),
+  Spells: (sheet) => [...(sheet.spellcasting?.cantrips ?? []).map((name) => ({ name })), ...sheet.spellcasting?.spells ?? []],
+  Attacks: (sheet) => sheet.attacks ?? [],
+};
+
+/** What is another in the parts that are lists: "Shield added". */
+export function changedNames(now: Sheet, then: Sheet): Record<string, string[]> {
+  return Object.fromEntries(Object.entries(LISTS).map(([part, list]) => {
+    const [is, was] = [list(now), list(then)];
+    return [part, [...new Set([...is, ...was].map((entry) => entry.name))].flatMap((name) => {
+      const [here, there] = [is, was].map((entries) => entries.filter((entry) => entry.name === name));
+      return sameValue(here, there) ? [] : [`${name} ${here.length > there.length ? 'added' : here.length < there.length ? 'removed' : 'changed'}`];
+    })];
+  }));
 }
 
 const missing = (hp: NonNullable<Sheet['hp']>) => hp.maximum - hp.current;
