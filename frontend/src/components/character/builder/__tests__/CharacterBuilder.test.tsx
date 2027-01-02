@@ -422,7 +422,7 @@ describe('the ability score methods', () => {
   });
 
   it('suggests a spread for the class, takes it back, and says why a step rests', async () => {
-    const state = { ...emptyBuilderState(), cls: { name: 'Cleric', level: 1 } };
+    const state = { ...emptyBuilderState(), cls: { name: 'Cleric', level: 1, hitDie: 8 } };
     wrap(<CharacterBuilder campaign={null} initial={{ step: 3, state }} onClose={() => {}} onCreated={() => {}} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Suggest for a Cleric' }));
     expect(screen.getByText('0 of 27')).toBeInTheDocument();
