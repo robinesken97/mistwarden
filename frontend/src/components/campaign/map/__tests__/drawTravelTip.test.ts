@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({ tip: vi.fn() }));
 vi.mock('../mapTip', async (original) => ({ ...(await original<object>()), drawMapTip: h.tip }));
 
-import { drawTravel, drawTravelTip } from '../layers/drawTravel';
+import { drawTravel, drawTravelTip, moonAt, nightMarks, nightWords } from '../layers/drawTravel';
 import type { Viewport } from '../layers/types';
 
 const viewport = { zoom: 1, gridSize: 50, mapWidth: 20, mapHeight: 20, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 } as unknown as Viewport;
@@ -38,4 +38,29 @@ it('draws no line over a leg the party was moved by hand', () => {
   expect(walk(1, 2, 3, 9, 10)).toEqual([75, 475]);
   // Moved by hand and moved on: the one cell in between begins nothing.
   expect(walk(1, 2, 9, 14, 15)).toEqual([75, 725]);
+});
+
+it('puts what the way has come to off the way, whichever way it comes from', () => {
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1]] as const) {
+    const come = Array.from({ length: 6 }, (_, i) => ({ x: 10 - dx * (5 - i), y: 10 - dy * (5 - i) }));
+    drawTravelTip(ctx, { trail: [], route: come, tip: '4 miles' }, viewport);
+    const [, , x, y] = h.tip.mock.lastCall as [unknown, unknown, number, number];
+    for (const c of come) {
+      const p = { x: c.x * 50 + 25, y: 1000 - c.y * 50 - 25 };
+      expect(Math.abs(p.x - x) < 60 && Math.abs(p.y - y) < 14).toBe(false);
+    }
+  }
+});
+
+it('marks a night on the trail, beside a place they slept at, and says its date when pointed at', () => {
+  const frame = { width: 20, height: 20, gridSize: 50, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 } as const;
+  const inn = { position: { x: 3, y: 3 }, size: { width: 2 } };
+  const [open, slept] = nightMarks([{ x: 9, y: 9, day: 70 }, { x: 3, y: 3 }], [inn, { ...inn, party: true, position: { x: 9, y: 9 } }], frame);
+  expect(moonAt(open!, 2)).toEqual({ x: open!.x, y: open!.y, r: 4 });
+  const moon = moonAt(slept!, 1);
+  expect(Math.hypot(moon.x - slept!.x, moon.y - slept!.y)).toBeCloseTo(50 + 8);
+  expect(nightWords(undefined)).toBe('Night');
+  expect(nightWords(70)).toMatch(/^Night of \d+ [A-Z][a-z]{2}$/);
+  drawTravelTip(ctx, { trail: [], night: open }, viewport);
+  expect(h.tip.mock.lastCall![1]).toBe(nightWords(70));
 });

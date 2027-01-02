@@ -246,9 +246,10 @@ import { drawMovePath, pastBudget, planMovePath } from './map/layers/drawMovePat
 import { drawBrushSquare, drawDifficult } from './map/layers/drawDifficult';
 import { drawTeleport } from './map/layers/drawTeleport';
 import { useTeleport } from './map/useTeleport';
+import { untilStill } from './map/untilStill';
 import { useTravelRoute } from './map/useTravelRoute';
 import TravelCard, { TRAVEL_CARD_REM } from './map/TravelCard';
-import { drawTravel, drawTravelTip } from './map/layers/drawTravel';
+import { drawTravel, drawTravelTip, moonAt, nightMarks, travelRingAt, type NightMark } from './map/layers/drawTravel';
 import { hoursWords, isTravelMap, milesWords, partyAside } from '@/utils/travelRoute';
 import { gameDateOf } from '@/utils/calendar';
 import TeleportCard from './map/TeleportCard';
@@ -2701,6 +2702,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const travelWay = useMemo(() => [...(currentMap?.travel?.trail ?? []), ...(isGM && !previewing ? travel.cells : [])], [currentMap?.travel, isGM, previewing, travel.cells]);
   const travelSeen = useMemo(() => (isGM && !previewing ? tokens : tokens.filter((t) => t.visible)), [isGM, previewing, tokens]);
   const partyBeside = useMemo(() => (currentMap && onTravelMap ? partyAside(travelSeen, currentMap.travel?.trail ?? [], isGM && !previewing ? travel.cells : [], gridFrame(currentMap)) : null), [currentMap, onTravelMap, travelSeen, isGM, previewing, travel.cells]);
+  /** The nights on the trail, and the one a mouse or a finger points at. */
+  const travelNights = useMemo(() => (currentMap && onTravelMap && currentMap.travel?.nights ? nightMarks(currentMap.travel.nights, travelSeen, gridFrame(currentMap)) : []), [currentMap, onTravelMap, travelSeen]);
+  const [nightSeen, setNightSeen] = useState<NightMark | null>(null);
   /** Where the names stand, for the tip at the end of a route being drawn. */
   const plateBoxesRef = useRef<MapBox[]>([]);
   /** What lies over a travel map within `openArea`, the Travel card and the rail (canvas pixels). */
@@ -2708,9 +2712,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const travelGoal = travel.cells[travel.cells.length - 1];
   const goalPlace = travelGoal && tokens.find((t) => !t.party && t.position.x === travelGoal.x && t.position.y === travelGoal.y);
   const travelOverlay = useMemo(() => (currentMap && onTravelMap ? {
-    trail: currentMap.travel?.trail ?? [], aside: partyBeside,
+    trail: currentMap.travel?.trail ?? [], aside: partyBeside, nights: travelNights, night: nightSeen && travelNights.includes(nightSeen) ? nightSeen : null,
     ...(isGM && !previewing && { goal: ((goalPlace?.size.width ?? 0) * currentMap.gridSize) / 2, route: travel.cells, days: travel.plan.days, tip: travel.drawing ? `${milesWords(travel.plan.miles)}, ${hoursWords(travel.plan.hours)}` : undefined }),
-  } : null), [currentMap, onTravelMap, partyBeside, goalPlace?.size.width, isGM, previewing, travel.cells, travel.plan, travel.drawing]);
+  } : null), [currentMap, onTravelMap, partyBeside, travelNights, nightSeen, goalPlace?.size.width, isGM, previewing, travel.cells, travel.plan, travel.drawing]);
   // p08: the DM's paint for difficult squares, and the Teleport card (opened from a token's menu).
   // Its paint is up while GM tools shows the Terrain tab (terrain mock 3), no other GM tool armed.
   const shelterTool = useShelterTool({
@@ -2948,6 +2952,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       plateBoxesRef.current = [];
       drawTokens(ctx, {
         travelWay: onTravelMap ? travelWay : undefined,
+        travelMarks: onTravelMap ? [...travelNights.map((night) => moonAt(night, viewport.zoom)), ...travelRingAt(travelOverlay, viewport)] : undefined,
         partyAt: partyBeside?.at,
         plateBoxes: plateBoxesRef.current,
         // The canvas begins its margin before the map's box.
@@ -2991,7 +2996,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         effects: previewing ? previewEffects : tableEffects,
       }, viewport);
     });
-  }, [symbolSprites, classIcons, nameMode, hpNumbers, tableEffects, previewEffects, currentMap, mapShown, paintView, dpr, campaign?.spiritLayerStyle, tokens, tokenImages, onTravelMap, travelWay, travelCover, openArea.x, openArea.y, openArea.width, openArea.height, margin, partyBeside, animatingTokens, drawnHeldAt, heldHere, draggedToken, dragOffset, carrierSquare, freeCarry, hoverToken, previewRevealed, viewerOwn, previewing, previewedPlane, ruleFor, gmShowSpiritTokens, gmViewBothPlanes, shownHp, currentTurnTokenId, prefersReducedMotion, peekTokenId, selectedTokenId, selectedIdSet, choosing, carriedFaded, isGM, previewControls, previewReveals, previewSheets]);
+  }, [symbolSprites, classIcons, nameMode, hpNumbers, tableEffects, previewEffects, currentMap, mapShown, paintView, dpr, campaign?.spiritLayerStyle, tokens, tokenImages, onTravelMap, travelWay, travelNights, travelOverlay, travelCover, openArea.x, openArea.y, openArea.width, openArea.height, margin, partyBeside, animatingTokens, drawnHeldAt, heldHere, draggedToken, dragOffset, carrierSquare, freeCarry, hoverToken, previewRevealed, viewerOwn, previewing, previewedPlane, ruleFor, gmShowSpiritTokens, gmViewBothPlanes, shownHp, currentTurnTokenId, prefersReducedMotion, peekTokenId, selectedTokenId, selectedIdSet, choosing, carriedFaded, isGM, previewControls, previewReveals, previewSheets]);
 
   /**
    * Draw the OVERLAY layer (top canvas): dynamic-lighting darkness, GM light
@@ -4643,7 +4648,21 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     };
   }, [gestures]);
 
+  // A finger lifted off a night leaves its words up for a while, there is no pointing at it.
+  const nightGoes = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(nightGoes.current), []);
+
+  /** The night of the trail under the pointer, within the 44 px a finger needs. */
+  const pointAtNight = ({ clientX, clientY, pointerType }: React.PointerEvent<HTMLCanvasElement>) => {
+    const box = layersRef.current?.getBoundingClientRect();
+    if (travelNights.length === 0 || !box) return;
+    const at = screenToMapPx(clientX - box.left, clientY - box.top), { zoom } = mapControls.viewRef.current, reach = (pointerType === 'touch' ? 22 : 12) / zoom;
+    clearTimeout(nightGoes.current);
+    setNightSeen(travelNights.find((night) => { const moon = moonAt(night, zoom); return Math.hypot(moon.x - at.x, moon.y - at.y) <= reach; }) ?? null);
+  };
+
   const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    pointAtNight(event);
     const e = fromPointerEvent(event);
     // A press on the map gives it the keys; one on a panel over it does not.
     // A finger's does once its gesture is known, a tap, a drag or a
@@ -4677,6 +4696,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       feedGesture('move', e, event.timeStamp);
       return;
     }
+    pointAtNight(event);
     // A second button pressed or let go while another is held fires no
     // pointerdown or pointerup: it is a move whose button is the one that
     // changed. A right press during a left fog drag cancels the box and pans.
@@ -4790,6 +4810,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       for (const tool of pointerTools) tool.leave?.();
       setHoverCoords(null);
       setHoverToken(null);
+      if (e.kind === 'mouse') setNightSeen(null);
+      else nightGoes.current = setTimeout(() => setNightSeen(null), 4000);
       setHoveredDoorId(null);
       hoverMapPxRef.current = null;
     }
@@ -4994,6 +5016,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     setSelecting(true);
   };
 
+  const coverRef = useRef('');
   const OVER_THE_MAP = 'nav:has(> [data-rail-inner]), section[aria-label="Travel"]';
   useEffect(() => {
     const stage = layersRef.current;
@@ -5002,13 +5025,17 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       const from = stage.getBoundingClientRect();
       const next = [...document.querySelectorAll(OVER_THE_MAP)].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0)
         .map((r) => ({ x: r.left - from.left, y: r.top - from.top, w: r.width, h: r.height }));
-      setTravelCover((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
+      const now = JSON.stringify(next);
+      if (now === coverRef.current) return false;
+      coverRef.current = now;
+      setTravelCover(next);
+      return true;
     };
     // Again once the card has slid in and the rail has made room for it.
-    const settled = setTimeout(measure, 250);
+    const stop = untilStill(measure, 250);
     const sizes = new ResizeObserver(measure);
     for (const el of [stage, ...document.querySelectorAll(OVER_THE_MAP)]) sizes.observe(el);
-    return () => { clearTimeout(settled); sizes.disconnect(); };
+    return () => { stop(); sizes.disconnect(); };
   }, [onTravelMap, travel.open, mapCover, canvasSize]);
 
   // The Travel card lies over the map: the way it speaks of comes out from under it.

@@ -2111,7 +2111,7 @@ describe('a torch Alice lit, as time passes', () => {
 });
 
 /**
- * The journey on a travel map (services/travelMap.ts): a player is sent the trail, the party's token and the fog, and nothing of where they are
+ * The journey on a travel map (services/travelMap.ts): a player is sent the trail with its nights, the party's token and the fog, and nothing of where they are
  * bound, what stopped them, which places are hidden and what they open, or how many creatures wait in the fight's scene.
  */
 describe('a journey on a travel map: the way, a stop, the fight\'s scene, the way back and the walk taken back', () => {
@@ -2121,6 +2121,7 @@ describe('a journey on a travel map: the way, a stop, the fight\'s scene, the wa
   const got = {} as Record<Who, string>;
   const beforeScene = {} as Record<Who, Array<[string, unknown]>>;
   const atScene = {} as Record<Who, Array<[string, unknown]>>;
+  const heardOf = {} as Record<Who, Array<[string, unknown]>>;
   const opened = {} as Record<Who, { tokens: Array<{ name: string; visible: boolean }> }>;
   const refused: Record<string, number> = {};
   const logged: string[] = [];
@@ -2181,11 +2182,11 @@ describe('a journey on a travel map: the way, a stop, the fight\'s scene, the wa
     await read();
     // On without a further stop, and the last walk taken back.
     const { travel } = (answers.gm.at(-2) as { map: { travel: { route: object[] } } }).map;
-    expect((await agents.gm.post(url).send(day(travel.route))).status).toBe(200);
+    expect((await agents.gm.post(url).send({ ...day(travel.route), rest: 'long' })).status).toBe(200);
     await read();
     expect((await agents.gm.post(`${url}/undo`).send({})).status).toBe(200);
     await read();
-    for (const who of WHO) got[who] = JSON.stringify([heard[who], answers[who]]);
+    for (const who of WHO) { heardOf[who] = [...heard[who]]; got[who] = JSON.stringify([heard[who], answers[who]]); }
     lines.mockRestore();
   });
   afterAll(async () => {
@@ -2211,6 +2212,10 @@ describe('a journey on a travel map: the way, a stop, the fight\'s scene, the wa
     const maps = heardMaps(beforeScene[who], valley);
     expect(maps.length).toBeGreaterThan(0);
     for (const { travel } of maps) expect(travel === null || Object.keys(travel as object).join() === 'trail').toBe(true);
+    // Where they slept is theirs to see: the cell and the day, and nothing of what waited there.
+    const slept = heardMaps(heardOf[who], valley).flatMap(({ travel }) => (travel as { nights?: object[] } | null)?.nights ?? []);
+    expect(slept.length).toBeGreaterThan(0);
+    for (const night of slept) expect(Object.keys(night).filter((key) => !['x', 'y', 'day'].includes(key))).toEqual([]);
     expect(maps.at(-1)).toMatchObject({ travel: { trail: trailSeen } });
     expect((maps.at(-1)!.tokens as Array<{ id: string }>).map((t) => t.id)).toEqual(['party']);
   });

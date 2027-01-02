@@ -3,7 +3,7 @@
  * The journey on a travel map (Map.travel), as pure functions: what of it each reader is sent, whether a route can be walked,
  * how far a day goes along it, when the day is over, and which fog the trail opens. The walk itself: services/travelMap.ts.
  *
- * A player is sent the trail and nothing else. Every other field is the DM's: where they are going, what has come to them, how
+ * A player is sent the trail and where they slept on it, nothing else. Every other field is the DM's: where they are going, what has come to them, how
  * far they have marched, and the scene the last fight was played in each tell of what is still to come.
  */
 
@@ -11,7 +11,7 @@ import { MAP_LIMITS } from '../validators/mapLimits';
 import { MINUTES_PER_DAY, advanceDate, type GameDate } from './calendar';
 import { cellCentre, cellOnMap, isHexGrid, squareOrigin, type GridFrame } from './tokenCentre';
 import { fogHexes } from './tokenFog';
-import { FEET_PER_MILE, openedAlong, routeSteps, sightCells, type RoutePoint } from './travelSteps';
+import { FEET_PER_MILE, MARCH_HOURS, openedAlong, routeSteps, sightCells, type RoutePoint } from './travelSteps';
 
 type Cell = { x: number; y: number };
 
@@ -22,14 +22,21 @@ export interface TravelEncounter {
   /** The table has been to the fight's scene and is back. */
   fought?: boolean;
 }
-/** `at`: the calendar as they stopped. */
-export interface TravelStop { encounter?: TravelEncounter; placeTokenId?: string; night?: boolean; at?: GameDate }
+/** What ended a day's march: the hours the DM chose, the day's eight, or a forced march's own past them. */
+export const MARCH_ENDS = ['chosen', 'day', 'forced'] as const;
+export type MarchEnd = (typeof MARCH_ENDS)[number];
+/** `at`: the calendar as they stopped. `why`: what ended the march, beside `night`. */
+export interface TravelStop { encounter?: TravelEncounter; placeTokenId?: string; night?: boolean; why?: MarchEnd; at?: GameDate }
 /** What is walked of the calendar day they are on. `fed`: the characters who have had its food and water, the server's own note. */
 export interface TravelToday { hours: number; miles: number; began?: GameDate; fed?: string[] }
+
+/** Where the party slept on its way. `day`: the calendar day the night began on, where one is kept. */
+export interface TravelNight extends Cell { day?: number }
 
 /** `Map.travel` as stored. */
 export interface MapTravel {
   trail: Cell[];
+  nights?: TravelNight[];
   route?: RoutePoint[];
   stop?: TravelStop | null;
   today?: TravelToday;
@@ -67,19 +74,21 @@ export function readTravelFrom(stored: unknown): TravelFrom | null {
 export type TravelSent = Pick<MapTravel, 'trail'> & Partial<Omit<MapTravel, 'setups' | 'battleFeet'>>;
 
 /**
- * `Map.travel` as one reader is sent it: for anyone but the DM the trail alone. A party the DM has put somewhere else by hand has left
+ * `Map.travel` as one reader is sent it: for anyone but the DM the trail and its nights alone. A party the DM has put somewhere else by hand has left
  * its route, its stop and the walk that could be taken back behind.
  */
 export function travelSentTo(role: string | undefined, stored: unknown, tokens: ReadonlyArray<{ party?: boolean; position: Cell }>): TravelSent | null {
   const travel = readTravel(stored);
   if (!travel) return null;
   const trail = travel.trail.map(({ x, y }) => ({ x, y }));
-  if (role !== 'GM') return { trail };
+  const nights = travel.nights?.map(({ x, y, day }) => ({ x, y, ...(day !== undefined && { day }) }));
+  const walked = { trail, ...(nights?.length && { nights }) };
+  if (role !== 'GM') return walked;
   const at = tokens.find((t) => t.party)?.position;
   const { route, stop, today, lastSceneId, canTakeBack } = travel;
   const there = trail.length === 0 || sameCell(at, trail[trail.length - 1]);
   return {
-    trail,
+    ...walked,
     ...(route && sameCell(at, route[0]) && { route }),
     stop: there ? stop ?? null : null,
     ...(today && { today: { hours: today.hours, miles: today.miles, ...(today.began && { began: today.began }) } }),
@@ -113,6 +122,10 @@ export const reached = (at: readonly number[], hours: number): number => {
   return end;
 };
 
+/** What ends a march that may come to `hours` in the day. A ship's has no eight hours: it sails those named. */
+export const marchEnd = (hours: number, by?: string): MarchEnd =>
+  (by === 'ship' || hours < MARCH_HOURS - EPS ? 'chosen' : hours > MARCH_HOURS + EPS ? 'forced' : 'day');
+
 /**
  * The cells an encounter of each four hours begun may come at, one list for each, in order. Counted over the day, not the walk: going on after one does
  * not roll for the same four hours again. The route's own end is left out where another cell is to be had, so a place is arrived at.
@@ -143,6 +156,14 @@ export function morningAfter(now: GameDate, restMinutes: number): { date: GameDa
   const toEight = (now.minute < MORNING ? MORNING : MINUTES_PER_DAY + MORNING) - now.minute;
   const minutes = Math.max(restMinutes, toEight);
   return { date: advanceDate(now, minutes), minutes };
+}
+
+/** The nights of a journey as they sleep at `at`, one to a cell, and only where the trail still goes. `evening`: as they stopped; after midnight the night is the day before's. */
+export function nightsWith(nights: readonly TravelNight[] = [], at: Cell | null, evening: GameDate | null, trail: readonly Cell[]): TravelNight[] {
+  const day = evening && (evening.minute < MORNING ? Math.max(0, evening.day - 1) : evening.day);
+  const all = at ? [...nights.filter((n) => !sameCell(n, at)), { x: at.x, y: at.y, ...(day !== null && { day }) }] : nights;
+  const on = new Set(trail.map(({ x, y }) => `${x},${y}`));
+  return all.filter(({ x, y }) => on.has(`${x},${y}`));
 }
 
 /** What is walked today: nothing yet after a rest and on a new calendar day. Where no calendar is kept only the rest ends a day. */

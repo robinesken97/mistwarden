@@ -96,12 +96,16 @@ export interface TravelStop {
   placeTokenId?: string;
   /** The day's march ended here, short of the route's end. */
   night?: boolean;
+  /** Beside `night`: the hours the DM chose, the day's eight, or a forced march's own past them. */
+  why?: 'chosen' | 'day' | 'forced';
   /** The calendar as they stopped: a fight takes its time. */
   at?: GameDate;
 }
 export interface MapTravel {
   /** Every cell they have walked, oldest first: everyone who sees the map sees it. */
   trail: Place[];
+  /** Where they slept on it, and the calendar day each night began on: for everyone too. */
+  nights?: Array<Place & { day?: number }>;
   /** The way still ahead, from where the party stands. The DM's alone, as is `stop`. */
   route?: Array<Place & { hard?: boolean }>;
   stop?: TravelStop | null;
