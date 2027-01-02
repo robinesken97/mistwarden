@@ -2590,7 +2590,7 @@ To clear spirit-layer tokens off your own screen, switch **Spirit tokens** off o
 
 Set the mood with a tint, music and weather. They are in two places:
 
-- **Atmosphere**, a card under the top bar: press the symbol and word of the time of day at the right end of the title card. It has the **Moods**, the **Time of day**, **Pass time** and the **Weather of this scene**. The map beside it stays as it is, so you see each change at once. On a phone held upright it rises from the bottom to the top bar. Drag it down a little to see the map above it, further to close it. A press beside the card, **Escape** or **×** closes it.
+- **Atmosphere**, a card under the top bar: press the symbol and word of the time of day at the right end of the title card. It has the **Moods**, the **Time of day**, **Pass time** and the **Weather of this scene**. The map beside it stays as it is, so you see each change at once. On a wide screen it stands beside the tabs, over an open panel, which is back when the card closes, and a press on a tab opens that tab instead. On a phone held upright it rises from the bottom to the top bar. Drag it down a little to see the map above it, further to close it. A press beside the card, **Escape** or **×** closes it.
 - **Music**, the pill with the music note in the top bar, which names the track playing (on a phone **⋯ › Music**). While no track plays it is the note alone. It has the **Now playing** card, **Up next** and the playlists.
 
 *Screenshot pending — Atmosphere card and Music panel.*

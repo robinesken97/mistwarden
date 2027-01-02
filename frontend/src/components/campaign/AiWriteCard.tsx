@@ -185,7 +185,7 @@ export default function AiWriteCard({ open, onClose, campaignId, phone, root, bu
 }
 
 /** A card that hangs under the top bar: its head with the X, and a body that scrolls. */
-export function BarCard({ open, title, subtitle, icon, onClose, className, children, ref, role }: {
+export function BarCard({ open, title, subtitle, icon, onClose, className, children, ref, role, inert }: {
   open: boolean;
   title: string;
   /** The line under the title, as in a side panel's head. */
@@ -197,11 +197,14 @@ export function BarCard({ open, title, subtitle, icon, onClose, className, child
   children: ReactNode;
   ref?: Ref<HTMLDivElement>;
   role?: 'dialog';
+  /** On its way out: no press and no focus. */
+  inert?: boolean;
 }) {
   return (
     <section
       ref={ref}
       role={role}
+      inert={inert}
       aria-label={title}
       hidden={!open}
       className={cn('absolute top-full z-50 mt-2 max-w-[calc(100vw-1rem)] rounded-2xl ring-1 ring-inset ring-float-edge bg-surface px-4 text-ink shadow-[0_10px_25px_var(--color-canvas)]', className)}
