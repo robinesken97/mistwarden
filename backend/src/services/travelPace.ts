@@ -5,10 +5,10 @@
  *
  * - Set by `setPace` as a day of travel is stored (services/travelDay.ts) or the party walks on a travel map (services/travelMap.ts), and gone where
  *   that walk is taken back. A ship's has no effect, so it sets none.
- * - Kept until a scene opens without travel since the one before (`paceAtScene`), a rest begins (services/nightWatch.ts), or the DM
+ * - Kept until a scene opens without travel since the one before (`paceAtScene`), a rest begins (services/effectClock.ts passTime), a fight starts, or the DM
  *   clears it (`travel.pace.clear`). The scene a travel leads to keeps it.
  * - Who travels: the party's characters and the creatures a player controls (services/sides.ts partyCharacters).
- * - Not while a fight runs: nobody travels in it. Who is surprised as it starts is judged before.
+ * - A fight ends it once who is surprised is judged (services/initiative.ts startCombat). One stored while a fight runs does not count in it.
  *
  * What it does is read in services/stealth.ts: the -5 where the campaign counts conditions on rolls, and the Stealth totals of the party left
  * out where `automation.standardActions`, which Hide goes by, is not `manual`. A total is kept all the same, and counts once the pace is cleared.

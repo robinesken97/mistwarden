@@ -17,7 +17,10 @@ import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { clearEncounters, lookForEncounters, type EncounterNear, type EncounterSpotted, type EncounterStarted } from '../../services/encounters';
 import { addCombatants, endCombat, removeCombatant, startCombat } from '../../services/initiative';
+import { passTime } from '../../services/effectClock';
+import { ASLEEP } from '../../services/nightWatch';
 import { clearStealth } from '../../services/stealth';
+import * as timePassing from '../../services/timePassing';
 import { applyTravel } from '../../services/travelDay';
 import { backgroundWork } from '../../utils/backgroundWork';
 import { toJson } from '../../utils/prisma-json';
@@ -66,14 +69,21 @@ const DOOR = randomUUID();
 const door = (type: string) => toJson([{ id: DOOR, x1: 500, y1: 0, x2: 500, y2: 500, type }]);
 // Passive Perception 14.
 const data = (name: string) => ({
-  characterName: name, race: 'Human', proficiencyBonus: 2, hp: { current: 10, maximum: 10, temporary: 0 }, deathSaves: { successes: 0, failures: 0 }, conditions: [],
-  stats: { constitution: { score: 10 }, dexterity: { score: 14 }, wisdom: { score: 14 } }, skills: { perception: { proficient: true } },
+  characterName: name, race: 'Human', class: 'Fighter', level: 1, armorClass: 12, proficiencyBonus: 2, hp: { current: 10, maximum: 10, temporary: 0 }, deathSaves: { successes: 0, failures: 0 }, conditions: [],
+  stats: Object.fromEntries(['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'].map((a) => [a, a === 'wisdom' ? { score: 18, modifier: 4 } : { score: 10, modifier: 0 }])),
 });
 const set = (change: Prisma.MapUpdateInput) => prisma.map.update({ where: { id: mapId }, data: change });
 const place = (...list: object[]) => set({ tokens: toJson(list) });
 const campaign = (change: Prisma.CampaignUncheckedUpdateInput) => prisma.campaign.update({ where: { id: campaignId }, data: change });
 const conditions = async (id: string) => ((await prisma.character.findUniqueOrThrow({ where: { id } })).data as { conditions?: string[] }).conditions ?? [];
 const asleepOnSheet = async (id: string) => (await conditions(id)).includes('unconscious');
+/** A user's own session over HTTP. */
+async function signedIn(userId: string) {
+  const agent = request.agent(app);
+  await agent.post('/api/auth/login').send({ email: (await prisma.user.findUniqueOrThrow({ where: { id: userId } })).email, password: TEST_PASSWORD }).expect(200);
+  return agent;
+}
+const kept = async () => (await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { beforeFight: true } })).beforeFight as { night?: { asleep: string[]; broken: number }; pace?: object } | null;
 async function look(): Promise<EncounterSpotted | undefined> {
   const before = of(gm, 'encounter.spotted').length;
   await lookForEncounters(server.io, mapId);
@@ -148,7 +158,7 @@ describe('the night watch', () => {
     expect(night.restedMinutes).toBeLessThan(240);
     expect([names(night.awake), names(night.asleep)]).toEqual([['Brann'], ['Isra']]);
     expect(lines().filter((l) => l.startsWith('Random encounters'))).toEqual([expect.stringMatching(/Wolves.*Awake: Brann\. Asleep: Isra\./)]);
-    expect(of(gm, 'rest.night').at(-1)).toEqual({ night });
+    expect(of(gm, 'rest.night').at(-1)).toMatchObject({ night });
     expect(await minutesPassed()).toBe(night.restedMinutes);
     expect(await asleepOnSheet(israId)).toBe(false);
     await quiet();
@@ -266,7 +276,7 @@ describe('the night watch', () => {
     await prisma.campaignTable.deleteMany({ where: { campaignId } });
     expect(await rest({ resume: true })).toMatchObject({ ok: true, offered: 2 });
     expect(await minutesPassed()).toBe(480);
-    expect(of(gm, 'rest.night').at(-1)).toEqual({ night: null });
+    expect(of(gm, 'rest.night').at(-1)).toMatchObject({ night: null });
   });
 
   it.each([
@@ -276,9 +286,96 @@ describe('the night watch', () => {
     await broken(brannId);
     await strain();
     await settled();
-    expect(of(gm, 'rest.night').at(-1)).toEqual({ night: null });
+    expect(of(gm, 'rest.night').at(-1)).toMatchObject({ night: null });
     expect(lines().join()).toContain('begin anew');
     expect(await rest({ resume: true })).toMatchObject({ ok: false });
+  });
+
+  it('is over with a stored day of travel that lets no time pass, and with a long rest on a sheet', async () => {
+    await broken(brannId);
+    await campaign({ automation: { effects: 'auto' } });
+    await applyTravel(campaignId, gmId, { dayId: randomUUID(), characterIds: [brannId], pace: 'normal', hours: 4, perCharacter: { pounds: 1, gallons: 1 } } as never);
+    expect((await kept())?.night).toBeUndefined();
+    await prisma.campaignTable.deleteMany({ where: { campaignId } });
+    await broken(brannId);
+    const sheet = await signedIn(otherId);
+    const { character } = (await sheet.get(`/api/characters/${israId}`)).body;
+    const saved = await sheet.put(`/api/characters/${israId}`).send({ data: character.data, rest: 'long' });
+    expect([saved.status, (await kept())?.night]).toEqual([200, undefined]);
+  });
+
+  it('has everybody awake once time passes outside a fight, and the rest still waiting', async () => {
+    await broken(brannId);
+    await call(gm, 'time.pass', { minutes: 10 });
+    expect((await kept())?.night).toMatchObject({ asleep: [], broken: 10 });
+    await fight('brann', 'isra');
+    expect(await asleepOnSheet(israId)).toBe(false);
+  });
+
+  it('is not begun a second time by the same request, unless the DM says so', async () => {
+    const night = await broken(brannId);
+    const again = await rest({ watch: [[brannId]] });
+    expect(again).toEqual({ ok: false, anyway: true, error: expect.any(String) });
+    expect(await minutesPassed()).toBe(night.restedMinutes);
+    expect(await rest({ watch: [[brannId]], anyway: true })).toMatchObject({ ok: true, night: expect.anything() });
+  });
+
+  it('puts the sleepers down in a fight that started while the night was worked out', async () => {
+    await addCombatants(server.io, dm(), { tokenIds: ['brann', 'isra'], mapId });
+    const real = timePassing.rollCheck;
+    const roll = jest.spyOn(timePassing, 'rollCheck').mockImplementationOnce(async (...args) => { await startCombat(server.io, dm()); return real(...args); });
+    await broken(brannId).finally(() => roll.mockRestore());
+    expect([await asleepOnSheet(brannId), await asleepOnSheet(israId)]).toEqual([false, true]);
+  });
+
+  it('wakes a sleeper whose hit points are typed or saved lower', async () => {
+    await broken();
+    await fight('brann', 'isra');
+    await call(gm, 'character.hp.update', { characterId: israId, current: 6 });
+    expect([await asleepOnSheet(brannId), await asleepOnSheet(israId)]).toEqual([true, false]);
+    const sheet = await signedIn(playerId);
+    const { character } = (await sheet.get(`/api/characters/${brannId}`)).body;
+    const saved = await sheet.put(`/api/characters/${brannId}`).send({ data: { ...character.data, hp: { current: 4, maximum: 10, temporary: 0 } } });
+    expect(saved.status).toBe(200);
+    expect(await asleepOnSheet(brannId)).toBe(false);
+    expect(JSON.stringify(saved.body.character?.data?.conditions ?? [])).not.toMatch(/unconscious/i);
+  });
+
+  it('counts the rounds once where two DMs end the fight together', async () => {
+    await broken(brannId);
+    await fight('brann', 'isra');
+    setState(campaignId, { ...getState(campaignId), round: 30 });
+    await Promise.all([endCombat(server.io, dm()), endCombat(server.io, dm())]);
+    expect((await kept())?.night?.broken).toBe(3);
+  });
+
+  it('wakes the sleepers as the last combatant\'s token is deleted', async () => {
+    await broken();
+    await place(brann(), isra());
+    await fight('isra');
+    expect(await asleepOnSheet(israId)).toBe(true);
+    await (await signedIn(gmId)).delete(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/isra`).expect(200);
+    await settled();
+    expect(await asleepOnSheet(israId)).toBe(false);
+  });
+
+  it('leaves nobody asleep whose campaign is deleted', async () => {
+    const gone = (await prisma.campaign.create({ data: { name: `Gone ${runId}`, ownerId: gmId, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } })).id;
+    await prisma.campaignMembership.create({ data: { userId: gmId, campaignId: gone, role: 'GM', characterIds: [] } });
+    const { id } = await prisma.character.create({ data: { userId: playerId, campaignId: gone, name: 'Nod', gameSystem: 'FIFTH_EDITION', npc: false, data: toJson({ ...data('Nod'), conditions: ['prone', 'unconscious'] }) } });
+    await prisma.activeEffect.create({ data: { campaignId: gone, targetCharacterId: id, effect: toJson(ASLEEP), setConditions: ['unconscious'] } });
+    await (await signedIn(gmId)).delete(`/api/campaigns/${gone}`).expect(200);
+    const after = await conditions(id);
+    await prisma.character.delete({ where: { id } });
+    expect(after).toEqual(['prone']);
+  });
+
+  it('names who can stand watch before any rest, one the players do not see marked for the DM', async () => {
+    await place(brann(), { ...isra(), visible: false });
+    for (const s of [gm, player, other]) s.emit('initiative.request_state');
+    await until(() => of(gm, 'rest.night').length > 0);
+    await quiet();
+    expect(of(gm, 'rest.night')).toEqual([{ night: null, canWatch: [{ characterId: brannId, name: 'Brann' }, { characterId: israId, name: 'Isra', hidden: true }] }]);
   });
 
   it('sets no condition where the campaign keeps effects by hand, and tells the DM', async () => {
@@ -297,7 +394,7 @@ describe('the night watch', () => {
     for (const s of [gm, player, other]) s.emit('initiative.request_state');
     await until(() => of(gm, 'rest.night').length > 0);
     await quiet();
-    expect(of(gm, 'rest.night')).toEqual([{ night }]);
+    expect(of(gm, 'rest.night')).toMatchObject([{ night }]);
   });
 });
 
@@ -307,9 +404,7 @@ describe('the pace of the last travel', () => {
   type Hidden = { tokenId: string; pace?: string; opponents: Array<{ tokenId: string; passive: number; notices: boolean; reasons?: string[] }> };
   const compare = async () => (await call(gm, 'stealth.compare')).hidden as Hidden[];
   const toMap = async (id: string) => {
-    const agent = request.agent(app);
-    await agent.post('/api/auth/login').send({ email: (await prisma.user.findUniqueOrThrow({ where: { id: gmId } })).email, password: TEST_PASSWORD }).expect(200);
-    await agent.put(`/api/campaigns/${campaignId}/maps/${id}/set-current`).expect(200);
+    await (await signedIn(gmId)).put(`/api/campaigns/${campaignId}/maps/${id}/set-current`).expect(200);
   };
   const paces = () => of<{ pace: { pace: string } | null }>(gm, 'travel.pace').map((p) => p.pace?.pace ?? null);
   beforeEach(async () => { await campaign({ automation: { effects: 'auto' } }); await place(brann(), isra(), goblin()); });
@@ -375,6 +470,19 @@ describe('the pace of the last travel', () => {
     expect(paces()).toEqual(['fast', null, 'fast', 'slow', null]);
     expect(await call(gm, 'travel.pace.clear')).toEqual({ ok: true, cleared: false });
     expect(await call(player, 'travel.pace.clear')).toMatchObject({ ok: false });
+  });
+
+  it('goes as a fight starts, once surprise is judged, and with the days between adventures', async () => {
+    await travel('fast');
+    await hide('goblin', 12);
+    expect((await look())!.surprise.surprised).toEqual(['brann', 'isra']);
+    await fight('brann', 'isra', 'goblin');
+    await endCombat(server.io, dm());
+    expect((await kept())?.pace).toBeUndefined();
+    await travel('fast');
+    // As downtime lets its days pass.
+    await passTime(server.io, campaignId, { rest: 'long' });
+    expect((await kept())?.pace).toBeUndefined();
   });
 
   it('does not count while a fight runs, nor where the campaign keeps these rules by hand', async () => {

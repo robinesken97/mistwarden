@@ -19,7 +19,7 @@ import { acceptEffect, endEffect, sendEffectsState, setEffectHidden, type Effect
 import { passCalendar } from '../../services/calendar';
 import { passHours } from '../../services/travelDay';
 import { passNight, wakeSleeper } from '../../services/nightWatch';
-import { clearPace, clearPaceOf } from '../../services/travelPace';
+import { clearPaceOf } from '../../services/travelPace';
 import { checkEncounters } from '../../services/timePassing';
 import { dispelEffect } from '../../services/effectDispel';
 import { giveBackControl } from '../../services/effectControl';
@@ -259,15 +259,14 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
       if (soon) return ack ? ack({ ok: false, error: soon, anyway: true }) : refuse(soon);
       const passer = { campaignId: socket.campaignId, userId: socket.userId! };
       if (rest && (resume || 'watch' in rest)) {
-        const night = await passNight(io, passer, settings.rules, { watch: 'watch' in rest ? (rest.watch as string[][] | undefined) : undefined, ...(resume && { resume }) });
-        if (!night.ok) return refuse(night.error);
+        const night = await passNight(io, passer, settings.rules, { watch: 'watch' in rest ? (rest.watch as string[][] | undefined) : undefined, ...(resume && { resume }), ...('anyway' in rest && { anyway: rest.anyway as true | undefined }) });
+        if (!night.ok) return ack && night.anyway ? ack(night) : refuse(night.error);
         if (night.night) forgetTakenRests(socket.campaignId);
         ack?.(night);
         return;
       }
       // A rest is as long as the campaign's variant says, as passTime has it.
       const minutes = 'rest' in parsed.data ? restMinutes(tableRulesOf(settings.rules).restVariant, parsed.data.rest) : parsed.data.minutes;
-      if (rest) await clearPace(socket.campaignId);
       const ended = await passHours(passer.campaignId, passer.userId, minutes, rest?.rest);
       await passCalendar(passer.campaignId, minutes);
       await checkEncounters(socket.campaignId, socket.userId!, minutes);

@@ -42,6 +42,7 @@
 import { passPotions } from './potions';
 import { dueSaves, passBurning, passWaking } from './timePassing';
 import { strainNight } from './nightWatch';
+import { clearPace } from './travelPace';
 import { sheetPlayers, standInOf, tokenPlayers } from '../utils/standIns';
 import type { Server } from 'socket.io';
 import type { ActiveEffect, Prisma } from '@prisma/client';
@@ -1155,6 +1156,8 @@ export async function passTime(io: Server, campaignId: string, input: TimePass, 
   await passWaking(io, campaignId, minutes);
   // The saves diseases and poisons ask for by the day or the long rest: said to the DM.
   await dueSaves(campaignId, { minutes, longRest: rest === 'long' });
+  // Another rest ends the night that waits, and the travel before it.
   if (!part) await strainNight(campaignId, rest ? null : minutes);
+  if (rest) await clearPace(campaignId);
   return ended;
 }

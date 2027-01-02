@@ -64,6 +64,7 @@ import { typedExpression, typedWords } from '../../services/typedRolls';
 import type { TypedRoll } from '../../validators/typedRoll';
 import { promptCharacterHit } from '../../services/eventPrompts';
 import { controlSavesOnDamage } from '../../services/effectControl';
+import { wakeOnDamage } from '../../services/nightWatch';
 import { hitPointsFell, stirred } from '../../services/idleTurn';
 import { slotClaim, takeClaim } from '../../services/combatCosts';
 import { featureUser } from '../../services/featureHeal';
@@ -1043,7 +1044,8 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       }
       taken = true;
       // Before anybody is told, so a turn ended on the answer finds it (services/idleTurn.ts).
-      if (outcome.taken > 0 || (setting && (!!outcome.formEnded || hitPointsFell(outcome.stoodSheet, outcome.data)))) stirred(socket.campaignId, { characterId });
+      const fell = setting && (!!outcome.formEnded || hitPointsFell(outcome.stoodSheet, outcome.data));
+      if (outcome.taken > 0 || fell) stirred(socket.campaignId, { characterId });
       if (attackerCharacterId) stirred(socket.campaignId, { characterId: attackerCharacterId });
       // Not where the sheet stores no current hit points: it stood at a full nobody counted.
       if (!setting && delta > 0 && outcome.room !== null && outcome.before !== null) regained = Math.max(0, outcome.room);
@@ -1071,6 +1073,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       if (outcome.outright) await say(io, campaignId, character, 'Instant death', DIES_OUTRIGHT, true);
       // Damage owes the save of an effect whose control ends on it (services/effectControl.ts).
       if (outcome.taken > 0) await controlSavesOnDamage(campaignId, { characterId }, io);
+      else if (fell) await wakeOnDamage(campaignId, characterId);
       if (attackerCharacterId && character.gameSystem === 'FIFTH_EDITION' && droppedToZero(outcome.before, outcome.hp.current)) {
         await onReducedToZero(io, campaignId, attackerCharacterId, killedCharacter(character));
       }

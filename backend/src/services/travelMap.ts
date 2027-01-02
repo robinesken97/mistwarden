@@ -44,6 +44,7 @@ import { afterFogChange, afterFogEdited, fogChange, sendFogChange, type FogChang
 import { rollForGm } from './libraryTables';
 import { offerRests } from './restOffers';
 import { checkEncounters, encounterTable } from './timePassing';
+import { endNight } from './nightWatch';
 import { clearPace, setPace } from './travelPace';
 import { applyPart, inTurn, passHours, routeSpeed, sayMiles, type PartOfDay } from './travelDay';
 import { afterTokenMoved, onTokenMoved } from './tokenMoved';
@@ -249,6 +250,7 @@ export async function walkRoute(campaignId: string, userId: string, mapId: strin
         const day = await dayOf(campaignId, userId, asked, done.day);
         if (asked.announce && done.day.miles > 0) await bestEffort('the miles of a walk', () => sayMiles(campaignId, done.day.miles, asked.pace, asked.by));
         if (done.day.timePassed) await bestEffort('the hours of a walk', async () => { await passHours(campaignId, userId, done.day.minutes); });
+        await endNight(campaignId);
         await setPace(campaignId, asked.by === 'ship' ? null : asked.pace);
         return day;
       });

@@ -90,6 +90,7 @@ import { onTurnChange } from './effectClock';
 import { byHand, type PassedBy } from './idleTurn';
 import { settleAfterFight } from './heldSpells';
 import { nightAfterFight, sleepersIntoFight } from './nightWatch';
+import { clearPace } from './travelPace';
 import { dropFlurryMarks, onFeatureCombatStart, onFeatureInitiative } from './featureTurn';
 import { onCreatureCombatStart } from './creatureCombat';
 import { clearSurpriseAfterTurn, promptSurprise } from './surprise';
@@ -1211,6 +1212,8 @@ export async function startCombat(io: Server, actor: InitiativeActor, data: { su
   // Whoever meets after this fight meets anew.
   await forgetEncounters(io, actor.campaignId, 'started');
   lookFromStart(actor.campaignId);
+  // Who is surprised is judged: from here on nobody travels.
+  await clearPace(actor.campaignId);
   await sleepersIntoFight(actor.campaignId, state.combatants);
   if (lair) await sendLairNotice(io, actor.campaignId, lair);
   await onCreatureCombatStart(io, actor.campaignId);
@@ -1455,9 +1458,10 @@ export async function endTurn(io: Server, actor: InitiativeActor, data: { tokenI
 
 /** End combat and clear the order. */
 export async function endCombat(io: Server, actor: InitiativeActor): Promise<InitiativeOutcome> {
-  const { active, combatants, round } = getCombatState(actor.campaignId);
   // What waits for an open card (a cast, its effect) would wait until somebody asked again: closed while the fight still stands.
-  if (active) await skipCardsOpen(actor.campaignId, () => cardsOfTurn(actor.campaignId));
+  if (getCombatState(actor.campaignId).active) await skipCardsOpen(actor.campaignId, () => cardsOfTurn(actor.campaignId));
+  // Read as it is cleared: of two DMs who end it together only the first ends a fight.
+  const { active, combatants, round } = getCombatState(actor.campaignId);
   clearCombatState(actor.campaignId);
   await bestEffort('stealth.end', () => endAllStealth(actor.campaignId));
   await forgetEncounters(io, actor.campaignId, 'ended');

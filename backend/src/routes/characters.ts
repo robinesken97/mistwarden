@@ -58,6 +58,7 @@ import { lastingChanges } from '../utils/rules/effects/lasting';
 import { sayClosed } from '../services/lastingChanges';
 import { forgetLevelTraining } from '../services/levelTraining';
 import { tellSecondLongRest } from '../services/longRest';
+import { endNight, wakeOnDamage } from '../services/nightWatch';
 import { cardState, closeForRest, restTaken, storeForRest, type HeldOffer } from '../services/restOffers';
 import { campaignConcentrationMode } from '../websocket/handlers/characters';
 import { resendInitiative } from '../websocket/handlers/initiative';
@@ -1247,6 +1248,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     if (rests) {
       closeForRest(rests.campaignId, id, rests.kind, restCard);
       await restTaken(rests.campaignId, updatedCharacter, rests.kind, restCard);
+      // A long rest of a player's character: the night that waited is over.
+      if (rests.kind === 'long' && updatedCharacter.npc !== true) await endNight(rests.campaignId);
     }
 
     // A second long rest within 24 hours is told to the DM (services/longRest.ts); of one the DM passed, they were asked.
@@ -1275,7 +1278,11 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
 
     // Hit points a save lowered are damage (services/idleTurn.ts).
     if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && updatedCharacter.campaignId) {
-      if (hitPointsFell(character.data, updatedCharacter.data)) stirred(updatedCharacter.campaignId, { characterId: id });
+      if (hitPointsFell(character.data, updatedCharacter.data)) {
+        stirred(updatedCharacter.campaignId, { characterId: id });
+        // Awake (services/nightWatch.ts), and the answer holds the sheet as it is then.
+        if (await wakeOnDamage(updatedCharacter.campaignId, id)) updatedCharacter = await prisma.character.findUniqueOrThrow({ where: { id }, include: withCampaign });
+      }
     }
 
     // To 0 hit points, or up from it: unconscious or awake (services/bindingConditions.ts), and the answer holds the sheet as it is then.

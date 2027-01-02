@@ -10,7 +10,9 @@
  * - The sleepers notice nothing (services/stealth.ts isUnaware), so they are surprised. That they sleep is the DMs' alone until a fight
  *   starts: then those in it get the effect ASLEEP, which makes them unconscious and prone as 0 hit points do. Not where the campaign keeps
  *   effects by hand, nor on a sheet not every member reads: the DM is told.
- * - One wakes as it takes damage, by another creature's action beside it (`rest.wake`), by the DM's word, and all do as the fight ends.
+ * - The night waits no longer once a day of travel is stored, a character of a player takes a long rest from its sheet, or the DM passes another rest.
+ * - One wakes as it takes damage, also by hit points typed or saved lower, by another creature's action beside it (`rest.wake`), by the DM's word, and all do as the fight ends, however it does,
+ *   and as the DM lets time pass outside one.
  * - The rest goes on with `time.pass { rest: 'long', resume: true }` for what was left of it. Not after an hour or more of strain, the rounds of
  *   the fights and the minutes the DM lets pass together: it is over, and has to begin anew.
  *
@@ -24,7 +26,8 @@ import type { Effect } from '../utils/rules/effects/model';
 import { durationWords, restMinutes, tableRulesOf } from '../utils/rules/tableRules';
 import { tokenDistanceFt } from '../utils/rules/targetContext';
 import type { RestWake } from '../validators/effects';
-import { getState } from '../websocket/initiativeState';
+import { inBackground } from '../utils/backgroundWork';
+import { getState, onFightEmptied } from '../websocket/initiativeState';
 import { bestEffort } from '../websocket/utils';
 import { beforeFight, changeBeforeFight, type Night } from './beforeFight';
 import { passCalendar } from './calendar';
@@ -37,6 +40,7 @@ import { CHECK_MINUTES, encounterChecks, encounterTable, ENCOUNTER_TABLE_NAME, r
 import { clearPace } from './travelPace';
 // Cycles (each reaches a file that imports this one), used at call time only.
 import { endUnconsciousBy, layUnconscious } from './bindingConditions';
+import { shownMap } from './stealth';
 import { passHours } from './travelDay';
 import { campaignEffectsMode } from './effects';
 import { memberSent } from './forcedMove';
@@ -57,8 +61,10 @@ export const ASLEEP = {
 interface Named { characterId: string; name: string }
 /** The broken rest as the GMs are told it. */
 export interface NightView { restMinutes: number; restedMinutes: number; /** The minutes of strain since. At 60 the rest is over. */ brokenMinutes: number; awake: Named[]; asleep: Named[] }
-/** `rest.night`: to the GMs alone; null where no rest waits any more. */
-export interface NightTold { night: NightView | null }
+/** Who can stand watch in a rest that begins now. `hidden`: its tokens on the table's map are kept from the players. */
+interface CanWatch extends Named { hidden?: true }
+/** `rest.night`: to the GMs alone; `night` null where no rest waits. */
+export interface NightTold { night: NightView | null; canWatch: CanWatch[] }
 
 /** Who rests, by name. */
 const restersOf = async (campaignId: string) => (await restingCharacters(campaignId)).sort((a, b) => a.name.localeCompare(b.name));
@@ -73,19 +79,26 @@ async function viewOf(campaignId: string, night: Night): Promise<NightView> {
   return { restMinutes: nightMinutes(rules), restedMinutes: night.rested, brokenMinutes: Math.floor(night.broken), awake: named(false), asleep: named(true) };
 }
 
+async function nightTold(campaignId: string): Promise<NightTold> {
+  const [{ night }, resting, map] = await Promise.all([beforeFight(campaignId), restersOf(campaignId), shownMap(campaignId)]);
+  const canWatch = resting.map((c): CanWatch => {
+    const own = map?.tokens.filter((t) => t.characterId === c.id) ?? [];
+    return { characterId: c.id, name: c.name, ...(own.length > 0 && own.every((t) => t.visible === false) && { hidden: true as const }) };
+  });
+  return { night: night ? await viewOf(campaignId, night) : null, canWatch };
+}
+
 /** Tell the GMs how the broken rest stands. */
 async function tellNight(campaignId: string): Promise<void> {
-  const { night } = await beforeFight(campaignId);
-  const view: NightTold = { night: night ? await viewOf(campaignId, night) : null };
+  const view = await nightTold(campaignId);
   await toGms(campaignId, 'rest.night', (s) => s.emit('rest.night', view));
 }
 
-/** Send it again to a GM's page that asks for the order; nothing where none waits, and nothing to anybody else. */
+/** Send it to a GM's page that asks for the order, also where no rest waits, for who can stand watch; nothing to anybody else. */
 export async function resendNight(campaignId: string, socket: { campaignId?: string; role?: string; emit(event: string, payload: unknown): unknown }): Promise<void> {
   if (socket.role !== 'GM') return;
-  const { night } = await beforeFight(campaignId);
-  const view = night && await viewOf(campaignId, night);
-  if (view && socket.campaignId === campaignId && socket.role === 'GM') socket.emit('rest.night', { night: view });
+  const view = await nightTold(campaignId);
+  if (socket.campaignId === campaignId && socket.role === 'GM') socket.emit('rest.night', view);
 }
 
 // ── The rest ──
@@ -97,6 +110,8 @@ async function passPart(campaignId: string, userId: string, minutes: number, ove
   return ended;
 }
 
+/** A night waits: beginning another gives up what was rested, so a request sent again does nothing. */
+const ONE_WAITS = 'A long rest waits to go on. Begin another in its place?';
 export const NO_REST_WAITS = 'No long rest waits to go on: begin one';
 /** Campaigns whose night passes now: a second press meanwhile would pass it twice. */
 const passing = new Set<string>();
@@ -104,7 +119,7 @@ const passing = new Set<string>();
 const list = (names: readonly string[]) => names.join(', ');
 
 /** `time.pass` of a long rest with a watch, or of one that goes on: to its end, or to the next encounter, where the answer has `night` and no cards were offered. */
-export async function passNight(io: Server, member: { campaignId: string; userId: string }, rules: unknown, data: { watch?: string[][]; resume?: true }): Promise<Outcome<{ ended: number; offered?: number; night?: NightView }>> {
+export async function passNight(io: Server, member: { campaignId: string; userId: string }, rules: unknown, data: { watch?: string[][]; resume?: true; anyway?: true }): Promise<{ ok: true; ended: number; offered?: number; night?: NightView } | { ok: false; error: string; /** Goes on with `anyway`. */ anyway?: true }> {
   const { campaignId, userId } = member;
   if (getState(campaignId).active) return refuse('A fight is running: the rest goes on once it has ended');
   if (passing.has(campaignId)) return refuse('The night is passing already');
@@ -112,8 +127,10 @@ export async function passNight(io: Server, member: { campaignId: string; userId
   try {
     const resting = await restersOf(campaignId);
     if (data.watch?.flat().some((id) => !resting.some((c) => c.id === id))) return refuse('Only a player\'s character that rests here can be on watch');
-    const held = data.resume ? (await beforeFight(campaignId)).night : undefined;
-    if (data.resume && !held) return refuse(NO_REST_WAITS);
+    const waits = (await beforeFight(campaignId)).night;
+    if (data.resume && !waits) return refuse(NO_REST_WAITS);
+    if (waits && !data.resume && !data.anyway) return { ...refuse(ONE_WAITS), anyway: true };
+    const held = data.resume ? waits : undefined;
     await clearPace(campaignId);
 
     const length = nightMinutes(rules);
@@ -133,6 +150,9 @@ export async function passNight(io: Server, member: { campaignId: string; userId
       rested = Math.max(rested, at);
       const night: Night = { turns, rested, broken: held?.broken ?? 0, checked: check + 1, asleep: asleep.map((c) => c.id) };
       await changeBeforeFight(campaignId, (now) => ({ ...now, night }));
+      // A fight that started meanwhile found nobody asleep.
+      const fight = getState(campaignId);
+      if (fight.active) await sleepersIntoFight(campaignId, fight.combatants);
       await say(' The rest is broken off here and can go on, unless an hour or more is spent fighting or on the move.');
       await tellNight(campaignId);
       return { ok: true, ended, night: await viewOf(campaignId, night) };
@@ -151,13 +171,15 @@ function clock(minutes: number): string {
   return [...(hours ? [durationWords(hours * 60)] : []), ...(rest ? [durationWords(rest)] : [])].join(' and ');
 }
 
-/** No rest waits any more. */
-async function endNight(campaignId: string): Promise<void> {
-  if (await changeBeforeFight(campaignId, ({ night, ...rest }) => (night ? rest : null))) await tellNight(campaignId);
+/** No rest waits any more. Never throws. */
+export async function endNight(campaignId: string): Promise<void> {
+  await bestEffort('rest.night', async () => {
+    if (await changeBeforeFight(campaignId, ({ night, ...rest }) => (night ? rest : null))) await tellNight(campaignId);
+  });
 }
 
-/** Time passed beside a broken rest (`minutes`), or another rest took its place (null). Called for every time that passes. Never throws. */
-export async function strainNight(campaignId: string, minutes: number | null, allWake = false): Promise<void> {
+/** Time passed beside a broken rest (`minutes`), or another rest took its place (null). Called for every time that passes: outside a fight all are awake by then. Never throws. */
+export async function strainNight(campaignId: string, minutes: number | null, allWake = !getState(campaignId).active): Promise<void> {
   await bestEffort('rest.night', async () => {
     if (minutes === null) return endNight(campaignId);
     let over = false;
@@ -205,14 +227,23 @@ async function wake(campaignId: string, ids: readonly string[] | null): Promise<
   return [...new Set([...woken, ...ended])];
 }
 
-/** A character took damage: it is awake. Never throws: the damage is done. */
-export const wakeOnDamage = (campaignId: string, characterId: string): Promise<void> =>
-  bestEffort('rest.wake', async () => { await wake(campaignId, [characterId]); });
+/** A character took damage: it is awake. True where it slept. Never throws: the damage is done. */
+export async function wakeOnDamage(campaignId: string, characterId: string): Promise<boolean> {
+  let slept = false;
+  await bestEffort('rest.wake', async () => { slept = (await wake(campaignId, [characterId])).length > 0; });
+  return slept;
+}
 
 /** The fight is over after so many rounds: whoever slept through it is awake, and the rest it broke has worn down by its length. */
 export async function nightAfterFight(campaignId: string, rounds: number): Promise<void> {
   await bestEffort('rest.wake', async () => { await endUnconsciousBy(campaignId, null, ASLEEP); });
   await strainNight(campaignId, rounds / 10, true);
+}
+
+let unhook: (() => void) | null = null;
+/** A fight whose last combatant was deleted is over as one the DM ends; once per process. */
+export function registerNightHooks(): void {
+  unhook ??= onFightEmptied((campaignId, rounds) => inBackground('rest.wake', () => nightAfterFight(campaignId, rounds)));
 }
 
 const NOT_ASLEEP = 'That creature is not asleep';

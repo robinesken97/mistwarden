@@ -18,8 +18,8 @@ export interface NightView {
   awake: Named[];
   asleep: Named[];
 }
-/** `rest.night`: null once no rest waits. */
-export interface RestNightEvent { night: NightView | null }
+/** `rest.night`: `night` null where no rest waits. `canWatch`: whom a `watch` may name now; `hidden`: the players are not sent its token. */
+export interface RestNightEvent { night: NightView | null; canWatch: Array<Named & { hidden?: true }> }
 
 /** `time.pass` for a night with a watch: character ids in turns of equal length, `[]` where everybody sleeps. `anyway` as for any long rest. */
 export interface WatchedRestEvent { rest: 'long'; watch: string[][]; anyway?: true }
