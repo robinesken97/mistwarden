@@ -91,7 +91,7 @@ const MARK_LABEL: Record<ActionMark, string> = { bonus: 'Bonus action', reaction
 
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
 // A fact's symbol is 1.6 px of line at any size; the sketches draw the casting time's clock thinner, 1.75 units scaled with it.
-const FACT = 'flex h-5 items-center gap-1.5 whitespace-nowrap text-ink-muted [&_svg]:size-3.5 [&_svg]:[stroke-width:1.6] [&_svg>*]:[vector-effect:non-scaling-stroke] [&_svg.lucide-clock]:[stroke-width:1.75] [&_svg.lucide-clock>*]:[vector-effect:none]';
+const FACT = 'flex h-5 items-center gap-1.5 whitespace-nowrap text-ink-muted [&_svg]:size-3.5 [&_[data-symbol]]:size-3.5! [&_svg]:[stroke-width:1.6] [&_svg>*]:[vector-effect:non-scaling-stroke] [&_svg.lucide-clock]:[stroke-width:1.75] [&_svg.lucide-clock>*]:[vector-effect:none]';
 // The plus between two dice groups is bold ink here, 4 px after the symbol and a plain space before its dice (sketch `also`);
 // DiceTerm's muted one with more air belongs to the roll rows.
 const PLUS = '[&_[data-plus-gap]]:[word-spacing:calc(.25rem-.276em)] [&_[data-plus-in]]:font-bold [&_[data-plus-in]]:text-ink [&_[data-plus-in]]:[word-spacing:normal]';

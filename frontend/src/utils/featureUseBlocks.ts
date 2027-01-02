@@ -38,7 +38,7 @@ const WORDS = { action: 'an action', bonus: 'a bonus action' } as const;
  * What a use takes: said before it is pressed. `short`: too little is left for it. `limit`: it is the feature's own uses that are gone where another
  * feature pays, which the server refuses the DM too. `payer`: whose counter it is taken from, where one counts it. `unit`: what the counter counts.
  */
-export interface Price { text?: string; short: boolean; limit?: true; payer?: string; unit: Unit; /** Another feature that pays, by its place in the list, and how many it gives for the least of it. */ from?: { index: number; amount: number } }
+export interface Price { text?: string; short: boolean; limit?: true; payer?: string; unit: Unit; /** Another feature that pays, by its place in the list, and how many it gives for the least of it, and the price in words. */ from?: { index: number; amount: number; takes: string } }
 export type Unit = 'point' | 'use';
 
 /** Whether a use can go on: the server lets the DM go on without a price that is short, and says so. */
@@ -53,7 +53,7 @@ function price(sheet: Sheet, feature: FeatureEntry, names: readonly string[], am
   const unit: Unit = payer?.pool ? 'point' : 'use';
   const word = (n: number) => `${unit}${n === 1 ? '' : 's'}`;
   const of = payer && !same(payer.name)(feature.name) ? ` of ${payer.name}` : '';
-  const from = of && left !== undefined ? { from: { index: features.indexOf(payer!), amount } } : {};
+  const from = of && left !== undefined ? { from: { index: features.indexOf(payer!), amount, takes: `${most > amount ? `${amount} to ${most}` : amount} ${word(most)}${of}` } } : {};
   // A feature that counts uses of its own and costs another's points has those uses as its limit.
   const own = feature.uses && !names.some(same(feature.name)) ? feature.uses.max - feature.uses.used : undefined;
   const counter = left !== undefined ? payer!.name : own !== undefined ? feature.name : undefined;
@@ -199,9 +199,9 @@ export function givenBack(sheet: Sheet, feature: FeatureEntry): Array<{ index: n
 /** What a block's button says. */
 export const blockWord = (block: Of<BlockKind>): string => {
   switch (block.kind) {
-    case 'allyActs': return 'Order';
+    case 'allyActs': return 'Ask ally';
     case 'placesArea': return 'Place';
-    case 'showsDefenses': return 'Study';
+    case 'showsDefenses': return 'Inspect';
     case 'makesItem': return 'Make';
     case 'rollAhead': return 'Roll';
     case 'chosenCost': return 'heal' in block.does ? 'Heal' : 'Use';
@@ -227,9 +227,16 @@ const shapeWord = (sheet: Sheet): string => (collectSheetFeatures(sheet).some((f
 /** Whether a block waits for its user to be in another shape by a feature. */
 const needsShape = (sheet: Sheet, { inForm }: Pick<ChosenCost, 'inForm'>): boolean => !!inForm && sheet.hp?.form?.source.kind !== 'feature';
 
-/** Why a feature's closed row is off, where its counter does not say it. */
-export const blocksWait = (sheet: Sheet, feature: FeatureEntry): string | undefined =>
-  blocksOf(sheet, feature, 'chosenCost').some((block) => needsShape(sheet, block)) ? `Only in ${shapeWord(sheet)}` : undefined;
+/** What a feature's closed row says of its price where no counter of its own does: why it is off, or what it takes of another feature or the spell slots. */
+export function blocksWait(sheet: Sheet, feature: FeatureEntry): string | undefined {
+  if (blocksOf(sheet, feature, 'chosenCost').some((block) => needsShape(sheet, block))) return `Only in ${shapeWord(sheet)}`;
+  for (const block of BLOCK_KINDS.flatMap((kind): Of<BlockKind>[] => blocksOf(sheet, feature, kind))) {
+    const { from, payer, short, unit } = priceOfBlock(sheet, feature, block);
+    if (from) return short ? `Too few ${unit}s left` : from.takes;
+    if (payer?.startsWith(SLOTS)) return short ? 'No spell slot left' : '1 spell slot';
+  }
+  return undefined;
+}
 
 /** Whether any of a feature's blocks can be used now, or a die it rolled ahead is left: else its row's "Use" is off. */
 export function canUseBlocks(sheet: Sheet, feature: FeatureEntry, dm: boolean): boolean {

@@ -136,7 +136,7 @@ describe('the controls of a feature', () => {
   it('opens Lay on Hands on Use and spends the amount typed', async () => {
     const live = pools();
     withPools(features, live);
-    await userEvent.click(tab().getByRole('button', { name: 'Use Lay on Hands' }));
+    await userEvent.click(tab().getByRole('button', { name: 'Spend Lay on Hands' }));
     const amount = within(tab().getByRole('group', { name: 'Points of Lay on Hands' }));
     await userEvent.type(amount.getByRole('textbox'), '5');
     await userEvent.click(amount.getByRole('button', { name: 'Spend' }));

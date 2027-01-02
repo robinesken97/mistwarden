@@ -125,13 +125,13 @@ const BlockButton = ({ of: { slot }, block, children, onClick, ...rest }: Omit<B
   ? <Button variant="soft" onClick={onClick} {...rest}>{children ?? blockWord(block)}</Button>
   : slot && createPortal(<SheetRowButton onClick={(e) => { if (e.detail < 2) onClick?.(e); }} {...rest}>{blockWord(block)}</SheetRowButton>, slot));
 
-/** A block: its button or buttons, what it costs and does under them, a refusal last. With its button at the row's end, "..." stands beside the lines. */
+/** A block: its button or buttons, what it costs and does under them, a refusal last. With its button at the row's end, "..." hangs 8 px under that one, beside the lines. */
 const Shown = ({ buttons, of: { more, slot }, lines, problem }: { buttons: ReactNode; of: BlockProps; lines: (string | undefined | false)[]; problem: string }) => {
   const said = <Hint>{lines.filter(Boolean).join(' ')}</Hint>;
   return (
     <div className="flex flex-col gap-3">
       {slot === undefined ? <><div className="flex flex-wrap gap-2">{buttons}{more}</div>{said}</>
-        : <>{buttons}{more ? <div className="flex items-center justify-between gap-3">{said}<span className="-my-3 flex shrink-0">{more}</span></div> : said}</>}
+        : <>{buttons}{more ? <div className="min-h-8 pr-14">{said}</div> : said}{more && slot && createPortal(<span className="absolute top-full right-0 mt-2 flex">{more}</span>, slot)}</>}
       <Problem text={problem} />
     </div>
   );

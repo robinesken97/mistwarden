@@ -39,7 +39,7 @@ const show = (data: object) => render(
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const press = (name: string | RegExp) => userEvent.click(button(name));
 /** The closed row's own button opens it, and says what the one in there does. */
-const CLOSED = new RegExp(`^\\w+ ${NAME}$`);
+const CLOSED = new RegExp(`^(?:Ask ally|\\w+) ${NAME}$`);
 const open = async (data: object) => { show(data); await press(CLOSED); };
 /** One with nothing to use: its "Use" is off, its row opens all the same. */
 const openSpent = async (data: object) => { show(data); expect(button(CLOSED)).toBeDisabled(); await press(new RegExp(`^${NAME}`)); };
@@ -137,7 +137,7 @@ describe('a price that is chosen', () => {
 
   it('takes the question from the map as its row is closed by hand', async () => {
     await open(sheetOf([gift({ kind: 'allyActs', does: ['attack'], feet: 60 })]));
-    await press('Order');
+    await press('Ask ally');
     expect(useTargets.getState().choice).not.toBeNull();
     await press(new RegExp(`^${NAME}`));
     expect(useTargets.getState().choice).toBeNull();
@@ -174,6 +174,14 @@ describe('a price that is chosen', () => {
     expect(toast()).toEqual([`${NAME} used with a level 3 slot. To take it back, change the counter of the spell slots by hand.`]);
   });
 
+  it('says closed what it takes of another feature or the slots, and nothing where its own counter does', () => {
+    const closed = (block: object, used: number, more = {}) => { const data = sheetOf([gift(block, {}), pool(used)], more); return blocksWait(data as never, data.featuresAndTraits[0] as never); };
+    expect(closed({ ...heal, most: 3 }, 1)).toBe('1 to 3 points of Test Pool');
+    expect(closed({ ...heal, most: 3 }, 5)).toBe('Too few points left');
+    expect(closed({ ...heal, from: undefined, slot: true, most: 9 }, 0, slots([4, 0]))).toBe('1 spell slot');
+    expect(closed({ ...heal, from: NAME, most: 3 }, 0)).toBeUndefined();
+  });
+
   it('is off with no slot left, and outside another shape of a feature where it asks for one', async () => {
     const mend = { kind: 'chosenCost', slot: true, inForm: true, most: 9, does: { heal: { count: 1, sides: 8 } }, each: { dice: 1 } };
     const shaped = (kind: string) => ({ hp: { ...aldric.hp, form: { creatureId: 'wolf', name: 'Wolf', current: 3, maximum: 11, source: { kind, name: 'Test Shape' }, mind: 'own' } } });
@@ -185,7 +193,7 @@ describe('a price that is chosen', () => {
       [sheetOf([gift(mend, {})], { ...slots([4, 0]), ...shaped('spell') }), 'Used only in another shape.'],
       [sheetOf([gift(mend, {})], { ...slots([4, 4]), ...shaped('feature') }), 'No spell slot left.'],
     ] as const) {
-      expect(blocksWait(data as never, data.featuresAndTraits[0] as never)).toBe(why.startsWith('Used only') ? why.replace(/^Used only(.*)\.$/, 'Only$1') : undefined);
+      expect(blocksWait(data as never, data.featuresAndTraits[0] as never)).toBe(why.startsWith('Used only') ? why.replace(/^Used only(.*)\.$/, 'Only$1') : 'No spell slot left');
       await openSpent(data);
       expect(button('Heal')).toBeDisabled();
       expect(screen.getByText(new RegExp(why))).toBeInTheDocument();
@@ -235,7 +243,7 @@ describe('a price that is chosen', () => {
 
   it('leaves the choice of another block of the same feature alone', async () => {
     await open(sheetOf([pool(2), { ...gift({ ...heal, to: 'one', feet: 30 }, {}), effects: [{ name: NAME, source: { kind: 'feature', name: NAME }, modifiers: [{ ...heal, to: 'one', feet: 30 }, { kind: 'allyActs', does: ['attack'], feet: 60 }] }] }]));
-    await press('Order');
+    await press('Ask ally');
     const other = useTargets.getState().choice;
     await press('Heal');
     expect(screen.getByRole('combobox', { name: 'Points' })).toBeEnabled();
@@ -271,11 +279,11 @@ describe('the one button of an opened row', () => {
 
   it('stands at the row\'s end closed and open; of several each has its place under the row', async () => {
     await open(sheetOf([sign]));
-    expect(button('Order').closest('.row-trail')).not.toBeNull();
+    expect(button('Ask ally').closest('.row-trail')).not.toBeNull();
     cleanup();
     await open(sheetOf([{ ...sign, effects: [{ name: NAME, source: { kind: 'feature', name: NAME }, modifiers: [{ kind: 'allyActs', does: ['attack'], feet: 60 }, { kind: 'showsDefenses', feet: 30 }] }] }]));
-    expect(button('Order').closest('.row-trail')).toBeNull();
-    expect(button('Study')).toBeInTheDocument();
+    expect(button('Ask ally').closest('.row-trail')).toBeNull();
+    expect(button('Inspect')).toBeInTheDocument();
   });
 
   describe('beside another control of the row', () => {
@@ -347,7 +355,7 @@ describe('the one button of an opened row', () => {
     await open(sheetOf([sign]));
     expect(screen.queryByRole('button', { name: `Use ${NAME}` })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Use one' })).toBeNull();
-    expect(button('Order')).toHaveFocus();
+    expect(button('Ask ally')).toHaveFocus();
   });
 
   it('has the correction of its counter by hand behind the "..."', async () => {
@@ -367,7 +375,7 @@ describe('a command, a place and a study', () => {
   it('commands the ally chosen on the map, and the bar says the refusal', async () => {
     await open(sheetOf([gift({ kind: 'allyActs', does: ['attack'], feet: 60, action: 'bonus' })]));
     expect(screen.getByText('Costs 1 use and a bonus action. An ally may attack at once.')).toBeInTheDocument();
-    await press('Order');
+    await press('Ask ally');
     socket.useFeature.mockResolvedValueOnce({ ok: false, error: 'That creature cannot react' });
     expect(await onMap('o')).toEqual({ ok: false, error: 'That creature cannot react.' });
     socket.useFeature.mockResolvedValueOnce({ ok: true, asked: true });
@@ -379,10 +387,10 @@ describe('a command, a place and a study', () => {
   it('asks for the creature at its place where the map is not open, and takes the one selected', async () => {
     table.map = null;
     await open(sheetOf([gift({ kind: 'allyActs', does: ['attack'], feet: 60 })]));
-    await press('Order');
+    await press('Ask ally');
     expect(screen.getByRole('alert')).toHaveTextContent('Select the creature on the map first.');
     act(() => useGameStore.setState({ selectedTokenId: 'o' }));
-    await press('Order');
+    await press('Ask ally');
     expect(sent()).toEqual([{ do: 'order', target: { tokenId: 'o' } }]);
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
@@ -424,7 +432,7 @@ describe('a command, a place and a study', () => {
   it('shows what the studied creature is, by the name the viewer is sent', async () => {
     socket.useFeature.mockResolvedValue({ ok: true, shown: { immunities: ['poison'], resistances: [], vulnerabilities: ['cold, fire'], conditions: ['charmed'] } });
     await open(sheetOf([gift({ kind: 'showsDefenses', feet: 30 })]));
-    await press('Study');
+    await press('Inspect');
     await onMap('o');
     const list = document.querySelector('[data-fact-list][aria-label="What Ogre is"]')!;
     expect([...list.querySelectorAll('[data-fact]')].map((f) => f.textContent)).toEqual(['StudiedOOgre', expect.stringMatching(/^Immune.*Poison/), 'ResistantNothing', expect.stringMatching(/^Vulnerable.*Cold, .*Fire/), 'ConditionsImmune to Charmed']);

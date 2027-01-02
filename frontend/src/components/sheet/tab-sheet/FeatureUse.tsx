@@ -147,7 +147,7 @@ function healUse(props: UseProps, heal: FeatureHeal): { node: ReactElement; part
 }
 
 /** The row's control and, with it, a line on why it is off; undefined where the server has no part in this feature here. `forms`: more states than stand beside a name, for the opened row; without a `node` all of them are there. */
-export function featureUse(props: UseProps): { node?: ReactElement; part?: string; forms?: ReactElement } | undefined {
+export function featureUse(props: UseProps): { node?: ReactElement; part?: string | string[]; forms?: ReactElement } | undefined {
   const { table, sheet, feature } = props;
   const use = tableUseOf(sheet, feature, props.index);
   if (!use || ((use.kind === 'turn' || use.kind === 'teleport') && !table.own) || (use.kind === 'surge' && !table.counts) || (use.kind === 'state' && table.effectsByHand)) return undefined;
@@ -197,11 +197,11 @@ function stateNow({ sheet, views }: Pick<UseProps, 'sheet' | 'views'>, { key }: 
   if (!sheetStates(sheet, inForce.map((v) => v.effect)).has(key)) return null;
   return inForce.find((v) => v.effect.inState?.key === key) ?? 'hand';
 }
-const onText = (props: Pick<UseProps, 'sheet' | 'views'>, state: StateOffer, several: boolean): string => {
+const onText = (props: Pick<UseProps, 'sheet' | 'views'>, state: StateOffer, several: boolean): string[] => {
   const now = stateNow(props, state);
-  // Of several forms the one that is on is named: "Cup, 87 rounds left".
+  // Of several forms the one that is on is named: "Cup" beside "87 rounds left".
   const left = now && now !== 'hand' ? effectLeft(now) : '';
-  return [(several && choiceOf(state)) || 'On', left.charAt(0).toLowerCase() + left.slice(1)].filter(Boolean).join(', ');
+  return [(several && choiceOf(state)) || 'On', left].filter(Boolean);
 };
 /** Whether the feature that pays for it has too little left. Not counted on the sheet is not none left: the server answers then. */
 const tooLittle = (sheet: FifthEditionCharacterData, { cost }: StateOffer): boolean =>

@@ -53,6 +53,12 @@ function Sum({ sum }: { sum: LogSum }) {
   );
 }
 
+/** What is taken back, with the damage it did: an old entry's menu stands over the rows that say it. */
+function undoWords({ rows }: LogEntry): string {
+  const damage = rows.reduce((sum, { result }) => sum + (result?.kind === 'figure' && result.of === 'damage' && result.basis === 'taken' ? result.value : 0), 0);
+  return `Undo this${rows.some((r) => r.details?.kind === 'attack') ? ' hit' : ''}${damage > 0 ? `: ${damage} damage` : ''}`;
+}
+
 const hiddenWord = ({ own }: { own?: true }) => (own ? 'Secret' : 'DM only');
 
 function TurnHead({ head }: { head: LogTurnHead }) {
@@ -207,7 +213,7 @@ export default function LogStream({ blocks, defaultOpen, under, onUndo, onWhispe
           label={`More for ${title}`}
           sheetTitle={title}
           asPanel
-          items={[{ kind: 'command', id: 'undo', icon: Undo2, label: chosen.rows.some((r) => r.details?.kind === 'attack') ? 'Undo this hit' : 'Undo this', run: () => onUndo(chosen.undo!) }]}
+          items={[{ kind: 'command', id: 'undo', icon: Undo2, label: undoWords(chosen), run: () => onUndo(chosen.undo!) }]}
           opened={menu}
           align={menu.align}
           onClose={() => setMenu(null)}

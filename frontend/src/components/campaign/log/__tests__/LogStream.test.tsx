@@ -38,13 +38,13 @@ describe('the log rows', () => {
     fireEvent.contextMenu(row(container, 'brann-critical'));
     expect(screen.queryByRole('menuitem')).toBeNull();
     fireEvent.contextMenu(row(container, 'brann-longsword'), { button: 2, clientX: 40, clientY: 40 });
-    fireEvent.click(screen.getByText('Undo this hit'));
+    fireEvent.click(screen.getByText('Undo this hit: 17 damage'));
     expect(onUndo).toHaveBeenLastCalledWith(event);
-    expect(screen.queryByText('Undo this hit')).toBeNull();
+    expect(screen.queryByText('Undo this hit: 17 damage')).toBeNull();
     fireEvent.click(row(container, 'brann-longsword').querySelector('button')!);
     expect(row(container, 'brann-longsword').querySelector('[data-ledger="damage"]')).toContainElement(screen.getByRole('button', { name: 'More for Bandit' }));
     fireEvent.click(screen.getByRole('button', { name: 'More for Bandit' }));
-    fireEvent.click(screen.getByText('Undo this hit'));
+    fireEvent.click(screen.getByText('Undo this hit: 17 damage'));
     expect(onUndo).toHaveBeenCalledTimes(2);
     rerender(<LogStream blocks={blocks} />);
     expect(screen.queryByRole('button', { name: 'More for Bandit' })).toBeNull();

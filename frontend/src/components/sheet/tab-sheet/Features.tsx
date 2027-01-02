@@ -28,7 +28,7 @@ import { collectSheetFeatures, usesNotBegun, type FeatureEntry } from '@/utils/f
 import { kindWord, groupFeatures, originNames, type FeatureGroup } from '@/utils/featureGroups';
 import { grantOptions, sheetPools, type GrantOption, type PoolView } from '@/utils/featureBlocks';
 import { cancelTargets, useTargets } from '@/stores/targetStore';
-import { aheadOf, aheadRule, blocksWait, bonusBlocks, canUseBlocks, givenBack, rowWord } from '@/utils/featureUseBlocks';
+import { aheadOf, aheadRule, blocksOf, blocksWait, bonusBlocks, canUseBlocks, givenBack, rowWord } from '@/utils/featureUseBlocks';
 import { foretoldRolls } from '@/utils/foretold';
 import { parseFeaturePointer } from '@/utils/levelUp';
 import { mappingName } from '@/utils/rules/effects';
@@ -132,7 +132,7 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
   const unable = unableToAct(data);
   const noShape = shape?.held ? 'In a form' : shape && (unable ?? (!shape.unlimited && spentOut ? 'No uses left' : undefined));
   const aimed = onSetUses ? aim(feature, index, glyph) : null;
-  let control: { node?: ReactNode; part?: string; forms?: ReactNode } | undefined;
+  let control: { node?: ReactNode; part?: string | string[]; forms?: ReactNode } | undefined;
   // Real dice (only then does the sheet give `onHealByHand`): a heal with dice of one's own is typed in, at a table or not.
   const ownHeal = onHealByHand ? featureHealOf(data, feature) : undefined;
   if (ownHeal?.dice && ownHeal.to === 'self') {
@@ -169,10 +169,10 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
   const forms = control?.forms;
   // A feature's one button keeps its place and its word while the row stands open (FeatureBlocks.tsx draws it there), unless another control has that place.
   const sole = hasBlocks && !control ? rowWord(data, feature) : undefined;
-  const opens = sole ?? (hasBlocks || forms ? 'Open' : 'Use');
+  const opens = sole ?? (hasBlocks || forms ? 'Open' : 'Spend');
   if (!control?.node && ((amount && poolActions) || hasBlocks || forms)) {
     control = { ...control, part: control?.part ?? (hasBlocks && !forms && !open ? blocksWait(data, feature) : undefined), node: (hasBlocks || forms) && open
-      ? sole ? <span ref={setSlot} className={`flex h-11 ${ROW_SLOT}`} /> : <span aria-hidden="true" className={`block h-11 ${ROW_SLOT}`} />
+      ? sole ? <span ref={setSlot} className={`relative z-1 flex h-11 ${ROW_SLOT}`} /> : <span aria-hidden="true" className={`block h-11 ${ROW_SLOT}`} />
       : <SheetRowButton disabled={hasBlocks && !forms && !canUseBlocks(data, feature, table!.isGm)} aria-label={`${opens} ${feature.name}`} onClick={() => { if (!open) { setByUse(true); leaveAim(); openRow.toggle(key); } }}>{opens}</SheetRowButton> };
   }
   const trailing = control?.node ?? (spend && <SheetRowButton disabled={count.left <= 0} aria-label={`Use ${feature.name}`} onClick={spend}>Use</SheetRowButton>);
@@ -223,10 +223,10 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
   const details = body || facts.length || hasBlocks || forms ? {
     first: (hasBlocks || forms) && <div className="flex flex-col gap-6">{forms}{hasBlocks && <OpenedBlocks {...blocks!} {...(sole && { slot })} counter={counter} elsewhere={elsewhere} pooled={pooled} />}</div>, facts, actions: body, source: pointer ? pointer.library[0].toUpperCase() + pointer.library.slice(1) : undefined } : undefined;
   // Open, its facts say when it comes back.
-  const parts = [...rules(feature.name), count.text, !open && count.recharge, control?.part].filter((part): part is string => !!part);
+  const parts = [...rules(feature.name), count.text, !open && count.recharge, ...[control?.part].flat()].filter((part): part is string => !!part);
   return (
     <>
-      <SheetRow symbol={glyph} tone={featureHelps(feature) ? 'helps' : undefined} mark={hasBlocks && bonusBlocks(data, feature) ? 'bonus' : undefined} title={feature.name} parts={parts}
+      <SheetRow symbol={glyph} tone={featureHelps(feature) || blocksOf(data, feature, 'chosenCost').some(({ does }) => 'heal' in does) ? 'helps' : undefined} mark={hasBlocks && bonusBlocks(data, feature) ? 'bonus' : undefined} title={feature.name} parts={parts}
         trailing={trailing || undefined} details={details} open={open} onToggle={details ? () => { setByUse(false); leaveAim(); openRow.toggle(key); } : undefined} />
       {dialog === 'give' && give && <GiveDie campaignId={give.campaignId} selfId={give.selfId} name={feature.name} die={gift?.die} uses={feature.uses} icon={glyphOf(group)} onGive={(to) => give.send(index, feature.name, to)} onClose={() => setDialog(null)} />}
       {dialog === 'shape' && shape && <FormPicker title={feature.name} icon={glyphOf(group)} shape={shape} onClose={() => setDialog(null)} />}

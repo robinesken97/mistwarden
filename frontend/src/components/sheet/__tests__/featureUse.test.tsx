@@ -585,7 +585,8 @@ describe('the states of features', () => {
     unmount();
     withEffects(on('cup', 'Test Form (Cup)', { remainingRounds: 7 }));
     show(druid);
-    expect(screen.getByText('Cup, 7 rounds left')).toBeInTheDocument();
+    expect(screen.getByText('Cup')).toBeInTheDocument();
+    expect(screen.getByText('7 rounds left')).toBeInTheDocument();
     expect(button('End Test Form (Cup)')).toHaveTextContent('End');
   });
 
@@ -632,7 +633,7 @@ describe('the states of features', () => {
     cleanup();
     withEffects(on('rage', 'Rage', { canUndo: true }));
     show(barbarian(3));
-    expect(screen.getByText(/^On, /)).toBeTruthy();
+    expect(screen.getByText('On')).toBeTruthy();
     await userEvent.click(button('Undo Rage'));
     expect(socket.emitEffectEnd).toHaveBeenLastCalledWith('on-rage', true);
     withEffects(on('rage', 'Rage', { remainingRounds: 7 }));

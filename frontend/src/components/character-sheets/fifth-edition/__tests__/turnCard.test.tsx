@@ -180,6 +180,19 @@ describe('the contest and reaction cards', () => {
     expect(ok).toHaveBeenCalledWith(expect.objectContaining({ expression: '1d20+5', purpose: 'Longsword Attack', tokenId: 'brann', mapId: 'm1', characterId: 'char-brann' }));
   });
 
+  it('draws the symbol of the feature it names, the class\'s where that has none, and a reaction\'s else', async () => {
+    const offer = (name: string): ReactionOffer => ({
+      id: 'r1', kind: 'event', eventId: 'ev', reactorTokenId: 'brann', mapId: 'm1', reactorName: 'Brann', triggerTokenId: 'fanatic', triggerName: 'Cult Fanatic', text: "Cult Fanatic's attack hits you.", mode: 'auto', expiresAt: null,
+      options: [{ key: name, name, ...(name.includes('d8') && { dice: '1d8' }) }],
+    });
+    const cleric = { ...SHEET, classes: [{ name: 'Cleric', level: 5 }], featuresAndTraits: [{ name: 'Warding Guard', origin: { kind: 'class', owner: 'Cleric' } }] } as unknown as FifthEditionCharacterData;
+    for (const [name, drawn] of [['Warding Guard: Mira', true], ['Bardic Inspiration: d8 on Armor Class', true], ['Test Parry', false]] as const) {
+      const { container, unmount } = wrap(<ReactionCard offer={offer(name)} isGm={false} />, cleric);
+      await waitFor(() => expect(!!container.querySelector('.library-row [data-symbol]')).toBe(drawn));
+      unmount();
+    }
+  });
+
   it('lists what a reactor can do for several creatures in a menu, none taken by a slip', async () => {
     const offer: ReactionOffer = {
       id: 'r1', kind: 'event', eventId: 'ev', reactorTokenId: 'brann', mapId: 'm1', reactorName: 'Brann', triggerTokenId: 'fanatic', triggerName: 'Cult Fanatic', text: "Cult Fanatic's attack hits creatures near you.", mode: 'auto', expiresAt: null,
