@@ -9,7 +9,7 @@
  */
 import { it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import CharacterEditorPage from '../CharacterEditorPage';
 import type { Character, GameSystem } from '@/types';
@@ -42,23 +42,29 @@ vi.mock('@/services/character.service', () => ({
   },
 }));
 
+/** What the sheet's own page was sent. */
+function Play() {
+  return <p>The sheet, with {JSON.stringify(useLocation().state)}</p>;
+}
+
 function openPage() {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter initialEntries={['/characters/char-1/edit']}>
+      <MemoryRouter initialEntries={[{ pathname: '/characters/char-1/edit', state: { table: 'camp-1' } }]}>
         <Routes>
           <Route path="/characters/:id/edit" element={<CharacterEditorPage />} />
+          <Route path="/characters/:id/play" element={<Play />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>
   );
   // The page's header, once the character has loaded.
-  return screen.findByRole('button', { name: /Export/ });
+  return () => screen.findByRole('button', { name: /Export/ });
 }
 
 it('offers no Save as Template for a character of an unsupported system, and still offers Export', async () => {
   stored.gameSystem = 'SOMETHING_ELSE';
-  await openPage();
+  await openPage()();
   expect(await screen.findByText('Every word of it')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Save as Template/ })).toBeNull();
   expect(screen.getByRole('button', { name: /Export/ })).toBeInTheDocument();
@@ -66,11 +72,16 @@ it('offers no Save as Template for a character of an unsupported system, and sti
 
 it.each([
   ['a Flexible character', null],
-  ['a 5E character', 'FIFTH_EDITION'],
   ['a Fantasy d20 character', 'FANTASY_D20'],
   ['a Horror d100 character', 'HORROR_D100'],
 ])('offers Save as Template for %s', async (_case, gameSystem) => {
   stored.gameSystem = gameSystem;
-  await openPage();
+  await openPage()();
   expect(screen.getByRole('button', { name: /Save as Template/ })).toBeInTheDocument();
+});
+
+it('sends a 5E character to its own page, where the window opens, with the way back to the table', async () => {
+  stored.gameSystem = 'FIFTH_EDITION';
+  openPage();
+  expect(await screen.findByText('The sheet, with {"table":"camp-1","edit":true}')).toBeInTheDocument();
 });

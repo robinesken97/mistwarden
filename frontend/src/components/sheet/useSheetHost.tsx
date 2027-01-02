@@ -247,7 +247,7 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
       onRoll: undefined,
     }),
   });
-  const { sheetProblem } = actions;
+  const { sheetProblem, sheetProps: levels } = actions;
   // A refused change is also said as a message where the user is: the line in the header is out of sight from a potion or a spell further down.
   const { showToast } = useToast();
   useEffect(() => { if (sheetProblem) showToast(sheetProblem, 'error'); }, [sheetProblem, showToast]);
@@ -303,7 +303,8 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
       <>
         {actions.dialogs}
         {asked.dialog}
-        {showEditor && <CharacterSheetEditorModal character={character} onClose={handleCloseEditor} onSaved={handleEditorSaved} sectionState={editorSection} isDm={isGmViewer} />}
+        {showEditor && <CharacterSheetEditorModal character={character} onClose={handleCloseEditor} onSaved={handleEditorSaved} sectionState={editorSection} isDm={isGmViewer}
+          edit={{ onLevelUp: levels.onLevelUp, levelUpOff: levels.levelUpOff, onUndoLevelUp: levels.onUndoLevelUp }} />}
       </>
     ),
   };

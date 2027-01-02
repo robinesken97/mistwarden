@@ -186,7 +186,7 @@ describe('the Effects group', () => {
     fireEvent.click(button('Remove'));
     fireEvent.click(within(dialog('Edit item')).getByRole('button', { name: 'Cancel' }));
     expect(onClose).not.toHaveBeenCalled();
-    expect(screen.getByText('Discard changes?')).toBeInTheDocument();
+    expect(screen.getByText('Close without saving?')).toBeInTheDocument();
   });
 
   it('shows the rules the app has by the name as built in, never as the item\'s own, and says when its own take their place', async () => {
