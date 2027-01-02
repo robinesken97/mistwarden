@@ -259,14 +259,14 @@ describe('Library › Items', () => {
     const read = api.listCampaignItems.mock.calls.length;
     // The server's whole row, its description with it.
     api.overrideCampaignItem.mockResolvedValue({ ...WHISTLE, id: 'o9', campaignId: 'campaign-1', baseItemId: 'i1', hidden: true, description: 'Shrill.' });
-    pick('Tin Whistle', 'Hide');
+    pick('Tin Whistle', 'Hide from players');
     expect(await screen.findByText('Tin Whistle is hidden from players.')).toBeInTheDocument();
     expect(search).toHaveValue('whistle');
     expect(screen.getByRole('button', { name: /Tin Whistle/, expanded: true })).toBeInTheDocument();
     expect(api.listCampaignItems).toHaveBeenCalledTimes(read);
     // Its next change is the campaign's own version's.
     api.updateCampaignItem.mockResolvedValue({ ...WHISTLE, id: 'o9', campaignId: 'campaign-1', baseItemId: 'i1', hidden: false });
-    pick('Tin Whistle', 'Show');
+    pick('Tin Whistle', 'Show to players');
     await waitFor(() => expect(api.updateCampaignItem).toHaveBeenCalledWith('campaign-1', 'o9', { hidden: false }));
     expect(await screen.findByText('Players can see Tin Whistle.')).toBeInTheDocument();
   });
@@ -279,7 +279,7 @@ describe('Library › Items', () => {
     api.overrideCampaignItem.mockResolvedValue(own);
     api.listCampaignItems.mockResolvedValue([own, item({ id: 's1', name: 'Block-and-Tackle', source: 'srd' })]);
     expect(screen.getAllByRole('button', { name: /^Block.and.Tackle/ })).toHaveLength(1);
-    pick('Block and Tackle', 'Hide');
+    pick('Block and Tackle', 'Hide from players');
     await waitFor(() => expect(screen.getAllByRole('button', { name: /^Block.and.Tackle/ })).toHaveLength(2));
   });
 
@@ -291,12 +291,12 @@ describe('Library › Items', () => {
     expect(screen.getByText('DM only. Players do not see it.')).toBeInTheDocument();
     const own = { ...item({ id: 'o7', name: 'Sealed Casket', campaignId: 'campaign-1', baseItemId: 'i7' }), ...bare } as ItemSummary;
     api.overrideCampaignItem.mockResolvedValue({ ...own, hidden: false });
-    pick('Sealed Casket', 'Show');
+    pick('Sealed Casket', 'Show to players');
     expect(await screen.findByText('Players can see Sealed Casket.')).toBeInTheDocument();
     expect(screen.getByText('DM only. Shown to the players of this campaign.')).toBeInTheDocument();
 
     api.updateCampaignItem.mockResolvedValue({ ...own, hidden: true });
-    pick('Sealed Casket', 'Hide');
+    pick('Sealed Casket', 'Hide from players');
     expect(await screen.findByText('Sealed Casket is hidden from players.')).toBeInTheDocument();
     expect(screen.getByText('DM only. Players do not see it.')).toBeInTheDocument();
   });
@@ -306,7 +306,7 @@ describe('Library › Items', () => {
     await open('Ferry Lantern');
     const read = api.listCampaignItems.mock.calls.length;
     api.updateCampaignItem.mockRejectedValue(new Error('no'));
-    pick('Ferry Lantern', 'Hide');
+    pick('Ferry Lantern', 'Hide from players');
     await waitFor(() => expect(api.listCampaignItems.mock.calls.length).toBeGreaterThan(read));
   });
 
