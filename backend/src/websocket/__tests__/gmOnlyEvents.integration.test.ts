@@ -511,13 +511,16 @@ describe('the DM, sending the same payloads', () => {
   const hitThatWaits = async () => {
     const struck = waitForEvent<{ strikeId: string }>(gm, 'wall.struck');
     gm.emit('wall.attack', { kind: 'attack', mapId, actorTokenId: tokenA, wallId: lockedDoorId, roll: { expression: '1d1+40' }, damage: { expression: '1d1' }, weapon: { name: 'Club' } });
-    return { strikeId: (await struck).strikeId };
+    const { strikeId } = await struck;
+    // The attack took an action, which the table hears of before it listens.
+    await expectNoEvent(gm, 'never-sent', 400);
+    return { strikeId };
   };
 
   it.each(GM_ALONE)('%s is answered to the DM, and the table hears nothing of it', async (event) => {
     beforeTheFight(event);
-    const heard = record(player);
     const payload = event === 'wall.dismiss' ? await hitThatWaits() : PAYLOADS[event]();
+    const heard = record(player);
     const answer = await new Promise<{ ok: boolean }>((resolve) => gm.emit(event, payload, resolve));
     expect(answer).toMatchObject({ ok: true });
     await expectNoEvent(player, 'never-sent', 400);
