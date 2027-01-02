@@ -238,8 +238,11 @@ describe('a light a token carries', () => {
     const mapId = await newMap([token({ size: { width: 1, height: 1 }, light: candle })]);
     expect((await gm.put(`/api/campaigns/${campaignId}/maps/${mapId}`).send({ feetPerSquare: 50 })).status).toBe(200);
     const [{ light }] = await storedTokens(mapId);
-    expect(light).toEqual({ ...candle, dimRadius: 0.5 });
-    expect(CarriedLightSchema.safeParse(light).success).toBe(true);
+    expect(light).toMatchObject({ ...candle, dimRadius: 0.5 });
+    expect(CarriedLightSchema.parse(light)).toEqual(light);
+    // The reach it had is kept: back on the old scale it is the same candle.
+    expect((await gm.put(`/api/campaigns/${campaignId}/maps/${mapId}`).send({ feetPerSquare: 5 })).status).toBe(200);
+    expect((await storedTokens(mapId))[0].light).toEqual(candle);
   });
 
   it('keeps them on a map of another scale it travels to', async () => {

@@ -106,7 +106,7 @@ describe('an attack gives the position away', () => {
     expect(await swing(player, { roll: { expression: `1d20${bonus > 0 ? '+' : ''}${bonus}` } })).toEqual({ ok: true, eventId: expect.any(String), groupId: null });
     expect(await hiding()).toEqual(['goblin']);
     await settle();
-    expect(told('gm')).toEqual([expect.stringMatching(/^mirel attacked and is no longer hiding \(Stealth -?\d+ cleared\)\.$/)]);
+    expect(told('gm')).toEqual([expect.stringMatching(/^mirel attacked and is no longer hiding \(Stealth -?\d+ cleared, but it still counts for who is surprised as the fight starts\)\.$/)]);
     expect(told('player')).toEqual([]);
   });
 

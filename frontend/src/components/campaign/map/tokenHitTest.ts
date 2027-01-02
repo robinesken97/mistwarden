@@ -105,7 +105,8 @@ export function isTokenVisibleTo(token: Token, view: TokenVisibility): boolean {
     return true;
   }
 
-  if (view.revealedCells && !view.isOwnToken(token)) {
+  // The players know where they are: the party's marker stays, also on the ground of a place still hidden.
+  if (view.revealedCells && !token.party && !view.isOwnToken(token)) {
     const { revealedCells } = view;
     if (underPaintedFog(token, view.grid ?? gridFrame({ width: view.mapWidth, height: view.mapHeight }), (cell) => revealedCells.has(cell))) return false;
   }

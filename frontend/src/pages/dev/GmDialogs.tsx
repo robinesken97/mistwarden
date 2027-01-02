@@ -10,7 +10,7 @@
 //   c=end       state: (none) | hour (exactly one hour) | long (a long number and a long session) | busy (ending)
 //   c=invite    state: (none) | results | chosen | many (twelve short names) | long | more | none | short | error | email | sending | link (one just made) | linklive (one made before) | linkfull (one used up) | linkwait (one account waits for approval) | linkheld (for one person, whose place is held) | linkgone (for one person, who declined) | linkclosed (the link creates no accounts)
 //   c=overview  state: (none: four characters) | approval (level-ups need approval) | points (inspiration as points) | loading | error | empty
-//   c=editmap   state: (none) | lit (dynamic lighting on)
+//   c=editmap   state: (none) | lit (dynamic lighting on) | travel (a hex map in miles)
 //   c=createmap state: (none: from a picture) | draw (a drawn map)
 //   c=creatures state: (none: SRD creatures, favorites) | long | many (thirty creatures) | empty | admin (SRD not imported, may import) | user (not imported, may not) | error
 // Names are invented.
@@ -157,7 +157,7 @@ stub.listCreatureFavorites = async () => ({ favoriteIds: STATE === 'empty' || ST
 const PICTURE = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="1000"><rect width="1400" height="1000" fill="#3a3a36"/>' + Array.from({ length: 20 }, (_, i) => `<path d="M${i * 70} 0V1000M0 ${i * 70}H1400" stroke="#8a8a80" stroke-width="2"/>`).join('') + '</svg>')}`;
 stub.getAssetUrl = () => PICTURE;
 stub.listAssets = async () => ({ assets: [], total: 0, page: 1, pageSize: 20 });
-const MAP = { id: 'm1', campaignId: CAMPAIGN_ID, name: 'The Lantern Cellar', imageUrl: '/api/assets/maps/a1', baseLayerUrl: '/api/assets/maps/a1', spiritLayerUrl: null, width: 20, height: 14, gridSize: 70, gridType: 'square', feetPerSquare: 5, diagonalRule: 'flat', drawnBackground: null, lightingEnabled: STATE === 'lit', fogEnabled: true, globalIllumination: true, explorationEnabled: true } as never;
+const MAP = { id: 'm1', campaignId: CAMPAIGN_ID, name: STATE === 'travel' ? 'The Hollow Valley' : 'The Lantern Cellar', imageUrl: '/api/assets/maps/a1', baseLayerUrl: '/api/assets/maps/a1', spiritLayerUrl: null, width: 20, height: 14, gridSize: 70, gridType: STATE === 'travel' ? 'hexFlat' : 'square', feetPerSquare: STATE === 'travel' ? 1320 : 5, diagonalRule: 'flat', drawnBackground: null, lightingEnabled: STATE === 'lit', fogEnabled: true, globalIllumination: true, explorationEnabled: true } as never;
 
 const hero = (id: string, name: string, owner: string, cls: string, hp: [number, number, number], die: string, over: Record<string, unknown> = {}) => ({
   id, name, campaignId: CAMPAIGN_ID, gameSystem: 'FIFTH_EDITION', tokenImageUrl: null, levelUpApproved: id === 'h2',

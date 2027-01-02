@@ -51,6 +51,23 @@ export const lightSquares = (light: Pick<GearLight, 'brightFt' | 'dimFt'>, feetP
   bright: light.brightFt / feetPerSquare, dim: (light.brightFt + light.dimFt) / feetPerSquare,
 });
 
+/** A light's whole reach in feet where its radii could not hold it on a map's scale, with those radii (squares): once others are set, it counts no more. */
+export interface LightReach { brightFt: number; dimFt: number; bright: number; dim: number }
+/** The most a light's radius may be and the least its dim one may, in squares (backend validators/walls.ts). */
+const MOST_LIT = 100;
+const LEAST_DIM = 0.5;
+
+/** A light on a map of `to` feet a square that reaches as many feet as on one of `from`: there and back is the same light, also past what a radius may be. */
+export function lightAtScale<T extends { brightRadius: number; dimRadius: number; reach?: LightReach }>(light: T, from: number, to: number): T {
+  const { reach, ...rest } = light;
+  const held = reach && reach.bright === light.brightRadius && reach.dim === light.dimRadius;
+  const [brightFt, dimFt] = held ? [reach.brightFt, reach.dimFt] : [light.brightRadius * from, light.dimRadius * from];
+  const bright = Math.min(MOST_LIT, brightFt / to);
+  const dim = Math.max(LEAST_DIM, Math.min(MOST_LIT, dimFt / to));
+  const whole = bright * to === brightFt && dim * to === dimFt;
+  return { ...rest, brightRadius: bright, dimRadius: dim, ...(!whole && { reach: { brightFt, dimFt, bright, dim } }) } as T;
+}
+
 /** The hours a light still burns after `hoursLit`; `count` is how many candles, torches or flasks of oil it had in all. Never below 0. */
 export const lightHoursLeft = (light: Pick<GearLight, 'hours'>, hoursLit: number, count = 1): number =>
   Math.max(0, light.hours * Math.max(0, count) - Math.max(0, hoursLit));
@@ -61,7 +78,7 @@ const CARRIED_LIGHTS = [['Candle', 'candle'], ['Torch', 'torch'], ['Lamp', 'lamp
 /**
  * Which gear a carried light is, read by its two radii as the token's light fields name it, a lantern with its hood down too;
  * null for any other light. Read in the map's squares first (rules/itemUse.ts lanternLight), then in 5-foot squares, which
- * the Lights panel's presets are on every map.
+ * the Lights panel's presets were on every map before 2027-01-01.
  */
 export function carriedGearLight(light: { brightRadius: number; dimRadius: number }, feetPerSquare: number): { label: string; hours: number } | null {
   for (const feet of [feetPerSquare > 0 ? feetPerSquare : 5, 5]) {

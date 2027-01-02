@@ -266,6 +266,18 @@ describe('what a weapon attack is made with (weaponHitTraits)', () => {
     ['Silvered Longsword', [], 0, { magical: false, silvered: true, adamantine: false }],
     ['Adamantine Greataxe', [], 0, { magical: false, silvered: false, adamantine: true }],
     ['+1 Mace', [], 1, { magical: true, silvered: false, adamantine: false }],
+    ['Flame Tongue Longsword', [], 0, { magical: true, silvered: false, adamantine: false }],
+    ['Vicious Weapon (Rapier)', [], 0, { magical: true, silvered: false, adamantine: false }],
+    ['Berserker Axe', ['heavy'], 0, { magical: true, silvered: false, adamantine: false }],
+    ['Vorpal Greatsword', ['heavy'], 0, { magical: true, silvered: false, adamantine: false }],
+    ['Defender', ['versatile'], 0, { magical: true, silvered: false, adamantine: false }],
+    ['Defender Longsword', [], 0, { magical: true, silvered: false, adamantine: false }],
+    ['Vicious Club', [], 0, { magical: false, silvered: false, adamantine: false }],
+    ['Berserker Spear', [], 0, { magical: false, silvered: false, adamantine: false }],
+    ["Defender's Club", [], 0, { magical: false, silvered: false, adamantine: false }],
+    ['Gate Defender', [], 0, { magical: false, silvered: false, adamantine: false }],
+    ['Staff of Striking', [], 0, { magical: true, silvered: false, adamantine: false }],
+    ['Quarterstaff', ['versatile'], 0, { magical: false, silvered: false, adamantine: false }],
     ['Dagger', ['finesse', 'magical'], 0, { magical: true, silvered: false, adamantine: false }],
   ] as const)('%s', (name, properties, magic, traits) => {
     expect(weaponHitTraits(name, properties, magic)).toEqual(traits);

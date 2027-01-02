@@ -254,6 +254,8 @@ describe('a painting the map upload would refuse', () => {
     expect(res.status).toBe(400);
     if (message) expect(res.body.message).toBe(message);
     expect(await onDisk(id)).toEqual(before);
+    // What was uploaded is removed once the answer is on its way.
+    for (let i = 0; i < 100 && filesUnder(UPLOAD_DIR).length > files.length; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
     expect(filesUnder(UPLOAD_DIR)).toEqual(files);
   });
 
