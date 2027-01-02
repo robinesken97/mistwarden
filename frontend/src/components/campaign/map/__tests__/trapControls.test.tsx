@@ -46,7 +46,7 @@ describe('a trap on its card', () => {
     expect(screen.queryByRole('button', { name: 'Disarm' })).toBeNull();
     await press('Hide');
     expect(socket.setTrapState).toHaveBeenLastCalledWith({ areaId: 'a1', hidden: true });
-    await press('Arm');
+    await press('Turn on');
     expect(socket.setTrapState).toHaveBeenLastCalledWith({ areaId: 'a1', disabled: false });
   });
 
@@ -97,7 +97,7 @@ describe('a trap on its card', () => {
     socket.setTrapState.mockResolvedValueOnce({ ok: false, error: 'That trap is gone' });
     show();
     await press('Show');
-    expect(await screen.findByText('That trap is gone')).toBeTruthy();
+    expect(await screen.findByText('That trap is gone.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Show' })).toBeEnabled();
   });
 

@@ -261,7 +261,7 @@ describe('the contest and reaction cards', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Attack' }));
     expect(socket.requestCombat).toHaveBeenCalledOnce();
     expect(ok).toHaveBeenCalledTimes(rolls);
-    expect(await screen.findByText(answer.error)).toBeTruthy();
+    expect(await screen.findByText(answer.error, { exact: false })).toBeTruthy();
   });
 
   it('offers a form\'s own melee attacks, never the character\'s weapons', async () => {

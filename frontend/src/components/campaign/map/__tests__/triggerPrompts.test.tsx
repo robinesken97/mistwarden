@@ -220,7 +220,7 @@ describe('a fired trap with attacks, two kinds of damage or a condition', () => 
     send('area.damage', hit([3, 4], goblin));
     socket.emitTokenDamage.mockResolvedValueOnce({ ok: false, error: 'That token is gone' });
     await userEvent.click(screen.getByRole('button', { name: /^Apply/ }));
-    expect(screen.getByText('That token is gone')).toBeTruthy();
+    expect(screen.getByText('That token is gone.')).toBeTruthy();
     socket.isConnected.mockReturnValueOnce(false);
     await userEvent.click(screen.getByRole('button', { name: /^Apply/ }));
     expect(socket.emitTokenDamage).toHaveBeenCalledTimes(1);
