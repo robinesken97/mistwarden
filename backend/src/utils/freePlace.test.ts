@@ -21,6 +21,10 @@ describe('the nearest free place', () => {
     expect(nearestFreePlace(at(2, 2), all, square, undefined, 2)).toEqual({ x: 2, y: 2 });
     expect(nearestFreePlace(at(2, 2), all, square)).toEqual({ x: 2, y: 5 });
   });
+  it('stays as it is in a closed closet, where nothing beyond a wall is wanted', () => {
+    expect(nearestFreePlace(at(2, 2), [at(2, 2)], square, () => true, undefined, false)).toEqual({ x: 2, y: 2 });
+    expect(nearestFreePlace(at(2, 2), [at(2, 2)], square, () => true)).not.toEqual({ x: 2, y: 2 });
+  });
   it.each(['hexPointy', 'hexFlat'] as const)('is a neighbour on a %s map', (gridType) => {
     const frame = { ...square, gridType };
     const to = nearestFreePlace(at(2, 2), [at(2, 2, 2)], frame);

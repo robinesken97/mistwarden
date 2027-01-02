@@ -16,8 +16,9 @@ const meets = (a: Standing, b: Standing, hex: boolean): boolean => {
  * Where `self` can stand, the nearest to `self.position` first; that place itself where it is free, or where nothing on the map is.
  * `others`: the creatures that take their space. `walled`: whether a wall lies between the two places; one beyond a wall is taken
  * only where no other is free. `within`: no farther than this many squares, where given.
+ * `beyond: false`: never beyond a wall, and then that place itself, taken as it is.
  */
-export function nearestFreePlace(self: Standing, others: readonly Standing[], frame: GridFrame, walled: (to: { x: number; y: number }) => boolean = () => false, within?: number): { x: number; y: number } {
+export function nearestFreePlace(self: Standing, others: readonly Standing[], frame: GridFrame, walled: (to: { x: number; y: number }) => boolean = () => false, within?: number, beyond = true): { x: number; y: number } {
   const hex = isHexGrid(frame);
   const size = sizeOf(self);
   const fits = (position: { x: number; y: number }): boolean => (hex ? cellOnMap(position, frame)
@@ -36,6 +37,6 @@ export function nearestFreePlace(self: Standing, others: readonly Standing[], fr
   }
   places.sort((a, b) => a.d - b.d || a.e - b.e || a.y - b.y || a.x - b.x);
   const open = places.filter(free);
-  const found = open.find((p) => !walled(p)) ?? open[0];
+  const found = open.find((p) => !walled(p)) ?? (beyond ? open[0] : undefined);
   return found ? { x: found.x, y: found.y } : from;
 }

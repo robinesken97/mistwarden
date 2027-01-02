@@ -134,6 +134,16 @@ describe('Etherealness', () => {
     expect((await data(aldra)).hp).toMatchObject({ current: 290 });
   });
 
+  it('an invisible creature there moves nobody aside: that would tell the player of it', async () => {
+    const { applied } = await apply('etherealness', 'pc');
+    await move('pc', 3);
+    const now = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(now.map((t) => (t.id === 'orc' ? { ...t, conditions: ['Invisible'] } : t))) } });
+    expect(await ask('gm', 'effect.end', { id: applied[0] })).toMatchObject({ ok: true });
+    expect(await token('pc')).toMatchObject({ layer: 'token', position: { x: 3, y: 1 } });
+    expect((await data(aldra)).hp).toMatchObject({ current: 300 });
+  });
+
   it('comes back too when its time is over, and a creature without a sheet does', async () => {
     await apply('etherealness', 'orc');
     expect(await token('orc')).toMatchObject({ layer: 'spirit' });

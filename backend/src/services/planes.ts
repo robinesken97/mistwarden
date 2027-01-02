@@ -22,6 +22,7 @@ import { uncouple } from '../utils/mounts';
 import { sightLineBlocked } from '../utils/raycasting';
 import { cellCentre, hexDistance, isHexGrid, type GridFrame } from '../utils/tokenCentre';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
+import { hiddenByInvisibility } from '../utils/tokenMask';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
 import type { WallSegment } from '../types/walls';
 import { broadcastMapData, type Token } from '../websocket/shared';
@@ -81,8 +82,8 @@ export async function goAway(io: Server, row: Row): Promise<boolean> {
   return true;
 }
 
-/** Bring back every token an effect took; where each came out. `blink`: no farther than 10 feet from where it left. */
-export async function comeBack(io: Server, row: Row, blink = false): Promise<Array<{ token: Token; movedFt: number }>> {
+/** Bring back every token an effect took; where each came out. `blink`: no farther than 10 feet from where it left. `undone`: on its own side of every wall, as the DM took the effect back. */
+export async function comeBack(io: Server, row: Row, blink = false, undone = false): Promise<Array<{ token: Token; movedFt: number }>> {
   const campaign = await prisma.campaign.findUnique({ where: { id: row.campaignId }, select: { gameSystem: true, rules: true } });
   const taken = (t: Token) => t.away?.by === row.id;
   const maps = (await prisma.map.findMany({ where: { campaignId: row.campaignId }, select: { id: true, tokens: true } })).filter((m) => readTokens(m.tokens).some(taken));
@@ -97,7 +98,7 @@ export async function comeBack(io: Server, row: Row, blink = false): Promise<Arr
       for (const t of tokens.filter(taken)) {
         const { away, ...rest } = t;
         // Put back by hand already: it stands where the DM left it.
-        const put = t.layer === 'spirit' ? placeFor(t, tokens, frame, (map.wallSegments ?? []) as unknown as WallSegment[], blink ? away!.from : undefined) : t.position;
+        const put = t.layer === 'spirit' ? placeFor(t, tokens, frame, (map.wallSegments ?? []) as unknown as WallSegment[], blink ? away!.from : undefined, !undone) : t.position;
         const token: Token = { ...rest, layer: 'token', position: put };
         if (t.layer === 'spirit') came.push({ token, movedFt: stepsBetween(t.position, put, frame) * (map.feetPerSquare || 5) });
         tokens = tokens.map((k) => (k.id === t.id ? token : k));
@@ -113,15 +114,15 @@ export async function comeBack(io: Server, row: Row, blink = false): Promise<Arr
 type Spot = { x: number; y: number };
 const stepsBetween = (a: Spot, b: Spot, frame: GridFrame): number => (isHexGrid(frame) ? hexDistance(a, b, frame) : Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)));
 
-/** Where a token comes back. A creature the DM keeps hidden takes no space here: the place beside it would tell of it. */
-export function placeFor(t: Token, tokens: readonly Token[], frame: GridFrame & { feetPerSquare?: number | null }, walls: WallSegment[], left?: Spot): Spot {
-  const others = tokens.filter((o) => o.id !== t.id && o.type !== 'object' && o.layer !== 'spirit' && o.visible !== false);
+/** Where a token comes back. A creature the players do not see, hidden by the DM or invisible, takes no space here: the place beside it would tell of it. */
+export function placeFor(t: Token, tokens: readonly Token[], frame: GridFrame & { feetPerSquare?: number | null }, walls: WallSegment[], left?: Spot, beyond = true): Spot {
+  const others = tokens.filter((o) => o.id !== t.id && o.type !== 'object' && o.layer !== 'spirit' && o.visible !== false && !hiddenByInvisibility(o));
   const reach = BLINK_FT / (frame.feetPerSquare || 5);
   // It wandered farther than the spell lets it come back: from where it vanished, then.
   const from = left && stepsBetween(left, t.position, frame) > reach ? left : t.position;
   const centre = cellCentre(from, frame);
   const walled = (to: Spot) => sightLineBlocked(centre, cellCentre(to, frame), walls);
-  return nearestFreePlace({ position: from, size: t.size }, others, frame, walled, left ? reach : undefined);
+  return nearestFreePlace({ position: from, size: t.size }, others, frame, walled, left ? reach : undefined, beyond);
 }
 
 /** Effects that came into force: those that take their creature away do it now. */
@@ -140,7 +141,7 @@ export const endPlanes = (rows: ReadonlyArray<Row & { pending: boolean }>, undon
   for (const row of rows.filter((r) => !r.pending && crosses(r))) {
     const effect = effectOf(row)!;
     const io = getSocketInstance();
-    for (const { token, movedFt } of await comeBack(io, row, !ethereal(effect))) {
+    for (const { token, movedFt } of await comeBack(io, row, !ethereal(effect), undone)) {
       if (movedFt === 0 || undone || !ethereal(effect)) continue;
       const damage = 2 * movedFt;
       const applied = (await campaignEffectsMode(row.campaignId)) === 'auto' && (await dealTo(io, row.campaignId, row, damage, 'force'));

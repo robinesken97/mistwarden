@@ -757,6 +757,22 @@ describe('what lasts, and another plane', () => {
       expect(Math.max(Math.abs(back.position.x - 2), Math.abs(back.position.y - 1))).toBe(1);
       expect((await sheetNow(rogueId)).hp.current).toBe(30);
     });
+
+    it('on the same square in a closed closet somebody else stands in, never behind its wall', async () => {
+      const { eventId } = await go();
+      const wall = (id: string, x1: number, y1: number, x2: number, y2: number) => ({ id, x1, y1, x2, y2, type: 'wall' });
+      // Around the square at 2, 1: rows count from the bottom, pixels from the top.
+      const closet = [wall('left', 100, 400, 100, 450), wall('right', 150, 400, 150, 450), wall('top', 100, 400, 150, 400), wall('bottom', 100, 450, 150, 450)];
+      const now = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens);
+      await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson(closet), tokens: toJson(now.map((t) => (t.id === 'orc' ? { ...t, position: { x: 2, y: 1 } } : t))) } });
+      try {
+        expect(await undo(eventId)).toEqual({ ok: true });
+        await until(async () => (await token('bob')).layer === 'token');
+        expect(await token('bob')).toMatchObject({ layer: 'token', position: { x: 2, y: 1 } });
+      } finally {
+        await prisma.map.update({ where: { id: mapId }, data: { wallSegments: [] } });
+      }
+    });
   });
 });
 
