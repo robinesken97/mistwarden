@@ -126,10 +126,10 @@ describe("a background's skill choice", () => {
     expect(Object.fromEntries(origins)).toEqual({ Survival: 'background', Arcana: 'background', Perception: 'species' });
   });
 
-  it('never counts a pick twice, past its count, outside its list, or one the character has from elsewhere', () => {
+  it('never counts a pick twice, outside its list, or one the character has from elsewhere; one past its count stays', () => {
     const picks = (backgroundSkills: string[], over: Partial<BuilderState> = {}) => backgroundSkillPicks(state({ backgroundSkills, ...over }), elf, LAMPLIGHTER);
     expect(picks(['Arcana', 'Arcana'])).toEqual(['Arcana']);
-    expect(picks(['Arcana', 'Survival', 'Investigation'])).toEqual(['Arcana', 'Survival']);
+    expect(picks(['Arcana', 'Survival', 'Investigation'])).toEqual(['Arcana', 'Survival', 'Investigation']);
     expect(picks(['Stealth', 'Perception'])).toEqual([]);
     // A class pick made after jumping back wins; the background's select is free again.
     expect(picks(['Arcana', 'Survival'], { classSkills: ['Arcana'] })).toEqual(['Survival']);

@@ -1233,6 +1233,15 @@ function changedRows(was: Sheet, now: Sheet, old: Built, next: Built, scope: Sco
   return out;
 }
 
+/** The languages picked for the origin that changes: the species' stand first in the list (`own` of them), then the background's (`others`), and past both what was picked beyond a number. */
+export const languagePicks = (what: 'species' | 'background', languages: readonly string[], own: number, others: number): string[] =>
+  (what === 'background' ? languages.slice(own) : [...languages.slice(0, own), ...languages.slice(own + others)]).filter(Boolean);
+/** The list with `names` picked for that origin, the other's in their places. */
+export function withLanguagePicks(what: 'species' | 'background', languages: readonly string[], own: number, others: number, names: readonly string[]): string[] {
+  const at = (list: readonly string[], from: number, n: number) => Array.from({ length: n }, (_, i) => list[from + i] ?? '');
+  return what === 'background' ? [...at(languages, 0, own), ...at(names, 0, Math.max(others, names.length))] : [...at(names, 0, own), ...at(languages, own, others), ...names.slice(own)];
+}
+
 /** The choices the new origin asks for, in the creator's terms. */
 function openChoices(sheet: Sheet, next: Built, scope: Scope, was: Reference, now: Reference, improvements: readonly number[], library: ChangeLibrary, /** A Custom origin from before, which the change leaves as it is. */ customStays: boolean): OpenChoice[] {
   /** A feat with its name, and with the score it raises where the player says which. */
@@ -1250,8 +1259,8 @@ function openChoices(sheet: Sheet, next: Built, scope: Scope, was: Reference, no
     const chosen = state[field].filter(Boolean);
     if (asked) out.push({ kind: 'skills', field, count: asked, from: (from?.length ? [...from] : allSkills).filter((s) => !held.has(s) || chosen.includes(s)), chosen, left: left(asked, chosen.length) });
   };
-  const languages = (asked: number | undefined, from: number) => {
-    const chosen = state.languages.slice(from, asked === undefined ? undefined : from + asked).filter(Boolean);
+  const languages = (what: 'species' | 'background', asked: number | undefined) => {
+    const chosen = languagePicks(what, state.languages, numbers.languageChoices ?? 0, pickedRow(library.backgrounds, state.background)?.data.languageChoices ?? 0);
     const known = boxesOf(sheet).languages;
     if (asked) out.push({ kind: 'languages', field: 'languages', count: asked, from: SRD_LANGUAGES.filter((l) => chosen.includes(l) || !known.some((k) => sameName(k, l))), chosen, left: left(asked, chosen.length) });
   };
@@ -1267,13 +1276,13 @@ function openChoices(sheet: Sheet, next: Built, scope: Scope, was: Reference, no
       out.push({ kind: 'abilities', field: 'speciesChoices', values, chosen, left: left(values.length, chosen.length) });
     }
     skills('speciesSkills', numbers.skillChoices, numbers.skillsFrom);
-    languages(numbers.languageChoices, 0);
+    languages('species', numbers.languageChoices);
     if (numbers.featChoices) { const chosen = names(state.speciesFeats).slice(0, numbers.featChoices); out.push({ kind: 'feats', field: 'speciesFeats', count: numbers.featChoices, chosen, left: left(numbers.featChoices, state.speciesFeats.slice(0, numbers.featChoices).filter(whole).length) }); }
   }
   if (scope.what === 'background') {
     const data = pickedRow(library.backgrounds, state.background)?.data;
     skills('backgroundSkills', data?.skillChoices?.count, data?.skillChoices?.from);
-    languages(data?.languageChoices, numbers.languageChoices ?? 0);
+    languages('background', data?.languageChoices);
   }
   if (scope.what === 'class') {
     const c = next.classes[scope.at];

@@ -6,7 +6,7 @@ import type { HeldEntries } from '@/types/dmOnly';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { buildCharacter, emptyBuilderState, previewBuild, type BuilderState, type Improvement } from '../characterBuilder';
 import { levelUp, undoLastLevelUp, type LevelUpChoices } from '../levelUp';
-import { addedPick, bringsBack, hitDieLevels, leavesForGood, OriginChangeError, planChange, storedState, withHitDieRolls, type ChangeLibrary, type ChangedRow, type OriginChange } from '../originChange';
+import { languagePicks, withLanguagePicks, addedPick, bringsBack, hitDieLevels, leavesForGood, OriginChangeError, planChange, storedState, withHitDieRolls, type ChangeLibrary, type ChangedRow, type OriginChange } from '../originChange';
 import { readProficiencyGroups } from '../proficiencies';
 import { featureDescription } from '../levelUp';
 
@@ -783,4 +783,15 @@ it('an improvement or feat half made is still open', () => {
   expect(left({ mode: 'feat', feat: { name: 'My own' } })).toBe(0);
   expect(left({ mode: 'feat', feat: { id: 'f', name: 'Steady', source: 'custom' } })).toBe(1);
   expect(left({ mode: 'feat', feat: { id: 'f', name: 'Steady', source: 'custom', ability: 'strength' } })).toBe(0);
+});
+
+it('a language or a skill past the number stays with the change, and its own number goes on', () => {
+  expect(withLanguagePicks('species', ['Giant', 'Elvish', 'Orc'], 1, 2, ['Dwarvish', 'Goblin'])).toEqual(['Dwarvish', 'Elvish', 'Orc', 'Goblin']);
+  expect(languagePicks('species', ['Dwarvish', 'Elvish', 'Orc', 'Goblin'], 1, 2)).toEqual(['Dwarvish', 'Goblin']);
+  expect(withLanguagePicks('background', ['Giant', 'Elvish'], 1, 1, ['Orc', 'Goblin'])).toEqual(['Giant', 'Orc', 'Goblin']);
+  expect(languagePicks('background', ['Giant', 'Orc', 'Goblin'], 1, 1)).toEqual(['Orc', 'Goblin']);
+  const plan = planChange(build('Fighter', 1), toSpecies('Half-Elf', undefined, { languages: ['Dwarvish', '', '', 'Goblin'], speciesSkills: ['Stealth', 'Arcana', 'Nature'] }), LIBRARY);
+  expect(plan.open.find((o) => o.kind === 'languages')).toMatchObject({ count: 1, chosen: ['Dwarvish', 'Goblin'], left: 0 });
+  expect(plan.sheet.proficienciesAndLanguages).toEqual(expect.arrayContaining(['Dwarvish', 'Goblin']));
+  expect([plan.sheet.skills!.stealth, plan.sheet.skills!.arcana, plan.sheet.skills!.nature].every((s) => s.proficient)).toBe(true);
 });

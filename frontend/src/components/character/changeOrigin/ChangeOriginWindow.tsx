@@ -37,7 +37,7 @@ import { addPicks, leftOutNote } from '@/utils/featureChoices';
 import { speciesNamesOf } from '@/utils/featPrerequisite';
 import { averageHitDie, withSubclassCasting, type Ability } from '@/utils/levelUp';
 import { pickedRow, sameName } from '@/utils/onePerName';
-import { OriginChangeError, addedPick, bringsBack, hitDieLevels, leavesForGood, planChange, storedState, withHitDieRolls, type OpenChoice, type OriginChange } from '@/utils/originChange';
+import { OriginChangeError, addedPick, bringsBack, hitDieLevels, leavesForGood, planChange, storedState, withHitDieRolls, withLanguagePicks, type OpenChoice, type OriginChange } from '@/utils/originChange';
 import { wasStored } from '@/utils/originUndo';
 import { originWords } from '@/utils/originWords';
 import type { DieFace } from '@/utils/rollFormula';
@@ -305,12 +305,9 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
             <GrantPicker key={o.field} title={`Skills of ${now}`} offer={{ id: o.field, feature: now, what: 'skill', expertise: false, count: o.count, from: o.from, chosen: o.chosen }} onPick={(names) => set({ [o.field]: names })} />
           ))}
           {open.map((o) => o.kind === 'languages' && (
-            <GrantPicker key="languages" title={`Languages of ${now}`} offer={{ id: 'languages', feature: now, what: 'language', expertise: false, count: o.count, from: o.from, chosen: o.chosen }} onPick={(names) => {
-              // The species' free languages stand first in the list, then the background's.
-              const first = numbers.languageChoices ?? 0;
-              const mine = Array.from({ length: o.count }, (_, i) => names[i] ?? '');
-              set({ languages: what === 'species' ? [...mine, ...shown.languages.slice(o.count)] : [...Array.from({ length: first }, (_, i) => shown.languages[i] ?? ''), ...mine] });
-            }} />
+            <GrantPicker key="languages" title={`Languages of ${now}`} offer={{ id: 'languages', feature: now, what: 'language', expertise: false, count: o.count, from: o.from, chosen: o.chosen }} onPick={(names) => (
+              set({ languages: withLanguagePicks(what as 'species' | 'background', shown.languages, numbers.languageChoices ?? 0, pickedRow(library.backgrounds, shown.background)?.data.languageChoices ?? 0, names) })
+            )} />
           ))}
           {features.length > 0 && (
             <RowGroup title="Features" icon={Star}>

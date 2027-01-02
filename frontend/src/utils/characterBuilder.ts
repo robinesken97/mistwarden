@@ -320,15 +320,15 @@ function otherSkills(state: BuilderState, numbers: SpeciesNumbers, background: B
 }
 
 /**
- * The background's skill picks that count: within its count and list, each
+ * The background's skill picks that count, where it gives any: on its list, each
  * once, none the character already has from elsewhere. Steps are free to jump
  * between, so a pick a later species or class gives anyway drops out here.
  */
 export function backgroundSkillPicks(state: BuilderState, numbers: SpeciesNumbers, background: BackgroundRow | undefined): string[] {
-  const count = background?.data.skillChoices?.count ?? 0;
+  if (!background?.data.skillChoices?.count) return [];
   const others = otherSkills(state, numbers, background);
   const out: string[] = [];
-  for (const skill of state.backgroundSkills.slice(0, count)) {
+  for (const skill of state.backgroundSkills) {
     if (skill && choosable(background, skill) && !others.has(skill) && !out.includes(skill)) out.push(skill);
   }
   return out;
