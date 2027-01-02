@@ -9,6 +9,7 @@
  */
 
 import { startTransition, useCallback, useState } from 'react';
+import { paint } from '@/utils/afterPaint';
 
 export const ROWS_AT_ONCE = 25;
 /** The lowest row of any list, px: no screen holds more of them, so a picker opens at its full height (LibraryPicker.tsx). */
@@ -17,6 +18,8 @@ const ROW_MIN = 44;
 export const firstRows = () => Math.ceil(window.innerHeight / ROW_MIN);
 /** How far under the part on screen the next rows are drawn: about a screen, so that scrolling meets no end. */
 const AHEAD = '1000px';
+/** How long nobody has typed before they are, ms. */
+const PAUSE = 200;
 
 /** The box that scrolls the list. The observer's margin counts only from that one. */
 function scrollerOf(element: Element): Element | null {
@@ -32,15 +35,19 @@ function scrollerOf(element: Element): Element | null {
 export function useRowsNear(total: number, of: string): { drawn: number; end: (element: HTMLElement | null) => (() => void) | undefined } {
   const [grown, setGrown] = useState(() => ({ of, drawn: firstRows() }));
   const drawn = typeof IntersectionObserver === 'undefined' ? total : Math.min(total, grown.of === of ? grown.drawn : firstRows());
+  // The list became another one, as at each letter of a search: the screen is full already, and the rows under it wait for a
+  // pause, or every letter draws them for the next one to take away.
+  const typing = grown.of !== of;
   // Another function with each number drawn, so the end is looked at anew where it still is near.
   const end = useCallback((element: HTMLElement | null) => {
     if (!element) return undefined;
     const observer = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) startTransition(() => setGrown({ of, drawn: drawn + ROWS_AT_ONCE }));
     }, { root: scrollerOf(element), rootMargin: AHEAD });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [of, drawn]);
+    const look = () => observer.observe(element);
+    const timer = typing && paint.waits ? setTimeout(look, PAUSE) : look();
+    return () => { clearTimeout(timer ?? undefined); observer.disconnect(); };
+  }, [of, drawn, typing]);
   return { drawn, end };
 }
 

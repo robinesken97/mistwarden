@@ -3,6 +3,7 @@
 
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { paint } from '@/utils/afterPaint';
 import { firstRows, ROWS_AT_ONCE, sharedRows, useRowsNear } from '@/hooks/useRowsNear';
 
 /** The observers still watching; `near` says to them that the end is close. */
@@ -52,6 +53,27 @@ describe('useRowsNear', () => {
     expect(rows()).toBe(firstRows());
     rerender(<List total={3} of="c" />);
     expect(rows()).toBe(3);
+  });
+
+  it('draws what stands under the screen only once nobody types', async () => {
+    vi.useFakeTimers();
+    paint.waits = true;
+    try {
+      const { rerender } = render(<List total={500} of="a" />);
+      expect(watching.size).toBe(1);
+      for (const of of ['ab', 'abc']) {
+        rerender(<List total={400} of={of} />);
+        await act(async () => { vi.advanceTimersByTime(100); });
+        expect(watching.size).toBe(0);
+      }
+      await act(async () => { vi.advanceTimersByTime(200); });
+      expect(watching.size).toBe(1);
+      await reachEnd();
+      expect(rows()).toBe(firstRows() + ROWS_AT_ONCE);
+    } finally {
+      paint.waits = false;
+      vi.useRealTimers();
+    }
   });
 
   it('draws every row where the browser cannot tell what is on screen', () => {
