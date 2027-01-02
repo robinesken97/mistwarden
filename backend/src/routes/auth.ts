@@ -20,7 +20,7 @@ import { failureLimiter } from '../middleware/failureLimiter';
 import { answeredBadLink, inviteLinkLimiter, refuseDeadInviteLink } from '../middleware/inviteLinkLimiter';
 import { announceJoined, linkMayCreateAccount, registerByLink } from '../services/inviteLinks';
 import { passwordCheckLimiter, accountLoginLimiter, forgetWrongPasswords, mfaAccountLimiter } from '../middleware/authLimiters';
-import { hashingPerAddress, hashingPerAddressWhen } from '../middleware/hashingPerAddress';
+import { hashingPerAddress, hashingPerAddressWhen, signInPerAddress } from '../middleware/hashingPerAddress';
 import logger from '../utils/logger';
 import { inBackground } from '../utils/backgroundWork';
 import { deleteAccount, removePersonalFilesAfterwards, runsCampaignsMessage } from '../services/accountDeletion';
@@ -123,8 +123,8 @@ const router = Router();
  * wrong password, a wrong code, a reset link that is not valid. A correct
  * answer never moves you towards a lockout, and nor does a refusal. Correct
  * sign-ins from one address (a household, a club, every visitor behind a
- * proxy that hides their addresses) never lock it, though only two may be
- * checked at once (middleware/hashingPerAddress); see
+ * proxy that hides their addresses) never lock it, though only two are
+ * checked at once and the next wait (middleware/hashingPerAddress); see
  * middleware/failureLimiter for how wrong ones sent together are still held
  * to five.
  *
@@ -340,7 +340,7 @@ router.post('/register', inviteLinkLimiter, refuseDeadInviteLink, hashingPerAddr
  * POST /api/auth/login
  * Authenticate user and create session
  */
-router.post('/login', hashingPerAddress, credentialLimiter, accountLoginLimiter, async (req: Request, res: Response) => {
+router.post('/login', signInPerAddress, credentialLimiter, accountLoginLimiter, async (req: Request, res: Response) => {
   const body = parseBody(LoginBodySchema, req.body);
   if (!body.ok) return invalid(res, body.message);
   const { email, password, rememberMe } = body.data;

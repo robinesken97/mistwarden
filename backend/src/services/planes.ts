@@ -16,7 +16,7 @@ import type { Server } from 'socket.io';
 import type { ActiveEffect } from '@prisma/client';
 import { prisma } from '../config/database';
 import { readTokens, toJson } from '../utils/prisma-json';
-import { nearestFreePlace } from '../utils/freePlace';
+import { meets, nearestFreePlace } from '../utils/freePlace';
 import { withMapsLocked } from '../utils/mapTokens';
 import { uncouple } from '../utils/mounts';
 import { sightLineBlocked } from '../utils/raycasting';
@@ -27,7 +27,9 @@ import { tokenDisplayName } from '../utils/tokenDisplayName';
 import type { WallSegment } from '../types/walls';
 import { broadcastMapData, type Token } from '../websocket/shared';
 import { bestEffort, getSocketInstance } from '../websocket/utils';
+import type { Side } from '../utils/rules/effects/aura';
 import { tellGms } from './falls';
+import { sidesForSight } from './sides';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
 // Cycles (each reaches this file), used at call time only.
 import { frameOf, syncZones } from './areaZones';
@@ -88,6 +90,7 @@ export async function comeBack(io: Server, row: Row, blink = false, undone = fal
   const taken = (t: Token) => t.away?.by === row.id;
   const maps = (await prisma.map.findMany({ where: { campaignId: row.campaignId }, select: { id: true, tokens: true } })).filter((m) => readTokens(m.tokens).some(taken));
   if (maps.length === 0) return [];
+  const shared: Array<[Token, ...Token[]]> = [];
   const back = await withMapsLocked(maps.map((m) => m.id), async (tx) => {
     const came: Array<{ token: Token; movedFt: number }> = [];
     for (const { id } of maps) {
@@ -95,28 +98,40 @@ export async function comeBack(io: Server, row: Row, blink = false, undone = fal
       if (!map) continue;
       const frame = frameOf(map, campaign?.gameSystem, campaign?.rules);
       let tokens = readTokens(map.tokens);
+      const sides = await sidesForSight(async () => row.campaignId, tokens, tx);
       for (const t of tokens.filter(taken)) {
         const { away, ...rest } = t;
         // Put back by hand already: it stands where the DM left it.
-        const put = t.layer === 'spirit' ? placeFor(t, tokens, frame, (map.wallSegments ?? []) as unknown as WallSegment[], blink ? away!.from : undefined, !undone) : t.position;
+        const put = t.layer === 'spirit' ? placeFor(t, tokens, frame, (map.wallSegments ?? []) as unknown as WallSegment[], sides, blink ? away!.from : undefined, !undone) : t.position;
         const token: Token = { ...rest, layer: 'token', position: put };
         if (t.layer === 'spirit') came.push({ token, movedFt: stepsBetween(t.position, put, frame) * (map.feetPerSquare || 5) });
         tokens = tokens.map((k) => (k.id === t.id ? token : k));
+        const on = t.layer === 'spirit' ? standingOn(token, tokens, frame) : [];
+        if (on.length > 0) shared.push([token, ...on]);
       }
       await tx.map.update({ where: { id }, data: { tokens: toJson(tokens) } });
     }
     return came;
   });
   await tellAll(io, row.campaignId, maps.map((m) => m.id));
+  for (const together of shared) await tellShared(row.campaignId, effectOf(row)?.name ?? 'Plane', together);
   return back;
 }
 
 type Spot = { x: number; y: number };
 const stepsBetween = (a: Spot, b: Spot, frame: GridFrame): number => (isHexGrid(frame) ? hexDistance(a, b, frame) : Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)));
 
-/** Where a token comes back. A creature the players do not see, hidden by the DM or invisible, takes no space here: the place beside it would tell of it. */
-export function placeFor(t: Token, tokens: readonly Token[], frame: GridFrame & { feetPerSquare?: number | null }, walls: WallSegment[], left?: Spot, beyond = true): Spot {
-  const others = tokens.filter((o) => o.id !== t.id && o.type !== 'object' && o.layer !== 'spirit' && o.visible !== false && !hiddenByInvisibility(o));
+/** The creatures in the world that stand where this one does. */
+const inWorld = (t: Token) => (o: Token): boolean => o.id !== t.id && o.type !== 'object' && o.layer !== 'spirit';
+export const standingOn = (t: Token, tokens: readonly Token[], frame: GridFrame): Token[] => tokens.filter((o) => inWorld(t)(o) && meets(t, o, isHexGrid(frame)));
+
+/** One came back onto the place of a creature the players do not see, or no place was free: for the DMs alone, as it names both. */
+export const tellShared = (campaignId: string, name: string, [token, ...on]: readonly [Token, ...Token[]]): Promise<void> =>
+  tellGms(campaignId, name, `${name}: ${[token, ...on.slice(0, -1)].map(tokenDisplayName).join(', ')} and ${tokenDisplayName(on[on.length - 1])} stand on the same place now. Move one of them, or leave it.`, token.id);
+
+/** Where a token comes back. A creature the players do not see, hidden by the DM or invisible to them (`sides`: sides.ts sidesForSight), takes no space here: the place beside it would tell of it. */
+export function placeFor(t: Token, tokens: readonly Token[], frame: GridFrame & { feetPerSquare?: number | null }, walls: WallSegment[], sides: ReadonlyMap<string, Side>, left?: Spot, beyond = true): Spot {
+  const others = tokens.filter((o) => inWorld(t)(o) && o.visible !== false && !hiddenByInvisibility(o, sides));
   const reach = BLINK_FT / (frame.feetPerSquare || 5);
   // It wandered farther than the spell lets it come back: from where it vanished, then.
   const from = left && stepsBetween(left, t.position, frame) > reach ? left : t.position;
