@@ -70,8 +70,7 @@ import { LibraryFilterRow, LibrarySearch, LibraryStatus, OpenedRowActions } from
 import { FolderHead, LIST_SCROLL, NONE, RowMore, useRowMenu } from './panelList';
 import type { MenuAction } from '@/components/ui/menu';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
-import NoticeText from '@/components/common/NoticeText';
-import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
+import SrdCredit from '@/components/common/SrdCredit';
 import AssetPicker from '@/components/assets/AssetPicker';
 import { extractAssetId } from '@/utils/assetUrl';
 import { useAutofocusMark } from '@/hooks/useFocusTrap';
@@ -90,7 +89,7 @@ import FoldHead from './npcEditor/FoldHead';
 import { FieldLabel, SCENE_SEG } from '@/components/ui/SettingsBlocks';
 import FramedPicture from '@/components/assets/FramedPicture';
 import { Select } from '@/components/ui/Input';
-import { Block, Hint } from '@/components/ui/Block';
+import { Block } from '@/components/ui/Block';
 
 // ============================================
 // Constants
@@ -106,22 +105,6 @@ const shortKind = (kind: string) => kind.replace(/^Swarm of .*/i, 'Swarm');
 
 /** The game system the SRD import seeds, whatever the campaign's. */
 const SRD_SYSTEM_LABEL = GAME_SYSTEM_SHORT_LABELS[GameSystem.FIFTH_EDITION];
-
-/**
- * The sentence the SRD 5.1's licence, CC BY 4.0, asks for wherever its
- * material is shown, and the line saying it was changed: beside the
- * import, and at the foot of the library whenever it may list an SRD
- * creature. GAME_CONTENT_NOTICES.md has the full notices, and About Mistwarden
- * shows every system's credits.
- */
-function SrdCredit({ className }: { className?: string }) {
-  return (
-    <Block className={className}>
-      <Hint as="div"><NoticeText text={SRD_ATTRIBUTION} /></Hint>
-      <Hint as="div"><NoticeText text={SRD_MODIFIED} /></Hint>
-    </Block>
-  );
-}
 
 // ============================================
 // Props
@@ -625,7 +608,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         )}
       </div>
       {mayListSrdCreature && (
-        <SrdCredit className="border-t border-hairline p-4" />
+        <SrdCredit />
       )}
       </LibraryScroll>
     </SlideOver>
@@ -1113,7 +1096,8 @@ export function CreatureForm({ campaignId, gameSystem, editingCreature, campaign
       <FoldHead title="Traits, actions and more" startOpen={!isEdit} className="[--sub-above:1.5rem] [--sub-has:1.5rem]" value={entries ? `${entries} ${entries === 1 ? 'entry' : 'entries'}` : ''}>
         {/* Saves & skills: in 5E derived from the ability scores and CR
             above, elsewhere typed as printed. */}
-        <Block className="min-w-0">
+        {/* Its first head stands under the fold's own head, which gives 16 of its 28. */}
+        <Block className="min-w-0 [&>div>.group-head:first-child]:[--sub-above:1rem]">
           {/* The 5E editor has heads of its own; a title over them would be a second one. */}
           {(model === 'printed' || isFantasyD20) && <FieldLabel as="div">{model === 'printed' ? 'Skills' : <>Saving Throws &amp; Skills</>}</FieldLabel>}
           {model === 'printed' ? (

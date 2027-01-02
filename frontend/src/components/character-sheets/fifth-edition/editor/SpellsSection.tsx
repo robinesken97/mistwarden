@@ -217,7 +217,7 @@ export default function SpellsSection({
         <NumberEntry label="Number of prepared spells" id="fifth-edition-prepared-max" min={0} max={99} fallback={0} value={preparedLimit.max}
           onChange={(v) => { update('preparedMax', v); update('preparedMaxMode', 'manual'); }}
           hint={preparedLimit.mode === 'computed' && preparedLimit.computed
-            ? `Worked out from your classes: ${preparedLimit.computed.terms.map((term) => `${term.label} ${term.amount}`).join(' + ')}.`
+            ? `Worked out from your classes: ${preparedLimit.computed.terms.map((term) => `${term.label}\u00a0${term.amount}`).join(' + ')}.`
             : 'Typed by hand. Going over it is allowed, and the sheet only says so.'}>
           {preparedLimit.mode === 'manual' && preparedLimit.computed && (
             <BackTo to={preparedLimit.computed.total} label="Number of prepared spells" onClick={() => update('preparedMaxMode', 'computed')} />
@@ -227,7 +227,7 @@ export default function SpellsSection({
 
       <EditorHead>Cantrips</EditorHead>
       <textarea aria-label="Cantrips" rows={3} value={cantripsText} onChange={(e) => onCantrips(e.target.value)}
-        placeholder="Enter cantrips separated by commas, for example Fire Bolt, Mage Hand." className={AREA_BOX} />
+        placeholder="e.g. Fire Bolt, Mage Hand" className={AREA_BOX} />
       <ListLimitNote full={cantripsFull} />
 
       <RowGroup title="Spell slots">

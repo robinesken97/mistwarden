@@ -1050,7 +1050,7 @@ select:not([multiple], [size]) {
    areas do not overlap. */
 .row > .row-text { justify-content: center; }
 .row.row-lead > .row-text:not(:has(> .row-line)) { min-height: var(--row-tb); }
-.row:not(.row-lead):is(label, button, a, [role=button], [role=radio], [role=checkbox], :has(> .row-trail :is(button:not([role=combobox]), a, input, textarea, [role=switch], [role=button]))) { min-height: 2.75rem; }
+.row:not(.row-lead, .row-flush):is(label, button, a, [role=button], [role=radio], [role=checkbox], :has(> .row-trail :is(button:not([role=combobox]), a, input, textarea, [role=switch], [role=button]))) { min-height: 2.75rem; }
 .row-title { line-height: 1.25rem; text-box: trim-both cap alphabetic; overflow-wrap: break-word; text-wrap: pretty; font-weight: 600; }
 /* A pill after the name: in the title's line, 8 px from its last word (a word joiner keeps them together), its box overhanging the capitals by 4 px above and below so the line keeps its height. */
 /* `middle` centres the box on the x-height; the margin-box is lowered by one cap-minus-x-height, so the pill's centre stands on the capitals' (cap/2 against x/2). */
@@ -1113,7 +1113,7 @@ select:not([multiple], [size]) {
 /* A text or field at the left and a 240 px action at the right from the tablet up, under it on a phone. */
 .row.row-split { grid-template-columns: minmax(0, 1fr); row-gap: var(--row-in); }
 @media (min-width: 48rem) { .row.row-split { grid-template-columns: minmax(0, 1fr) 15rem; } }
-/* A lone row inside a form or a block, whose own gaps space it: no row air and no hairline. */
+/* A lone row inside a form or a block, whose own gaps space it: no row air, no hairline, no 44 px floor (its switch brings its own hit area). */
 .row.row-flush { padding-block: 0; }
 .row.row-off .row-title { color: var(--color-ink-muted); }
 .row.row-off > .row-ring { opacity: .55; }
@@ -1522,12 +1522,11 @@ body[data-panel-hidden] #wide-panel { visibility: hidden; }
    Robin 19.12., Start Combat: "zu eng"). Rows bring 12 px of air of their own, so before them it keeps the other 12. */
 .modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child { margin-bottom: var(--head-gap); }
 :is(.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child):has(+ :is(.row-list, .row, [data-row-item], .row-group)) { margin-bottom: var(--row-air); }
-/* A group with a sub-header first has no row air above it: the 24 stay. */
-:is(.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child):has(+ .row-group > .row-sub:first-child) { margin-bottom: var(--head-gap); }
+/* A group head under the lead stands 28 under its text, as under anything else. The lead gives all 28: in a plain block the head's own margin would fold into it. */
+:is(.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child):has(+ .row-group > .row-sub:first-child) { margin-bottom: var(--grp-head); }
 /* Before a ruled list its first line counts in the 12, as the revive window's sketch draws it. */
 :is(.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child) + .row-list-ruled { margin-top: -1px; }
-/* A group head under the lead stands 28 under its text, as under anything else. */
-:is(.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child) + .row-group > .group-head:first-child { --sub-above: var(--head-gap); }
+:is(.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child) + .row-group > .group-head:first-child { --sub-above: var(--grp-head); }
 .card-body { margin-top: var(--head-gap); }
 .card-body:has(> :is(.row:not(.row-flush), [data-row], [data-row-item]):first-child,
   > :first-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):first-child,

@@ -138,7 +138,7 @@ export function OwnEntry({ label, field = label, placeholder = field, submit = '
 
 /** A library row's description, its Markdown shown as the library shows it, tables included. */
 export function LibraryText({ text, className }: { text: string; className?: string }) {
-  return <div className={cn('prose-notes min-w-0 overflow-x-auto text-sm leading-5', className)} style={{ color: 'inherit' }}><Markdown terms>{text}</Markdown></div>;
+  return <div className={cn('prose-notes -my-1 min-w-0 overflow-x-auto py-1 text-sm leading-5', CAP, className)} style={{ color: 'inherit' }}><Markdown terms>{text}</Markdown></div>;
 }
 
 /** The head of what is chosen: its ring, as wide as the rows' under it, its name and one line on it. */

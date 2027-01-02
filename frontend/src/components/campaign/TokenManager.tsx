@@ -487,9 +487,9 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
                     <input type="number" aria-label="Initiative" value={initiative} onChange={(e) => setInitiative(e.target.value)} className={NUMBER_BOX} />
                   </label>
                 </div>
-                <p className="mt-3 text-center text-sm text-ink-muted">Max HP 0 means no HP bar.</p>
+                <p className="hint mt-3! text-center text-sm text-ink-muted">Max HP 0 means no HP bar.</p>
                 {hpMax > 0 && (
-                  <SettingsRow bare className="mt-u8" label="Show HP bar to players" hint="The bar under the token, for everyone.">
+                  <SettingsRow bare className="mt-6" label="Show HP bar to players" hint="The bar under the token, for everyone.">
                     <OnOff label="Show HP bar to players" checked={showHpBar} onChange={setShowHpBar} />
                   </SettingsRow>
                 )}

@@ -120,12 +120,12 @@ export default function TokenLightField({ value, onChange, feetPerSquare }: Toke
 
   return (
     <div className="mb-u24 flex flex-col gap-6">
-      <SettingsRow bare className="min-h-0!" label="Carries a light" hint="A torch or lamp that moves with it.">
+      <SettingsRow bare label="Carries a light" hint="A torch or lamp that moves with it.">
         <OnOff label="Carries a light" checked={lit} onChange={(on) => change({ enabled: on })} />
       </SettingsRow>
       {lit && <LightFields light={light} change={change} feetPerSquare={feetPerSquare} />}
       {lit && (
-        <SettingsRow bare className="min-h-0!" label="Flicker" hint="The glow moves like a flame.">
+        <SettingsRow bare label="Flicker" hint="The glow moves like a flame.">
           <OnOff label="Flicker" checked={flickers(light)} onChange={(flicker) => change({ flicker })} />
         </SettingsRow>
       )}
