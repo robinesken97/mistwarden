@@ -15,6 +15,7 @@
  * are not sent grows without a sign of it.
  */
 
+import { healingBar } from '../utils/rules/creatureTraits';
 import { isDeepStrictEqual } from 'util';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
@@ -81,7 +82,7 @@ export async function grownToken<T extends Token>(db: Db, campaignId: string, to
   const statBlock = grownStatBlock(token.statBlock, owner.sheet, boons) as Token['statBlock'];
   const given = arrives ? Math.max(0, ...boons.map((b) => b.tempHp ?? 0)) : 0;
   const hp = token.hp && hitPointsAfter(token.hp, before, statBlock);
-  const more = hp && given > (hp.temp ?? 0) ? { ...hp, temp: given } : hp;
+  const more = hp && given > (hp.temp ?? 0) && !healingBar(token.statBlock, token.name ?? '', true)?.sure ? { ...hp, temp: given } : hp;
   const stays = statBlock === token.statBlock && more === token.hp && (!on || token.boons === 'on');
   return stays ? token : { ...token, statBlock, ...(more && { hp: more }), ...(on && { boons: 'on' as const }) };
 }
