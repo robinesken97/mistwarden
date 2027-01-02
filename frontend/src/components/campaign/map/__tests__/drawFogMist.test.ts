@@ -91,6 +91,40 @@ describe('the mist over a player’s fog', () => {
   });
 });
 
+// Safari copies the tile, a megabyte, for every pattern made of it, and the mist drifts ten times a second.
+describe('the mist drifting', () => {
+  it('makes one pattern for a canvas and only moves it', async () => {
+    const moved: Array<{ a: number; e: number; f: number }> = [];
+    const made: CanvasImageSource[] = [];
+    let matrices = 0;
+    vi.stubGlobal('DOMMatrix', class { a = 1; b = 0; c = 0; d = 1; e = 0; f = 0; constructor() { matrices += 1; } });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+      const rec = recorded(this);
+      rec.ctx.createPattern = ((image: CanvasImageSource) => { made.push(image); return { setTransform: (m: { a: number; e: number; f: number }) => { moved.push({ a: m.a, e: m.e, f: m.f }); } }; }) as never;
+      return rec.ctx as never;
+    });
+    vi.resetModules();
+    const fog = await import('../layers/drawFog');
+    const ctx = Object.assign(document.createElement('canvas'), { width: 100, height: 100 }).getContext('2d')!;
+    const at = (on: CanvasRenderingContext2D, mistTime: number) => fog.drawFog(on, { isGM: false, fogState: null, revealedCells: new Set([0]), revealOpacity: new Map(), mistTime }, viewport);
+    for (const time of [1000, 1100, 1200]) at(ctx, time);
+    expect(made).toHaveLength(1);
+    // Two layers a frame, each further on than in the frame before.
+    expect(moved).toHaveLength(6);
+    expect(matrices).toBe(1);
+    // At zoom 1: the first layer drifts 12 and 4 map pixels a second, the other, 1.7 times as large, back 7 and down 9.
+    expect(moved[0]).toEqual({ a: 1, e: 12, f: 4 });
+    expect(moved[1]).toEqual({ a: 1.7, e: -7, f: 9 });
+    expect(moved[2]).not.toEqual(moved[0]);
+    expect(moved[4]).not.toEqual(moved[2]);
+    // Another canvas has its own.
+    at(Object.assign(document.createElement('canvas'), { width: 100, height: 100 }).getContext('2d')!, 1000);
+    expect(made).toHaveLength(2);
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+});
+
 // The mist tile is 512 map px; zoomed far out its repeats lined up into a grid.
 describe('the mist tile on screen', () => {
   it.each([[0.14], [0.39], [0.6]])('never covers fewer than 400 CSS px at zoom %s', (zoom) => {

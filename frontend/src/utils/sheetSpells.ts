@@ -6,7 +6,8 @@ import { SHEET_LIST_MAX } from '@/constants/sheetLimits';
 import type { FifthEditionCharacterData as Sheet, FifthEditionSpell } from '@/types/game-systems';
 import type { SpellSummary } from '@/types/spells';
 import { withLibrarySpell } from '@/utils/libraryRows';
-import { innateSpells, type InnateSpell } from '@/utils/rules/effects';
+import { prepareSpell, type ClassSpells, type SpellToPrepare } from '@/utils/rules/classSpells';
+import { innateSpells, type InnateSpell, type MappingRow } from '@/utils/rules/effects';
 
 const spellsOf = (sheet: Sheet) => sheet.spellcasting?.spells ?? [];
 const MOVED = 'The spell list changed meanwhile. Open the sheet again.';
@@ -19,6 +20,15 @@ function grown(sheet: Sheet, spells: FifthEditionSpell[]): Sheet {
 /** The picked library spells, unprepared; one the sheet already has (added on another device) is left as it is. */
 export const addLibrarySpells = (sheet: Sheet, picks: readonly (SpellSummary & { forClass?: string })[]): Sheet =>
   grown(sheet, picks.reduce<FifthEditionSpell[]>((spells, pick) => withLibrarySpell(spells, pick, sheet), spellsOf(sheet)));
+
+/**
+ * The spells of one class prepared or no longer, as one change (`SheetLive.changeSpells`): see rules/classSpells.ts prepareSpell. What is
+ * taken away goes first, so a full list has room for what is added.
+ */
+export function prepareListSpells(sheet: Sheet, way: Pick<ClassSpells, 'name' | 'way' | 'ability'>, changes: ReadonlyArray<{ target: SpellToPrepare; on: boolean }>, mappings?: readonly MappingRow[]): Sheet {
+  const next = [...changes].sort((a, b) => Number(a.on) - Number(b.on)).reduce((s, { target, on }) => prepareSpell(s, way, target, on, mappings), sheet);
+  return next === sheet ? sheet : spellsOf(next).length > spellsOf(sheet).length ? grown(sheet, spellsOf(next)) : next;
+}
 
 /** A spell typed by hand (a character without a campaign). */
 export const addTypedSpell = (sheet: Sheet, name: string, level: number, forClass?: string): Sheet =>

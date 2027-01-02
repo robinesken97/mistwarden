@@ -48,11 +48,15 @@ describe('a spell', () => {
     expect(screen.queryByRole('button', { name: 'More for Plain Light' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Gloam Veil' }));
     expect(screen.getByText('DM only. Players do not see it.')).toBeInTheDocument();
+    const read = api.listCampaignSpells.mock.calls.length;
     await userEvent.click(screen.getByRole('button', { name: 'More for Gloam Veil' }));
     expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Show to players']);
     await userEvent.click(screen.getByRole('menuitem', { name: 'Show to players' }));
     expect(api.setShownEntry).toHaveBeenCalledWith('c', 'spells', 'a', true);
     expect(await screen.findByText('Players can see Gloam Veil.')).toBeInTheDocument();
+    // The row says so at once, still open, and the list of all spells is not read for it.
+    expect(screen.getByText('DM only. Shown to the players of this campaign.')).toBeInTheDocument();
+    expect(api.listCampaignSpells).toHaveBeenCalledTimes(read);
   });
 });
 

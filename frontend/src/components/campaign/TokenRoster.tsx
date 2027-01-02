@@ -44,6 +44,7 @@ import { Row, RowGroup } from '@/components/ui/Row';
 import StateIcon from '@/components/ui/StateIcon';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
+import Later from '@/components/ui/Later';
 import { LIBRARY_ICONS } from './libraryIcons';
 
 // ============================================
@@ -339,8 +340,10 @@ export default function TokenRoster({ onEditToken, bare, query = '' }: TokenRost
             />
             <Unfold open={open}>
               <div className="row-list">
-                {list.map((t) => (
-                  <TokenRow key={t.id} token={t} spiritOffered={spiritOffered} campaignId={campaign.id} mapId={viewedMap.id} onEditToken={onEditToken} menu={menu} onMenu={toggleMenu} onMenuClose={() => setMenu(null)} />
+                {list.map((t, i) => (
+                  <Later key={t.id} index={i}>
+                    <TokenRow token={t} spiritOffered={spiritOffered} campaignId={campaign.id} mapId={viewedMap.id} onEditToken={onEditToken} menu={menu} onMenu={toggleMenu} onMenuClose={() => setMenu(null)} />
+                  </Later>
                 ))}
               </div>
             </Unfold>

@@ -18,6 +18,7 @@ import { FIFTH_EDITION_SKILLS } from '@/utils/rules/fifthEdition';
 import type { AbilityKey } from '@/utils/rules/effects/model';
 import type { DieFace } from '@/utils/rollFormula';
 import { cn } from '@/utils/cn';
+import { inkBox } from '@/utils/inkBox';
 import { itemSymbol, spellSymbol } from '@/utils/libraryRowContent';
 import { creatureGlyph } from '@/components/sheet/tab-sheet/fight/creatureGlyph';
 import { KIND_RING, type SpellKind } from '@/utils/spellKinds';
@@ -43,9 +44,8 @@ export type CutMode = 'ink' | 'word' | 'name' | 'tall';
  * does the same). Run again on the cut box it changes nothing.
  */
 export function cutToInk(svg: SVGSVGElement, size: number, mode: CutMode): boolean {
-  if (!svg.getBBox) return false;
-  const box = svg.getBBox();
-  if (!box.width) return false;
+  const box = inkBox(svg);
+  if (!box) return false;
   const k = size / 24;
   const stroked = [...svg.querySelectorAll('path')].some((path) => !['', 'none'].includes(getComputedStyle(path).stroke));
   const pad = stroked ? 0.8 : 0;

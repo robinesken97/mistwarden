@@ -266,3 +266,17 @@ it('has Show to players on every scene but the one the players are on, and under
   expect(screen.getByRole('menuitem', { name: 'Show to players' })).toBeInTheDocument();
   expect(screen.queryByRole('menuitem', { name: 'Set active' })).toBeNull();
 });
+
+it('shows the scenes it had when it opens again, then what changed meanwhile', async () => {
+  rows = [row('village', 'Village'), row('mill', 'Mill'), row('crypt', 'Crypt')];
+  const { rerender } = render(<MapManager isOpen onClose={() => {}} />);
+  await screen.findByText('Mill');
+  rerender(<MapManager isOpen={false} onClose={() => {}} />);
+  rows = [row('village', 'Village'), row('mill', 'Old mill')];
+  rerender(<MapManager isOpen onClose={() => {}} />);
+  expect(screen.queryByText('Loading scenes.')).toBeNull();
+  expect(screen.getByText('Mill')).toBeInTheDocument();
+  await screen.findByText('Old mill');
+  expect(screen.queryByText('Crypt')).toBeNull();
+  expect(screen.queryByText('Mill')).toBeNull();
+});

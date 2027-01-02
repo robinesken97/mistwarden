@@ -31,6 +31,7 @@ import { NEW_ITEM } from '@/components/character-sheets/fifth-edition/components
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import Markdown from '@/components/common/Markdown';
 import { ICON_ON_CAPS_14, ICON_ON_CAPS_18, VALUE_WORD } from '@/components/ui/AbilityWord';
+import Later from '@/components/ui/Later';
 import DcPart, { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
 import AutomationHint from '@/components/ui/AutomationHint';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
@@ -315,7 +316,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
   /** The choices whose picks go into items. */
   const givers = (choices?.list ?? []).filter((c) => c.imbue && c.picked.length > 0);
   const areaCampaign = useContext(SpellAreaCampaign);
-  const sources = useLibrarySources(campaignId);
+  // Only an opened row names its book.
+  const sources = useLibrarySources(campaignId, openRow.key !== null);
   // Suggest's question under a Place select, a Use that asks for its charge, a Cast that does. `was` is the row as it
   // was asked about: once the list moves under the question, it is gone rather than spending another item's charge.
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
@@ -859,7 +861,11 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     return [...(lit === light ? ['Lit'] : []), ...(minutes !== undefined && (lit === light || minutes < whole) ? [leftWords(minutes)] : [])];
   };
 
-  const renderRow = (group: GroupId, index: number) => {
+  // Each row's place on the tab, for the ones under the screen to come after the first (Later). Not in one column, where a jump
+  // to a block further down needs the heights above it.
+  const places = props.column ? [] : [...groups.held, ...groups.attuned, ...carried];
+  const renderRow = (group: GroupId, index: number) => <Later key={`${group}:${index}`} index={Math.max(0, places.indexOf(index))}>{() => drawRow(group, index)}</Later>;
+  const drawRow = (group: GroupId, index: number) => {
     const row = inventory[index];
     const link = linked[index] ?? null;
     const rowKey = `${group}:${index}`;

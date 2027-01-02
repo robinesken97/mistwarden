@@ -119,9 +119,10 @@ export const LibraryScroll = forwardRef<HTMLDivElement | null, LibraryScrollProp
   // Nothing drawn between the header and the list (a message there keeps both where they are).
   const [under, setUnder] = useState(true);
   useLayoutEffect(() => {
-    setUnder(!!frame.current && rightUnderHeader(frame.current));
+    // Asked only where the header folds: the answer makes the browser lay out the page, at every drawing of the list.
+    if (compact) setUnder(!!frame.current && rightUnderHeader(frame.current));
     // The panel that shows a message draws its list anew with it.
-  }, [children]);
+  }, [children, compact]);
   const header = compact && under ? (panel?.height ?? 0) : 0;
   useHeaderCollapse(area, under);
   // Before it is painted, so the new list never shows from where the old one was left.

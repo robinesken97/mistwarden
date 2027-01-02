@@ -18,13 +18,14 @@ const SOURCES = [book('custom:abc', 'The Amber Codex'), book('custom:zed', 'Zed 
 const open = { kind: 'spells', id: 'e1', name: 'Harbour Light', source: 'custom:zed', dmOnly: false, ownMark: true };
 const found = { kind: 'items', id: 'e2', name: 'Bell of the Deep', source: 'custom:zed', dmOnly: true, ownMark: false };
 const onChanged = vi.fn();
+const onBook = vi.fn();
 
 beforeEach(() => {
   vi.clearAllMocks();
   api.listAdminLibraryEntries.mockImplementation(async (search: string) => ({ entries: search ? [found] : [open], more: false }));
   api.setLibraryEntryDmOnly.mockResolvedValue({});
-  api.updateAdminLibrarySource.mockResolvedValue({});
-  render(<QueryClientProvider client={new QueryClient()}><DmOnlyGroup everyoneCreates sources={SOURCES} onChanged={onChanged} /></QueryClientProvider>);
+  api.updateAdminLibrarySource.mockResolvedValue({ dmOnly: true });
+  render(<QueryClientProvider client={new QueryClient()}><DmOnlyGroup everyoneCreates sources={SOURCES} onBook={onBook} onChanged={onChanged} /></QueryClientProvider>);
 });
 
 const sw = (name: string) => screen.findByRole('switch', { name: `${name}: DM only` });
@@ -41,7 +42,7 @@ describe('DM only', () => {
     const line = 'Anyone who creates a campaign is its DM and sees these entries.';
     expect(screen.getByText(line)).toBeInTheDocument();
     cleanup();
-    render(<QueryClientProvider client={new QueryClient()}><DmOnlyGroup everyoneCreates={false} sources={SOURCES} onChanged={onChanged} /></QueryClientProvider>);
+    render(<QueryClientProvider client={new QueryClient()}><DmOnlyGroup everyoneCreates={false} sources={SOURCES} onBook={onBook} onChanged={onChanged} /></QueryClientProvider>);
     expect(screen.queryByText(line)).toBeNull();
   });
 
@@ -49,6 +50,7 @@ describe('DM only', () => {
     await userEvent.click(await sw('The Amber Codex'));
     expect(api.updateAdminLibrarySource).toHaveBeenCalledWith('custom:abc', { dmOnly: true });
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(onBook).toHaveBeenCalledWith('custom:abc', true);
     expect(showToast).toHaveBeenCalledWith('The Amber Codex is DM only now.', 'success');
   });
 
@@ -58,6 +60,17 @@ describe('DM only', () => {
     expect(api.listAdminLibraryEntries).toHaveBeenLastCalledWith('bell');
     expect(api.setLibraryEntryDmOnly).toHaveBeenCalledWith('items', 'e2', false);
     await waitFor(() => expect(showToast).toHaveBeenCalledWith('Players may see Bell of the Deep now.', 'success'));
+  });
+
+  it('moves an entry\'s switch with the server\'s answer, while the list is still read again', async () => {
+    await userEvent.type(screen.getByLabelText('Search entries'), 'bell');
+    const mark = await sw('Bell of the Deep');
+    api.listAdminLibraryEntries.mockReturnValue(new Promise(() => {}));
+    api.setLibraryEntryDmOnly.mockResolvedValue({ ...found, dmOnly: false, ownMark: true });
+    await userEvent.click(mark);
+    await waitFor(() => expect(mark).not.toBeChecked());
+    expect(mark).toBeEnabled();
+    expect(screen.getByLabelText('Search entries')).toHaveValue('bell');
   });
 
   it('says what went wrong, and changes nothing', async () => {

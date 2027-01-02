@@ -63,7 +63,8 @@ it('fits what is drawn later', async () => {
 });
 
 it('reads all of them before it writes one, so that a long list lays out once', () => {
-  document.body.innerHTML = `<p>${SVG}A</p><p>${SVG}B</p><p>${SVG}C</p>`;
+  // Three drawings: one alone is read once (inkInset.ts).
+  document.body.innerHTML = ['A', 'B', 'C'].map((name) => `<p>${SVG.replace('<path', `<path data-of="${name}"`)}${name}</p>`).join('');
   const svgs = [...document.querySelectorAll('svg')];
   const steps: string[] = [];
   const read = vi.spyOn(SVGElement.prototype as SVGGraphicsElement, 'getBBox').mockImplementation(() => { steps.push('read'); return { x: 4, y: 2, width: 16, height: 20 } as DOMRect; });
@@ -71,4 +72,14 @@ it('reads all of them before it writes one, so that a long list lays out once', 
   fitInkGaps(svgs);
   read.mockRestore();
   expect(steps).toEqual(['read', 'read', 'read', 'write', 'write', 'write']);
+});
+
+it('reads the same drawing once', () => {
+  document.body.innerHTML = ['D', 'E'].map((name) => `<p>${SVG.replace('<path', '<path data-of="same"')}${name}</p>`).join('');
+  const read = vi.spyOn(SVGElement.prototype as SVGGraphicsElement, 'getBBox').mockImplementation(() => ({ x: 4, y: 2, width: 16, height: 20 }) as DOMRect);
+  const svgs = [...document.querySelectorAll('svg')];
+  fitInkGaps(svgs);
+  expect(read).toHaveBeenCalledTimes(1);
+  read.mockRestore();
+  expect(svgs[1]!.style.marginRight).toBe(svgs[0]!.style.marginRight);
 });

@@ -592,6 +592,28 @@ node scripts/measure-tabs.mjs --base http://localhost:4173 --creds /tmp/creds.js
 `--only Log,Measure` measures some, `--touch` an
 iPad on its side, `--browser webkit` WebKit, which cannot be slowed.
 
+`frontend/scripts/measure-table.mjs` takes the same database and the same three
+options, and measures the rest: opening the dashboard, the table, a sheet, the
+asset library and the print page (time, requests, kB), an attack from its press to
+the damage taken, opening and folding rows, typing in a library and hiding an
+item, marking books and entries **DM only**, scrolling the log, the large map
+standing, dragged and zoomed without weather and in the rain, a player's page while
+the DM moves ten tokens, and a page that has heard two hours of events (memory,
+listeners, timers). `--only load,fight` measures some; all of it takes about five
+minutes a run. Compare the work in each frame, not the frames, where the machine has
+no graphics card.
+
+`--only leak --runs 1` answers another question: does a page of ours grow while it
+stays open? Run it before each release. It opens the table as the DM and as a player,
+a sheet and the asset library, each in a browser of its own beside a blank page,
+leaves them alone for `--minutes` (10) and then uses them for as long, while a second
+client rolls, writes, moves tokens, takes turns and changes the scene. After each
+minute it counts, garbage collected, the heap, the nodes, listeners, canvases,
+textures and timers, and the memory of the process. It fails where one of them still
+rises past its limit in the second half, and where a page draws in the background.
+Limits are at the top of `frontend/scripts/measure-leak.mjs`. To find what holds on to
+a scene, `MapCanvasKeeps.test.tsx` goes through twelve of them and counts.
+
 ### What a large map costs
 
 Two scripts measure it on castles they make themselves (500, 2000 and 5000
