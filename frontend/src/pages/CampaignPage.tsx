@@ -290,8 +290,8 @@ function CampaignPageContent() {
     ),
     session: <SessionPanels />,
     party: (
-      // Flat sections, 60 px of ink apart (--block-gap), as every flat page's blocks are.
-      <div className="flex flex-col gap-y-(--block-gap)">
+      // The token roster is one more group of this list, its head 28 px under the last row as the others' are.
+      <div className="flex flex-col">
         <CampaignRoster standIn={standInMenu.standIn} />
         {/* Token Roster — GM only */}
         {userRole === 'GM' && (
