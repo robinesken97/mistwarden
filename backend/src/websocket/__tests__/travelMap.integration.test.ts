@@ -653,6 +653,18 @@ describe('what hangs on the scale and on a hidden place', () => {
     expect(readTokens((await mapRow(pond)).tokens)[0]).toMatchObject({ size: { width: 1, height: 1 }, sightRadius: 6, light: { brightRadius: 2, dimRadius: 4 } });
     await edit({ feetPerSquare: 5 });
   });
+  it('a character on a map turned from feet to miles keeps its sight and its light in a scene it is put into or taken to', async () => {
+    const light = { brightRadius: 4, dimRadius: 8, color: '#ffcc66', enabled: true };
+    const own = token('aldra', { type: 'player', characterId: aldra, sightRadius: 12, light });
+    const { id: gate } = await prisma.map.create({ data: { campaignId, name: 'Gate', imageUrl: '', baseLayerUrl: '', width: 60, height: 60, gridSize: 50, annotations: [], tokens: toJson([own]) } });
+    await edit({ feetPerSquare: 1320 }, gate);
+    const there = async () => readTokens((await mapRow(pond)).tokens).find((t) => t.characterId === aldra);
+    expect((await scene({ sceneId: pond })).status).toBe(200);
+    expect(await there()).toMatchObject({ sightRadius: 12, light });
+    await prisma.map.update({ where: { id: pond }, data: { tokens: [] } });
+    expect((await agents.gm.post(`/api/campaigns/${campaignId}/maps/${gate}/tokens/move`).send({ tokenIds: ['aldra'], targetMapId: pond })).status).toBe(200);
+    expect(await there()).toMatchObject({ sightRadius: 12, light });
+  });
   it.each<[string, () => Promise<unknown>]>([
     ['deleted', () => agents.gm.delete(`/api/campaigns/${campaignId}/maps/${valley}/tokens/stones`)],
     ['moved away', () => agents.gm.put(`/api/campaigns/${campaignId}/maps/${valley}/tokens/stones`).send({ position: { x: 50, y: 50 } })],

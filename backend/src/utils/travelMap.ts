@@ -33,7 +33,7 @@ export interface MapTravel {
   today?: TravelToday;
   canTakeBack?: boolean;
   lastSceneId?: string;
-  /** The feet a square was before the map had miles: what sizes and lights on it are still counted in. The server's own note. */
+  /** The feet a square was before the map had miles: what the sizes of its tokens are still counted in. The server's own note. */
   battleFeet?: number;
   /** The scenes the party was put into at this stop, so a second press sets up nothing twice. The server's own note. */
   setups?: Array<{ sceneId: string; templateId?: string; creatures: boolean }>;

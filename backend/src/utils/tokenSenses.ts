@@ -39,7 +39,8 @@ export function withGearLight<T extends Lit>(token: T, light: CarriedLight, gear
 export function rescaleSenses<T extends object>(token: T, from: number | null, to: number | null): T {
   const factor = (from || 5) / (to || 5);
   if (factor === 1) return token;
-  const squares = (n: number) => Math.min(MOST, n * factor);
+  // Without the hair a way there and back is off by: 12 squares are 12 again after a map had miles.
+  const squares = (n: number) => Math.min(MOST, Number((n * factor).toPrecision(12)));
   const out = { ...token } as T & Sensing;
   for (const field of RADII) {
     const radius = out[field];
