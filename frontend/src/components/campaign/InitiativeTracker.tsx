@@ -1130,7 +1130,8 @@ export default function InitiativeTracker() {
         controller={controllerOf(entry)}
         after={entry.follows && combatState.combatants.find((c) => c.characterId === entry.follows)?.name}
         states={token && isDrawn(token.id) ? tokenStates(token, effects) : []}
-        surprised={!!entry.surprised && isDrawn(entry.tokenId)}
+        // Before the fight starts it is the DM's to see.
+        surprised={!!entry.surprised && (combatState.active || isGM) && isDrawn(entry.tokenId)}
         open={opens && openRow === entry.tokenId}
         onToggle={opens ? () => setOpenRow((now) => (now === entry.tokenId ? null : entry.tokenId)) : undefined}
         more={items}
@@ -1204,8 +1205,8 @@ export default function InitiativeTracker() {
         </>
       )}
       <div data-initiative-scroll="" className="min-h-0 flex-1 overflow-y-auto scroll-py-u8 px-4 pt-6 pb-4">
-        <div className="[&>.row-group:first-child>.group-head]:[--sub-above:1.5rem] [&_.group-note]:text-center">
-          <RowGroup as="div" title={combatState.active ? `Round ${combatState.round}` : 'Ready'} count={!combatState.active && hasCombatants ? combatState.combatants.length : undefined} note={note}>
+        <div className="[&>.row-group:first-child>.group-head]:[--sub-above:1.5rem]">
+          <RowGroup as="div" title={combatState.active ? `Round ${combatState.round}` : 'Ready'} count={!combatState.active && hasCombatants ? combatState.combatants.length : undefined} note={note} className={hasCombatants ? undefined : '[&>.group-note]:text-center'}>
             <div ref={listRef} className="row-list row-list-note">
               {rows}
               {isGM && viewedMapId && (

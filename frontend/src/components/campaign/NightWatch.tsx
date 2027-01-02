@@ -23,7 +23,7 @@ export default function NightWatch({ campaignId, minutes, canWatch, watch, onWat
   const tables = useQuery({ queryKey: ['campaign-tables', campaignId], queryFn: () => api.listCampaignTables(campaignId) });
   const rolled = tables.data?.some((t) => t.name.trim().toLowerCase() === ENCOUNTERS.toLowerCase());
   return (
-    <RowGroup title="Night watch" note={`Who is asleep notices nothing. An encounter in the night surprises them.${rolled ? ` Your table "${ENCOUNTERS}" is rolled every 4 hours: an encounter on it breaks the rest off.` : ''}`}>
+    <RowGroup title="Night watch" note={`Whoever is asleep notices nothing. An encounter in the night surprises them.${rolled ? ` Your table "${ENCOUNTERS}" is rolled every 4 hours: an encounter on it breaks the rest off.` : ''}`}>
       <SettingsRow label="Watches" hint={watch.length === 0 ? 'Nobody is on watch. Everybody sleeps.' : `Each lasts ${clock(minutes / watch.length)}.`}>
         <Select className={GHOST_IN_ROW} aria-label="Watches" value={watch.length} onChange={(e) => onWatch(Array.from({ length: Number(e.target.value) }, (_, i) => watch[i] ?? []))}>
           {Array.from({ length: MOST + 1 }, (_, n) => <option key={n} value={n}>{n === 0 ? 'None' : n === 1 ? '1 watch' : `${n} watches`}</option>)}
