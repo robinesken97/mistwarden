@@ -74,6 +74,8 @@ export const WallSegmentsArraySchema = z
 
 // ── Light Sources ────────────────────────────────────────────────────────────
 
+/** A light's reach in feet: the widest one on the coarsest map. */
+const LightFeet = z.number().min(0).max(100 * MAP_LIMITS.maxFeetPerSquare);
 /** Base shape for a light source (without cross-field refinement). */
 const LightSourceBaseShape = z.object({
   id: z.string().uuid(),
@@ -84,11 +86,13 @@ const LightSourceBaseShape = z.object({
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   enabled: z.boolean(),
   flicker: z.boolean().optional(),
+  // What a change of the map's scale kept (utils/rules/gearRules.ts lightAtScale).
+  reach: z.object({ brightFt: LightFeet, dimFt: LightFeet, bright: LightFeet, dim: LightFeet }).optional(),
 });
 
 /** A light a token carries (types/walls.ts CarriedLight): a light source's limits, without a place. */
 export const CarriedLightSchema = LightSourceBaseShape
-  .pick({ brightRadius: true, dimRadius: true, color: true, enabled: true, flicker: true })
+  .pick({ brightRadius: true, dimRadius: true, color: true, enabled: true, flicker: true, reach: true })
   .refine((obj) => obj.dimRadius >= obj.brightRadius, { message: 'dimRadius must be >= brightRadius' });
 
 export const LightSourceSchema = LightSourceBaseShape.refine(

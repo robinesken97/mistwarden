@@ -133,6 +133,34 @@ describe('what may be stored', () => {
     expect(await stored()).toEqual({ weather: null, shelteredAreas: [] });
   });
 
+  it('keeps what two DMs changed of the sheltered areas at once, each by the list they had', async () => {
+    const [A, B, C] = ['a', 'b', 'c'].map((id, n) => ({ ...LEFT, id, y: 50 * (n + 3) }));
+    const areas = async () => ((await stored()).shelteredAreas as Array<{ id: string }>).map((a) => a.id);
+    const change = (from: object[], to: object[]) => set({ shelteredAreasFrom: from, shelteredAreas: to });
+    await set({ shelteredAreas: [LEFT, RIGHT] });
+    // Both pages hold [left, right]: each adds one, one removes the left, the other the right.
+    const saved = await Promise.all([change([LEFT, RIGHT], [RIGHT, A]), change([LEFT, RIGHT], [LEFT, B])]);
+    expect(saved.map((r) => r.status)).toEqual([200, 200]);
+    expect((await areas()).sort()).toEqual(['a', 'b']);
+    // An area the other removed does not come back; one that was moved is moved.
+    expect((await change([LEFT, A, B], [LEFT, { ...A, x: 0 }, B, C])).body.map.shelteredAreas.map((a: { id: string; x: number }) => [a.id, a.x]).sort()).toEqual([['a', 0], ['b', 100], ['c', 100]]);
+    // Clear all takes away what it was pressed on.
+    await change([A, B], []);
+    expect(await areas()).toEqual(['c']);
+    // Without the list it was made from, it is the whole list as before.
+    await set({ shelteredAreas: [LEFT] });
+    expect(await areas()).toEqual(['left']);
+  });
+
+  it('refuses a change that with another\'s makes too many areas, and a list to change from without one', async () => {
+    const many = (word: string, count: number) => Array.from({ length: count }, (_, i) => ({ ...LEFT, id: `${word}${i}` }));
+    await set({ shelteredAreas: many('a', 60) });
+    expect((await set({ shelteredAreasFrom: [], shelteredAreas: many('b', 60) })).status).toBe(409);
+    expect((await set({ shelteredAreasFrom: [LEFT] })).status).toBe(400);
+    expect((await set({ shelteredAreasFrom: 'x', shelteredAreas: [] })).status).toBe(400);
+    expect((await stored()).shelteredAreas).toHaveLength(60);
+  });
+
   it('is the DM\'s: a player\'s edit is refused and reads no box', async () => {
     await set({ weather: SKY, shelteredAreas: [LEFT] });
     expect((await player.put(url()).send({ weather: null, shelteredAreas: [] })).status).toBe(403);

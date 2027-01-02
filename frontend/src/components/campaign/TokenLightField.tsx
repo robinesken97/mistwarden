@@ -12,7 +12,7 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Lightbulb, Palette, Sun, SunMedium } from 'lucide-react';
 import type { CarriedLight } from '@/types/walls';
-import { LIGHT_COLOR_PRESETS, LIGHT_PRESETS } from './GmLightControls';
+import { LIGHT_COLOR_PRESETS, MIN_DIM_SQUARES, lightPresets } from './GmLightControls';
 import { flickers } from './map/layers/fireGlow';
 import { presetNameOf } from './map/mapControlItems';
 import { NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
@@ -22,21 +22,25 @@ import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { cn } from '@/utils/cn';
 
 export const MAX_RADIUS = 100;
-const MIN_DIM = 0.5;
-const TORCH = LIGHT_PRESETS.find((p) => p.label === 'Torch') ?? LIGHT_PRESETS[0];
 
 interface TokenLightFieldProps {
   value: CarriedLight | null | undefined;
   onChange: (light: CarriedLight | null) => void;
+  /** The map's scale, which the presets follow. */
+  feetPerSquare: number;
 }
 
 /** A token that carries none yet: the Torch, warm, not lit. */
-export const UNLIT: CarriedLight = { brightRadius: TORCH.bright, dimRadius: TORCH.dim, color: LIGHT_COLOR_PRESETS[0].value, enabled: false };
+export function unlit(feetPerSquare: number): CarriedLight {
+  const presets = lightPresets(feetPerSquare);
+  const torch = presets.find((p) => p.label === 'Torch') ?? presets[0];
+  return { brightRadius: torch.bright, dimRadius: torch.dim, color: LIGHT_COLOR_PRESETS[0].value, enabled: false };
+}
 
 /** Radii the server takes: dim at least bright and at least half a square, both at most MAX_RADIUS. */
 export function fitted(light: CarriedLight): CarriedLight {
   const bright = Math.max(0, Math.min(MAX_RADIUS, light.brightRadius));
-  const dim = Math.max(bright, MIN_DIM, Math.min(MAX_RADIUS, light.dimRadius));
+  const dim = Math.max(bright, MIN_DIM_SQUARES, Math.min(MAX_RADIUS, light.dimRadius));
   return { ...light, brightRadius: bright, dimRadius: dim };
 }
 
@@ -67,8 +71,9 @@ function RadiusField({ icon, label, name, value, onCommit }: { icon: ReactNode; 
 }
 
 /** What a lit token's light is set with: the source, its two radii, its colour. */
-export function LightFields({ light, change }: { light: CarriedLight; change: (next: Partial<CarriedLight>) => void }) {
-  const preset = presetNameOf(LIGHT_PRESETS, light.brightRadius, light.dimRadius);
+export function LightFields({ light, change, feetPerSquare }: { light: CarriedLight; change: (next: Partial<CarriedLight>) => void; feetPerSquare: number }) {
+  const presets = lightPresets(feetPerSquare);
+  const preset = presetNameOf(presets, light.brightRadius, light.dimRadius);
   return (
     <>
       <div className="flex flex-col gap-3">
@@ -76,10 +81,10 @@ export function LightFields({ light, change }: { light: CarriedLight; change: (n
         <Select
           aria-label="Light source"
           value={preset}
-          onChange={(e) => { const p = LIGHT_PRESETS.find((x) => x.label === e.target.value); if (p) change({ brightRadius: p.bright, dimRadius: p.dim }); }}
+          onChange={(e) => { const p = presets.find((x) => x.label === e.target.value); if (p) change({ brightRadius: p.bright, dimRadius: p.dim }); }}
           className={SELECT_BOX}
         >
-          {LIGHT_PRESETS.map((p) => <option key={p.label} value={p.label}>{p.label}</option>)}
+          {presets.map((p) => <option key={p.label} value={p.label}>{p.label}</option>)}
           {preset === 'Custom' && <option value="Custom">Custom</option>}
         </Select>
       </div>
@@ -108,9 +113,9 @@ export function LightFields({ light, change }: { light: CarriedLight; change: (n
   );
 }
 
-export default function TokenLightField({ value, onChange }: TokenLightFieldProps) {
+export default function TokenLightField({ value, onChange, feetPerSquare }: TokenLightFieldProps) {
   const lit = value?.enabled === true;
-  const light: CarriedLight = value ?? UNLIT;
+  const light: CarriedLight = value ?? unlit(feetPerSquare);
   const change = (next: Partial<CarriedLight>) => onChange(fitted({ ...light, ...next }));
 
   return (
@@ -118,7 +123,7 @@ export default function TokenLightField({ value, onChange }: TokenLightFieldProp
       <SettingsRow bare className="min-h-0!" label="Carries a light" hint="A torch or lamp that moves with it.">
         <OnOff label="Carries a light" checked={lit} onChange={(on) => change({ enabled: on })} />
       </SettingsRow>
-      {lit && <LightFields light={light} change={change} />}
+      {lit && <LightFields light={light} change={change} feetPerSquare={feetPerSquare} />}
       {lit && (
         <SettingsRow bare className="min-h-0!" label="Flicker" hint="The glow moves like a flame.">
           <OnOff label="Flicker" checked={flickers(light)} onChange={(flicker) => change({ flicker })} />

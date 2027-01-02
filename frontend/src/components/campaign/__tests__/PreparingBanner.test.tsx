@@ -12,7 +12,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, waitFor, within, cleanup } from '@testing-library/react';
 import { SHORT_SCREEN_QUERY, SIDEWAYS_QUERY } from '@/constants/layout';
-import type { CampaignMap, Token } from '@/types';
+import { CampaignRole, type CampaignMap, type Token } from '@/types';
 
 const h = vi.hoisted(() => ({
   preparing: true,
@@ -28,14 +28,18 @@ const h = vi.hoisted(() => ({
   asked: vi.fn(),
   ended: null as { mapName: string; reason: 'deleted' | 'not-gm' } | null,
   clearEnded: vi.fn(),
+  role: 'PLAYER',
+  /** The table stands on a scene the party was put into from this map. */
+  from: null as string | null,
   TableKeptMovingError: class TableKeptMovingError extends Error {},
 }));
 
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({
-    campaign: { id: 'campaign-1', currentMapId: h.tableMap?.id ?? null },
+    campaign: { id: 'campaign-1', currentMapId: h.tableMap?.id ?? null, maps: [{ id: 'valley', name: 'The Valley', feetPerSquare: 1320 }] },
+    userRole: h.role,
     isPreparing: h.preparing,
-    viewedMap: h.preparing ? { id: 'crypt', name: 'Crypt' } : h.tableMap,
+    viewedMap: h.preparing ? { id: 'crypt', name: 'Crypt' } : h.tableMap && { ...h.tableMap, ...(h.from && { travelFrom: { mapId: h.from } }) },
     currentMap: h.tableMap,
     backToTable: h.backToTable,
     showTableMap: h.showTableMap,
@@ -81,6 +85,8 @@ beforeEach(() => {
   h.showToast.mockReset();
   h.asked.mockReset();
   h.ended = null;
+  h.role = CampaignRole.GM;
+  h.from = null;
   h.clearEnded.mockReset();
   sideways(false);
 });
@@ -168,6 +174,29 @@ describe('Bring everyone here', () => {
 
 /** Whether the browser's current history entry is a sheet's. */
 const onSheetEntry = () => (window.history.state as Record<string, unknown> | null)?.mistwardenSheet === true;
+
+describe('on a scene of the way', () => {
+  beforeEach(() => { h.preparing = false; h.from = 'valley'; });
+
+  it('takes the table back to the travel map in one press, nobody carried along', async () => {
+    render(<PreparingBanner />);
+    expect(screen.getByRole('region', { name: 'On the way' })).toHaveTextContent('On the way through The Valley.');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Back to the travel map' })); });
+    expect(h.setCurrentMap).toHaveBeenCalledWith('campaign-1', 'valley');
+    expect(h.moveTokens).not.toHaveBeenCalled();
+  });
+
+  it('is the DM\'s alone, and gone where the travel map was deleted', () => {
+    h.role = CampaignRole.PLAYER;
+    const { unmount } = render(<PreparingBanner />);
+    expect(screen.queryByRole('region')).toBeNull();
+    unmount();
+    h.role = CampaignRole.GM;
+    h.from = 'gone';
+    render(<PreparingBanner />);
+    expect(screen.queryByRole('region')).toBeNull();
+  });
+});
 
 describe('on the compact layout', () => {
   beforeEach(() => {

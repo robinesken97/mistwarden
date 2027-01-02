@@ -51,5 +51,5 @@ export function detectedGridForMap(grid: {
 /** A feet-per-square value typed in the Custom box, kept within the limits. */
 export function feetPerSquareWithinLimits(raw: string): number {
   const value = parseInt(raw, 10) || MAP_LIMITS.minFeetPerSquare;
-  return clamp(value, MAP_LIMITS.minFeetPerSquare, MAP_LIMITS.maxFeetPerSquare);
+  return clamp(value, MAP_LIMITS.minFeetPerSquare, MAP_LIMITS.maxBattleFeetPerSquare);
 }

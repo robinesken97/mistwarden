@@ -146,7 +146,7 @@ const history = async (who: Who) => ((await (await agentOf(who)).get(`/api/campa
 
 beforeAll(async () => {
   for (const who of WHO) ids[who] = (await createTestUser({ email: email(who), displayName: `Actor ${who}` })).id;
-  campaignId = (await prisma.campaign.create({ data: { name: `Actor names ${runId}`, ownerId: ids.gm, vibeSettings: {}, status: 'ACTIVE', gameSystem: 'FIFTH_EDITION' } })).id;
+  campaignId = (await prisma.campaign.create({ data: { name: `Actor names ${runId}`, ownerId: ids.gm, vibeSettings: {}, status: 'ACTIVE', gameSystem: 'FIFTH_EDITION', showOlderMessages: true } })).id;
   const aliceSheet = (await prisma.character.create({ data: { userId: ids.alice, campaignId, name: 'Aldra', gameSystem: 'FIFTH_EDITION', data: toJson(sheet('Aldra')) } })).id;
   const bobSheet = (await prisma.character.create({ data: { userId: ids.bob, campaignId, name: 'Brannoc', gameSystem: 'FIFTH_EDITION', data: toJson(sheet('Brannoc')) } })).id;
   const npcSheet = (await prisma.character.create({ data: { userId: ids.gm, campaignId, name: WARDEN_SHEET, gameSystem: 'FIFTH_EDITION', data: toJson(sheet(WARDEN_SHEET)) } })).id;

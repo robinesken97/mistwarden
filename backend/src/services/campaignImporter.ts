@@ -35,7 +35,10 @@ import path from 'path';
 import { shortenFileName, MAX_ORIGINAL_NAME_LENGTH } from '../validators/assets';
 import { ASSET_LIMITS } from '../validators/assetLimits';
 import { MAX_PINNED_SCENES } from '../validators/maps';
+import { mapRef } from './travelArchive';
+import { forgetSceneIn } from './travelScenes';
 import { MAX_TABLES } from '../validators/randomTables';
+import { MAX_NOTES_PER_CAMPAIGN } from '../validators/personalNotes';
 import { importedEventPrompts } from './eventPrompts';
 import { toJson } from '../utils/prisma-json';
 import type { CardFraming } from '../validators/assetFraming';
@@ -66,6 +69,7 @@ import {
   prepareCharacterOption,
   prepareItem,
   prepareTables,
+  prepareNote,
   importedGameSystem,
   label,
   type SkippedItem,
@@ -897,6 +901,7 @@ export async function importCampaign(
               trackEncumbrance: campaignSettings.trackEncumbrance ?? true,
               playersReadImportedTexts: campaignSettings.playersReadImportedTexts ?? false,
               playersSeeDefenses: campaignSettings.playersSeeDefenses ?? false,
+              showOlderMessages: campaignSettings.showOlderMessages ?? false,
               playersSeeTargetNumbers: campaignSettings.playersSeeTargetNumbers ?? false,
               requireLevelUpApproval: campaignSettings.requireLevelUpApproval ?? false,
               inspirationAsPoints: campaignSettings.inspirationAsPoints ?? false,
@@ -920,7 +925,7 @@ export async function importCampaign(
             },
           });
           await tx.campaignMembership.create({
-            data: { id: randomUUID(), userId: importingUserId, campaignId: newCampaignId, role: 'GM', color: PLAYER_COLORS[0] },
+            data: { id: randomUUID(), userId: importingUserId, campaignId: newCampaignId, role: 'GM', color: PLAYER_COLORS[0], noteFolderOrder: campaignSettings.noteFolderOrder ?? [] },
           });
           if (assets.length > 0) {
             await tx.asset.createMany({
@@ -955,6 +960,10 @@ export async function importCampaign(
           let tokenCount = 0;
           let firstMapId: string | null = null;
           let pinCount = 0;
+          // Each map's id beforehand: a place of a travel map may open a scene that comes after it.
+          const mapIds = Array.from({ length: manifestData.mapCount }, () => randomUUID());
+          const written = new Set<string>();
+          const sceneOf = (file: string | null | undefined) => mapIds.find((_, i) => file === mapRef(i)) ?? null;
           for (let i = 0; i < manifestData.mapCount; i++) {
             const mapEntry = directory.files.find((f) => f.path === `maps/map-${i}.json`);
             if (!mapEntry) {
@@ -976,12 +985,13 @@ export async function importCampaign(
               report.skip('map', `Map ${i + 1}`, NESTED_TOO_DEEP_REASON);
               continue;
             }
-            const prepared = prepareMap(mapRaw, { index: i, importTokens, remapAsset, isMapPicture, isTokenPicture, report });
+            const prepared = prepareMap(mapRaw, { index: i, importTokens, remapAsset, isMapPicture, isTokenPicture, sceneOf, report });
             if (!prepared) continue;
             // At most MAX_PINNED_SCENES pins, as the Scenes panel allows: the first ones the archive holds.
             if (prepared.data.pinnedAt && ++pinCount > MAX_PINNED_SCENES) prepared.data.pinnedAt = null;
 
-            const mapId = randomUUID();
+            const mapId = mapIds[i]!;
+            written.add(mapId);
             // An archive from before the weather belonged to the scene: the campaign's goes onto the one it opens on.
             const oldWeather = firstMapId || prepared.data.isTemplate || (mapRaw as { weather?: unknown }).weather !== undefined
               ? undefined : weatherOfOldSettings(campaignSettings.vibeSettings);
@@ -1012,6 +1022,8 @@ export async function importCampaign(
             mapCount++;
             tokenCount += prepared.tokenCount;
           }
+          // A map left out is no scene a place could open, nor one a journey could go back to.
+          for (const missing of mapIds.filter((id) => !written.has(id))) await forgetSceneIn(tx, newCampaignId, missing);
           // The first scene imported is the one the campaign opens on.
           if (firstMapId) {
             await tx.campaign.update({ where: { id: newCampaignId }, data: { currentMapId: firstMapId } });
@@ -1069,6 +1081,19 @@ export async function importCampaign(
           // The DM's event prompts, each naming the import's own copy of its table.
           if (campaignSettings.eventPrompts?.length) {
             await tx.campaign.update({ where: { id: newCampaignId }, data: { eventPrompts: toJson(importedEventPrompts(campaignSettings.eventPrompts, newTableIds, (text) => report.warn(text))) }, select: { id: true } });
+          }
+
+          // The exporter's own notes, now the importer's, the pictures in them pointed at this import's copies (Mistwarden, 2027-01-01).
+          const noteEntries = directory.files.filter((f) => /^notes\/notes-\d+\.json$/.test(f.path)).sort((a, b) => a.path.localeCompare(b.path, 'en', { numeric: true }));
+          let notesLeft = MAX_NOTES_PER_CAMPAIGN;
+          for (const entry of noteEntries) {
+            const raws = await readListEntry(archivePath, entry, total, null, 'Notes', report, { max: notesLeft, one: 'note', many: 'notes' });
+            if (!Array.isArray(raws)) continue;
+            notesLeft -= Math.min(raws.length, notesLeft);
+            await inBatches(raws, (raw) => {
+              const note = prepareNote(raw, (id) => assetRefMap.get(id), new Date(importedAt), report);
+              return note ? { ...note, userId: importingUserId, campaignId: newCampaignId } : null;
+            }, (data: Prisma.PersonalNoteCreateManyInput[]) => tx.personalNote.createMany({ data }));
           }
 
           // The campaign's own classes and subclasses, each keeping its source (Mistwarden, 2026-12-06).
