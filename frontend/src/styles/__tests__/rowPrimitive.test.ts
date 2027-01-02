@@ -334,9 +334,16 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('lets a select beside a title alone give back its height, not beside a second line', () => {
+    const selector = Object.values(STYLESHEETS).join('\n').match(/^(\.row:not\(\.row-stack, .*) \{ margin-block: -1\.0625rem;/m)![1];
+    const row = (line: string, cls = '') => `<div class="row ${cls}"><span class="row-text"><span class="row-title"></span>${line}</span><span class="row-trail"><button role="combobox"></button><select hidden></select></span></div>`;
+    document.body.innerHTML = row('') + row('<span class="row-line"></span>') + row('', 'row-stack');
+    expect([...document.querySelectorAll('button')].map((b) => b.matches(selector))).toEqual([true, false, false]);
+  });
+
   it('gives the selects at the end of rows one width, with the word in its middle', () => {
     const style = document.createElement('style');
-    style.textContent = Object.values(STYLESHEETS).join('\n').match(/^\.row > \.row-trail > \[role=combobox\]:first-child.*$/m)![0];
+    style.textContent = Object.values(STYLESHEETS).join('\n').match(/^\.row > \.row-trail > \[role=combobox\]:nth-last-child.*$/m)![0];
     document.head.append(style);
     document.body.innerHTML = '<div class="row"><span class="row-trail"><button role="combobox" id="alone"></button><select hidden></select></span></div>'
       + '<div class="row"><span class="row-trail"><button role="combobox" id="beside"></button><select hidden></select><input></span></div>';

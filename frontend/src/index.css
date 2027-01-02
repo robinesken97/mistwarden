@@ -1048,7 +1048,7 @@ select:not([multiple], [size]) {
    areas do not overlap. */
 .row > .row-text { justify-content: center; }
 .row.row-lead > .row-text:not(:has(> .row-line)) { min-height: var(--row-tb); }
-.row:not(.row-lead):is(label, button, a, [role=button], [role=radio], [role=checkbox], :has(> .row-trail :is(button, a, input, select, textarea, [role=switch], [role=combobox], [role=button]))) { min-height: 2.75rem; }
+.row:not(.row-lead):is(label, button, a, [role=button], [role=radio], [role=checkbox], :has(> .row-trail :is(button:not([role=combobox]), a, input, textarea, [role=switch], [role=button]))) { min-height: 2.75rem; }
 .row-title { line-height: 1.25rem; text-box: trim-both cap alphabetic; overflow-wrap: break-word; text-wrap: pretty; font-weight: 600; }
 /* A pill after the name: in the title's line, 8 px from its last word (a word joiner keeps them together), its box overhanging the capitals by 4 px above and below so the line keeps its height. */
 /* `middle` centres the box on the x-height; the margin-box is lowered by one cap-minus-x-height, so the pill's centre stands on the capitals' (cap/2 against x/2). */
@@ -1074,17 +1074,21 @@ select:not([multiple], [size]) {
    hit area reaches over the first row, the row's control keeps its own: placed (no z-index), it comes later and takes the press. */
 .card-trail .row > .row-trail { width: var(--trail-slot, 2.75rem); justify-content: center; }
 .card-trail .row > .row-trail > * { position: relative; }
-/* A ghost select (no fill) in the trailing slots gives its 44 px back down to 28, under any text block (one line 34, two lines about 33), so it never sets the row height. */
+/* A ghost select (no fill) in the trailing slots gives its 44 px back down to 28, under any text block of two lines (34), so it never sets the row height;
+   at a row's end down to less than a line's capitals, so beside a title alone the words keep their 12 px to the lines too. There its 44 px to
+   press reach 4 px over the lines, its fill does not. */
 :is(.row > .row-trail, .library-row-cell) > [role=combobox]:not(.bg-fill) { margin-block: -.5rem; }
-/* A row's select alone at its end: values under each other share one line, each word in the middle between the fill's left edge and the chevron's slot.
+.row:not(.row-stack, .row-lead, .row-kv) > .row-text:not(:has(> .row-line)) + .row-trail > [role=combobox]:not(.bg-fill) { margin-block: -1.0625rem; border-block: .25rem solid transparent; background-clip: padding-box; }
+/* A row's select at its end: values under each other share one line, each word in the middle between the fill's left edge and the chevron's slot.
    A list with longer words sets --select-col. */
-.row > .row-trail > [role=combobox]:first-child:nth-last-child(2):not(.bg-fill) { min-width: var(--select-col, 7rem); text-align: center; }
+.row > .row-trail > [role=combobox]:nth-last-child(2):not(.bg-fill) { min-width: var(--select-col, 7rem); text-align: center; }
 /* The controls under the text, 12 px of ink apart: always, or on a phone only (beside it from the tablet up). */
 .row.row-stack { grid-template-columns: minmax(0, 1fr); row-gap: var(--row-in); }
 .row.row-stack > .row-trail { justify-content: flex-start; }
 @media not all and (min-width: 48rem) {
   .row.row-stack-phone { grid-template-columns: minmax(0, 1fr); row-gap: var(--row-in); }
   .row.row-stack-phone > .row-trail { justify-content: flex-start; }
+  .row.row-stack-phone > .row-trail > button:not([role]) { flex: 1; }
   .row.row-lead.row-stack-phone { grid-template-columns: var(--row-ring) minmax(0, 1fr); }
   .row.row-lead.row-stack-phone > .row-trail { grid-column: 2; }
   .row.row-stack-phone > .row-text:not(:has(> .row-line)) { min-height: 0; }
@@ -1474,7 +1478,7 @@ body:has([data-hides-panel]) #wide-panel { visibility: hidden; }
 [data-card-body] { gap: var(--row-in); }
 /* A choice at a row's end in a map card (sketch karte 7, cardParts CardSelect): the row is its 44 px select, without air of its own,
    so two of them stand 16 px of ink from the line between; against a switch's row the line keeps that row's 12. */
-.row.row-kv { padding-block: 0; }
+.row.row-kv { padding-block: 0; min-height: 2.75rem; }
 .row-list:has(> .row-kv:first-child) { margin-top: -.25rem; }
 .group-head + .row-list:has(> .row-kv:first-child) { margin-top: -1rem; }
 .row-list:has(> .row-kv:last-child) { margin-bottom: -1rem; }

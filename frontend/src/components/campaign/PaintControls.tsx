@@ -188,7 +188,7 @@ export default function PaintControls({ settings, onSettingsChange, canUndo, can
       {!strip && toolHint}
 
       {tool === 'select' && selection && (
-        <div role="group" aria-label="Selection" className="mt-u12 grid shrink-0 grid-cols-[repeat(4,auto)] gap-u8">
+        <div role="group" aria-label="Selection" className="mt-u12 grid shrink-0 grid-cols-4 gap-u8 [&>button]:px-u8">
           {SELECTION_BUTTONS.map(({ label, act, needs }) => (
             <CardButton key={act} onClick={() => selection[act]()} disabled={!selection[needs]} danger={act === 'remove'}>{label}</CardButton>
           ))}

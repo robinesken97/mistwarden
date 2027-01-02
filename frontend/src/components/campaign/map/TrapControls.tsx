@@ -99,7 +99,7 @@ export default function TrapControls({ area, tokens, who }: TrapControlsProps) {
           {shown ? <StatusPill size="md" tone="ok">Found</StatusPill> : <HiddenMark />}
           <StatusPill size="md" tone={disabled ? 'muted' : 'danger'}>{disabled ? 'Disabled' : 'Armed'}</StatusPill>
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-2">
           <Button type="button" variant="soft" disabled={busy} onClick={() => void change({ hidden: shown })}>{shown ? 'Hide' : 'Show'}</Button>
           <Button type="button" variant="soft" disabled={busy} onClick={() => void change({ disabled: !disabled })}>{disabled ? 'Arm' : 'Disable'}</Button>
           <Button type="button" variant="soft" disabled={busy} className={ways.length > 0 && !disabled ? undefined : 'col-span-2'} onClick={() => void run(() => socket?.noticeTrap(area.id), setAsked)}>Who notices</Button>

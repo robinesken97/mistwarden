@@ -17,6 +17,7 @@ import { api } from '@/services/api';
 import type { InviteLinkState, MadeInviteLink } from '@/types';
 import { PlatformRole } from '@/types/user.types';
 import { Button, Hint, Input, Select } from '@/components/ui';
+import { BlockRows } from '@/components/ui/Block';
 import { RowGroup } from '@/components/ui/Row';
 import { SettingsRow } from '@/components/ui/SettingsBlocks';
 import { copyText } from '@/utils/clipboard';
@@ -24,9 +25,6 @@ import { apiErrorMessage } from '@/utils/errors';
 import { dayText } from '@/utils/format';
 import { inviteLinkCount } from '@/utils/inviteLinkText';
 import { GHOST_IN_ROW } from './map/cardParts';
-
-/** 44 px to press, in a row that stays 44 px tall. */
-const SMALL_SELECT = `${GHOST_IN_ROW} -my-3!`;
 
 const DAYS = [1, 7, 30] as const;
 const DEFAULT_DAYS = 7;
@@ -145,27 +143,29 @@ export default function InvitationLink({ campaignId, onMade, onAccounts }: {
         )}
 
         {link !== undefined && (
-          <div className="mt-3">
-            {waiting > 0 && (
-              <SettingsRow label={<span role="status">{waiting} {waiting === 1 ? 'waits' : 'wait'} for approval</span>} hint={isAdmin ? undefined : 'An administrator approves new accounts.'}>
-                {isAdmin && <Button type="button" variant="soft" onClick={() => navigate('/admin', { state: { tab: 'users' } })}>Open Users</Button>}
+          <>
+            <BlockRows ruleFirst={!!link} className={link ? 'mt-3' : 'mt-6'}>
+              {waiting > 0 && (
+                <SettingsRow label={<span role="status">{waiting} {waiting === 1 ? 'waits' : 'wait'} for approval</span>} hint={isAdmin ? undefined : 'An administrator approves new accounts.'}>
+                  {isAdmin && <Button type="button" variant="soft" onClick={() => navigate('/admin', { state: { tab: 'users' } })}>Open Users</Button>}
+                </SettingsRow>
+              )}
+              <SettingsRow label={link ? 'New link valid for' : 'Valid for'} hint={link ? 'A new link ends this one.' : undefined}>
+                <Select aria-label="Valid for" value={String(days)} disabled={busy !== null} onChange={(e) => setDays(Number(e.target.value))} className={GHOST_IN_ROW}>
+                  {DAYS.map((d) => <option key={d} value={d}>{d === 1 ? '1 day' : `${d} days`}</option>)}
+                </Select>
               </SettingsRow>
-            )}
-            <SettingsRow label={link ? 'New link valid for' : 'Valid for'} hint={link ? 'A new link ends this one.' : undefined}>
-              <Select aria-label="Valid for" value={String(days)} disabled={busy !== null} onChange={(e) => setDays(Number(e.target.value))} className={SMALL_SELECT}>
-                {DAYS.map((d) => <option key={d} value={d}>{d === 1 ? '1 day' : `${d} days`}</option>)}
-              </Select>
-            </SettingsRow>
-            <SettingsRow label="For how many people">
-              <Select aria-label="For how many people" value={String(people)} disabled={busy !== null} onChange={(e) => setPeople(Number(e.target.value))} className={SMALL_SELECT}>
-                {Array.from({ length: MAX_PEOPLE }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
-              </Select>
-            </SettingsRow>
-            <div className="mt-3 flex gap-2 *:flex-1">
+              <SettingsRow label="For how many people">
+                <Select aria-label="For how many people" value={String(people)} disabled={busy !== null} onChange={(e) => setPeople(Number(e.target.value))} className={GHOST_IN_ROW}>
+                  {Array.from({ length: MAX_PEOPLE }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
+                </Select>
+              </SettingsRow>
+            </BlockRows>
+            <div className="mt-4 flex gap-2 *:flex-1">
               {link && <Button type="button" variant="soft" loading={busy === 'end'} disabled={busy !== null} onClick={() => void run('end')}>Turn off</Button>}
               <Button type="button" variant={link ? 'soft' : 'soft-accent'} loading={busy === 'make'} disabled={busy !== null} onClick={() => void run('make')}>{link ? 'New link' : 'Create link'}</Button>
             </div>
-          </div>
+          </>
         )}
         {error && <Hint role="alert" className="mt-3 text-danger-ink!">{error}</Hint>}
       </RowGroup>

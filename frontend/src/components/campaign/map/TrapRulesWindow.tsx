@@ -46,9 +46,9 @@ function Num({ label, value, onChange, unit, before, min = 0, max }: { label: st
   );
 }
 
-function AbilitySelect({ label, value, onChange, none, className }: { label: string; value: AbilityKey | null; onChange: (ability: AbilityKey | null) => void; none?: boolean; className?: string }) {
+function AbilitySelect({ label, value, onChange, none }: { label: string; value: AbilityKey | null; onChange: (ability: AbilityKey | null) => void; none?: boolean }) {
   return (
-    <Select aria-label={label} value={value ?? ''} onChange={(e) => onChange((e.target.value || null) as AbilityKey | null)} optionIcon={nameOption('ability')} className={cn(GHOST_IN_ROW, className)}>
+    <Select aria-label={label} value={value ?? ''} onChange={(e) => onChange((e.target.value || null) as AbilityKey | null)} optionIcon={nameOption('ability')} className={cn(WIDE, !value && 'pl-8.5!')}>
       {none && <option value="">None</option>}
       {ABILITY_KEYS.map((a) => <option key={a} value={a} data-hint={ABILITY_LABELS[a]}>{a.toUpperCase()}</option>)}
     </Select>
@@ -160,11 +160,11 @@ export default function TrapRulesWindow({ rules, card, doors, onDone, onClose }:
             {(condition || always) && (
               // The one check a trap has is for the condition no save prevents, where it gives both (backend areaConditions.ts trapEscape).
               <SettingsRow label="Escape" hint={condition && always ? `To get free of ${always}.` : 'To get free.'}>
-                <span className="flex items-center gap-2">
-                  <AbilitySelect label="Escape ability" value={draft.escapeAbility} none className={draft.escapeAbility ? 'mr-0!' : undefined} onChange={(escapeAbility) => set({ escapeAbility })} />
-                  {draft.escapeAbility && <Num label="Escape DC" value={draft.escapeDc} onChange={(escapeDc) => set({ escapeDc })} before="DC" min={AREA_LIMITS.minTrapDc} max={AREA_LIMITS.maxTrapDc} />}
-                </span>
+                <AbilitySelect label="Escape ability" value={draft.escapeAbility} none onChange={(escapeAbility) => set({ escapeAbility })} />
               </SettingsRow>
+            )}
+            {(condition || always) && draft.escapeAbility && (
+              <SettingsRow label="Escape DC"><Num label="Escape DC" value={draft.escapeDc} onChange={(escapeDc) => set({ escapeDc })} min={AREA_LIMITS.minTrapDc} max={AREA_LIMITS.maxTrapDc} /></SettingsRow>
             )}
           </div>
         </FoldHead>

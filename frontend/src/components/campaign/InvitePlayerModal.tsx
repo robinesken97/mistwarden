@@ -263,6 +263,7 @@ export default function InvitePlayerModal({
             {/* A list of matches ends in its last row's own 12 px of air, a text in none. */}
             <BlockRows ruleFirst className={cn('shrink-0', !searching && users.length > 0 && !hasMore && '-mt-3!')}>
               <SettingsRow
+                stacked={isAdmin ? 'phone' : undefined}
                 label="No account yet?"
                 hint={linkMakesAccounts
                   ? (isAdmin ? 'Send them the invitation link, or make the account for them here.' : 'Send them the invitation link, or ask the administrator for an account.')

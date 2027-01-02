@@ -254,13 +254,13 @@ export default function Downtime({ campaignId, state, onState, onClose, levelTra
               )}
               {[...draft.checks, ...(draft.checks.length < CHECKS_MAX ? [null] : [])].map((check, i) => (
                 <SettingsRow key={i} label={`Check ${i + 1}`}>
-                  <span className="flex gap-3">
+                  <>
+                    {check && <UnitNumber label={`DC of check ${i + 1}`} value={check.dc} onChange={(dc) => setCheck(i, { ...check, dc })} before="DC" min={1} max={40} />}
                     <Select aria-label={`Check ${i + 1}`} value={check?.skill ?? ''} onChange={(e) => setCheck(i, e.target.value ? { ...(check ?? RESEARCH_CHECK), skill: e.target.value } : null)}>
                       <option value="">None</option>
                       {FIFTH_EDITION_SKILLS.map((skill) => <option key={skill.key} value={skill.key}>{skill.label}</option>)}
                     </Select>
-                    {check && <UnitNumber label={`DC of check ${i + 1}`} value={check.dc} onChange={(dc) => setCheck(i, { ...check, dc })} before="DC" min={1} max={40} />}
-                  </span>
+                  </>
                 </SettingsRow>
               ))}
               {venture && (
@@ -296,7 +296,7 @@ export default function Downtime({ campaignId, state, onState, onClose, levelTra
         </FoldHead>
         <FoldHead title="Services" value={draft.skilled + draft.untrained > 0 || draft.spellGp > 0 ? 'for each character' : 'none'}>
           <div>
-            <SettingsRow label="Hirelings" hint="Skilled ones ask at least 2 gp a day.">
+            <SettingsRow stacked label="Hirelings" hint="Skilled ones ask at least 2 gp a day.">
               <span className="flex gap-3">
                 <UnitNumber label="Skilled hirelings" value={draft.skilled} onChange={(skilled) => set({ skilled })} unit="skilled" max={1000} />
                 <UnitNumber label="Untrained hirelings" value={draft.untrained} onChange={(untrained) => set({ untrained })} unit="untrained" max={1000} />
