@@ -2040,6 +2040,8 @@ export interface DiceRolledEvent {
   label?: string | null;
   timestamp: string;
   secret?: boolean;
+  /** GM only, of a `secret` roll: some members are sent it too, those who are sent its creature. */
+  toMembers?: true;
   /** GM only: the token's own name where `characterName` is the placeholder. */
   realName?: string | null;
   /** What its flat bonus is made of: sent to the roller and the GMs only. */

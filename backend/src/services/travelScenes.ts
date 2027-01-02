@@ -9,31 +9,33 @@ import { prisma } from '../config/database';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { readTravel, readTravelFrom } from '../utils/travelMap';
 
-/** The campaign's maps that name this scene. */
-export async function scenesNaming(db: Prisma.TransactionClient | typeof prisma, campaignId: string, sceneId: string): Promise<string[]> {
+/** The campaign's maps that name one of these scenes, in one question however many they are. */
+export async function scenesNaming(db: Prisma.TransactionClient | typeof prisma, campaignId: string, sceneIds: readonly string[]): Promise<string[]> {
   const rows = await db.$queryRaw<Array<{ id: string }>>`
     SELECT id FROM "Map" WHERE "campaignId" = ${campaignId}
-      AND (jsonb_path_exists("tokens", '$[*] ? (@.sceneId == $id)', jsonb_build_object('id', ${sceneId}::text))
-        OR "travel"->>'lastSceneId' = ${sceneId} OR "travelFrom"->>'mapId' = ${sceneId})`;
+      AND (jsonb_path_exists("tokens", '$[*] ? (@.sceneId == $ids[*])', jsonb_build_object('ids', to_jsonb(${sceneIds}::text[])))
+        OR "travel"->>'lastSceneId' = ANY(${sceneIds}::text[]) OR "travelFrom"->>'mapId' = ANY(${sceneIds}::text[]))`;
   return rows.map((row) => row.id);
 }
 
-/** Take the scene off one map that names it, under that map's lock. */
-export async function forgetSceneOn(tx: Prisma.TransactionClient, mapId: string, sceneId: string): Promise<void> {
+/** Take these scenes off one map that names any of them, under that map's lock. */
+export async function forgetScenesOn(tx: Prisma.TransactionClient, mapId: string, sceneIds: readonly string[]): Promise<void> {
   const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true, travel: true, travelFrom: true } });
   if (!map) return;
+  const gone: ReadonlySet<string | undefined> = new Set(sceneIds);
   const travel = readTravel(map.travel);
   await tx.map.update({
     where: { id: mapId },
     data: {
-      tokens: toJson(readTokens(map.tokens).map((t) => (t.sceneId === sceneId ? { ...t, sceneId: null } : t))),
-      ...(travel?.lastSceneId === sceneId && { travel: toJson({ ...travel, lastSceneId: undefined }) }),
-      ...(readTravelFrom(map.travelFrom)?.mapId === sceneId && { travelFrom: Prisma.DbNull }),
+      tokens: toJson(readTokens(map.tokens).map((t) => (t.sceneId && gone.has(t.sceneId) ? { ...t, sceneId: null } : t))),
+      ...(travel?.lastSceneId && gone.has(travel.lastSceneId) && { travel: toJson({ ...travel, lastSceneId: undefined }) }),
+      ...(gone.has(readTravelFrom(map.travelFrom)?.mapId) && { travelFrom: Prisma.DbNull }),
     },
     select: { id: true },
   });
 }
 
-export async function forgetSceneIn(tx: Prisma.TransactionClient, campaignId: string, sceneId: string): Promise<void> {
-  for (const mapId of await scenesNaming(tx, campaignId, sceneId)) await forgetSceneOn(tx, mapId, sceneId);
+export async function forgetScenesIn(tx: Prisma.TransactionClient, campaignId: string, sceneIds: readonly string[]): Promise<void> {
+  if (sceneIds.length === 0) return;
+  for (const mapId of await scenesNaming(tx, campaignId, sceneIds)) await forgetScenesOn(tx, mapId, sceneIds);
 }
