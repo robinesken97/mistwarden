@@ -546,6 +546,8 @@ export interface FifthEditionCharacterData extends SheetChrome {
   overchannelUsed?: number;
   /** The saves a feature made against 0 hit points since the last rest, by its name (rules/effects/relentless.ts). Server-written. */
   zeroHpSaves?: Record<string, number>;
+  /** The names typed onto the sheet by who may not see DM only entries. Server-written; what a page sends of it is ignored. */
+  typedNames?: string[];
   /** What damage rolls used of feature riders (once per turn, spell slots), the last twenty. */
   riderUses?: FifthEditionRiderUse[];
   deathSaves?: FifthEditionDeathSaves;

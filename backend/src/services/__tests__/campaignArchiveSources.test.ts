@@ -16,6 +16,7 @@ process.env.UPLOAD_DIR = path.join(SCRATCH, 'uploads');
 
 import { importCampaign } from '../campaignImporter';
 import { prepareCampaignExport } from '../campaignExporter';
+import { importLibraryChoices } from '../librarySources';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers } from '../../__tests__/helpers/db';
 
 jest.setTimeout(60_000);
@@ -87,6 +88,18 @@ it('say which book and which entry this server has nothing for, and keep the res
     'This server\'s library does not have "Bell Toll", which the DM had shown to the players, so it is not shown here.',
   ]);
   expect(await choices(made)).toEqual({ shown: [`Ember Ring of ${SECRET}`, 'Order of the Rope, Bellringer'], count: 2, sources: [[OTHER, false]] });
+});
+
+it('show no item, which the campaign\'s own version shows', async () => {
+  const { id } = await prisma.itemTemplate.create({ data: { name: `Bell ${stamp}`, source: SECRET, kind: 'gear', description: '' } });
+  const { id: made } = await createTestCampaign(userId);
+  const said: string[] = [];
+  try {
+    await prisma.$transaction((tx) => importLibraryChoices(tx, made, '2014-only', { shownEntries: [{ kind: 'items', source: SECRET, name: `Bell ${stamp}` }, { kind: 'spells', source: SECRET, name: 'Ember Ring' }] }, (text) => said.push(text)));
+    expect([(await choices(made)).shown, (await choices(made)).count, said]).toEqual([[`Ember Ring of ${SECRET}`], 1, []]);
+  } finally {
+    await prisma.itemTemplate.delete({ where: { id } });
+  }
 });
 
 it('show nothing that players may see here anyway', async () => {

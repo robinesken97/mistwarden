@@ -9,6 +9,12 @@
  * name alone counts only where no entry players may see has it, as it then
  * means that one; else the sheet must name the very source with the feature
  * (`origin.source`).
+ *
+ * A name somebody typed proves nothing. A save by who may not see DM only
+ * entries notes on the sheet (`typedNames`, withTypedNames) every name it adds
+ * that is none of an entry they may see, whether or not a DM only one has it,
+ * so the note tells nothing. A noted name never counts. One without a note was
+ * there before the notes, was open as it was taken, or is the DM's, and counts.
  */
 
 import { prisma } from '../config/database';
@@ -22,6 +28,7 @@ import { SRD_FEATURES } from '../utils/rules/effects/srdFeatures';
 import { sheetItemLinks, sheetSpellLinks } from './itemLinks';
 import { dmOnlyRule, type DmOnlyRule, type LibraryReader } from './librarySources';
 import { sheetReadRule } from './sheetHp';
+import { readChoicePicks } from '../utils/rules/effects/choices';
 
 const rec = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -90,6 +97,25 @@ const ORIGIN_KIND: Record<NamedKind, string> = { classes: 'class', subclasses: '
 const sourcesOnSheet = (sheet: unknown): Set<string> => new Set(list(rec(sheet).featuresAndTraits)
   .map((e) => rec(rec(e).origin)).flatMap((o) => (typeof o.source === 'string' ? [`${text(o.kind)}|${text(o.owner)}|${o.source}`] : [])));
 
+/** The names a save added that are of no entry its editor might see, as "kind|name". */
+const typedOnSheet = (sheet: unknown): Set<string> => new Set(list(rec(sheet).typedNames).filter((n): n is string => typeof n === 'string'));
+/** What a sheet says by name, as `typedNames` holds it: of each kind, each feature by its own name whatever it came from, and each option picked. */
+function wordsOnSheet(sheet: unknown): Set<string> {
+  const names = namesOnSheet(sheet);
+  return new Set([
+    ...(Object.keys(names) as NamedKind[]).flatMap((kind) => [...names[kind]].map((n) => `${kind}|${n}`)),
+    ...list(rec(sheet).featuresAndTraits).flatMap((e) => featureWord(typeof e === 'string' ? e : rec(e).name) ?? []),
+    ...readChoicePicks(rec(sheet).choices).map(pickWord),
+  ]);
+}
+const featureWord = (name: unknown): string | null => (text(name) ? `feats|${text(name)}` : null);
+const pickWord = (pick: { feature: string; option: string }): string => `choices|${pick.feature}|${pick.option}`;
+/** Whether a feature of this name, or this pick, was typed onto the sheet (services/featureMappings.ts choiceRowsFor). */
+export function typedRule(sheet: unknown): { feature: (name: string) => boolean; pick: (pick: { feature: string; option: string }) => boolean } {
+  const typed = typedOnSheet(sheet);
+  return { feature: (name) => typed.has(featureWord(name) ?? ''), pick: (pick) => typed.has(pickWord(pick)) };
+}
+
 export type HoldsRow = (sheet: unknown, kind: NamedKind, row: NamedRow) => boolean;
 
 /** Whether a sheet has a DM only row it knows by name: see the file's comment. Reads the names of the rows the campaign's players may see once. */
@@ -105,8 +131,43 @@ export async function heldRule(campaignId: string | null, rule: DmOnlyRule): Pro
   return (sheet, kind, row) => {
     const has = namesOnSheet(sheet)[kind];
     const named = sourcesOnSheet(sheet);
-    return namesOf(row).some((n) => named.has(`${ORIGIN_KIND[kind]}|${n}|${row.source}`) || (has.has(n) && !open[kind].has(n)));
+    const typed = typedOnSheet(sheet);
+    return namesOf(row).some((n) => named.has(`${ORIGIN_KIND[kind]}|${n}|${row.source}`) || (has.has(n) && !open[kind].has(n) && !typed.has(`${kind}|${n}`)));
   };
+}
+
+/**
+ * A sheet as its editor may save it, with the note of what was typed (`typedNames`; see the file's comment), which is the
+ * server's: what the client sends of it is ignored. `before`: the stored sheet, null for a new one. The editor's own sheets
+ * vouch for a name as well, so a character brought in again from its file keeps what the first one has.
+ */
+export async function withTypedNames<T>(campaignId: string | null, reader: LibraryReader, before: unknown, after: T): Promise<T> {
+  if (!after || typeof after !== 'object' || Array.isArray(after)) return after;
+  const { typedNames: _sent, ...sheet } = rec(after);
+  const words = wordsOnSheet(sheet);
+  const [had, noted] = [wordsOnSheet(before), typedOnSheet(before)];
+  const typed = new Set([...noted].filter((w) => words.has(w)));
+  const added = [...words].filter((w) => !had.has(w));
+  const rule = added.length > 0 ? await dmOnlyRule(campaignId, reader) : null;
+  if (rule && !rule.sees) {
+    const known = await knownWords(reader.userId, campaignId, rule);
+    for (const word of added) if (!known.has(word)) typed.add(word);
+  }
+  return { ...sheet, ...(typed.size > 0 && { typedNames: [...typed].sort() }) } as T;
+}
+
+/** The words of the server's entries a player may see, and of the DM only ones a sheet of their own has. */
+async function knownWords(userId: string, campaignId: string | null, rule: DmOnlyRule): Promise<Set<string>> {
+  const args = { where: { campaignId: null }, select: { id: true, name: true, campaignId: true, source: true, dmOnly: true } } as const;
+  const [classes, subclasses, species, backgrounds, feats, own, holds] = await Promise.all([
+    prisma.classTemplate.findMany(args), prisma.subclassTemplate.findMany(args), prisma.speciesTemplate.findMany({ ...args, select: { ...args.select, data: true } }),
+    prisma.backgroundTemplate.findMany(args), prisma.featTemplate.findMany(args),
+    prisma.character.findMany({ where: { userId }, select: { data: true } }), heldRule(campaignId, rule),
+  ]);
+  const rows = { classes, subclasses, species, backgrounds, feats } as Record<NamedKind, Array<(typeof feats)[number]>>;
+  return new Set((Object.keys(rows) as NamedKind[]).flatMap((kind) => rows[kind]
+    .filter((row) => !rule.kept(row) || own.some((c) => holds(c.data, kind, row)))
+    .flatMap((row) => namesOf(row).map((n) => `${kind}|${n}`))));
 }
 
 /** `rows` with what the sheet has of DM only ones first, each in place of the rows of its name: the sheet means that one. */

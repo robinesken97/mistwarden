@@ -566,7 +566,8 @@ export async function libraryChoicesForArchive(campaignId: string): Promise<Arch
 }
 
 const ArchivedSourceSchema = z.object({ tag: z.string().min(1).max(100), name: z.string().max(200).nullable().optional().catch(undefined), allowed: z.boolean() });
-const ArchivedEntrySchema = z.object({ kind: EntryKindSchema, source: z.string().min(1).max(100), name: z.string().min(1).max(200), className: z.string().max(200).optional().catch(undefined) });
+/** Without items, as setShownEntry: one is shown by the campaign's own version, which the archive carries. */
+const ArchivedEntrySchema = z.object({ kind: EntryKindSchema.exclude(['items']), source: z.string().min(1).max(100), name: z.string().min(1).max(200), className: z.string().max(200).optional().catch(undefined) });
 
 /** The choices of an archive for the campaign just made from it, each matched on this server; `warn` is told of those it has nothing for. */
 export async function importLibraryChoices(
