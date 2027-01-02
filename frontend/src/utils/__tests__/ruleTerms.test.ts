@@ -40,6 +40,7 @@ describe('cutRuleTerms', () => {
     '[dice|1d4 + 1] [damage:force|force damage]',
     '[dice|1d8] + [dice|1d6]',
     'Roll [dice|1d4]\n- 1 nothing',
+    '[dice|+1d4] to attacks',
     // Distances.
     '[distance|60 feet], [distance|30 ft.], a [distance|10-foot radius], [distance|80/320 ft.], [distance|5,000 feet], within 1 mile, 1 cubic foot',
     'a [distance|60-foot-long], [distance|5-foot-wide line]',
@@ -48,6 +49,7 @@ describe('cutRuleTerms', () => {
     'your [ability:constitution|Constitution modifier], a [ability:charisma|Charisma score] of 13, [ability:wisdom|wisdom checks]',
     '[save|saving throws] against magic, a [save|saving throw]',
     'a show of strength',
+    '+1 to [ability:wisdom|WIS save], [ability:constitution|CON checks], your CON',
     // Actions.
     'As an [action:action|action], you can use your [action:action|action] or a [action:bonus|bonus action], and [action:reaction|reactions]. No action is needed.',
     'take the [action:dash|Dash], [action:disengage|Disengage], or [action:hide|Hide action], or the [action:attack|Attack action]',

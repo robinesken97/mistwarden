@@ -44,7 +44,7 @@ import { SheetRowButton } from '../SheetRow';
 import { EARLIER_COUNTED, sending } from '../target/keptIds';
 import { sentence, useAsked, type FeatureTable } from './FeatureUse';
 
-interface BlockProps { table: FeatureTable; sheet: FifthEditionCharacterData; feature: FeatureEntry; index: number; icon: ReactElement; /** The player throws real dice. */ byHand: boolean; /** The "..." with what is pressed seldom: under the row's end control, beside the first block. */ more?: ReactNode; /** What the row's own control does, where a block's button stands beside it. */ lead?: string; /** Opened by the head's "Use": its button takes the focus that one had. */ focus?: boolean; /** The row's end; null until it is drawn. */ slot?: HTMLElement | null; /** A feature's one button stands there, open and closed; else the buttons stand here. */ atEnd?: boolean }
+interface BlockProps { table: FeatureTable; sheet: FifthEditionCharacterData; feature: FeatureEntry; index: number; icon: ReactElement; /** The player throws real dice. */ byHand: boolean; /** The "..." with what is pressed seldom: under the row's end control, beside the first block. */ more?: ReactNode; /** What the row's own control does, where a block's button stands beside it: a line each. */ lead?: string[]; /** Opened by the head's "Use": its button takes the focus that one had. */ focus?: boolean; /** The row's end; null until it is drawn. */ slot?: HTMLElement | null; /** A feature's one button stands there, open and closed; else the buttons stand here. */ atEnd?: boolean }
 interface Kind<K extends BlockKind> extends BlockProps { block: Of<K>; which?: number }
 
 type Without<T> = T extends unknown ? Omit<T, 'requestId' | 'characterId' | 'featureIndex' | 'featureName'> : never;
@@ -138,7 +138,7 @@ const Shown = ({ buttons, of: { more, lead, slot, atEnd }, lines, problem }: { b
   const beside = more ? 'pr-14' : undefined;
   return (
     <div className="flex flex-col gap-3">
-      {lead && <Hint className={beside}>{worded(lead)}</Hint>}
+      {lead?.map((line, i) => <Hint key={line} className={i === 0 ? beside : undefined}>{worded(line)}</Hint>)}
       {atEnd ? buttons : <div className={cn('flex flex-wrap gap-2', !lead && beside)}>{buttons}</div>}
       <Hint className={atEnd ? beside : undefined}>{worded(lines.filter(Boolean).join(' '))}</Hint>
       {more && slot && createPortal(<span className="absolute top-full right-0 mt-2 flex">{more}</span>, slot)}

@@ -75,6 +75,16 @@ function price(sheet: Sheet, feature: FeatureEntry, names: readonly string[], am
 export const priceOf = (sheet: Sheet, feature: FeatureEntry, { cost, action }: { cost?: FeatureCost; action?: 'action' | 'bonus' }): Price =>
   price(sheet, feature, cost ? costPayerNames(cost) : feature.uses ? [feature.name] : [], cost ? costAmount(cost, sheet) : 1, action);
 
+/** What a state takes in words: "1 use and a bonus action", "free" where it takes nothing. A change to another of its group takes its action alone, and what the sheet does not count is not taken (backend services/featureStates.ts). */
+export function stateCost(sheet: Sheet, feature: FeatureEntry, { cost, action, change }: { cost?: FeatureCost; action?: 'action' | 'bonus'; change?: { action?: 'action' | 'bonus' } }, changes: boolean): string {
+  const takes = changes ? change?.action : action;
+  const counted = !changes && !!cost && namedLeft(collectSheetFeatures(sheet), costPayerNames(cost), sheet) !== undefined;
+  const { unit, from } = priceOf(sheet, feature, { cost });
+  const amount = cost ? costAmount(cost, sheet) : 1;
+  const paid = counted ? from?.takes ?? `${amount} ${unit}${amount === 1 ? '' : 's'}` : !changes && feature.uses ? '1 use' : undefined;
+  return [paid, takes && WORDS[takes]].filter(Boolean).join(' and ') || 'free';
+}
+
 const named = (from: string | string[] | undefined, feature: FeatureEntry): string[] => (from ? [from].flat() : [feature.name]);
 
 /** What a slot costs by this trade, over its levels. */

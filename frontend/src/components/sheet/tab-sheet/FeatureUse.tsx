@@ -40,6 +40,7 @@ import { baseFeatureName } from '@/utils/rules/effects';
 import { dieChoices, namedCostAfter, namedLeft, type DieChoice } from '@/utils/rules/effects/dice';
 import { collectModifiers, replacedFeatures, sheetStates, switchableStates } from '@/utils/rules/effects/evaluate';
 import { effectLeft } from '@/utils/effectView';
+import { stateCost } from '@/utils/featureUseBlocks';
 import { cn } from '@/utils/cn';
 import type { CreatureRef, EffectView } from '@/types/effects';
 import { featureChanceOf } from '@/utils/rules/effects/chance';
@@ -149,7 +150,7 @@ function healUse(props: UseProps, heal: FeatureHeal): { node: ReactElement; part
 }
 
 /** The row's control and, with it, a line on why it is off; undefined where the server has no part in this feature here. `forms`: more states than stand beside a name, for the opened row; without a `node` all of them are there. `says`: what the control does, for a row with other buttons too. */
-export function featureUse(props: UseProps): { node?: ReactElement; part?: string | string[]; forms?: ReactElement; says?: string } | undefined {
+export function featureUse(props: UseProps): { node?: ReactElement; part?: string | string[]; forms?: ReactElement; says?: string[] } | undefined {
   const { table, sheet, feature } = props;
   const use = tableUseOf(sheet, feature, props.index);
   if (!use || ((use.kind === 'turn' || use.kind === 'teleport') && !table.own) || (use.kind === 'surge' && !table.counts) || (use.kind === 'state' && table.effectsByHand)) return undefined;
@@ -184,18 +185,18 @@ export function featureUse(props: UseProps): { node?: ReactElement; part?: strin
     const offer = (state: StateOffer, inside?: boolean) => <StateUse key={state.key} {...props} state={state} choice={states.length > 1 && !on.includes(state)} spent={spent && !changes.includes(state)} free={changes.includes(state)} inside={inside} />;
     const many = shown.length > 2;
     const offered = on.length > 0 ? changes : states;
-    const does = (state: StateOffer) => doesText(sheet, state);
+    // What each takes and gives, on a line of its own.
+    const says = (state: StateOffer) => `${[stateCost(sheet, feature, state, changes.includes(state)), doesText(sheet, state)].filter(Boolean).join(', ')}.`;
     return {
       node: !many ? <>{shown.map((state) => offer(state))}</> : on.length > 0 ? <>{on.map((state) => offer(state))}</> : undefined,
       forms: many ? (
         <RowGroup as="div" headAs="h4" title={on.length > 0 ? 'Change to' : 'Choose one'}>
           <div data-box="" className={cn('grid gap-2', offered.length > 4 ? 'grid-cols-[repeat(auto-fit,minmax(6rem,1fr))]' : 'auto-cols-fr grid-flow-col')}>{offered.map((state) => offer(state, true))}</div>
-          {offered.some(does) && <div className="mt-3 flex flex-col gap-3">{offered.map((state) => does(state) && <Hint key={state.key}><span className="text-ink">{choiceOf(state) ?? state.name}</span>: <RuleText text={`${does(state)}.`} /></Hint>)}</div>}
+          <div className="mt-3 flex flex-col gap-4">{offered.map((state) => <Hint key={state.key}><span className="text-ink">{choiceOf(state) ?? state.name}</span>: <RuleText text={says(state)} /></Hint>)}</div>
         </RowGroup>
       ) : undefined,
       says: on.length > 0 || many ? undefined
-        : states.length === 1 ? `Use turns it on${does(states[0]) && `: ${does(states[0])}`}.`
-        : states.map((state) => does(state) && `${choiceOf(state) ?? state.name}: ${does(state)}.`).filter(Boolean).join(' ') || undefined,
+        : states.map((state) => `${states.length === 1 ? 'Use' : choiceOf(state) ?? state.name}: ${says(state)}`),
       part: on.length > 0 ? onText(props, on[0], states.length > 1) : short ? 'Too few points left' : undefined,
     };
   }

@@ -128,6 +128,16 @@ const GUARDS = new Set<string>(['ac', 'halve', 'none', 'reduce', 'miss', 'instea
 const ATTACK_OPTION = 'attack';
 const TIMEOUT_SECONDS: Record<string, number> = { '30s': 30, '60s': 60 };
 
+/** The server's sentence: its rule words carry their symbols, a creature's name ("Frightened Villager") never. */
+function ToldOf({ text, names }: { text: string; names: string[] }) {
+  const tokens = useGameStore((s) => s.tokens);
+  const known = [...new Set([...names, ...Object.values(tokens).map((t) => t.name)].filter(Boolean).flatMap((n) => [n, n.charAt(0).toUpperCase() + n.slice(1)]))]
+    .sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  // Every second part is a name.
+  const parts = known.length > 0 ? text.split(new RegExp(`(?<![\\p{L}\\p{N}])(${known.join('|')})(?![\\p{L}\\p{N}])`, 'u')) : [text];
+  return <>{parts.map((part, i) => (i % 2 ? <Who key={i}>{part}</Who> : <RuleText key={i} text={part} />))}</>;
+}
+
 export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: boolean }) {
   const socket = useOptionalWebSocket()?.socket;
   const tableRoll = useTableRoll(socket);
@@ -320,7 +330,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       // A reaction has its own symbol (Robin 19.12.), not the Ready action's bell; what costs none has another.
       icon={own ?? (offer.free ? Sparkles : <ElementIcon name="reaction" size={20} />)}
       countdown={left !== null && total > 0 ? { left } : undefined}
-      lead={opportunity ? <><Who>{trigger}</Who> {verb} {reach}.</> : <RuleText text={hit ? question.charAt(0).toUpperCase() + question.slice(1) : offer.text} />}
+      lead={opportunity ? <><Who>{trigger}</Who> {verb} {reach}.</> : <ToldOf text={hit ? question.charAt(0).toUpperCase() + question.slice(1) : offer.text} names={[offer.triggerName, offer.reactorName]} />}
       note={offer.free ? `${options.length > 1 && !/which [^?]+\?$/i.test(question) ? 'Pick one. ' : ''}It costs no reaction.` : attacks && unreadable ? 'Roll it from the sheet.' : opportunity && !attacks ? 'Use spends the reaction. Cast the spell from the sheet.' : opportunity && verb === 'leaves' ? <span>Not asked when the creature took <ActionIcon name="disengage" size={18} className={cn('mr-1 inline-block', ICON_ON_CAPS_18)} />Disengage.</span> : undefined}
       row={(shown || options.length > 1 || weapons.length > 1) && (
         <>

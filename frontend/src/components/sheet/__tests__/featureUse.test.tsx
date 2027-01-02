@@ -582,7 +582,7 @@ describe('the states of features', () => {
     await userEvent.click(button('Open Test Form'));
     // Under the shared group head, each with what it does.
     expect(screen.getByRole('heading', { name: 'Choose one' })).toBeInTheDocument();
-    expect(screen.getAllByText('Cup').pop()!.closest('p')).toHaveTextContent('Cup: +1 to WIS save.');
+    expect(screen.getAllByText('Cup').pop()!.closest('p')).toHaveTextContent('Cup: a bonus action, +1 to WIS save.');
     await userEvent.click(button('Use Test Form (Cup)'));
     expect(socket.emitEffectApply).toHaveBeenCalledWith(expect.objectContaining({ effect: expect.objectContaining({ name: 'Test Form (Cup)' }) }));
     unmount();
@@ -591,6 +591,18 @@ describe('the states of features', () => {
     expect(screen.getByText('Cup')).toBeInTheDocument();
     expect(screen.getByText('7 rounds left')).toBeInTheDocument();
     expect(button('End Test Form (Cup)')).toHaveTextContent('End');
+  });
+
+  it.each([
+    ['a use and the action of a start', {}, uses(3), false, 'Bow: 1 use and an action.'],
+    ['a change alone takes no use', { change: { action: 'bonus' } }, uses(3), true, 'Bow: a bonus action.'],
+    ['a change without an action is free', { action: undefined, change: {} }, uses(3), true, 'Bow: free.'],
+  ])('says what a form costs: %s', async (_, more, count, changes, line) => {
+    const form = (name: string) => ({ name: `Test Form (${name})`, source: { kind: 'feature', name: 'Test Form' }, modifiers: [], state: { key: name.toLowerCase(), duration: { rounds: 100 }, action: 'action', group: 'form', ...more } });
+    if (changes) withEffects(on('cup', 'Test Form (Cup)'));
+    show(of('Druid', 10, [{ name: 'Test Form', ...count, effects: ['Bow', 'Cup', 'Serpent'].map(form) }]));
+    await userEvent.click(screen.getByRole('button', { name: changes ? 'Test Form' : 'Open Test Form' }));
+    expect(screen.getAllByText('Bow').pop()!.closest('p')).toHaveTextContent(line);
   });
 
   it('five forms or more wrap into as many columns as fit, up to four stand in one row', async () => {

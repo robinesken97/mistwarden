@@ -107,8 +107,9 @@ describe('the controls of a feature', () => {
     expect(shape.take).toHaveBeenCalledWith('wolf');
     view.unmount();
     withPools(druid, pools({ shape: { ...shape, held: true } }));
-    expect(tab().getByRole('button', { name: 'Use Wild Shape' })).toHaveProperty('disabled', true);
+    expect(tab().queryByRole('button', { name: 'Use Wild Shape' })).toBeNull();
     expect(tab().getByText('In a form')).toBeTruthy();
+    expect(tab().getByText('Revert under the name ends it')).toBeTruthy();
   });
 
   it.each([

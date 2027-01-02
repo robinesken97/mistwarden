@@ -204,6 +204,17 @@ describe('the contest and reaction cards', () => {
     expect(container.querySelector('.library-row .lucide-shield')).toBeTruthy();
   });
 
+  it('draws the symbols of the rules in its sentence, never one in a creature\'s name', () => {
+    const offer: ReactionOffer = {
+      id: 'r1', kind: 'event', eventId: 'ev', reactorTokenId: 'brann', mapId: 'm1', reactorName: 'Brann', triggerTokenId: 'villager', triggerName: 'Frightened Villager (2)', text: "Frightened Villager (2)'s attack makes you frightened.", mode: 'auto', expiresAt: null,
+      options: [{ key: 'a', name: 'Test Parry' }],
+    };
+    wrap(<ReactionCard offer={offer} isGm={false} />);
+    const name = screen.getByText('Frightened Villager (2)', { selector: '.font-bold' });
+    expect(name.parentElement).toHaveTextContent("Frightened Villager (2)'s attack makes you frightened.");
+    expect([...name.parentElement!.querySelectorAll('[data-rule-term]')].map((t) => t.textContent)).toEqual(['frightened']);
+  });
+
   it('lists what a reactor can do for several creatures in a menu, none taken by a slip', async () => {
     const offer: ReactionOffer = {
       id: 'r1', kind: 'event', eventId: 'ev', reactorTokenId: 'brann', mapId: 'm1', reactorName: 'Brann', triggerTokenId: 'fanatic', triggerName: 'Cult Fanatic', text: "Cult Fanatic's attack hits creatures near you.", mode: 'auto', expiresAt: null,
@@ -334,7 +345,7 @@ describe('the contest and reaction cards', () => {
     ok.mockClear();
     const { unmount } = wrap(<ReactionCard offer={offer} isGm={false} />);
     expect(screen.getByRole('heading', { name: 'Reaction' })).toBeTruthy();
-    expect(screen.getByText('Cult Fanatic\'s attack hits you.')).toBeTruthy();
+    expect(screen.getByText('Cult Fanatic').parentElement).toHaveTextContent('Cult Fanatic\'s attack hits you.');
     expect(screen.getByText('Shield')).toBeTruthy();
     expect(screen.getByText('1st level')).toBeTruthy();
     expect(screen.queryByText(/readied/i)).toBeNull();
@@ -485,7 +496,7 @@ describe('a reaction with a choice', () => {
         const folded = screen.getByRole('button', { name: 'Open the reaction card of Brann' });
         expect(folded).toHaveTextContent('Cult Fanatic starts its turn near Brann');
         await userEvent.click(folded);
-      } else expect(screen.getByText('Cult Fanatic starts its turn near you.')).toBeTruthy();
+      } else expect(screen.getByText('Cult Fanatic').parentElement).toHaveTextContent('Cult Fanatic starts its turn near you.');
       expect(screen.getByText('Test Ward')).toBeTruthy();
       await userEvent.click(screen.getByRole('button', { name: 'Use' }));
       expect(socket.resolveReaction).toHaveBeenLastCalledWith('r4', 'use', { option: 'ward' });

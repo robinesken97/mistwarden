@@ -144,9 +144,12 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
   const formWords = core.onOwnPage ? `Your own attacks are out of use until you revert from ${core.held!.name}.` : undefined;
   return (
     <RowGroup title="Attacks" data-sheet-attacks="">
-      {formWords && (core.locked ? <AutomationHint ruleKey="equipSlots">{formWords}</AutomationHint> : <Hint>{formWords}</Hint>)}
-      {offersCast && core.castOutOfUse && <div id={formNote}>{core.castOutOfUse.note}</div>}
-      {offersCast && castBlock && castBlock.id !== formNote && <ArmorNoCasting block={castBlock} />}
+      {/* 24 to the first ring: 12 and the row's own. */}
+      {(formWords || (offersCast && (core.castOutOfUse || castBlock))) && <div className="mb-3 flex flex-col gap-3 *:mb-0!">
+        {formWords && (core.locked ? <AutomationHint ruleKey="equipSlots">{formWords}</AutomationHint> : <Hint>{formWords}</Hint>)}
+        {offersCast && core.castOutOfUse && <div id={formNote}>{core.castOutOfUse.note}</div>}
+        {offersCast && castBlock && castBlock.id !== formNote && <ArmorNoCasting block={castBlock} />}
+      </div>}
       {rows.length === 0 && forms.length === 0 && <p className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">No attacks recorded.</p>}
       {shown.map((row) => {
         const { attack, worked, key, index, ringed } = row;

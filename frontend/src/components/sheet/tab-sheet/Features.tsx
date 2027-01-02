@@ -131,9 +131,9 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
   const shape = mappingName(feature.name) === 'wild shape' ? poolActions?.shape : undefined;
   // What the server refuses a form for (services/transform.ts cannotAct): no button that cannot start one.
   const unable = unableToAct(data);
-  const noShape = shape?.held ? 'In a form' : shape && (unable ?? (!shape.unlimited && spentOut ? 'No uses left' : undefined));
+  const noShape = shape && (unable ?? (!shape.unlimited && spentOut ? 'No uses left' : undefined));
   const aimed = onSetUses ? aim(feature, index, glyph) : null;
-  let control: { node?: ReactNode; part?: string | string[]; forms?: ReactNode; says?: string } | undefined;
+  let control: { node?: ReactNode; part?: string | string[]; forms?: ReactNode; says?: string[] } | undefined;
   // Real dice (only then does the sheet give `onHealByHand`): a heal with dice of one's own is typed in, at a table or not.
   const ownHeal = onHealByHand ? featureHealOf(data, feature) : undefined;
   if (ownHeal?.dice && ownHeal.to === 'self') {
@@ -149,6 +149,9 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
     control = { node: <SheetRowButton aria-label={`${word} ${learning.name}`} onClick={() => onChoose(learning.choice.feature, learning.option)}>{word}</SheetRowButton>, part: `${learning.learn.spells.length} of ${learning.learn.count} chosen` };
   } else if (give) {
     control = { node: <SheetRowButton disabled={spentOut} aria-label={`Give ${feature.name}`} onClick={() => setDialog('give')}>Give</SheetRowButton>, part: spentOut ? 'No uses left' : undefined };
+  } else if (shape?.held) {
+    // Nothing to use in a form: its Revert stands under the name (states/FormSwitch.tsx).
+    control = { part: ['In a form', 'Revert under the name ends it'] };
   } else if (shape) {
     control = { node: <SheetRowButton disabled={!!noShape || shape.busy} aria-label={`Use ${feature.name}`} onClick={() => setDialog('shape')}>Use</SheetRowButton>, part: noShape };
   } else if (aimed) {
@@ -180,12 +183,13 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
   }
   // The "..." of a feature's blocks hangs under the row's end control, whatever that is (FeatureBlocks.tsx).
   else if (control?.node && hasBlocks) control = { ...control, node: <span ref={setSlot} className="relative z-1 flex gap-2">{control.node}</span> };
-  const trailing = control?.node ?? (spend && <SheetRowButton disabled={count.left <= 0} aria-label={points ? `Spend 1 point of ${feature.name}` : `Use ${feature.name}`} onClick={spend}>{points ? 'Spend 1' : 'Use'}</SheetRowButton>);
+  const trailing = control?.node ?? (spend && !shape?.held && <SheetRowButton disabled={count.left <= 0} aria-label={points ? `Spend 1 point of ${feature.name}` : `Use ${feature.name}`} onClick={spend}>{points ? 'Spend 1' : 'Use'}</SheetRowButton>);
 
   const recharge = points?.recharge ?? feature.uses?.recharge;
   const level = feature.origin?.level;
+  const ofClass = group.kind === 'Class' ? group.name : group.kind === 'Subclass' ? group.ofClass : undefined;
   const facts = [
-    ...(level ? [{ icon: glyphOf(group), label: 'Level', value: level }] : []),
+    ...(level ? [{ icon: glyphOf(group), label: ofClass ? `${ofClass} level` : 'Level', value: level }] : []),
     ...(recharge && recharge !== 'none' ? [{ icon: recharge === 'short' ? <FlameKindling aria-hidden="true" /> : <Moon aria-hidden="true" />, label: 'Recharge', value: RECHARGE_WORDS[recharge] }] : []),
   ];
   const description = feature.description && (pointer
