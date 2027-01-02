@@ -78,7 +78,7 @@ describe('Sense traps', () => {
     socket.senseTraps.mockResolvedValueOnce({ ok: false, error: 'That token is not on this map' });
     const onClose = vi.fn();
     table(<TrapSenseNotice token={cleric} areas={[]} onClose={onClose} />);
-    expect(await screen.findByText('That token is not on this map')).toBeTruthy();
+    expect(await screen.findByText('That token is not on this map.')).toBeTruthy();
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('region')).toBeNull();
   });

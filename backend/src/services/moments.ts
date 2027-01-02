@@ -228,7 +228,7 @@ export async function reachAnother(io: Server, campaignId: string, holder: Momen
   const mode = await campaignEffectsMode(campaignId);
   if (!map || !first || mode === 'manual') return;
   const { cost: _paid, second = 0, ...rest } = planned;
-  const does = planned.does.replace(/; the same on another foe within \d+ feet of it/, '').replace(/ with the hit$/, '');
+  const does = planned.does.replace(/, and the same on another foe within \d+ feet of it/, '').replace(/ with the hit$/, '');
   const plan: PlannedFollowUp = { ...rest, damage: [...rest.plain, ...rest.damage], plain: [], does };
   const near = map.tokens.filter((t) => t.id !== actor.id && t.id !== firstId && t.type !== 'object' && (t.layer ?? 'token') === 'token' && tokenDistanceFt(first, t, map) <= second);
   const sides = await sidesOf(campaignId, [actor, ...near]);
@@ -420,7 +420,7 @@ async function ask(io: Server, campaignId: string, holder: MomentHolder, plan: P
   const named = other ? ` on ${tokenPublicName(other)}` : '';
   await offerReaction(io, campaignId, token, {
     kind: 'event', reactorTokenId: token.id, mapId: mapId!, reactorName: tokenDisplayName(token), triggerTokenId: about.creature?.tokenId ?? null, triggerName: null, title: plan.name,
-    text: `${plan.name}${named}: ${plan.does}?`, mode: 'suggest', options: among ? among.map((t) => ({ key: t.id, name: `${plan.name}: ${tokenPublicName(t)}` })) : [{ key: plan.name, name: `${plan.name}${price}`, ...(plan.table && { dice: `1d${plan.table.sides}` }) }],
+    text: `${plan.name}${named}: ${plan.does}${among ? ' on one more foe' : ''}?`, mode: 'suggest', options: among ? among.map((t) => ({ key: t.id, name: tokenPublicName(t) })) : [{ key: plan.name, name: `${plan.name}${price}`, ...(plan.table && { dice: `1d${plan.table.sides}` }) }], free: true,
   }, reactionTimeoutMs(automation), closeAsk(campaignId, plan, onto, about, ranOnLater()), { on: `moment:${randomUUID()}`, turnId: fight.turnId, turnsBegun: fight.turnsBegun?.[token.id] ?? 0, free: true });
 }
 
@@ -605,7 +605,7 @@ export async function onCreatures(io: Server, campaignId: string, holder: Moment
     if (!parts) return byHand();
     let landed = true;
     for (const t of seen) landed = (await hurt(io, campaignId, t, mapId, parts, token.characterId)) && landed;
-    return landed ? tell(io, campaignId, holder, plan, `deals ${damageText(parts)}`) : byHand();
+    return landed ? tell(io, campaignId, holder, plan, `deals ${damageText(parts)} to ${seen.map(tokenPublicName).join(', ')}`) : byHand();
   }
   if (plan.effect) return (await put(io, campaignId, holder, plan.effect, seen, plan.clock)) ? tell(io, campaignId, holder, plan, plan.does) : byHand();
   await byHand();

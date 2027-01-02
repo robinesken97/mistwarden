@@ -1284,7 +1284,7 @@ describe('the eraser', () => {
     await settle();
 
     expect(useGameStore.getState().drawings.map((d) => d.id)).toEqual(['a']);
-    expect(screen.getByText('Failed to erase the drawing')).toBeInTheDocument();
+    expect(screen.getByText('Failed to erase the drawing.')).toBeInTheDocument();
   });
 });
 

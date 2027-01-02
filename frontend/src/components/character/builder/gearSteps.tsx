@@ -351,8 +351,8 @@ export function DetailsStep({ state, set, campaignId, picture, onPicture, summar
   );
   return (
     <StepColumns aside={aside}>
-      <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-end">
-        <div className="flex shrink-0 flex-col items-center gap-2">
+      <div className="flex flex-col items-center gap-6 lg:flex-row lg:items-end lg:gap-4">
+        <div className="flex shrink-0 flex-col items-center gap-3">
           <label className="flex cursor-pointer flex-col items-center gap-2 rounded-lg text-sm font-semibold text-ink-secondary hover:text-ink focus-within:outline-2 focus-within:outline-brand">
             <span className="grid size-24 place-items-center overflow-hidden rounded-full bg-fill text-ink-muted">
               {picture ? <img src={picture} alt="" className="size-full object-cover" /> : <ImageIcon className="size-8" aria-hidden="true" />}
@@ -361,7 +361,7 @@ export function DetailsStep({ state, set, campaignId, picture, onPicture, summar
             <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only" onChange={(e) => onPicture(e.target.files?.[0] ?? null)} />
           </label>
           {picture && <button type="button" onClick={() => onPicture(null)} className="touch-target text-sm text-ink-muted underline">Remove portrait</button>}
-          <Hint className="text-center">The token picture is set on the sheet, under Edit.</Hint>
+          <Hint className="text-center lg:max-w-44">The token picture is set on the sheet, under Edit.</Hint>
         </div>
         <div className="fields-mid field-row grid w-full min-w-0 flex-1 gap-4 sm:grid-cols-2">
           <EditorField label="Name" htmlFor="builder-name">

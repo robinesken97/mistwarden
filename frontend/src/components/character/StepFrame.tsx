@@ -231,11 +231,11 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
               : <StepTrack className="min-w-0 flex-1 max-sm:order-first max-sm:w-[calc(100%_+_4px)] max-sm:flex-none" labels={track.map((s) => s.label)} current={index} onBack={onStep} disabled={busy} />}
             <div className="flex shrink-0 items-center gap-2 max-sm:flex-1">
               {onSkip && !last && <Button type="button" variant="soft-ghost" className="sm:-ml-3 !px-3" disabled={busy} onClick={onSkip}>Skip</Button>}
-              {!(editing && last) && <Button type="button" variant={editing ? 'soft' : 'soft-accent'} className="max-sm:flex-1" disabled={busy || nextDisabled} aria-label={last ? undefined : `Next: ${steps[index + 1].label}`} onClick={onNext}>
-                {last ? <><Check className="ink-gap size-[1.125rem] shrink-0" aria-hidden="true" /><span className={CAP}>{busy ? finishing : finish}</span></>
+              {!(editing && last) && <Button type="button" variant={editing ? 'soft' : 'soft-accent'} className="max-sm:flex-1" loading={last && busy} disabled={busy || nextDisabled} aria-label={last ? undefined : `Next: ${steps[index + 1].label}`} onClick={onNext}>
+                {last ? <>{!busy && <Check className="ink-gap size-[1.125rem] shrink-0" aria-hidden="true" />}<span className={CAP}>{busy ? finishing : finish}</span></>
                   : <><span className={CAP}>{steps[index + 1].label}</span><ArrowRight className="-mr-[.1875rem] -ml-1.5 size-[1.125rem] shrink-0" aria-hidden="true" /></>}
               </Button>}
-              {onSave && <Button type="button" variant="soft-accent" className={cn(last && 'max-sm:flex-1')} disabled={busy} onClick={onSave}>{busy ? finishing : finish}</Button>}
+              {onSave && <Button type="button" variant="soft-accent" className={cn(last && 'max-sm:flex-1')} loading={busy} onClick={onSave}>{busy ? finishing : finish}</Button>}
             </div>
           </footer>
         </div>
