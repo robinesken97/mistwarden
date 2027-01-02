@@ -35,7 +35,7 @@ interface TableChromeState {
   panelHeader: { tab: string; el: HTMLElement } | null;
   /** The middle of what the screen shows of the map, in map pixels, for what is placed on it (map/placeSpot.ts); null: no map on screen. */
   mapCentre: (() => { x: number; y: number } | null) | null;
-  /** Where the tokens of these names stand in the map's view, in CSS px from its corner (map/placeSpot.ts); null: no map on screen. */
+  /** Where the tokens of these names stand in the map's view, each with its hit points and its name, in CSS px from its corner (map/placeSpot.ts); null: no map on screen. */
   tokenBoxes: ((names: readonly string[]) => Array<{ x: number; y: number; width: number; height: number }>) | null;
   /** How much of the map is covered: it keeps its size and view under the cover, fits and follows in what is left, and its controls stand clear of it. */
   mapCover: MapCover;

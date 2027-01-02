@@ -201,7 +201,7 @@ export default function CharacterTemplatesPage() {
                   line={(
                     <>
                       {facts(...classFacts(template.classes), system, maker)}
-                      {template.description && <span className="row-line -mb-1 block pb-1 line-clamp-3">{template.description}</span>}
+                      {template.description && <span className="row-line -mb-1 mt-[calc(var(--row-l2)-.25rem)]! block py-1 line-clamp-3">{template.description}</span>}
                     </>
                   )}
                   trailing={(

@@ -446,7 +446,7 @@ export default function RulesSettings({ rule: wanted }: { rule?: string } = {}) 
     tableSwitch('multiclassMinimums', 'common', 'Multiclass minimums', optionalRules.multiclassing ? '13 in the ability of each class.' : 'Needs Multiclassing on.',
       'A new class asks for its ability scores now.', 'A new class asks for no ability scores now.', { under: true, disabled: !optionalRules.multiclassing });
     choice('levelUpHp', 'common', 'Hit points on level-up', `${LEVEL_UP_HP_HINTS[table.levelUpHp]} Level 1 always takes the die's maximum.`, table.levelUpHp, LEVEL_UP_HP_OPTIONS,
-      (v) => saveTable({ levelUpHp: v }, 'Level-ups take hit points that way now.'));
+      (v) => saveTable({ levelUpHp: v }, 'Level-ups take hit points that way now.'), { fit: true });
   }
   onOff('requireLevelUpApproval', 'common', 'DM approves level-ups', 'Players ask you before they level up.', requireLevelUpApproval,
     (v) => void save({ requireLevelUpApproval: v }, 'Could not change level-up approval.', v ? 'Players now need your approval before levelling up.' : 'Players can level up freely now.'));
@@ -454,7 +454,7 @@ export default function RulesSettings({ rule: wanted }: { rule?: string } = {}) 
     choice('restVariant', 'common', 'Rest length', `Short rest ${durationWords(restMinutes(table.restVariant, 'short'))}, long rest ${durationWords(restMinutes(table.restVariant, 'long'))}.`, table.restVariant, REST_OPTIONS,
       (v: RestVariant) => saveTable({ restVariant: v }, v === 'normal' ? 'Rests take the SRD time now.' : v === 'gritty' ? 'Rests take longer now.' : 'Rests are quick now.'));
     choice<LongRestHealing>('longRestHealing', 'common', 'Healing on a long rest', HEALING_HINTS[table.longRestHealing], table.longRestHealing, HEALING_OPTIONS,
-      (v) => saveTable({ longRestHealing: v }, v === 'full' ? 'A long rest heals all hit points now.' : 'A long rest no longer heals hit points.'));
+      (v) => saveTable({ longRestHealing: v }, v === 'full' ? 'A long rest heals all hit points now.' : 'A long rest no longer heals hit points.'), { fit: true });
     choice<CarryChoice>('encumbrance', 'common', 'Encumbrance', CARRY_HINTS[carry], carry, CARRY_OPTIONS,
       (v) => void save(v === 'off' ? { trackEncumbrance: false } : { trackEncumbrance: true, rules: { encumbrance: v } }, 'Could not change encumbrance.',
         v === 'off' ? 'Sheets hide what characters carry now.' : v === 'simple' ? 'Sheets show what characters carry now.' : 'A heavy load slows characters now.'));
