@@ -379,7 +379,7 @@ describe('what a feature can add to the roll (Mistwarden, 2026-12-13)', () => {
 
 describe('the head', () => {
   it('leaves out a note that has its own switch under Situation, and keeps the others', () => {
-    const note = (label: string, text: string) => ({ term: { kind: 'feature' as const, label }, text });
+    const note = (label: string, text: string) => ({ term: { kind: 'feature' as const, label, amount: 0 }, text });
     render(<SheetRollPopup at={at(40, 40)} expression="1d20+2" purpose="Survival Check" gameSystem="FIFTH_EDITION" onRoll={vi.fn()} onClose={vi.fn()} breakdown="Survival"
       workings={{ terms: [], hints: [], notes: [note('Favored Enemy', 'Advantage to track'), note('Keen Smell', 'Advantage by smell')] }}
       rules={{ kind: 'check', automation: 'auto', frightened: false, offers: [{ key: 'k', name: 'Favored Enemy', text: 'to track', does: 'adv', plus: 0 }], roll: () => ({ expression: '1d20+2', mode: 'normal', reasons: [] } as never) }} />);

@@ -20,7 +20,8 @@ import type { CheckOutcome, CheckPrompt, CheckState, LairNotice, UndeadTurnCard 
 const rollCampaignTable = vi.hoisted(() => vi.fn());
 const getCharacter = vi.hoisted(() => vi.fn());
 const applyTableResult = vi.hoisted(() => vi.fn());
-vi.mock('@/services/api', async (original) => ({ ...(await original<object>()), api: { rollCampaignTable, getCharacter, applyTableResult } }));
+const updateToken = vi.hoisted(() => vi.fn());
+vi.mock('@/services/api', async (original) => ({ ...(await original<object>()), api: { rollCampaignTable, getCharacter, applyTableResult, updateToken } }));
 
 import { lairOptions, TableCards, type TableCardSocket } from '../TableCards';
 
@@ -266,10 +267,16 @@ describe('the DM\'s running request', () => {
     store().requestArrived(REQUEST);
     show(true);
     const card = screen.getByRole('region', { name: 'Dexterity Check, asked' });
-    expect(card).toHaveTextContent('1 of 2 have rolled, 1 with success. Waiting for Ogre.');
+    expect(card).toHaveTextContent('1 of 2 has rolled, 1 with success. Waiting for Ogre.');
     expect(card).toHaveTextContent('Rolled 17');
     await press('Roll for Ogre');
     expect(socket.answerCheck).toHaveBeenCalledWith({ requestId: 'q1', creatureId: 'ogre' });
+    // The result that just came in is scrolled to: on a phone it lay under the list's fade.
+    const scrolled = vi.fn(function (this: HTMLElement) { return this.dataset.result; });
+    Element.prototype.scrollIntoView = scrolled as never;
+    act(() => store().requestArrived({ ...REQUEST, creatures: [REQUEST.creatures[0], { ...REQUEST.creatures[1], result: { total: 5, success: false } }] }));
+    expect(scrolled.mock.results.map((r) => r.value)).toEqual(['ogre']);
+    act(() => store().requestArrived(REQUEST));
     await press('End');
     expect(socket.closeCheck).toHaveBeenLastCalledWith('q1');
     await press('Withdraw');
@@ -294,7 +301,7 @@ describe('the DM\'s running request', () => {
     const field = screen.getByLabelText('Bonus of Ogre');
     await userEvent.clear(field);
     await userEvent.type(field, '4');
-    await press('Roll');
+    await press('Roll for Ogre');
     expect(socket.answerCheck).toHaveBeenLastCalledWith({ requestId: 'q1', creatureId: 'ogre', bonus: 4 });
   });
 
@@ -348,6 +355,30 @@ describe('what an asked check is for', () => {
     await press('Show Mira');
     expect(socket.clearStealth).toHaveBeenCalledExactlyOnceWith('mira');
     expect(await screen.findByRole('button', { name: 'Shown' })).toBeDisabled();
+  });
+
+  it('shows nothing of a hidden creature while the server keeps its Stealth, and says why once', async () => {
+    useGameStore.setState({ tokens: { wight: { id: 'wight', name: 'Wight', type: 'MONSTER', visible: false } } as never, tokensMapId: 'm1' });
+    store().requestArrived(searched({ kind: 'hidden', found: true, creatures: [{ tokenId: 'wight', name: 'Wight', stealth: 12, found: true }] } as CheckOutcome));
+    socket.clearStealth.mockResolvedValueOnce({ ok: false, error: 'That token is on another map' });
+    show(true);
+    await press('Show Wight');
+    expect(await screen.findAllByText('That token is on another map.')).toHaveLength(1);
+    expect(useGameStore.getState().tokens.wight.visible).toBe(false);
+    expect(screen.getByRole('button', { name: 'Show Wight' })).toBeEnabled();
+  });
+
+  it('says that the Stealth total is gone where the token stays hidden, and shows it on a second press', async () => {
+    useGameStore.setState({ tokens: { wight: { id: 'wight', name: 'Wight', type: 'MONSTER', visible: false } } as never, tokensMapId: 'm1' });
+    store().requestArrived(searched({ kind: 'hidden', found: true, creatures: [{ tokenId: 'wight', name: 'Wight', stealth: 12, found: true }] } as CheckOutcome));
+    updateToken.mockRejectedValueOnce({ response: { data: { message: 'The server is busy' } } }).mockResolvedValue({} as never);
+    show(true);
+    await press('Show Wight');
+    expect(await screen.findByText('The server is busy. Its Stealth total is cleared already. Press Show Wight again to finish.')).toBeInTheDocument();
+    expect(useGameStore.getState().tokens.wight.visible).toBe(false);
+    await press('Show Wight');
+    expect(await screen.findByRole('button', { name: 'Shown' })).toBeDisabled();
+    expect(useGameStore.getState().tokens.wight.visible).toBe(true);
   });
 
   it('locks the trap of another scene once the server took it', async () => {
@@ -517,13 +548,15 @@ describe('the saves that are due', () => {
       .mockResolvedValueOnce({ ok: true, recovered: false, id: 'e4', save: { total: 18, passed: true }, text: ['Successful saves: 1 of 7.'] });
     show(true);
     await press('Roll Cackle Fever of Mira');
-    expect(rows()[0]).toMatch(/Rolled 15.*Recovers from Cackle Fever\..*success/);
+    // What is still to roll stands first.
+    expect(rows()[0]).toMatch(/Odo/);
+    expect(rows()[1]).toMatch(/Rolled 15.*success.*Recovers from Cackle Fever\./);
     expect(screen.getByRole('region')).toHaveTextContent('2 saves');
     await press('Roll all');
     await waitFor(() => expect(screen.getByRole('region')).toHaveTextContent('Every save is rolled.'));
     expect(socket.advanceAffliction.mock.calls).toEqual([[{ id: 'e1' }], [{ id: 'e2' }], [{ id: 'e3' }]]);
     // What an earlier of several did is not lost: a failed one's damage is put on by hand.
-    expect(rows()[1]).toMatch(/It takes 3 \(1d6\) poison damage\. Successful saves: 1 of 7\./);
+    expect(rows().join()).toMatch(/It takes 3 \(1d6\) poison damage\. Successful saves: 1 of 7\./);
     await press('Done');
     expect(cards()).toHaveLength(0);
   });
@@ -534,7 +567,7 @@ describe('the saves that are due', () => {
     socket.advanceAffliction.mockResolvedValueOnce({ ok: true, recovered: false, id: 'e2', save: { total: null, passed: false }, text: ['Failed saves: 1.'] });
     await press('Fail, Cackle Fever of Mira');
     expect(socket.advanceAffliction).toHaveBeenLastCalledWith({ id: 'e1', result: 'failure' });
-    await waitFor(() => expect(rows()[0]).toMatch(/Failed saves: 1\..*fail/));
+    await waitFor(() => expect(rows()[0]).toMatch(/fail.*Failed saves: 1\./));
     unmount();
     store().reset(true);
     store().toldArrived(due('odo', 'Odo', save('e5')));

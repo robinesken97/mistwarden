@@ -10,7 +10,7 @@
 // ============================================
 
 import { withSymbol } from '@/components/ui/nameSymbol';
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, Dices, ShieldCheck, Sparkles, Sword, WandSparkles } from 'lucide-react';
 import { EventTargets, abilityOf } from '@/components/campaign/combat/EventLog';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
@@ -60,14 +60,14 @@ const gmName = (c: CombatEventSent['targets'][number]['creature']) => { const ro
 
 /**
  * A card's lead line with the DC and ability flush right on it (Robin 18.12., 04; 19.12., B1): one cap top and one cap middle. A line too
- * short for words and pair puts the pair at the start of the next line; the pair itself never breaks. An ability alone stays at the right, the words wrap beside it.
+ * short for words and pair puts the pair at the start of the next line; the pair itself never breaks. An ability alone, and `beside` the pair too, stays at the right, the words wrap beside it.
  */
-export function LeadWithDc({ dc, ability, save = true, children }: { /** Null: not sent, the ability stands alone. */ dc: number | null; /** Null: a choice, which the card names itself. */ ability: AbilityKey | null; /** False: an ability check's DC. */ save?: boolean; children: ReactNode }) {
+export function LeadWithDc({ dc, ability, save = true, beside, children }: { /** Null: not sent, the ability stands alone. */ dc: number | null; /** Null: a choice, which the card names itself. */ ability: AbilityKey | null; /** False: an ability check's DC. */ save?: boolean; /** The pair keeps its place at the right at every width. */ beside?: boolean; children: ReactNode }) {
   const words = cn('text-ink-secondary', CAP);
   const alone = dc === null;
   const pair = !alone ? <DcPart save={save} dc={dc} ability={ability ? abilityOf(ability) : undefined} className={words} /> : ability && <span className="flex h-[.7em] shrink-0 items-center supports-[height:1cap]:h-[1cap]"><AbilityWord ability={abilityOf(ability)} className={words} /></span>;
   return (
-    <span className={cn('flex items-start justify-between gap-x-3 gap-y-3', !alone && 'flex-wrap')} data-dc-right="">
+    <span className={cn('flex items-start justify-between gap-x-3 gap-y-3', !alone && !beside && 'flex-wrap')} data-dc-right="">
       <span className={CAP}>{children}.</span>
       {pair}
     </span>
@@ -138,7 +138,7 @@ export function SavePromptCard({ prompt, event, token, bonusOf, diceOf, atTable,
       secondary={{ label: 'Let it fail', onClick: () => onAnswer({ eventId, tokenId, choice: 'fail' }), disabled: busy }}
       className={cn(PLACE, 'max-w-[28rem]')}
     >
-      <Hint>{total === null ? TOTAL_WRONG : totalHint(ability ? prompt.d20?.[ability]?.mode : undefined)}</Hint>
+      <Hint>{total === null ? TOTAL_WRONG : totalHint(ability ? prompt.d20?.[ability]?.mode : undefined, { byHand, noBonus: bonus === null })}</Hint>
       {abilities && (
         <ChoiceSegments label="Save with" value={choice} onChange={setPicked} disabled={busy} className={TRACK_SEG}
           options={known.map(([a, b]) => [a, withSymbol(abilityOf(a), b === null ? abilityCode(abilityOf(a)) : `${abilityCode(abilityOf(a))} ${formatModifier(b)}`, 'ability')] as const)} />
@@ -259,9 +259,15 @@ function followUpDoes({ does, save }: CombatFollowUp): string {
 }
 const FOLLOW_UP_SAID: Partial<Record<CombatFollowUp['result'], string>> = { saved: 'Passed the save', immune: 'Immune', notFor: 'Does nothing to it' };
 
-/** The rows in the card: a long list (an area over a crowd) scrolls in itself, so the buttons stay in reach. 8 px of room each side for the roll button's 44 px hit area, which a scrolling list would cut. */
-export function TargetList({ children }: { children: ReactNode }) {
+/** The rows in the card: a long list (an area over a crowd) scrolls in itself, so the buttons stay in reach. `results`: the keys of the rows with a result (`data-result` on the row): a new one is scrolled to, over the fade. 8 px of room each side for the roll button's 44 px hit area, which a scrolling list would cut. */
+export function TargetList({ results, children }: { results?: readonly string[]; children: ReactNode }) {
   const own = useRef<HTMLLIElement | null>(null);
+  const seen = useRef(results);
+  useEffect(() => {
+    const newest = results?.find((key) => !seen.current?.includes(key));
+    seen.current = results;
+    if (newest !== undefined) [...own.current!.querySelectorAll<HTMLElement>('[data-result]')].find((row) => row.dataset.result === newest)?.scrollIntoView({ block: 'nearest' });
+  }, [results]);
   const { ref, more } = useScrollMore<HTMLLIElement>(own, 'y');
   // A list that scrolls ends in the middle of a row, never on a row's edge: that, with the fade, says it goes on. Measured again with every render and resize.
   useLayoutEffect(() => {

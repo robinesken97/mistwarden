@@ -36,7 +36,7 @@ describe('a trap on its card', () => {
     expect(socket.setTrapState).toHaveBeenLastCalledWith({ areaId: 'a1', hidden: false });
     // The card waits for the area as the server sends it.
     expect(screen.getByText('Hidden')).toBeTruthy();
-    await press('Disable');
+    await press('Turn off');
     expect(socket.setTrapState).toHaveBeenLastCalledWith({ areaId: 'a1', disabled: true });
   });
 
@@ -58,7 +58,7 @@ describe('a trap on its card', () => {
     expect(screen.getByRole('combobox', { name: 'Who disarms it' })).toHaveValue('ilse');
     expect(optionLabels(screen.getByRole('combobox', { name: 'Who disarms it' }))).toEqual(['Goblin', 'Ilse']);
     expect(optionLabels(screen.getByRole('combobox', { name: 'How it is disarmed' }))).toEqual(["Thieves' tools"]);
-    await userEvent.type(screen.getByRole('spinbutton', { name: 'Total of the check' }), '17');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Total of the check' }), '17');
     await userEvent.click(screen.getByRole('switch', { name: 'Failure sets it off' }));
     await press('Check');
     expect(socket.disarmTrap).toHaveBeenCalledWith({ areaId: 'a1', tokenId: 'ilse', total: 17, how: 'tools', setsOff: true });
@@ -72,7 +72,7 @@ describe('a trap on its card', () => {
     const how = screen.getByRole('combobox', { name: 'How it is disarmed' });
     expect(optionLabels(how)).toEqual(["Thieves' tools", 'Arcana', 'Dispel Magic']);
     chooseOption(how, 'dispel');
-    await userEvent.type(screen.getByRole('spinbutton', { name: 'Total of the check' }), '-1');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Total of the check' }), '-1');
     await press('Check');
     expect(socket.disarmTrap).toHaveBeenCalledWith({ areaId: 'a1', tokenId: 'gob', total: -1, how: 'dispel', setsOff: false });
     expect(await screen.findByText('The check fails and the trap goes off.')).toBeTruthy();
@@ -104,7 +104,7 @@ describe('a trap on its card', () => {
   it('is not on the card of a member who is not handed it', () => {
     const move = { reach: null, armed: false, refused: false, words: null, ready: true, busy: false, go: vi.fn(async () => undefined) };
     render(<ToastProvider><AreaCard area={trap()} covers={[]} move={move} onClose={() => undefined} /></ToastProvider>);
-    for (const name of ['Show', 'Disable', 'Who notices', 'Disarm']) expect(screen.queryByRole('button', { name })).toBeNull();
+    for (const name of ['Show', 'Turn off', 'Who notices', 'Disarm']) expect(screen.queryByRole('button', { name })).toBeNull();
     expect(document.body.textContent).not.toContain('DC 15');
   });
 });
