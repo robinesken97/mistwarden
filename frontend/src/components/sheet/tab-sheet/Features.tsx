@@ -278,7 +278,7 @@ const Features: FC<TabProps> = ({ data, core, live, openRow, props }) => {
         </RowGroup>
       ))}
       {groups.length === 0 && orphans.length === 0 && (
-        <RowGroup as="div" title="Features"><p className="text-sm text-ink-muted">None recorded.</p></RowGroup>
+        <RowGroup as="div" title="Features"><p className="hint text-sm text-ink-muted">None recorded.</p></RowGroup>
       )}
       {picked && choices && (picking?.option
         ? <LearnPicker choice={picked} option={picking.option} campaignId={campaignId} change={choices.change} onClose={() => setPicking(null)} />

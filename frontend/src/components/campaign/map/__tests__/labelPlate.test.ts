@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-05.
 import { describe, expect, it, vi } from 'vitest';
-import { drawLabelPlate, plateAside, plateHeight } from '../namePlates';
+import { clearest, coveredBy, drawLabelPlate, plateAside, plateHeight } from '../namePlates';
 
 /** A context that measures every character as 6 units and records the pill and the text. */
 function ctx() {
@@ -51,5 +51,23 @@ describe('plateAside', () => {
     expect(aside(360, 150)).toBeNull();
     expect(aside(200, 385)).toBeNull();
     expect(aside(-10, 50)).toBeNull();
+  });
+});
+
+describe('coveredBy and clearest', () => {
+  const ground = { way: [0, 10, 20, 30].map((x) => ({ x, y: 0 })), round: [{ x: 60, y: 0, r: 8 }] };
+  const cost = (y: number, x = 0) => coveredBy({ x, y, w: 30, h: 10 }, ground, 4);
+
+  it('counts the way and weighs a marker more, the air round the name included', () => {
+    expect(cost(3)).toBe(4);
+    expect(cost(5)).toBe(0);
+    expect(cost(3, 45)).toBe(1000);
+    expect(cost(13, 45)).toBe(0);
+  });
+
+  it('takes the first free place, else the one that lies on least, and none of none', () => {
+    expect(clearest([3, 5, 20], cost)).toBe(5);
+    expect(clearest([3, -3, -12], cost)).toBe(3);
+    expect(clearest([], cost)).toBeNull();
   });
 });

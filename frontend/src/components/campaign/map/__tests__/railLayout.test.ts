@@ -45,7 +45,10 @@ it('keeps the tools of a phone on its side, scrolling where they do not fit', ()
   expect(height).toBe(6 * 44 + 8);
   expect(railColumnHeight([1, 10], 44, 0)).toBe(11 * 44 + 8);
   const sideways = { top: 60, bottom: 0 };
-  expect(railRoom(sideways, true, columns, 44, height)).toBe('whole');
+  expect(railRoom(sideways, true, columns, 44, height + 16)).toBe('whole');
+  // Without 8 px of air above and below it scrolls, over a sheet too.
+  for (const cover of [sideways, { top: 60, bottom: 300 }]) expect(railRoom(cover, true, columns, 44, height + 15)).toBe('scroll');
+  expect(railRoom({ top: 60, bottom: 300 }, true, columns, 44, height)).toBe('scroll');
   // Draw's strip takes the map's foot: no sheet covers it, so the rail stays.
   expect(railRoom(sideways, true, columns, 44, height - 1)).toBe('scroll');
   // A sheet on an upright phone or a tablet leaves it off, as before.
