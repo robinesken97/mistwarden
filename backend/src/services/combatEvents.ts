@@ -5117,9 +5117,9 @@ function readAgain(copy: CombatEventSent, event: CombatEvent, { roll: save, reac
   const mine = save ? copy.targets.find((t) => !!save.rollId && t.roll?.rollId === save.rollId)?.roll : copy.roll;
   const over = (stage: CombatEvent['stage']) => stage === 'resolved' || stage === 'applied';
   if (!now || !mine || mine.total !== now.total || mine.face !== now.face) return false;
-  // The d20s that stood before the last one; a typed total has no face to go by.
-  const before = [now.rollId, ...(reactions ?? []).map((r) => r.rollId)].flatMap((id) => (id ? rolls.get(id) ?? [] : [])).slice(0, -1).map((r) => r.breakdown as Parameters<typeof keptD20>[0] & { total?: number });
-  const same = before.some((b) => { const face = keptD20(b); return face === null || now.face === null ? b?.total === now.total : face === now.face; });
+  // A total without a face may be the first one with a bonus on it, so it tells nothing. Else the d20s that stood before the last one do; of a typed one only a 1 or a 20 was said, and is not in its roll.
+  const before = [now.rollId, ...(reactions ?? []).map((r) => r.rollId)].flatMap((id) => (id ? rolls.get(id) ?? [] : [])).slice(0, -1);
+  const same = now.face === null || before.some((r) => { const face = keptD20(r.breakdown as Parameters<typeof keptD20>[0]); return face === null ? now.face === 1 || now.face === 20 : face === now.face; });
   return !same || over(copy.stage) || !over(event.stage);
 }
 

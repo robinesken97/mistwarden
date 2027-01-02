@@ -13230,6 +13230,21 @@ describe('a d20 rolled or typed again goes where the first one went', () => {
           lostSight[`${kind} ${second}`] = { event: lost, roll: secondRoll(lost) };
         }
       }
+      // A typed 12 that a flat +2 makes 14, and in the dark a second one, typed as 14.
+      await prisma.character.update({ where: { id: npcId }, data: { data: toJson(sheet(NPC_NAME, { featuresAndTraits: [{ name: WARDENS, effects: [{ name: WARDENS, source: { kind: 'feature', name: WARDENS }, modifiers: [{ kind: 'reaction', reaction: { on: 'allySaveFailed', do: 'plus', amount: 2 } }] }] }] })) } });
+      const near = { [HIDDEN_TOKEN]: { position: { x: 4, y: 1 }, disposition: 'friendly' }, warden: { position: { x: 3, y: 2 }, disposition: 'friendly' } };
+      await place(near);
+      ready();
+      const typed = (await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: 'orc', targetTokenIds: ['bob'], ability: 'dex', dc: 40, secret: false, spell: { name: 'Fireball', slotLevel: 3 } })).eventId!;
+      expect(await ask('bob', 'combat.save', { eventId: typed, tokenId: 'bob', choice: 'typed', total: 12 })).toMatchObject({ ok: true });
+      const cardOf = (reactor: string) => cards('gm').find((c) => c.eventId === typed && c.reactorTokenId === reactor);
+      await until(() => !!cardOf('warden') && !!cardOf(HIDDEN_TOKEN), 'both cards of the typed save');
+      expect(await ask('gm', 'reaction.resolve', { id: cardOf('warden')!.id, choice: 'use' })).toMatchObject({ ok: true });
+      await until(() => last('carl', typed)?.targets[0].roll?.total === 14, 'the bonus in the copy of Carl');
+      await place(near, { lightingEnabled: true });
+      expect(await ask('gm', 'reaction.resolve', { id: cardOf(HIDDEN_TOKEN)!.id, choice: 'use', typed: { total: 14 } })).toMatchObject({ ok: true });
+      await until(() => ['resolved', 'applied'].includes(last('gm', typed)?.stage ?? ''), 'the typed save');
+      lostSight['typed 14'] = { event: typed, roll: last('gm', typed)!.targets[0].reactions!.flatMap((r) => r.rollId ?? []).at(-1)! };
     } finally {
       dice.mockRestore();
     }
