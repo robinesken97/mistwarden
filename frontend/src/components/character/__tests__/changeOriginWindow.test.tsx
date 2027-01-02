@@ -14,7 +14,7 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import { buildCharacter, emptyBuilderState } from '@/utils/characterBuilder';
 import type { OriginChange } from '@/utils/originChange';
 import ToastContainer from '@/components/common/ToastContainer';
-import { ToastProvider } from '@/contexts/ToastContext';
+import { ToastProvider, useToastStack } from '@/contexts/ToastContext';
 import { useSheetActions } from '../useSheetActions';
 
 type Sheet = FifthEditionCharacterData;
@@ -56,6 +56,8 @@ function made(className: string, level: number): Sheet {
 let stored: Character;
 /** The sheet as the table's socket brings it. */
 let socket: (character: Character) => void;
+/** What signing out does to the toasts (AuthContext). */
+let signOut: () => void;
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.kept = '';
@@ -73,6 +75,7 @@ function open(what: OriginChange['what'], sheet: Sheet, { isGm = false, of }: { 
   function Host() {
     const [character, setCharacter] = useState(stored);
     socket = setCharacter;
+    signOut = useToastStack().dropActions;
     const { sheetProps, dialogs } = useSheetActions({ character, setCharacter, canEdit: true, isGm, ownsCharacter: !isGm, campaign: { id: 'camp' } as never });
     return <><button onClick={() => sheetProps.onChangeOrigin?.(what, of)}>open</button>{dialogs}</>;
   }
@@ -485,6 +488,22 @@ it('an undo that reached the server though its answer was lost changes nothing t
   expect(mocks.showToast).toHaveBeenLastCalledWith('Fighter is back.', 'success');
   expect(question()).toBeNull();
   expect(now()).toEqual(before);
+});
+
+it.each<[string, 'undo' | 'change', boolean]>([['an undo that fails', 'undo', true], ['an undo that arrives', 'undo', false], ['a change', 'change', false]])('%s after its person signed out tells the next one nothing', async (_what, which, fails) => {
+  open('class', made('Fighter', 5));
+  await pick(/^Wizard/);
+  await toLastPage();
+  if (which === 'undo') await apply('Wizard');
+  let answerIt!: () => void;
+  mocks.updateCharacter.mockImplementationOnce((_id: string, sent: { data: unknown }) => new Promise((resolve, reject) => { answerIt = () => (fails ? reject(new Error('Network Error')) : resolve({ character: { ...stored, updatedAt: 'late', data: sent.data } })); }));
+  await act(async () => { fireEvent.click(which === 'undo' ? within(toasts()[0]).getByRole('button', { name: 'Undo' }) : button('Change to Wizard')); });
+  await waitFor(() => expect(answerIt).toBeDefined());
+  const told = mocks.showToast.mock.calls.length;
+  act(() => signOut());
+  await act(async () => { answerIt(); await new Promise((resolve) => { setTimeout(resolve, 20); }); });
+  expect(mocks.showToast).toHaveBeenCalledTimes(told);
+  await waitFor(() => expect(screen.queryAllByRole('alert')).toHaveLength(0));
 });
 
 it('cannot be saved before the ability scores are chosen, other choices may wait and are named', async () => {

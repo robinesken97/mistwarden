@@ -301,7 +301,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const combatant = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.characterId === character.id) : undefined));
   const ownTurn = useGameStore((s) => s.combat.active && !!combatant && s.combat.currentTokenId === combatant.tokenId);
   const equipFight = socket && combatant && (campaign ?? character.campaign ?? character.campaignId) ? { socket, tokenId: combatant.tokenId } : null;
-  const { showToast, dismissToast } = useOptionalToasts();
+  const { showToast, dismissToast, signIn } = useOptionalToasts();
+  const signedIn = signIn?.();
   // What a cast's effect on the caster reads (putInForce): the instance's own mappings, and the creature selected on the map for a mark.
   const mappings = useFeatureMappingsQuery(character.id).data;
   const attackTarget = useAttackTarget(character.id);
@@ -342,6 +343,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // The sheet from before the change comes back whole. Was something changed since, that is asked first, by name (`asked`, with the
   // sheet it was asked about); not saved, the same button is there again, for that sheet is here alone.
   const offerUndo = (said: string, type: 'success' | 'warning' | 'error', saved: Character, done: ChangeDone, asked?: { parts: string[]; names: Record<string, string[]>; about: FifthEditionCharacterData; gear: boolean; traded: boolean }) => {
+    // A toast holds that person's sheet: none once they have signed out.
+    if (signIn?.() !== signedIn) return;
     const toastId = `origin:${character.id}:${saved.updatedAt}`;
     const up = originToasts.get(character.id) ?? [];
     if (!up.includes(toastId)) originToasts.set(character.id, [...up, toastId]);
@@ -367,6 +370,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         offerUndo(`${done.was} could not be brought back. ${problem}`, 'error', saved, done);
         return;
       }
+      if (signIn?.() !== signedIn) return;
       // The changes made after this one are gone with it, and so are their toasts.
       const all = originToasts.get(character.id) ?? [], at = Math.max(0, all.indexOf(toastId));
       all.slice(at).forEach((id) => dismissToast?.(id));

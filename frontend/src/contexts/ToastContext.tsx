@@ -3,7 +3,7 @@
 // Replaces per-page toast state with a single stacking context consumed from anywhere.
 // ============================================
 
-import { createContext, useContext, useState, useCallback, ReactNode } from 'react';
+import { createContext, useContext, useState, useCallback, useRef, ReactNode } from 'react';
 import type { ToastType } from '@/components/Toast';
 
 // ============================================
@@ -39,6 +39,8 @@ interface ToastContextValue {
   dismissToast: (id: string) => void;
   /** Takes away every toast with an action: it was for the person who was signed in. */
   dropActions: () => void;
+  /** Another number once they were dropped: what was begun before then has nobody left to tell. */
+  signIn: () => number;
 }
 
 // ============================================
@@ -68,10 +70,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const dropActions = useCallback(() => setToasts((prev) => prev.filter((t) => !t.action)), []);
+  const drops = useRef(0);
+  const dropActions = useCallback(() => { drops.current += 1; setToasts((prev) => prev.filter((t) => !t.action)); }, []);
+  const signIn = useCallback(() => drops.current, []);
 
   return (
-    <ToastContext.Provider value={{ toasts, showToast, dismissToast, dropActions }}>
+    <ToastContext.Provider value={{ toasts, showToast, dismissToast, dropActions, signIn }}>
       {children}
     </ToastContext.Provider>
   );
@@ -89,12 +93,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
  * showToast('Campaign created!', 'success');
  * showToast('Something went wrong', 'error');
  */
-export function useToast(): Pick<ToastContextValue, 'showToast' | 'dismissToast'> {
+export function useToast(): Pick<ToastContextValue, 'showToast' | 'dismissToast' | 'signIn'> {
   const ctx = useContext(ToastContext);
   if (!ctx) {
     throw new Error('useToast must be used inside <ToastProvider>');
   }
-  return { showToast: ctx.showToast, dismissToast: ctx.dismissToast };
+  return { showToast: ctx.showToast, dismissToast: ctx.dismissToast, signIn: ctx.signIn };
 }
 
 /** For a part that also stands where no provider is above (a sheet drawn on its own): nothing to say it to there. */
