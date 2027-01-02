@@ -16,12 +16,13 @@ import { chooseOption } from '@/test/select';
 import { useStandIns } from '@/utils/standIns';
 import CharacterSheetEditorModal from '../CharacterSheetEditorModal';
 
-const mocks = vi.hoisted(() => ({ showToast: vi.fn(), updateCharacter: vi.fn() }));
+const mocks = vi.hoisted(() => ({ showToast: vi.fn(), updateCharacter: vi.fn(), getHeldEntries: vi.fn() }));
 vi.mock('@/hooks/queries', async (original) => ({ ...(await original<object>()), useServerConfigQuery: () => ({ data: undefined }) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: mocks.showToast }) }));
 vi.mock('@/services/api', () => {
   const api = {
     updateCharacter: mocks.updateCharacter,
+    getHeldEntries: mocks.getHeldEntries,
     listCampaignClasses: async () => ({ classes: [], subclasses: [] }),
     listCampaignCharacterOptions: async () => ({ species: [], backgrounds: [{ id: 'b1', name: 'Acolyte', source: 'srd', campaignId: null, data: { skills: ['Insight', 'Religion'], tools: [], languages: [], languageChoices: 2, equipment: [], feature: 'Shelter of the Faithful' } }], feats: [] }),
   };
@@ -40,6 +41,7 @@ const SECTIONS = ['Character', 'Stats', 'Skills', 'Attacks', 'Spells', 'Inventor
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.getHeldEntries.mockResolvedValue({ classes: [], subclasses: [], species: [], backgrounds: [], feats: [], mappings: [] });
   mocks.updateCharacter.mockImplementation(async (_id: string, body: { data: Character['data'] }) => ({ character: { ...fifthEditionCharacter(), data: body.data, updatedAt: 'v2' } }));
 });
 
@@ -266,6 +268,13 @@ it('shows each skill of the background with its symbol, and no row for what the 
   expect(screen.getByText('2 of your choice')).toBeInTheDocument();
   expect(screen.queryByText('Gold')).toBeNull();
   expect(screen.queryByText('—')).toBeNull();
+});
+
+it('tells a player of a DM only background the character has', async () => {
+  mocks.getHeldEntries.mockResolvedValue({ classes: [], subclasses: [], species: [], feats: [], mappings: [], backgrounds: [{ id: 'b2', name: 'Harbour Clerk', source: 'srd', campaignId: null, data: { skills: ['History'], tools: [], languages: [], languageChoices: 0, equipment: [], feature: 'Ledger Access' } }] });
+  open({ ...WIZARD, background: 'Harbour Clerk' });
+  step('Background');
+  expect(await screen.findAllByText('Ledger Access')).not.toHaveLength(0);
 });
 
 describe('the class and its level', () => {

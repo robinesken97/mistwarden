@@ -22,6 +22,7 @@ import { DieWord } from '@/components/ui/DieButton';
 import { RowGroup } from '@/components/ui/Row';
 import { SHEET_SHORT_TEXT_MAX } from '@/constants/sheetLimits';
 import { NO_CLIENT } from '@/hooks/useFeatureMappings';
+import { useHeldEntries, withHeld, withHeldOptions } from '@/hooks/useHeldEntries';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { EditionContext } from '@/hooks/useOriginWords';
 import api from '@/services/api';
@@ -61,14 +62,16 @@ const PERSON = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 const StoredRing = ({ name, className = 'size-10' }: { name: string; className?: string }) => <SymbolDisc src={classSymbol({ name }).src} ring={CHOICE_RING} className={className} />;
 const ABILITIES: readonly Ability[] = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
 
-/** What a build step shows about the sheet comes from the library: read as the creator reads it. */
+/** What a build step shows about the sheet comes from the library: read as the creator reads it, with what the sheet has of DM only entries. */
 function useLibraryRows(campaignId: string | null, what: 'options' | 'classes') {
   const client = useContext(QueryClientContext);
   const key = campaignId ?? 'instance';
+  const held = useHeldEntries();
   const options = useQuery({ queryKey: ['character-options', key], queryFn: () => api.listCampaignCharacterOptions(campaignId), enabled: !!client && what === 'options' }, client ?? NO_CLIENT);
   const classes = useQuery({ queryKey: ['campaign-classes', key], queryFn: () => api.listCampaignClasses(campaignId), enabled: !!client && what === 'classes' }, client ?? NO_CLIENT);
   const read = what === 'options' ? options : classes;
-  return { options: options.data, classes: classes.data, waiting: read.isLoading, failed: read.isError };
+  const lists = classes.data && { ...classes.data, classes: withHeld(classes.data.classes, held?.classes), subclasses: withHeld(classes.data.subclasses, held?.subclasses) };
+  return { options: withHeldOptions(options.data, held), classes: lists, waiting: read.isLoading, failed: read.isError };
 }
 
 const Waiting = () => <StepColumns><p className={PROSE}>Loading the library.</p></StepColumns>;
@@ -85,7 +88,7 @@ function OriginStep({ form, kind }: { form: EditorForm; kind: 'race' | 'backgrou
   const field = (
     <Block className="not-first:mt-6 max-sm:mb-2">
       <TextEntry label={`Name of the ${word}`} id={`edit-${kind}`} maxLength={SHEET_SHORT_TEXT_MAX} value={now} error={form.errors[kind]} onChange={(value) => form.update(kind, value)}
-        hint={"The name alone changes here. What it gives is changed in All fields."} />
+        hint="The name alone changes here. What it gives is changed in All fields." />
       {!!was && now !== was && <BackTo to={was} label={label} onClick={() => form.update(kind, was)} />}
     </Block>
   );

@@ -23,7 +23,7 @@ import { OnOff } from '@/components/ui/SettingsBlocks';
 import { SymbolDisc, SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import type { ScorePart } from '@/components/character/ScoreParts';
-import FifthEditionCharacterEditor from '@/components/character-sheets/fifth-edition/FifthEditionCharacterEditor';
+import CharacterSheetEditorModal from '@/components/character/CharacterSheetEditorModal';
 import LevelUpWizard from '@/components/character-sheets/fifth-edition/levelUp/LevelUpWizard';
 import { AuthContext } from '@/contexts/AuthContext';
 import { classSymbol, optionSymbol } from '@/utils/libraryRowContent';
@@ -71,6 +71,7 @@ const SRD = library as unknown as { classes: ClassDetail[]; subclasses: Array<Su
 const { listCampaignClasses, getCampaignClass } = api;
 const full = <T extends ClassListRow>(c: T): T => ({ ...c, progression: { ...c.progression, ...SRD.classes.find((x) => x.name === c.name)?.progression } });
 Object.assign(api, {
+  getHeldEntries: async () => ({ classes: [], subclasses: [], species: [], backgrounds: [], feats: [], mappings: [] }),
   listCampaignClasses: async () => { const all = await listCampaignClasses(null); return { ...all, classes: all.classes.map(full) }; },
   getCampaignClass: async (_campaign: string | null, id: string) => {
     const c = full(await getCampaignClass(null, id));
@@ -164,7 +165,7 @@ function Mock() {
   const step = useState(V.startsWith('4') ? 'background' : q.get('step') ?? 'species');
   return (
     <>
-      <FifthEditionCharacterEditor character={CHARACTER} isDm={q.has('dm')} onSave={async () => {}} onCancel={noop} edit={{ step, onLevelUp: noop, onUndoLevelUp: noop }} />
+      <CharacterSheetEditorModal character={CHARACTER} isDm={q.has('dm')} onClose={noop} edit={{ step, onLevelUp: noop, onUndoLevelUp: noop }} />
       {V.startsWith('4') && <Changes removes={V === '4a'} />}
     </>
   );
