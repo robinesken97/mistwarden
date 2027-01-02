@@ -12,6 +12,7 @@
  */
 
 import { execFile, spawn, type ChildProcess } from 'child_process';
+import { createHash } from 'crypto';
 import fs from 'fs';
 import net from 'net';
 import os from 'os';
@@ -121,6 +122,65 @@ describe('the migrations since 2.0.0', () => {
       const { rows } = await db.query(`SELECT m.weather->>'kind' AS kind FROM "Map" m JOIN "Campaign" c ON c."currentMapId" = m.id WHERE c.name = 'The Drowned Bell'`);
       expect(rows).toEqual([{ kind: 'leaves' }]);
     });
+  });
+});
+
+/**
+ * Migrations that servers ran before each was made one statement, and the checksum Prisma noted there of the text they ran.
+ * `invite_link` ran on the released line too.
+ */
+const RAN_BEFORE: Record<string, string> = {
+  '20270101000000_member_color': '948658d6c09b5f8b0d732eda0e657c81fa29f91bafbc00c7340be9c4314adbdf',
+  '20270101060000_time_clock': 'dc28cf5ccf31ad697cf11765096936bfad6b370fc730ccbdb8d096f6f0f8d5fe',
+  '20270101120000_invite_link': '9f5af8d49ccf103d1470134d9acdd4938e93128ba643b1cd54956f67b0ed4d82',
+  '20270101120000_scene_weather': '7a5673fc0207f9c5b8911f5b2a16378955c73d50f9f054ac0de670487ea42a98',
+  '20270101140000_dm_only_entries': '672317cafc9060eb552f5e67de1d75e36d45090177494681b9c18fef7f5c6d43',
+  '20270101140000_invite_link_joined': '16e94ecc5bc9549585eda98dbfc8e2fc61eeca173005382c46825e23d8f56c71',
+  '20270101140000_rest_cards_taken': 'c731d68b21a55c7a2e904aaccc4f84470ab2e4a07f283b801509f35b9efe5620',
+};
+/** The text of a migration before its block, which has to be the one servers ran. */
+function textRunBefore(name: string): string {
+  const now = fs.readFileSync(path.join(MIGRATIONS, name, 'migration.sql'), 'utf8');
+  const [, head, body] = /^([\s\S]*?)-- One statement, [^\n]*\nDO \$migration\$ BEGIN\n\n([\s\S]*)\n\nEND \$migration\$;\n$/.exec(now) ?? [];
+  const text = ['', '\n'].flatMap((gap) => ['\n', '\n\n'].map((end) => `${head}${gap}${body}${end}`)).find((t) => createHash('sha256').update(t).digest('hex') === RAN_BEFORE[name]);
+  if (text === undefined) throw new Error(`${name} no longer does what it did on the servers that ran it: a change belongs in a migration of its own`);
+  return text;
+}
+
+describe('a server that ran the migrations as they were before', () => {
+  const SERVER = urlOf('server');
+  const ran = () => on(SERVER, async (db) => (await db.query<{ migration_name: string }>('SELECT * FROM _prisma_migrations ORDER BY migration_name, started_at')).rows);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mistwarden-migrations-'));
+  const later = (name: string) => name > '20270101160000_users_create_campaigns' || name === '20270101160000_travel_map';
+
+  afterAll(async () => {
+    fs.rmSync(dir, { recursive: true, force: true });
+    await on(base.toString(), (db) => db.query(`DROP DATABASE IF EXISTS "${named('server')}" WITH (FORCE)`));
+  });
+
+  it.each([
+    ['the release line', (name: string) => name > '20270101120000_invite_link' || (name > `${LAST_OF_200}~` && !/spirit_layer_tool|invite_link$/.test(name))],
+    ['the development line', later],
+  ])('of %s updates with this version\'s files, runs only what is new, and holds the same', async (line, missing) => {
+    const older = path.join(dir, line.replace(/ /g, '-'));
+    fs.cpSync(MIGRATIONS, older, { recursive: true, filter: (from) => !(/^\d{14}_/.test(path.basename(from)) && missing(path.basename(from))) });
+    for (const name of Object.keys(RAN_BEFORE)) if (!missing(name)) fs.writeFileSync(path.join(older, name, 'migration.sql'), textRunBefore(name));
+    const config = path.join(older, 'prisma.config.mjs');
+    fs.writeFileSync(config, `export default { schema: ${JSON.stringify(path.join(BACKEND, 'prisma/schema.prisma'))}, migrations: { path: ${JSON.stringify(older)} }, datasource: { url: process.env.DATABASE_URL } };`);
+    const onServer = (...args: string[]) => run('node_modules/.bin/prisma', args, { DATABASE_URL: SERVER });
+    await fresh('server', 'old');
+    expect(await onServer('migrate', 'deploy', '--config', config)).toMatchObject({ code: 0 });
+    const before = await ran();
+
+    const updated = await onServer('migrate', 'deploy');
+    expect(updated.out).not.toMatch(/warn|error|modified|checksum/i);
+    expect(updated.code).toBe(0);
+    const applied = [...updated.out.matchAll(/^Applying migration `(.+)`$/gm)].map((m) => m[1]);
+    expect(applied).toEqual(fs.readdirSync(MIGRATIONS).filter((name) => /^\d{14}_/.test(name) && missing(name)).sort());
+    expect(await onServer('migrate', 'status')).toMatchObject({ code: 0 });
+    // What had run keeps its row as it was, its checksum and times included.
+    expect((await ran()).filter((row) => !applied.includes(row.migration_name))).toEqual(before);
+    expect((await compare(MIGRATED, SERVER)).out.split('\n').filter((l) => l.startsWith('!') && !l.includes('_prisma_migrations'))).toEqual([]);
   });
 });
 

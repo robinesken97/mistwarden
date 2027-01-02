@@ -109,6 +109,15 @@ const VALUES: Record<string, Row[]> = {
 };
 
 const TABLES = Object.keys(VALUES);
+/** Tables of a campaign that an archive does not carry, or that have a test of their own. */
+const PEOPLE = 'the players and what is theirs stay with their server';
+const PLAY = 'what happened at the table stays there';
+const LEFT_TABLES: Record<string, string> = {
+  CampaignMembership: PEOPLE, CampaignInvitation: PEOPLE, CampaignInviteLink: PEOPLE, CampaignRemoval: PEOPLE, Character: PEOPLE, CharacterStandIn: PEOPLE, DiceMacro: PEOPLE, CreatureFavorite: PEOPLE, AiDraft: PEOPLE, ItemSecret: 'with the characters',
+  Session: PLAY, Message: PLAY, DiceRoll: PLAY, CombatEvent: PLAY, TriggerCard: PLAY, DeathSaveProposal: PLAY, ActiveEffect: PLAY, TimeClock: PLAY, TravelWalk: PLAY, SystemLog: 'the server\'s own log',
+  PersonalNote: 'the exporter\'s own alone (campaignArchiveNotes.test.ts)', CampaignDocument: 'no document goes along (campaignArchiveDocuments.test.ts)', GalleryPicture: 'what was shown to whom stays with the players', Asset: 'the files the archive uses, with their details (campaignImportFidelity.test.ts)',
+  CampaignSource: 'by its tag (campaignArchiveSources.test.ts)', CampaignShownEntry: 'by the entry\'s name (campaignArchiveSources.test.ts)',
+};
 const table = (name: string) => (prisma as unknown as Record<string, { create(a: object): Promise<Row>; findMany(a: object): Promise<Row[]> }>)[name.charAt(0).toLowerCase() + name.slice(1)];
 const columnsOf = (name: string): string[] => Prisma.dmmf.datamodel.models.find((m) => m.name === name)!.fields.filter((f) => f.kind !== 'object').map((f) => f.name);
 const stored = async (name: string, where: object): Promise<Row[]> => table(name).findMany({ where, omit: Object.fromEntries(columnsOf(name).map((c) => [c, false])) });
@@ -167,6 +176,11 @@ it.each(TABLES)('%s: each column has a value here, or a reason to stay behind', 
   expect(Object.keys(STAYS[name]).filter((c) => !columnsOf(name).includes(c))).toEqual([]);
 });
 
+it('every table a campaign owns is carried, or left behind for a reason', () => {
+  const owned = Prisma.dmmf.datamodel.models.filter((m) => m.fields.some((f) => f.name === 'campaignId')).map((m) => m.name);
+  expect(owned.filter((name) => !TABLES.includes(name) && !(name in LEFT_TABLES))).toEqual([]);
+});
+
 it('a campaign archive carries every column there and back', async () => {
   const file = path.join(files, `${randomUUID()}.mistwarden`);
   await (await prepareCampaignExport(campaignId, { userId, isAdmin: false }, { includeAudio: true })).writeTo(fs.createWriteStream(file));
@@ -197,4 +211,35 @@ it('the copy of a travel map begins no journey, and still knows the feet its tok
   const made = await agent.post(`/api/campaigns/${campaignId}/maps/${String(roads.id)}/duplicate`).send({});
   expect(made.status).toBe(201);
   expect((await stored('Map', { id: made.body.map.id }))[0].travel).toEqual({ trail: [], battleFeet: 10 });
+});
+
+describe('a battle map of 10 feet a square that became a travel map', () => {
+  const token = {
+    id: 'ogre', name: 'Ogre', imageUrl: '', position: { x: 4, y: 4 }, size: { width: 1, height: 1 }, layer: 'token', visible: true, rotation: 0, conditions: [], metadata: {}, type: 'npc', disposition: 'hostile',
+    sightRadius: 6, light: { brightRadius: 2, dimRadius: 4, color: '#ffcc66', enabled: true },
+  };
+  /** What counts in squares, in the order size, sight, light. */
+  const inSquares = async (id: string) => {
+    const { tokens } = await prisma.map.findUniqueOrThrow({ where: { id }, select: { tokens: true } });
+    const ogre = (tokens as unknown as Array<typeof token>).find((t) => t.name === 'Ogre')!;
+    return [ogre.size.width, ogre.size.height, ogre.sightRadius, ogre.light.brightRadius, ogre.light.dimRadius];
+  };
+  const makeIt = async (campaign: string, id: string, feetPerSquare: number) => expect((await agent.put(`/api/campaigns/${campaign}/maps/${id}`).send({ feetPerSquare })).status).toBe(200);
+
+  it('and a battle map of 5 feet again has its sizes, senses and lights right: itself, its copy and its import', async () => {
+    const { imageUrl } = before.Map.find((m) => m.id === mapId)!;
+    const made = await prisma.map.create({ data: { name: 'Pass', campaignId, width: 20, height: 20, gridSize: 50, feetPerSquare: 10, imageUrl: imageUrl as string, baseLayerUrl: imageUrl as string, tokens: [token], annotations: [] } });
+    await makeIt(campaignId, made.id, 31680);
+    const copied = await agent.post(`/api/campaigns/${campaignId}/maps/${made.id}/duplicate`).send({});
+    expect(copied.status).toBe(201);
+    const file = path.join(files, 'pass.mistwarden');
+    await (await prepareCampaignExport(campaignId, { userId, isAdmin: false })).writeTo(fs.createWriteStream(file));
+    const imported = (await importCampaign(file, userId)).campaignId;
+    campaigns.push(imported);
+    const arrived = await prisma.map.findFirstOrThrow({ where: { campaignId: imported, name: 'Pass' } });
+    for (const [where, id] of [[campaignId, made.id], [campaignId, copied.body.map.id as string], [imported, arrived.id]] as const) {
+      await makeIt(where, id, 5);
+      expect(await inSquares(id)).toEqual([2, 2, 12, 4, 8]);
+    }
+  });
 });
