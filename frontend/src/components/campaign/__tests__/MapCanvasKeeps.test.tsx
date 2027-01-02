@@ -65,6 +65,7 @@ vi.mock('@/contexts/WebSocketContext', () => {
     getSocket: () => h.raw,
     off: (event: string, cb: (data: unknown) => void) => { h.raw.off(event, cb); },
     onDrawingsState: listen('drawings:state'),
+    onAreasState: listen('areas:state'),
   };
   const client = new Proxy(own, { get: (target, prop: string) => target[prop] ?? nothing });
   const value = { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
@@ -90,7 +91,12 @@ const scene = (n: number) => {
     lights: [{ id: `l${n}`, x: 100, y: 100, brightRadius: 2, dimRadius: 4, color: '#ffffff', intensity: 1, enabled: true }],
     fogEnabled: true, lightingEnabled: true, globalIllumination: false, explorationEnabled: false,
   } as unknown as CampaignMap;
-  return { map, tokens, drawing: { id: `d${n}`, authorId: 'them', audience: 'ALL', layer: 'MARKUP', kind: 'line', color: '#d94f3d', fillColor: null, width: 4, rotation: 0, sortKey: 0, points: [[11, 13], [123, 77]], text: null, createdAt: '2026-10-27T10:00:00.000Z' } };
+  const area = {
+    id: `a${n}`, authorId: 'me', audience: 'ALL', shape: 'sphere', anchorX: 500, anchorY: 500, angle: 0, sizeFt: 20, widthFt: null, exact: false, element: 'dark', animated: false,
+    label: 'Darkness', spellId: null, followTokenId: null, remainingRounds: null, effect: 'darkness', damage: null, damageType: null, saveAbility: null, saveDc: null,
+    blocksSight: false, blocksMovement: false, difficultTerrain: true, movementCost: null, damageWhen: 'enter', kind: 'area', hiddenFromPlayers: false, createdAt: '2026-12-19T00:00:00.000Z',
+  };
+  return { map, tokens, area, drawing: { id: `d${n}`, authorId: 'them', audience: 'ALL', layer: 'MARKUP', kind: 'line', color: '#d94f3d', fillColor: null, width: 4, rotation: 0, sortKey: 0, points: [[11, 13], [123, 77]], text: null, createdAt: '2026-10-27T10:00:00.000Z' } };
 };
 
 beforeAll(() => {
@@ -102,13 +108,14 @@ beforeEach(() => {
   useGameStore.getState().clearGameState();
 });
 
-/** As the table changes scene: the map first, its tokens and its drawings each in a render of their own. */
-async function show(n: number, held: Array<Record<'map' | 'walls' | 'tokens' | 'drawing', Weak>>) {
+/** As the table changes scene: the map first, its tokens, its drawings and its spell areas each in a render of their own. */
+async function show(n: number, held: Array<Record<'map' | 'walls' | 'tokens' | 'drawing' | 'area', Weak>>) {
   const s = scene(n);
-  held.push({ map: weak(s.map), walls: weak(s.map.wallSegments!), tokens: weak(s.tokens[0]), drawing: weak(s.drawing) });
+  held.push({ map: weak(s.map), walls: weak(s.map.wallSegments!), tokens: weak(s.tokens[0]), drawing: weak(s.drawing), area: weak(s.area) });
   await act(async () => { h.set({ currentMap: s.map }); });
   await act(async () => { useGameStore.getState().setTokens(s.tokens, s.map.id); });
   await act(async () => { h.handlers.get('drawings:state')?.forEach((fn) => fn({ mapId: s.map.id, drawings: [s.drawing] })); });
+  await act(async () => { h.handlers.get('areas:state')?.forEach((fn) => fn({ mapId: s.map.id, areas: [s.area] })); });
   // A token is put down, as it is on a scene in play.
   await act(async () => { useGameStore.getState().applyTokenMove(s.tokens[0].id, { x: 2, y: 2 }); });
 }
@@ -123,7 +130,7 @@ describe.each(['GM', 'PLAYER'])('a table that goes through scene after scene (%s
 
     expect(container.querySelector('canvas')).not.toBeNull();
     // The scene on screen and the one or two React still has the work of; before, it was all twelve.
-    const kept = (what: 'map' | 'walls' | 'tokens' | 'drawing') => held.filter((s) => s[what].deref()).length;
-    for (const what of ['map', 'walls', 'tokens', 'drawing'] as const) expect(kept(what), what).toBeLessThanOrEqual(3);
+    const kept = (what: 'map' | 'walls' | 'tokens' | 'drawing' | 'area') => held.filter((s) => s[what].deref()).length;
+    for (const what of ['map', 'walls', 'tokens', 'drawing', 'area'] as const) expect(kept(what), what).toBeLessThanOrEqual(3);
   });
 });
