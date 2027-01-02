@@ -15,6 +15,7 @@ import { dropDraft, keepDraft, readDraft, type BuilderDraft } from '@/utils/buil
 import NewCharacterChooser from '../NewCharacterChooser';
 import { onePerName } from '@/utils/onePerName';
 import CharacterBuilder from '../CharacterBuilder';
+import { openSpells } from '@/utils/rules/classSpells';
 
 const api = vi.hoisted(() => ({
   listCampaignCharacterOptions: vi.fn(),
@@ -31,6 +32,9 @@ const api = vi.hoisted(() => ({
 vi.mock('@/services/api', () => ({ default: api, api }));
 // The library pickers are tested beside them.
 vi.mock('@/components/character-sheets/fifth-edition/components/LibraryPicker', async (original) => ({ ...(await original<object>()), ItemPicker: () => null, SpellPicker: () => null }));
+
+// Counted: working the class's whole list out is the builder's dearest step.
+vi.mock('@/utils/rules/classSpells', async (original) => { const all = await original<typeof import('@/utils/rules/classSpells')>(); return { ...all, openSpells: vi.fn(all.openSpells) }; });
 
 const CAMPAIGN = { id: 'c1', name: 'Practice table', gameSystem: GameSystem.FIFTH_EDITION } as unknown as Campaign;
 const ELF = {
@@ -380,8 +384,11 @@ describe('closing the builder', () => {
     api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
     api.createCharacter.mockClear();
     wrap(<CharacterBuilder campaign={CAMPAIGN} onClose={() => {}} onCreated={() => {}} />);
-    await userEvent.click(within(screen.getByRole('dialog', { name: 'New character' })).getByRole('button', { name: 'Create as it is' }));
-    expect(screen.getByRole('dialog', { name: 'Leave the builder?' })).toBeInTheDocument();
+    const builder = within(screen.getByRole('dialog', { name: 'New character' }));
+    // Open from the start: until the points are spent the scores are six 8s.
+    expect(builder.getByRole('button', { name: 'Abilities' })).toHaveAttribute('title', '1 choice open.');
+    await userEvent.click(builder.getByRole('button', { name: 'Create as it is' }));
+    expect(screen.getByRole('dialog', { name: 'Leave the builder?' })).toHaveTextContent('You have 27 ability points left.');
     expect(api.createCharacter).not.toHaveBeenCalled();
   });
 
@@ -426,7 +433,56 @@ describe('the ability score methods', () => {
   it('offers all four without a campaign', async () => {
     wrap(<CharacterBuilder campaign={null} onClose={() => {}} onCreated={() => {}} />);
     const methods = await openAbilities();
-    expect(within(methods).getAllByRole('radio').map((r) => r.textContent)).toEqual(['Standard', 'Point Buy', 'Roll', 'Manual']);
+    expect(within(methods).getAllByRole('radio').map((r) => r.textContent)).toEqual(['Point Buy', 'Standard', 'Roll', 'Manual']);
+    // Point Buy is the way a new character starts in.
+    expect(within(methods).getByRole('radio', { name: 'Point Buy' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('suggests a spread for the class, takes it back, and says why a step rests', async () => {
+    const state = { ...emptyBuilderState(), cls: { name: 'Cleric', level: 1, hitDie: 8 } };
+    wrap(<CharacterBuilder campaign={null} initial={{ step: 3, state }} onClose={() => {}} onCreated={() => {}} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Suggest for a Cleric' }));
+    expect(screen.getByText('0 of 27')).toBeInTheDocument();
+    const raise = screen.getByRole('button', { name: 'Strength raise' });
+    expect(raise).toHaveAttribute('aria-description', '13 costs 1 more point, you have 0.');
+    await userEvent.click(raise);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('13 costs 1 more point, you have 0.');
+    expect(screen.getByText('0 of 27')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Wisdom, a main ability of your class' }));
+    expect(screen.getByText('Your spells, noticing things.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Undo suggestion' }));
+    expect(screen.getByText('27 of 27')).toBeInTheDocument();
+  });
+
+  it('gives the six results back on the way back to Roll, and leaves them where they are placed', async () => {
+    wrap(<CharacterBuilder campaign={null} onClose={() => {}} onCreated={() => {}} />);
+    const methods = within(await openAbilities());
+    const scores = () => ['Strength', 'Dexterity', 'Constitution', 'Intelligence', 'Wisdom', 'Charisma'].map((a) => Number((screen.getByRole('combobox', { name: `${a} score` }) as HTMLSelectElement).value));
+    await userEvent.click(methods.getByRole('radio', { name: 'Roll' }));
+    const rolled = scores();
+    await userEvent.click(methods.getByRole('radio', { name: 'Point Buy' }));
+    await userEvent.click(methods.getByRole('radio', { name: 'Roll' }));
+    expect(scores()).toEqual(rolled);
+    const lowest = String(Math.min(...rolled));
+    chooseOption(screen.getByRole('combobox', { name: 'Strength score' }), lowest);
+    const placed = scores();
+    await userEvent.click(methods.getByRole('radio', { name: 'Roll' }));
+    expect(scores()).toEqual(placed);
+  });
+});
+
+describe('the work behind a key press', () => {
+  it('does not work the spell list out again while the name is typed', async () => {
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [ELF], backgrounds: [], feats: [] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [], subclasses: [] });
+    const state = { ...emptyBuilderState(), cls: { name: 'Cleric', level: 1, hitDie: 8 } };
+    wrap(<CharacterBuilder campaign={null} initial={{ step: 7, state }} onClose={() => {}} onCreated={() => {}} />);
+    const name = await screen.findByLabelText('Name');
+    await waitFor(() => expect(openSpells).toHaveBeenCalled());
+    vi.mocked(openSpells).mockClear();
+    await userEvent.type(name, 'Mira');
+    expect(name).toHaveValue('Mira');
+    expect(openSpells).not.toHaveBeenCalled();
   });
 });
 
@@ -728,7 +784,8 @@ describe('scores from paper', () => {
     await userEvent.click(await screen.findByText('Elf'));
     await userEvent.click(screen.getByRole('button', { name: 'Abilities' }));
     await userEvent.click(screen.getByRole('radio', { name: 'Manual' }));
-    expect(screen.getByText('Enter each score without its race bonus (Elf) and level improvements. Both are added on top.')).toBeInTheDocument();
+    expect(screen.getByText('Type the scores your DM gives you.')).toBeInTheDocument();
+    expect(screen.getByText('The number at the bottom, which you set here.')).toBeInTheDocument();
     const box = screen.getByRole('spinbutton', { name: 'Dexterity score' });
     await userEvent.clear(box);
     await userEvent.type(box, '17');
@@ -736,7 +793,7 @@ describe('scores from paper', () => {
     expect(box).toHaveValue(17);
     // The elf's 2 on top, named.
     expect(screen.getByText('19')).toBeInTheDocument();
-    expect(screen.getByText('+ 2 race')).toBeInTheDocument();
+    expect(screen.getByText('with +2 race')).toBeInTheDocument();
 
     // Emptied digit by digit and left: what stood there, not the 1 on the way.
     await userEvent.click(box);
@@ -748,10 +805,11 @@ describe('scores from paper', () => {
     // 30 is the highest score, the elf's 2 counted.
     await userEvent.clear(box);
     await userEvent.type(box, '29');
-    expect(screen.getByRole('alert')).toHaveTextContent('Dexterity comes to 31 with what is added on top. A score is 30 at most.');
+    const over = 'Dexterity comes to 31 with what is added on top. A score is 30 at most.';
+    expect(screen.getByText(over)).toBeInTheDocument();
     await userEvent.tab();
     expect(box).toHaveValue(28);
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(over)).toBeNull();
     expect(screen.getByRole('button', { name: 'Dexterity raise' })).toBeDisabled();
   });
 });

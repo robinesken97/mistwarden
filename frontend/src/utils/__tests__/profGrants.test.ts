@@ -213,7 +213,7 @@ describe('the builder', () => {
     hp: { maximum: 10, current: 10, temporary: 0 }, hitDice: [], currency: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 }, inventory: [], featuresAndTraits: [], proficienciesAndLanguages: [],
     spellcasting: { class: '', ability: '', cantrips: [], spells: [], slots: {} },
   } as unknown as FifthEditionCharacterData;
-  const rogueState = (over = {}) => ({ ...emptyBuilderState(), cls: { name: 'Rogue', level: 1, hitDie: 8 }, classSkills: ['Stealth', 'Perception', 'Acrobatics', 'Insight'], ...over });
+  const rogueState = (over = {}) => ({ ...emptyBuilderState(), base: { strength: 15, dexterity: 14, constitution: 13, intelligence: 12, wisdom: 10, charisma: 8 }, cls: { name: 'Rogue', level: 1, hitDie: 8 }, classSkills: ['Stealth', 'Perception', 'Acrobatics', 'Insight'], ...over });
   const ctx = { cls: ROGUE };
 
   it("a level 1 Rogue's Expertise is offered among the class skills, and written with the picks", () => {

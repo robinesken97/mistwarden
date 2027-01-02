@@ -43,7 +43,7 @@ const RACES = LIBRARY.species.flatMap((s) => (s.data.subspecies.length ? s.data.
 function build(className: string, level: number, over: Partial<BuilderState> = {}): Sheet {
   const from = Math.max(1, level - 1);
   const state: BuilderState = {
-    ...emptyBuilderState(), name: 'Mara', species: { name: 'Elf', subspecies: 'High Elf' }, background: { name: 'Acolyte' }, languages: ['Draconic', 'Dwarvish', 'Giant'], cls: clsState(className, from),
+    ...emptyBuilderState(), base: { strength: 15, dexterity: 14, constitution: 13, intelligence: 12, wisdom: 10, charisma: 8 }, name: 'Mara', species: { name: 'Elf', subspecies: 'High Elf' }, background: { name: 'Acolyte' }, languages: ['Draconic', 'Dwarvish', 'Giant'], cls: clsState(className, from),
     classSkills: (cls(className).progression.skillChoices?.from ?? []).filter((s) => !['Insight', 'Religion', 'Perception'].includes(s)).slice(0, cls(className).progression.skillChoices?.count),
     improvements: Object.fromEntries([4, 8, 12, 16, 19].map((n, i) => [n, { mode: 'one' as const, abilities: [ABILITIES[i % 3]], feat: null }])), ...over,
   };

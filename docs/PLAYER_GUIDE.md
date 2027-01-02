@@ -142,14 +142,18 @@ Click **Create character** and choose how to start: **Guided** builds a 5E chara
 **Guided.**
 
 1. Under **Books from**, choose your campaign. Leave **Add to this campaign** on, so the character is in the campaign once it is made.
-2. Press **Let's go** and go through the steps: **Race**, **Class**, **Background**, **Abilities**, **Skills**, **Equipment**, **Spells** and **Details**. The button at the bottom right names the next step and takes you there. **Skip** leaves a step open. A number on a step counts the choices still open in it.
+2. Press **Let's go** and go through the steps: **Race**, **Class**, **Background**, **Abilities**, **Skills**, **Equipment**, **Spells** and **Details**. The button at the bottom right names the next step and takes you there. **Skip** leaves a step open. An empty ring on a step means that something is still open in it, a warning triangle that something differs from the rules. Neither stops you.
 3. In **Details**, type the name and press **Create character**. The sheet opens.
 
 The app says **Race** and **Subrace** where the campaign plays by the 2014 rules, or where there is no campaign, and **Species** under the 2024 rules. The starting level is set in the **Class** step. To copy a character from paper, type its scores under **Manual** in the **Abilities** step, if your campaign allows that way.
 
 Your choices are kept on this device while you build. If you close the window, **Save as draft** leaves them there, and **Create character** then offers **Continue where you left off** or **Start over**. A picture is not kept in the draft. **Create as it is** makes the character at once from what you have chosen. You fill in the rest on its sheet, and the steps do not come back.
 
-The equipment you choose arrives as one inventory row for each thing, with the armor and shield worn. A Cleric, Druid or Wizard who picks no more spells than can be prepared has them prepared. With more, you choose on the sheet.
+The equipment you choose arrives as one inventory row for each thing, with the armor and shield worn.
+
+**Abilities.** The step starts with **Point Buy**: you have 27 points, and the head counts what is left. **Base** is the number you set, the large figure above it is the modifier you add to your rolls. **Suggest** places the scores for your class, and **Undo** takes that back. Press an ability's name to read what each of the six does.
+
+**Spells.** In a 5E campaign with the 2014 rules, the step lists every spell of your class by level. Press a spell to read it, and press the circle at the right to choose it or take it back. A lock marks what your subclass or race gives you, which costs you no choice. A Cleric, Druid or Paladin prepares from the whole list. A Wizard has two circles in a row: the first writes the spell into the book, the second prepares it. Everyone else chooses the spells they know. Too many spells, or one of another list, bring a warning with the reason, and you may keep them if your DM allows it. A class without spells at your level has no such step.
 
 **Blank sheet.** Type a name, choose the **Game system** (a campaign you choose sets it) and press **Create character**. The game system determines which character sheet you'll fill out.
 
