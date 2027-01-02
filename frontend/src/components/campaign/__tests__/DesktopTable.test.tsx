@@ -31,12 +31,13 @@ const state = vi.hoisted(() => ({
   ai: false,
   leavePage: (() => undefined) as (to: string) => void,
   keyboard: 0,
+  viewedMap: undefined as object | undefined,
   infoProps: [] as Array<{ onLeft?: unknown }>,
 }));
 
 const mocks = vi.hoisted(() => ({ startSession: vi.fn(), setActiveSession: vi.fn(), updateCampaignStatus: vi.fn(), showToast: vi.fn() }));
 
-vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ userRole: state.role, campaign, setActiveSession: mocks.setActiveSession, updateCampaignStatus: mocks.updateCampaignStatus }) }));
+vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ userRole: state.role, viewedMap: state.viewedMap, campaign, setActiveSession: mocks.setActiveSession, updateCampaignStatus: mocks.updateCampaignStatus }) }));
 vi.mock('@/services/api', () => { const api = { startSession: mocks.startSession, listMoods: async () => ({ moods: [] }) }; return { api, default: api }; });
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ status: state.status }) }));
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: { ai: { enabled: state.ai } } }) }));
@@ -732,6 +733,29 @@ describe('what lies over the map', () => {
     tall.mockReturnValue(58);
     renderTable();
     expect(look()).toEqual({ small: '', cut: '' });
+    vi.restoreAllMocks();
+  });
+
+  it('takes the scene’s conditions away whole, the longest first, before the name has a second line', () => {
+    const shown = () => [...document.querySelectorAll<HTMLElement>('[data-scene-part]')].filter((p) => !p.hidden).map((p) => p.textContent);
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return 'scenePart' in this.dataset ? this.textContent!.length : 0; });
+    let room = 1;
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(() => (shown().length > room ? 31 : 11));
+    const real = window.getComputedStyle;
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => new Proxy(real(el, pseudo), { get: (css, key) => (key === 'lineHeight' ? '20px' : Reflect.get(css, key, css)) }));
+    state.viewedMap = { sceneConditions: [{ id: 'a', label: 'Heavy precipitation', effects: [] }, { id: 'b', label: 'Strong wind', effects: [] }] };
+    renderTable();
+    expect(shown()).toEqual(['Strong wind']);
+    expect(screen.getByText('Scene: Heavy precipitation, Strong wind')).toBeInTheDocument();
+    cleanup();
+    room = 0;
+    renderTable();
+    expect(shown()).toEqual([]);
+    cleanup();
+    room = 2;
+    renderTable();
+    expect(shown()).toEqual(['Heavy precipitation', 'Strong wind']);
+    state.viewedMap = undefined;
     vi.restoreAllMocks();
   });
 

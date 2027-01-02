@@ -105,9 +105,11 @@ import TimeOfDayMenu, { TimeOfDayText } from '@/components/campaign/TimeOfDayMen
 /**
  * The campaign's name in its card: one line where there is room, else two, and three smaller ones where the card's height does not
  * hold it. Only what three do not hold either is cut: WebKit does not trim a clamped text to its capitals, it would stand off the middle.
- * It adds only 28 px to the card's narrowest width, so it is the first thing a crowded top bar narrows.
+ * It adds only 28 px to the card's narrowest width, so it is the first thing a crowded top bar narrows. `wide`: its longest word, so none
+ * breaks, and before the name takes a second line or the buttons' card narrows the scene's conditions give way, the longest first, down to their symbol.
+ * `beside`: what else decides the room, so a change of it measures again.
  */
-function CampaignName({ name }: { name: string }) {
+function CampaignName({ name, wide, beside }: { name: string; wide: boolean; beside: string }) {
   const box = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
     const words = box.current!.firstElementChild as HTMLElement;
@@ -115,6 +117,18 @@ function CampaignName({ name }: { name: string }) {
       const over = () => words.offsetHeight > box.current!.parentElement!.clientHeight;
       delete words.dataset.small;
       delete words.dataset.cut;
+      const parts = [...box.current!.parentElement!.querySelectorAll<HTMLElement>('[data-scene-part]')];
+      for (const part of parts) part.hidden = false;
+      parts.sort((a, b) => b.offsetWidth - a.offsetWidth);
+      const line = parseFloat(getComputedStyle(words).lineHeight);
+      const buttons = box.current!.closest('header')?.lastElementChild as HTMLElement | null;
+      for (const part of parts) {
+        const [wraps, width] = [words.offsetHeight > 1.25 * line, buttons?.offsetWidth];
+        part.hidden = true;
+        if (wraps || buttons?.offsetWidth !== width) continue;
+        part.hidden = false;
+        break;
+      }
       if (over()) words.dataset.small = '';
       if (over()) words.dataset.cut = '';
     };
@@ -123,11 +137,14 @@ function CampaignName({ name }: { name: string }) {
     if (typeof ResizeObserver === 'undefined') return;
     const sized = new ResizeObserver(fit);
     sized.observe(box.current!);
+    // Parts that went leave the name as wide as it is when room comes back: the bar and its cards say so.
+    const bar = box.current!.closest('header');
+    if (wide && bar) for (const el of [bar, ...bar.children]) sized.observe(el);
     return () => sized.disconnect();
-  }, [name]);
+  }, [name, wide, beside]);
   return (
-    <h1 ref={box} className="ml-1 grid min-w-0 grid-cols-[minmax(1.75rem,1fr)]" title={name}>
-      <span className="font-body text-base leading-5 font-bold text-ink [overflow-wrap:anywhere] [text-box:trim-both_cap_alphabetic] data-small:text-sm data-small:leading-4 data-cut:line-clamp-3">{name}</span>
+    <h1 ref={box} className={cn('ml-1 grid', wide ? 'grid-cols-[minmax(min-content,1fr)]' : 'min-w-0 grid-cols-[minmax(1.75rem,1fr)]')} title={name}>
+      <span className={cn('font-body text-base leading-5 font-bold text-ink [text-box:trim-both_cap_alphabetic] data-small:text-sm data-small:leading-4 data-cut:line-clamp-3', !wide && '[overflow-wrap:anywhere]')}>{name}</span>
     </h1>
   );
 }
@@ -1123,13 +1140,13 @@ export default function DesktopTable({
             {layout === 'wide' && <span className="[text-box:trim-both_cap_alphabetic]">Dashboard</span>}
           </button>
           {layout === 'wide' && BAR_LINE}
-          <CampaignName name={campaign.name} />
+          <CampaignName name={campaign.name} wide={layout === 'wide'} beside={`${campaign.status} ${campaign.currentVibe} ${paceCard} ${JSON.stringify(viewedMap?.sceneConditions ?? '')}`} />
           {connection}
           {/* At the card's right end, behind a line where anything stands here. */}
           <span data-table-state className={cn('flex shrink-0 items-center gap-2', STATE_LINE, layout === 'wide' && !isGM && 'pr-0.5')}>
             {/* A phone's card has room for the dot only. None while the connection is lost: a green dot would contradict it. */}
             {!connection && (isGM && layout !== 'phone' ? <StatusButton status={campaign.status} starting={starting} onStart={() => void start()} onOpen={openSession} /> : <StatusChip status={campaign.status} plain dot={layout === 'phone'} />)}
-            <SceneLine conditions={viewedMap?.sceneConditions} narrowHidden={isGM} />
+            <SceneLine conditions={viewedMap?.sceneConditions} narrowHidden={isGM} parts={layout === 'wide'} />
             {/* A phone on its side has no room for it beside the campaign's whole name. */}
             {layout !== 'phone-landscape' && (isGM || campaign.currentVibe) && TIME_LINE}
             {isGM ? (
