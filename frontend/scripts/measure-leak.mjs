@@ -78,10 +78,12 @@ export async function leak({ launch, open, dm, player, api, campaignPath, mapPat
 
   // ── What the table does meanwhile, told by a second client: rolls, messages, turns, moves and the scene changed ──
   let busy = false;
+  let under = false;
   let over = false;
   const table = (async () => {
     for (let n = 0; !over; n++) {
-      if (!busy) { await sleep(300); continue; }
+      if (!busy) { await sleep(100); continue; }
+      under = true;
       const told = [
         () => api.post(`${campaignPath}/dice-rolls`, { data: { expression: '1d20+1', purpose: 'Speed: leak' } }),
         () => api.post(`${campaignPath}/messages`, { data: { content: `Speed: leak ${n}` } }),
@@ -93,9 +95,12 @@ export async function leak({ launch, open, dm, player, api, campaignPath, mapPat
       // Away for a while and back, every half minute.
       if (n % 40 === 19) await api.put(`${campaignPath}/maps/${away}/set-current`).catch(() => undefined);
       if (n % 40 === 29) await api.put(`${campaignPath}/maps/${home}/set-current`).catch(() => undefined);
+      under = false;
       await sleep(700);
     }
   })();
+  /** Counted at rest, always on the table's own scene: another has other walls, lights and flames, and so other canvases. */
+  const quiet = async () => { busy = false; while (under) await sleep(50); await api.put(`${campaignPath}/maps/${home}/set-current`).catch(() => undefined); await sleep(4000); };
 
   // ── What is pressed in each page, over and over ──
   const press = async (page, selector) => { const el = page.locator(selector).first(); if (await el.count() && await el.isVisible().catch(() => false)) await el.click({ timeout: 1500 }).catch(() => undefined); await page.waitForTimeout(350); };
@@ -131,24 +136,29 @@ export async function leak({ launch, open, dm, player, api, campaignPath, mapPat
   };
   const from = Date.now();
   const show = (one, when) => note('leak', `${one.name}, ${when}`, one.read.at(-1));
-  await Promise.all(opened.map(async (one) => { await sleep(3000); await count(one); show(one, 'opened'); }));
-  // Alone. The seconds go to the page: nothing is counted in between but once a minute.
-  for (let minute = 1; minute <= minutes; minute++) { await sleep(Math.max(0, from + minute * MINUTE - Date.now())); for (const one of opened) await count(one); }
-  for (const one of opened) show(one, `left alone ${minutes} min`);
-  busy = true;
-  const use = Date.now();
-  await Promise.all(opened.map(async (one) => {
-    let step = 0;
-    for (let minute = 1; minute <= minutes; minute++) {
-      while (Date.now() < use + minute * MINUTE) { if (one.what.steps.length) await one.what.steps[step++ % one.what.steps.length](one.page); else await sleep(1000); }
-      await count(one);
-      if (minute === Math.ceil(minutes / 2)) { one.half = one.read.at(-1); show(one, `used ${minute} min`); }
-    }
-    one.rounds = Math.floor(step / (one.what.steps.length || 1));
-    show(one, `used ${minutes} min`);
+  // A table's log is filled to its end first: it is let grow that far, and would look like something that rises.
+  await Promise.all(opened.filter((one) => one.name.startsWith('Table')).map(async (one) => {
+    await press(one.page, '#session-tab-log:not([aria-selected=true])');
+    for (let i = 0; i < 12; i++) { const more = one.page.getByRole('button', { name: 'Load more' }).first(); if (!await more.isVisible().catch(() => false)) break; await more.click({ timeout: 2000 }).catch(() => undefined); await sleep(700); }
   }));
-  busy = false;
-  await sleep(1500);
+  await quiet();
+  await Promise.all(opened.map(async (one) => { await count(one); show(one, 'opened'); }));
+  // Alone. The seconds go to the page: nothing is counted in between but once a minute.
+  for (let minute = 1; minute <= minutes; minute++) { await sleep(Math.max(0, from + minute * MINUTE - Date.now())); for (const one of opened) { await count(one); if (minute === 1) show(one, 'left alone 1 min'); } }
+  for (const one of opened) show(one, `left alone ${minutes} min`);
+  for (const one of opened) one.step = 0;
+  for (let minute = 1; minute <= minutes; minute++) {
+    busy = true;
+    const until = Date.now() + MINUTE;
+    await Promise.all(opened.map(async (one) => { while (Date.now() < until) { if (one.what.steps.length) await one.what.steps[one.step++ % one.what.steps.length](one.page); else await sleep(1000); } }));
+    await quiet();
+    for (const one of opened) {
+      await count(one);
+      if (minute === Math.ceil(minutes / 2)) one.half = one.read.at(-1);
+      if (minute === 1 || minute === Math.ceil(minutes / 2) || minute === minutes) show(one, `used ${minute} min`);
+    }
+  }
+  for (const one of opened) one.rounds = Math.floor(one.step / (one.what.steps.length || 1));
   for (const one of opened) {
     for (const [what, most] of Object.entries(LIMITS)) {
       const by = one.read.at(-1)[what] - one.half[what];
