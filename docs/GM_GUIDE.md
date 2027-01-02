@@ -7,39 +7,78 @@ You run the game as the Dungeon Master, the DM for short. This guide covers what
 
 For what everyone uses (character sheets, dice, chat), see the [User Guide](USER_GUIDE.md).
 
-**New here?** This gets you to a first session:
-
-1. Open **Practice campaign** on the **Dashboard**. It is a ready scene to try the tools on, and **Tour** in the **⋯** menu of its top bar walks you past them.
-2. [Create your own campaign](#creating-a-campaign).
-3. In **Campaign settings**, on the **Rules** tab, choose **How you play** (see [Campaign Settings](#campaign-settings)).
-4. [Add a map](#adding-maps-to-your-campaign) as your first scene.
-5. [Invite your players](#inviting-players) with a link.
-6. [Put their characters on the map](#the-campaign-roster).
-7. Press **Start session** in the top bar. Mistwarden then keeps the time and a recap. After a session has ended, your players' tokens wait until you start the next one.
+[From an Empty Server to the First Fight](#from-an-empty-server-to-the-first-fight) takes about five minutes to read and is enough for a first evening. The chapters after it are for looking things up.
 
 ---
 
 ## Table of Contents
 
-1. [Creating and Managing Campaigns](#creating-and-managing-campaigns)
-2. [Preparing Your Maps](#preparing-your-maps)
-3. [Setting Up Tokens](#setting-up-tokens)
-4. [The Creature Library](#the-creature-library)
-5. [The Spell Library](#the-spell-library)
-6. [Entries Only the DM Sees](#entries-only-the-dm-sees)
-7. [The Item Library](#the-item-library)
-8. [Roll Tables](#roll-tables)
-9. [Saved Tokens](#saved-tokens)
-10. [Campaign Export & Import](#campaign-export--import)
-11. [Managing Your Players](#managing-your-players)
-12. [Running a Session](#running-a-session)
-13. [Combat and Initiative](#combat-and-initiative)
-14. [Fog of War](#fog-of-war)
-15. [Walls & Dynamic Lighting](#walls--dynamic-lighting)
-16. [The spirit layer](#the-spirit-layer)
-17. [Atmosphere Controls](#atmosphere-controls)
-18. [Session State and Continuity](#session-state-and-continuity)
-19. [Tips and Best Practices](#tips-and-best-practices)
+1. [From an Empty Server to the First Fight](#from-an-empty-server-to-the-first-fight)
+2. [Creating and Managing Campaigns](#creating-and-managing-campaigns)
+3. [Preparing Your Maps](#preparing-your-maps)
+4. [Setting Up Tokens](#setting-up-tokens)
+5. [The Creature Library](#the-creature-library)
+6. [The Spell Library](#the-spell-library)
+7. [Entries Only the DM Sees](#entries-only-the-dm-sees)
+8. [The Item Library](#the-item-library)
+9. [Roll Tables](#roll-tables)
+10. [Saved Tokens](#saved-tokens)
+11. [Campaign Export & Import](#campaign-export--import)
+12. [Managing Your Players](#managing-your-players)
+13. [Running a Session](#running-a-session)
+14. [Combat and Initiative](#combat-and-initiative)
+15. [Fog of War](#fog-of-war)
+16. [Walls & Dynamic Lighting](#walls--dynamic-lighting)
+17. [The spirit layer](#the-spirit-layer)
+18. [Atmosphere Controls](#atmosphere-controls)
+19. [Session State and Continuity](#session-state-and-continuity)
+20. [Tips and Best Practices](#tips-and-best-practices)
+
+---
+
+## From an Empty Server to the First Fight
+
+This starts where the [Quick start](../README.md#quick-start-docker) ends: Mistwarden runs and you open its address for the first time. If somebody else runs the server and you have an account, begin at step 3.
+
+**Set the server up.**
+
+1. Go through the wizard. It asks for the setup token from the server's log, your name, your email and a password, and a name for the server. Press **Complete setup**. You are signed in on the **Dashboard**.
+2. Give the server a few minutes. It fetches the SRD creatures, spells, items and classes by itself. If it has no way to the internet, see [SRD Creature Seeding](#srd-creature-seeding).
+
+**Make a campaign.**
+
+3. Press **Create campaign**. Type a name and choose 5E under **Game system**, since the app knows the rules of 5E alone. Press **Create campaign**, then **Open** on its card.
+4. Press **Campaign settings** in the top bar and open the **Rules** tab. Under **How you play**, choose **Digital** if the app rolls, **Hybrid** if you roll real dice and the app keeps count, or **Table** if it is only map and sheet.
+
+**Put a map on the table.**
+
+5. Open the **Scenes** tab, press **+** and choose **New scene**. Press **Upload** to add a picture of a map. If Mistwarden finds the grid in it, press **Apply**. Otherwise type how many squares it is wide and high. Press **Create**.
+   No picture at hand? **Draw a map** makes an empty one to paint on.
+6. Press **Show to players** on the scene's row. Until then only you see it.
+
+**Bring the players in.**
+
+7. Open the **Party** tab and press **Invite player**. Under **Invitation link**, press **Create link**, then **Copy**, and send it to your players.
+8. Each player makes an account and a character (see [the player guide](PLAYER_GUIDE.md#from-the-invitation-to-the-first-roll)). If your server asks for approval, press the shield on the dashboard, open **Users** and press **Approve** for each of them.
+9. In the **Party** tab, open the **⋯** at a character and choose **Add to map**. Then drag the token where it belongs.
+
+**Place the enemies.**
+
+10. Open **Library**, then **Creatures**. Search for a goblin, open its row and press **Place**. It lands in the middle of your screen. A hostile creature is hidden from the players at first.
+11. When the players find it, click its token and press **Reveal to Players**.
+
+**Play.**
+
+12. Press **Start session** in the top bar. Mistwarden then keeps the time. On a phone held upright the button is in the **Session** tab.
+13. When a fight begins, open the **Initiative** tab and press **Add combatant** for everyone in it. Choose **Roll for all creatures** in the **⋯** beside **Start combat**. The players press the die at their own names.
+14. Press **Start combat**. The app asks who is surprised. Press **Start combat** again.
+15. To attack with a creature, click its token, press the attack in its stat block, then press the target. The app rolls.
+16. Press **Apply** on the card that comes up. Until then nobody loses hit points, unless you chose **Digital**. What a player's attack does waits for you there, too.
+17. Press **Next turn**.
+
+When you stop for the evening, press **End session** in the **Session** tab and write a few lines on what happened. Your players' tokens wait until you start the next one.
+
+To try all this alone first, open **Practice campaign** on the dashboard. It has scenes, creatures and characters ready, and **Tour** in its **⋯** menu shows you around.
 
 ---
 
@@ -53,7 +92,7 @@ From the **Dashboard**, click **Create campaign** under **Your campaigns**. Wher
 - **Game system**: the rules you play by. 5E is the one the app applies rules for
 - **Description**: a few words about the campaign (optional)
 
-Click **Create campaign** and you're taken directly to the campaign page.
+Click **Create campaign**. The campaign stands on your dashboard, and **Open** on its card takes you to its table.
 
 *Screenshot pending — Campaign creation modal.*
 
@@ -1193,7 +1232,7 @@ The SRD credit its licence asks for is shown at the foot of the library whenever
 
 ## Entries Only the DM Sees
 
-An adventure book spoils its own treasures and villains when players can read them in the library. An administrator can keep a whole book, or a single entry, from players: **Administration › Library › DM only** has a switch for each book and a search for single entries.
+An adventure book spoils its own treasures and villains when players can read them in the library. An administrator can keep a whole book, or a single entry, from players: **DM only** in the **Library** tab of the Admin Panel has a switch for each book and a search for single entries.
 
 - A book's switch also covers what is imported into it later. Switch a single entry off and players may see it again, while the rest of the book stays hidden.
 - Players do not find a **DM only** entry anywhere: not in the library, not in the character builder, with or without a campaign.
@@ -1204,7 +1243,7 @@ An adventure book spoils its own treasures and villains when players can read th
 - Where several books tell one name, players get a version that is not **DM only**, whatever book was picked before. You see that one too, and **Version** in the opened row, or in the character builder, has the **DM only** one beside it.
 - Your own version of an item that you made before the administrator hid it stays as you set it. Use **Hide** if the players should not see it.
 
-This is for keeping surprises, not for secrets: whoever runs a campaign of their own on the server sees these entries there. An administrator can close that with **Who can create campaigns** under **Administration › Settings**.
+This is for keeping surprises, not for secrets: whoever runs a campaign of their own on the server sees these entries there. An administrator can close that with **Who can create campaigns** in the **Settings** tab of the Admin Panel.
 
 ## The Item Library
 
@@ -1756,7 +1795,7 @@ A combatant joins without an initiative value, whatever it rolled in an earlier 
 
 **Roll for all creatures.** In the **...** menu beside **Start combat**: every creature that still has no value is rolled for at once, with one roll for identical ones. The players' own characters are left out. Values already rolled or typed stay.
 
-**How hard the fight is.** In a 5E campaign, once your administrator has stored an encounter budget (**Administration**, **Library**, **Tables and rules**), a line over **Start combat** names the step the fight reaches for your party and its adjusted XP. Players never see it.
+**How hard the fight is.** In a 5E campaign, once your administrator has stored an encounter budget (**Tables and rules** in the **Library** tab of the Admin Panel), a line over **Start combat** names the step the fight reaches for your party and its adjusted XP. Players never see it.
 
 **Players can roll their own.** Once you've added a player's token, a die appears for them too — but only on their own row, and only for a token they control. They can also right-click their token on the map and pick **Roll Initiative** under **Roll**. Either way it lands in your turn order and the roll shows in the log. They roll once, and only before you click **Start combat**; a second roll is refused, and once combat has started the option is gone for them, so only you can change their initiative. Removing their token from the order and adding it again lets them roll again.
 
@@ -2543,7 +2582,7 @@ While a video plays, every screen, yours and each player's, shows YouTube's own 
 
 ### Moods
 
-A mood, in the **Atmosphere** card, sets the map's tint, the weather and the music in one tap. Every campaign starts with six: **Crypt**, **Misty Forest**, **Haunted House**, **Thunderstorm**, **Tavern** and **Campfire**, each with its own tint and, but for **Tavern**, its own weather. None of them has music until you give it a playlist.
+A mood, in the **Atmosphere** card, sets the map's tint, the weather and the music in one tap. Every campaign starts with six: "Crypt", "Misty Forest", "Haunted House", "Thunderstorm", **Tavern** and **Campfire**, each with its own tint and, but for **Tavern**, its own weather. None of them has music until you give it a playlist.
 
 - Tap a mood to put it in force for the whole table. It is highlighted, the players' map takes its tint and weather (a mood without weather ends the weather), and its playlist starts from the first track. A mood without a playlist leaves the music as it is; a mood whose playlist is already playing lets it play on where it is.
 - Tap the active mood again to end its tint. The weather and the music stay until you change them.

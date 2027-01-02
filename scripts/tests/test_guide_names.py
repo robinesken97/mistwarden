@@ -8,7 +8,7 @@ another menu passes.
 
 Bold text that ends in a full stop, colon, question or exclamation mark inside
 the bold (**Who can read it.**) leads in a paragraph and is no name. A path such
-as **Administration › Settings** is read as its parts, and so are the choices
+as **Settings › Rules** is read as its parts, and so are the choices
 of a switch, **Grid | Off**. Bold text that is no name of the app, such as a
 browser's own menu entry or an example, goes into EXCEPTIONS below.
 
@@ -34,7 +34,19 @@ PARTS = re.compile(r'\s*(?:›|→|\|)\s*')
 LEAD_IN = re.compile(r'[.:!?]["\')]?$')
 # A comment in the source. A `//` after a colon belongs to an address.
 COMMENT = re.compile(r'/\*.*?\*/|(?<!:)//[^\n]*', re.S)
-EXCEPTIONS = set()
+# A value (**Back to 16**), a key (**Ctrl+A**) or a symbol alone (**✕**): nothing to look up.
+VALUE = re.compile(r'\d|^(?:Ctrl|Cmd|Shift|Alt)\+|^\W+$')
+EXCEPTIONS = {
+    # Put together by the app from two pieces.
+    'Ask DM', 'DM only, not on the sheet', 'DM, not in session', 'Draw (D)', 'End rage',
+    'This character has changed', 'To SE', 'When the DM reveals it',
+    # In the invitation email, which the server writes.
+    'Accept Invitation',
+    # The name of a rule, until its section is rewritten.
+    'The Search action',
+    # The browser's own menus.
+    'Add to Home Screen', 'Add to Home screen', 'Edit Actions…', 'Install app', 'Open image in new tab',
+}
 
 
 def plain(text):
@@ -64,7 +76,7 @@ def names(text):
                 continue
             for part in PARTS.split(plain(bold)):
                 name = part.strip().strip('"')
-                if name:
+                if name and not VALUE.search(name):
                     yield number, name
 
 
@@ -85,12 +97,31 @@ def missing(text, app):
 
 
 class GuideNames(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = app_text()
+        cls.guides = {}
+        for guide in USER_GUIDES:
+            with open(os.path.join(ROOT, guide), encoding='utf-8') as f:
+                cls.guides[guide] = f.read()
+
+    def test_every_bold_name_in_a_guide_stands_in_the_app(self):
+        for guide, text in self.guides.items():
+            found = missing(text, self.app)
+            with self.subTest(guide=guide):
+                self.assertEqual([f'{guide}:{number}: {name}' for number, name in found], [], 'Not in the app. Use its name, or end a lead-in with its full stop inside the bold.')
+
+    def test_every_exception_is_still_needed(self):
+        used = {name for text in self.guides.values() for _, name in names(text)}
+        self.assertEqual(sorted(name for name in EXCEPTIONS if name not in used or shown(name, self.app)), [])
+
     def test_reads_the_names_of_a_line(self):
         for line, found in [
             ('Press **Save** in **Settings › Rules**.', ['Save', 'Settings', 'Rules']),
             ('**Snap: Grid | Off**', ['Snap: Grid', 'Off']),
             ('**Who can read it.** Only you.', []),
             ('Choose **Import...** there.', ['Import...']),
+            ('**Back to 16**, **Ctrl+A** or **✕**', []),
             ('`**kwargs**` is code.', []),
         ]:
             with self.subTest(line=line):

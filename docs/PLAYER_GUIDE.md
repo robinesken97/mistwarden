@@ -3,35 +3,76 @@
 
 # Mistwarden Player Guide
 
-Welcome, adventurer! This guide will get you from "I got an invitation link" to "I'm rolling dice with my friends" as quickly and painlessly as possible.
-
-No technical knowledge required. Let's go.
+This guide is for players. [From the Invitation to the First Roll](#from-the-invitation-to-the-first-roll) takes about five minutes to read and is enough for a first evening. The chapters after it are for looking things up.
 
 ---
 
 ## Table of Contents
 
-1. [Getting Your Account](#getting-your-account)
-2. [Accepting a Campaign Invitation](#accepting-a-campaign-invitation)
-3. [Creating Your Character](#creating-your-character)
-4. [The Campaign Page](#the-campaign-page)
+1. [From the Invitation to the First Roll](#from-the-invitation-to-the-first-roll)
+2. [Getting Your Account](#getting-your-account)
+3. [Accepting a Campaign Invitation](#accepting-a-campaign-invitation)
+4. [Creating Your Character](#creating-your-character)
+5. [The Campaign Page](#the-campaign-page)
    - [On a phone](#on-a-phone)
    - [The guided tour](#the-guided-tour)
    - [Leaving a campaign](#leaving-a-campaign)
-5. [The Log](#the-log)
+6. [The Log](#the-log)
    - [Rolling from your sheet](#rolling-from-your-sheet)
-6. [Moving Your Token](#moving-your-token)
+7. [Moving Your Token](#moving-your-token)
    - [On a touch screen](#on-a-touch-screen)
-7. [Your Own Notes](#your-own-notes)
-8. [Measuring and Spell Areas](#measuring-and-spell-areas)
+8. [Your Own Notes](#your-own-notes)
+9. [Measuring and Spell Areas](#measuring-and-spell-areas)
    - [Pointing at the Map](#pointing-at-the-map)
    - [Drawing and pointing](#drawing-and-pointing)
-9. [The Initiative Tracker](#the-initiative-tracker)
-10. [Time of Day](#time-of-day)
-11. [Managing Your Characters](#managing-your-characters)
-12. [Your Profile](#your-profile)
-13. [Quick Reference](#quick-reference)
+10. [The Initiative Tracker](#the-initiative-tracker)
+11. [Time of Day](#time-of-day)
+12. [Managing Your Characters](#managing-your-characters)
+13. [Your Profile](#your-profile)
+14. [Quick Reference](#quick-reference)
     - [Keyboard Shortcuts](#keyboard-shortcuts)
+
+---
+
+## From the Invitation to the First Roll
+
+You need a browser and the link or the QR code your DM sent you. There is nothing to install.
+
+**Join the campaign.**
+
+1. Open the link. The page says **You are invited** and names the campaign and the DM.
+2. Press **Create account**. Fill in the boxes. **Display name** is the name the others see. The password needs at least 12 characters, with a capital letter, a small letter, a number and a special character.
+3. Press **Create account and join**.
+
+If you have an account, press **Sign in** in step 2. If the page says that an account has to be approved first, wait until your DM tells you it is done, then sign in. The invitation is on your dashboard.
+
+**Make a character (5E).**
+
+4. A window for a new character opens by itself. Leave **Guided** chosen and press **Let's go**. For a game other than 5E, take **Blank sheet** and type a name.
+5. Go through the steps: **Race**, **Class**, **Background**, **Abilities**, **Skills**, **Equipment**, **Spells** and **Details**. The button at the bottom right names the next step and takes you there.
+6. Type the name in **Details** and press **Create character**. Your sheet opens.
+7. Press the arrow at the top left to go to the table.
+
+If you would rather do this later, close the window. At the table, **Create character** in the **Sheet** tab brings it back.
+
+**Find your way at the table.**
+
+The map is in the middle. The tabs beside it, on a phone at the foot, hold what you need. **Sheet** is your character, **Dice** is where everyone talks and rolls, and **Initiative** is the turn order in a fight.
+
+8. Tell your DM that your character is ready. Only the DM puts its token on the map.
+9. Drag your token to move it. Click it to see your sheet. It stays where it is while the DM has paused or ended the session.
+
+**Roll.**
+
+10. Open **Dice** and press **d20**. The result stands in the list for everyone.
+11. Open **Sheet** and press a skill, such as Perception. The app rolls it with your bonus.
+12. To attack, press the weapon on your sheet, then the creature on the map. The app rolls and says whether you hit. The DM confirms the damage, unless your campaign applies it at once.
+
+To roll real dice instead, switch on **Roll real dice** in the sheet's **...** menu. The sheet then asks what your dice show.
+
+In a fight, press the die at your name in **Initiative** once the DM has added you. When your turn is over, press **End turn**.
+
+Want to try it without the others? **Practice campaign** on your dashboard is a table of your own. **Tour** in its **⋯** menu shows you around.
 
 ---
 
@@ -310,6 +351,7 @@ Open the calculator, type into the expression box and press **Enter** or **Roll*
 | `4d6kh3` | Four d6s, keep highest three |
 | `4d6kl3` | Four d6s, keep lowest three |
 | `4d6dl1` | Four d6s, drop the lowest one |
+| `1d20*2`, `4d6/2` | Multiply or divide, before adding, with a fractional total rounded down |
 
 One roll can hold up to 100 dice in all, dice of up to 1,000 sides, and numbers up to 9,999, and the expression can be 200 characters long. Its total must stay within about 2.1 billion either way, however the dice land, and it can never divide by something that could be zero, so `1d20/0` and `9999*9999*9999` are refused. Spaces are fine around `+`, `-`, `*` and `/`, but two terms need an operator between them: `1d20 5` is refused, where `1d20+5` is meant. Anything over those limits is refused with a message saying which, and a roll made while the session is paused follows exactly the same rules.
 
@@ -366,7 +408,7 @@ In a fight, stand a **Prone** character up with **Stand up** on the Prone row of
 
 The sheet rolls at the table. Click an ability, a saving throw, a skill or an attack to roll it, or a weapon's damage to roll that. The roll lands in the log named for what it was, such as "Dexterity Save". On a Fantasy d20 sheet a small dice icon beside a stat says it rolls.
 
-**Attacks and spells on a target.** With your 5E character's token on the map, an attack can ask for its target first: press the creature on the map, or press **Without target** at the foot of the sheet just to roll. A spell works the same: after **Cast** on the **Spells** tab, the foot of the sheet asks whom it is for, or where its area goes. A spell for several creatures is sent with **Cast on** and their number, and the slot counts only once the cast is taken. A Sorcerer picks **Metamagic** in the menu **Cast** opens, and **Careful** and **Heightened** ask first whom they are for.
+**Attacks and spells on a target.** With your 5E character's token on the map, an attack can ask for its target first: press the creature on the map, or press **Without target** at the foot of the sheet just to roll. A spell works the same: after **Cast** on the **Spells** tab, the foot of the sheet asks whom it is for, or where its area goes. A spell for several creatures is sent with **Cast on** and their number, and the slot counts only once the cast is taken. What a hit or a spell does waits until the DM applies it, unless the campaign applies players' results at once. A Sorcerer picks **Metamagic** in the menu **Cast** opens, and **Careful** and **Heightened** ask first whom they are for.
 
 **Damage that is no dice.** Damage the dice can't roll, such as `1d8 slashing`, stays on the sheet as text: pointing at it or clicking it says why, and nothing is rolled. In the editor of a 5E or Fantasy d20 sheet, put just the dice in the damage roll box, such as `1d8+3`, and the type in the damage type box.
 
@@ -641,6 +683,8 @@ If your DM marked your character **surprised** when the fight started, you can't
 - A Climber's Kit anchors you, and a fall counts no more than 25 feet. If you are asked for a creature, press your own token. End its effect to undo the anchor.
 - A Hooded Lantern asks for **Lit**, **Hood down** (dim light for 5 feet) or **Put out**. Its light goes with your token.
 
+**Marked weapons.** Some features work on one weapon only. Open the weapon on the **Inventory** tab and press **Pact weapon**, **Sacred Weapon** or **Chosen weapon**, whichever your features ask for. The button is there only if one of them does.
+
 **Spell Scrolls.** If a scroll's name does not say its spell, choose **Edit** in the item's **...** and pick it under **Spell**. At the table, **Read** in the opened row casts it.
 
 **Containers.** If your campaign counts what containers hold, an item's opened row has **Kept in**. Choose the backpack, sack or chest it is in, and the container says when it holds more than it can.
@@ -738,13 +782,13 @@ The row's menu (**...**) holds the rest:
 
 ### Editing Your Character
 
-Clicking a character opens its sheet; click **Edit** on the sheet (in the 5E sheet's **...** menu) to start changing it. **Edit** in the row's menu skips that step and goes straight to the Character Editor. Either way, make your changes and click **Save** — they take effect immediately.
+Clicking a character opens its sheet; click **Edit** on the sheet (in the 5E sheet's **...** menu) to start changing it. **Edit** in the row's menu skips that step and goes straight to the editor. Either way, make your changes and click **Save** — they take effect immediately.
 
 If you leave the editor with changes you haven't saved, you'll be asked to confirm before they're discarded — whether you use the back arrow or close the tab. Once you've saved, backing out is silent; there's nothing left to lose. If you typed something while the save was still going through, the editor stays open with it instead of closing, and you save again. Simply opening a sheet and reading it never counts as a change.
 
 Renaming a character on its sheet renames it everywhere: your library, the editor's title bar, and the **Party** tab all follow.
 
-**If your character changes while you're editing it.** Say your DM takes hit points with **Damage** in the **Party** tab. Your save is then refused, so it can't put the old numbers back. You don't lose what you typed. The editor stays open and a box headed **This character has changed** lists your changes, already put onto the new version, which keeps the hit points your DM set. Press **Save my changes** to save them, or **Keep editing** to carry on without saving. If you both changed the same thing, the box shows your value and the newer one, and you pick which to keep before saving. A sheet you only have open to read on the campaign page follows changes by itself. So does a 5E sheet on its own page. Another system's sheet opened from the My characters page, or the Character Editor, does not update while it is open.
+**If your character changes while you're editing it.** Say your DM takes hit points with **Damage** in the **Party** tab. Your save is then refused, so it can't put the old numbers back. You don't lose what you typed. The editor stays open and a box headed **This character has changed** lists your changes, already put onto the new version, which keeps the hit points your DM set. Press **Save my changes** to save them, or **Keep editing** to carry on without saving. If you both changed the same thing, the box shows your value and the newer one, and you pick which to keep before saving. A sheet you only have open to read on the campaign page follows changes by itself. So does a 5E sheet on its own page. Another system's sheet opened from the My characters page, or the editor, does not update while it is open.
 
 > **Tip:** Update your character after each session — update HP, spell slots, inventory, and anything that changed. Your DM will thank you.
 
@@ -904,7 +948,7 @@ If your server has a sheet form of its own, **Form PDF** in the page's **...** m
 
 ### Exporting and Importing
 
-**Export:** Choose **Export as JSON** in a character's menu, or **Export** in the Character Editor's header, to download a `.json` file. It holds the whole sheet, but not the token picture.
+**Export:** Choose **Export as JSON** in a character's menu, or **Export** in the editor's header, to download a `.json` file. It holds the whole sheet, but not the token picture.
 
 **Import:** Click **Import** on the My characters page and upload a previously exported JSON file. The character appears in your library.
 

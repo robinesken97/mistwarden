@@ -129,6 +129,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed
 
+- The DM, player and user guides and the README are checked against the app: names, places and rules are right again, what is new since 2.0.0 is in them, and the DM guide and the player guide start with a short path from nothing to the first fight and the first roll. A check in CI finds a name in bold that the app no longer has.
 - The limit of 10 wrong passwords per quarter of an hour for an account also counts setting up two-factor sign-in, turning it off and making new backup codes. A new password or an administrator clears the count. The log masks the sign-in inside an address and a few more names of credentials.
 - Large maps are quicker: on a castle of 5000 wall pieces a move costs the server a fraction of what it did, a torch that moves no longer sends every player all the walls again, and a door far away no longer makes the browser work out every light. A player's list of files opens quickly in a campaign of hundreds of scenes.
 - Searching a large **Library** and the sheet's **Add from library** is much quicker: a list draws the rows near the screen and the rest as you scroll, a creature search asks the server for less, and a slow answer no longer replaces a newer one under **Saved tokens**. Long lists of scenes and notes are drawn the same way, a player's list of pictures no longer slows down with the number of scenes, and a server with many feature mappings answers faster in a fight.

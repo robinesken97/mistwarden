@@ -181,7 +181,7 @@ The foot of the page links the **Player guide** and the **DM guide**, and **Abou
 
 ### Creating a New Campaign
 
-Click **Create campaign** on the dashboard to open the campaign creation form. An administrator can keep this to administrators with **Who can create campaigns** under **Administration › Settings**. Then the dashboard has no such button and says **Ask your DM for an invitation.** The practice campaign stays open to everyone.
+Click **Create campaign** on the dashboard to open the campaign creation form. An administrator can keep this to administrators with **Who can create campaigns** in the **Settings** tab of the Admin Panel. Then the dashboard has no such button and says **Ask your DM for an invitation.** The practice campaign stays open to everyone.
 
 *GIF pending — Creating a new campaign.*
 
@@ -357,17 +357,11 @@ Each token has:
 
 ### Your Character Library
 
-The **My characters** page (**All characters** under **Your characters** on the dashboard) shows all the characters you own across every campaign and game system, grouped by campaign.
+The **My characters** page (**All characters** under **Your characters** on the dashboard) shows all the characters you own, grouped by campaign. Make one with **Create character** and load one from a file with **Import**. The **⋯** menu of a row holds the rest: editing, duplicating, assigning to a campaign, printing, exporting and deleting. [Your Character Library](PLAYER_GUIDE.md#your-character-library) in the player guide describes each.
 
 *Screenshot pending — My characters page.*
 
-From here you can:
-- Make a new character with **Create character**
-- Click a character to read its sheet. A 5E character opens on a page of its own, where you can also play it, and the others in a window. **Edit** is on the sheet when you want to change something (on a 5E sheet, in its **⋯** menu)
-- From a character's **⋯** menu: **Edit** directly, skipping the reading step, **Duplicate** it (great for variants or backup sheets), **Assign to campaign** (**Change campaign** once it is in one), which is also where you unassign it if they've hung up their boots, **Print** a 5E sheet, **Export as JSON** (for backups or sharing), or **Delete character** (with a confirmation prompt)
-- Bring in a character from a JSON file with **Import** at the top
-
-One account can have up to 1,000 characters, copies included. Past that, creating, copying or importing another says so; deleting one you no longer need makes room. A copy's name is the original's with " (Copy)" added, shortened if needed so the whole name stays within 200 characters.
+One account can have up to 1,000 characters, copies included. A copy's name is the original's with " (Copy)" added, shortened if needed so the whole name stays within 200 characters.
 
 ### Creating a Character
 
@@ -383,9 +377,7 @@ For a blank sheet:
 
 *Screenshot pending — New character dialog with game system selector.*
 
-For **Guided**, **Books from** sets which campaign's books the steps offer, and **Add to this campaign** whether the character joins it. The last step ends with **Create character** too. **Create as it is** ends it early with what you have chosen so far: the rest is then filled in with **Edit**, as the steps do not come back.
-
-Until then your choices are kept on the device you build on, so a reload or a closed tab loses nothing. If you close the steps, **Save as draft** in the question that follows leaves them there. **Create character** then offers **Continue where you left off**, or **Start over**, which deletes the draft. There is one draft for each campaign. A picture is not in it, and another device does not see it. If the connection failed as you pressed **Create character**, the draft stays and says that the character may have been created already: look in your characters first.
+The steps of **Guided**, and the draft it keeps when you stop halfway, are in [Start a New Character](PLAYER_GUIDE.md#step-1-start-a-new-character) in the player guide. If the connection failed as you pressed **Create character** there, the draft stays and says that the character may have been created already. Look in your characters first.
 
 ### The Character Editor
 
@@ -413,9 +405,9 @@ You can also click **Export** in the editor header at any time to download a JSO
 
 ### Levelling up and printing (5E)
 
-**Level up** in a sheet's **...** menu walks through the new level step by step: class, hit points, features, ability scores or a feat, spells and a summary. It needs a character in a campaign, and is greyed out with the reason while something is missing. **Undo level-up** takes the last one back. With **DM approves level-ups** on, the DM allows each level with **Allow level** in the sheet's **...** menu, or from **Overview** at the top of the **Party** tab.
+**Level up** and **Print** are in a 5E sheet's **...** menu. The player guide describes both, see [Levelling up](PLAYER_GUIDE.md#levelling-up-5e) and [Printing your sheet](PLAYER_GUIDE.md#printing-your-sheet-5e).
 
-**Print** in the same menu makes a paper sheet, a spellbook, both, or a blank sheet, on A4 or Letter. The inventory is printed in one place with empty rows, coin lines and magic item cards to write on, unless **Room to write** is off.
+With **DM approves level-ups** on, the DM allows each level with **Allow level** in the sheet's **...** menu, or from **Overview** at the top of the **Party** tab.
 
 ### Character Templates
 
@@ -615,7 +607,7 @@ Click any asset to open its details on the right, with its preview, description 
 - a **Global** asset you uploaded, while you still have **Global assets**
 - any asset at all, as an administrator
 
-Just after an upgrade from a version before 1.6.0, deleting or moving an asset in a campaign you play in first checks up to 100 older documents of its other members for the pictures they show. While some are left unchecked, it is refused with a message saying so: try again later. If the file of such a document is missing or cannot be read, only the campaign's DM can delete or move the asset.
+Just after an upgrade from a version before 1.6.0, deleting or moving an asset in a campaign you play in first checks up to 100 of the older documents of its other members for the pictures they show. While some are left unchecked, it is refused with a message saying so: try again later. If the file of such a document is missing or cannot be read, only the campaign's DM can delete or move the asset.
 
 Only the person who uploaded an asset can move it to **Personal**, which is their own library. An avatar always stays in your personal library. On a token picture, **Adjust framing** sets how the round token is cut, and **Picture in the card** sets the cut of the banner at the top of its card (see [Changing a Token's Image](GM_GUIDE.md#changing-a-tokens-image)). Press **Escape**, click **Close** (the **×** at its top) or click outside the panel to close it.
 
@@ -752,75 +744,17 @@ If the person leaves the campaign, the list keeps them, the line says they are n
 
 ### Rolling Dice
 
-The dice stand in the **Dice** tab, under the list. Click one of the seven dice (**d20** first, then d4 to d100) to roll it. The calculator button beside them (**Write a roll**) opens the rest: an expression of your own (press **Enter** or **Roll**), **Advantage**, **Disadvantage**, your saved rolls and the **Character** and **Purpose** boxes. A row in the list says who rolled and what for, the die, the total, and Miss, Fail or Success where there was something to beat; press it to see every die, with the one that does not count dimmed. A formula typed into the message box, such as `2d6+3`, gets a **Roll it** button beside it. A Natural 20 says **Critical** and a Natural 1 **Natural 1**.
+The dice stand in the **Dice** tab, under the list. Click one of the seven dice to roll it. The calculator button beside them (**Write a roll**) opens the rest: an expression of your own, **Advantage**, **Disadvantage** and your saved rolls. Everyone sees the result in the log, unless you switched on **Secret rolls** first. Then only you and the DM see it.
 
 *GIF pending — Rolling dice and seeing the result in the log.*
 
-**Saving a roll you use often.** Open **Saved** in the calculator and choose
-**Manage rolls** to keep a named roll — a house rule, a homebrew subsystem,
-`4d6kh3` for rolling up a character. It then stands in the **Saved** menu, and
-choosing it rolls it. Saved rolls are private to you and belong to the one
-campaign, and **Manage rolls** is where you rename, edit or delete them.
+[The Log](PLAYER_GUIDE.md#the-log) in the player guide has the dice notation, the limits, saved rolls and secret rolls in full. [Rolling from your sheet](PLAYER_GUIDE.md#rolling-from-your-sheet) is about attacks, checks and real dice.
 
-A saved roll can also keep a **Character** and a **Purpose** of its own, both
-optional, up to 200 characters each. This is for a DM who saves a creature's
-attack, say "Hobgoblin" and "Longsword attack", and does not want to retype the
-name every time:
-
-| When you choose the saved roll | The roll is made as | The roll is for |
-|---|---|---|
-| The calculator's **Character** box is empty | the saved roll's own character, or you under your own name if it has none | the saved roll's own purpose, or its name if it has none |
-| The **Character** box has a name in it | the name in the box | the saved roll's own purpose, or its name if it has none |
-
-The calculator's own **Purpose** box is for rolls you type; a saved roll leaves
-it alone.
-
-The character is plain text, like the **Character** box: it is not linked to a
-character sheet, so renaming or deleting a character changes nothing in your
-saved rolls. To clear a saved roll's character or purpose, edit it under
-**Manage rolls**, empty the box and save. See the
-[Player Guide](PLAYER_GUIDE.md#the-log) for the full description.
-
-**Supported dice notation:**
-- `d20` — Roll a single d20
-- `2d6` — Roll two d6s and sum them
-- `4d6kh3` — Roll four d6s and keep the highest three (great for ability score generation!)
-- `1d20+5` — Roll a d20 and add 5
-- `2d6-1` — Roll 2d6 and subtract 1
-- `4d6dl1`: Roll four d6s and drop the lowest one
-- `1d20*2`, `4d6/2`: multiply or divide; multiplication and division come first, and a fractional total is rounded down
-
-One roll can hold up to 100 dice in all (the [Player Guide](PLAYER_GUIDE.md#the-log) lists the other limits).
-
-Dice results go into the log, where everyone can see them. It follows along
-as they come in unless you have scrolled up to read something earlier, and it
-survives a refresh.
-
-**Secret rolls.** Press **Secret rolls** under the dice before rolling
-and the other players never see it. It stays on, coloured, until you press it again. Your DM does — deliberately, so they can
-settle an argument about what was really rolled — and the window that shows
-you the result says so. Your own secret rolls stay in your list marked as secret, so you can
-look back at them; the eye (**Secret**) at the top of the panel, which appears
-once the list holds a secret roll, hides them from your own view if you would
-rather keep the list to open rolls, which changes nothing for anyone else.
+A DM can save a creature's attack as a roll with a **Character** and a **Purpose** of its own, such as "Hobgoblin" and "Longsword attack", and does not retype the name every time.
 
 ### Your Own Notes
 
-The **Notes** tab has **My notes**, which are yours alone, and **Sessions**, the
-[past sessions](#past-sessions). Keep up to 1,000 notes for each campaign — a
-plan for next session, what the party has worked out about the villain, a
-running list of who owes whom money.
-
-Notes are written in **Markdown**, so headings, lists, bold, quotes and links
-all work, and the bar under the text puts them in for you. The eye button
-switches to a laid-out preview, the pencil back to writing. Click a note in the
-list to open it. The **+** button has **New note** and **New session note**. **Download my notes** in the same menu
-saves all of yours, with your saved rolls, as one Markdown file. They save themselves a moment after
-you stop typing; the line underneath tells you whether everything is saved.
-
-**These are private.** Nobody else can read them — your DM included. That is
-enforced by the server, not just hidden in the page. A single note can run to
-100,000 characters, roughly fifty printed pages.
+The **Notes** tab has **My notes**, which are yours alone, and **Sessions**, the [past sessions](#past-sessions). Nobody else can read your notes, your DM included. They are written in Markdown and save themselves a moment after you stop typing. See [Your Own Notes](PLAYER_GUIDE.md#your-own-notes) in the player guide.
 
 ### Past Sessions
 
@@ -858,19 +792,13 @@ The **Select tokens** tool on the map's rail (key `S`) selects several tokens at
 
 ### Moving Your Token
 
-When the DM has placed your character's token on the map, you can move it: press the mouse button on the token, move the pointer to where you want it with the button held, and let go over that square to put it down. While you carry it, right-click, press **Esc**, or move the pointer off the map, to put it back where it was.
-
-A click on the token selects it and opens your character's sheet, and moves nothing. Then the arrow keys move it one square at a time, or five with **Shift**, and **[** and **]** turn it (see [Moving Your Token](PLAYER_GUIDE.md#moving-your-token) in the player guide).
-
-On a touch screen, put your finger on the token, slide it to the square and lift. A tap on the token selects it and opens your character's sheet, on a phone a small head first, and moves nothing. Press and hold it for its menu. See [On a touch screen](PLAYER_GUIDE.md#on-a-touch-screen) in the player guide.
+Press the mouse button on your token, move the pointer to where you want it with the button held, and let go. On a touch screen, slide it with your finger. A click or a tap selects the token and opens your character's sheet, and moves nothing.
 
 *GIF pending — Moving a player token.*
 
-Everyone who can see your token on their map sees it move as you carry it.
+Everyone who can see your token on their map sees it move as you carry it. The player guide has the rest in [Moving Your Token](PLAYER_GUIDE.md#moving-your-token): the keyboard, turning, height, and when a token cannot be moved.
 
 **Walls stop your token.** On a map with dynamic lighting, a token you drop behind a wall, a window or a shut door goes back to where it stood, unless a short way round exists or you dragged it along a clear one. The DM can switch this off.
-
-> **Note:** Token movement is disabled while the session is paused and after the DM has ended it, until the next session starts.
 
 ### Time of Day
 
@@ -880,13 +808,11 @@ The DM sets the time of day for the table on the **Atmosphere** card, which the 
 
 ### The Initiative Tracker
 
-The **Initiative** tab shows the turn order as the DM adds combatants, who's active once combat starts, and HP for creatures whose HP bar the DM has turned on and for any creature token you control; your own character's hit points are on your sheet and roster card, not in the tracker. A creature the DM has hidden is not listed, nor one under the fog of war (the party's characters stay listed), nor one on a map the DM has not switched to, nor one on the other plane when the DM uses the spirit layer; one that is merely out of your sight, in the dark or behind a wall, is.
+The **Initiative** tab shows the turn order as the DM adds combatants, and who is active once combat starts. Whoever's turn it is also has a gold ring around their token on the map.
 
 *Screenshot pending — Initiative tracker panel during combat.*
 
-During your turn, you'll see your name highlighted. Use your token to move and the log to narrate your actions!
-
-Whoever's turn it is also gets a gold ring around their token on the map, so it's clear which creature is acting even when several look alike. Hovering a name in the tracker marks that token on the map, and hovering a token on the map tints its row in the list. Click or tap a character's name in the tracker, or right-click it, for a menu with their sheet and, on your own character, its rolls. On a touch screen you can also press and hold the row.
+Players find the rest in [The Initiative Tracker](PLAYER_GUIDE.md#the-initiative-tracker) of the player guide: which creatures are listed, rolling initiative, the cards that come up and the menu of a row. DMs find it in [Combat and Initiative](GM_GUIDE.md#combat-and-initiative).
 
 ---
 
@@ -1022,7 +948,7 @@ The count is kept in the backend's memory, so restarting it also clears it. Some
 **Uploading an avatar:**
 Click on your current avatar (or the placeholder), or press **Tab** until it is outlined and then **Enter**, to choose an image file (JPEG, PNG or WebP, smaller than 10 MB). The **Crop avatar** window opens: drag the picture with the mouse, a finger or a pen to frame it, or move it with the arrow keys (hold **Shift** to move it further), and use the zoom slider to dial in exactly the right framing, then click **Apply and upload** to save. **Cancel** or **Esc** closes the window without changing your avatar. On a phone turned on its side the picture and its controls sit side by side, so the whole window fits on the screen.
 
-A new avatar replaces the old one: the old picture is deleted from the server. **Remove avatar**, in the **⋯** menu beside your name, takes it away and deletes the picture, and you are shown with the placeholder again. Deleting your avatar picture from the **Asset Library** does the same. A picture you have also used somewhere else, such as a token's picture, is kept until nothing uses it, but it is no longer your avatar.
+A new avatar replaces the old one: the old picture is deleted from the server. **Remove avatar**, in the **⋯** menu beside your name, takes it away and deletes the picture, and you are shown with the placeholder again. Deleting your avatar picture from the **Asset library** does the same. A picture you have also used somewhere else, such as a token's picture, is kept until nothing uses it, but it is no longer your avatar.
 
 *GIF pending — Avatar crop and upload flow.*
 
