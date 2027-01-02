@@ -88,17 +88,18 @@ export function CheckFindings({ outcomes, socket, campaignId }: { outcomes: Read
           line={token ? <span className="library-row-parts"><span>Stealth {f.stealth}</span>{f.light && <span>{LIGHT[f.light]}</span>}<span>{token.visible ? 'Still hiding.' : 'Still hidden from the players.'}</span></span> : 'It is on another scene. Open that scene to show it.'}
           act={{ label, off: !token || !campaignId || !tokensMapId }} beside={label.length <= 14} done={shown.includes(f.key) ? SEEN : null} doneLabel="Shown"
           run={async () => {
+            // First its Stealth total, which would keep it hidden in the next comparison, surprise and search: the server refuses that
+            // while the table is on another map, and then nothing is shown either.
+            const answer = await socket.clearStealth(f.tokenId);
+            if (!answer.ok) return refused(answer.error);
             const { patchToken } = useGameStore.getState();
             if (!token.visible) {
               patchToken(f.tokenId, { visible: true }, tokensMapId!);
               try { await api.updateToken(campaignId!, tokensMapId!, f.tokenId, { visible: true }); } catch (err) {
                 patchToken(f.tokenId, { visible: false }, tokensMapId!);
-                return refused(apiErrorMessage(err) ?? 'Could not show the creature.');
+                return refused(`${asSentence(apiErrorMessage(err) ?? 'Could not show the creature')} Its Stealth total is cleared already. Press ${label} again to finish.`);
               }
             }
-            // Its Stealth total would keep it hidden in the next comparison, surprise and search.
-            const answer = await socket.clearStealth(f.tokenId);
-            if (!answer.ok) return refused(answer.error);
             setShown((was) => [...was, f.key]);
             return true;
           }} />
@@ -109,7 +110,7 @@ export function CheckFindings({ outcomes, socket, campaignId }: { outcomes: Read
     const goesOff = !success && disarm?.setsOff === true;
     const words = sent[areaId] ?? (applied || (success && area?.disabled) ? disarmWords({ disabled: success, setOff }) : null);
     return (
-      <FindingRow key={f.key} lead={<HandoutRing icon={Bomb} />} title={trapName(area)}
+      <FindingRow key={f.key} beside lead={<HandoutRing icon={Bomb} />} title={trapName(area)}
         line={problem ? <span className="text-danger-ink">{asSentence(problem)}</span> : success ? 'The check is enough.' : goesOff ? 'The check fails. A failure sets it off.' : 'The check fails. The trap stays armed.'}
         act={(success || goesOff) && (disarm || words !== null) ? { label: success ? 'Disarm' : 'Set it off' } : undefined} done={words} doneLabel={success ? 'Disarmed' : setOff || goesOff ? 'Set off' : undefined}
         run={async () => {

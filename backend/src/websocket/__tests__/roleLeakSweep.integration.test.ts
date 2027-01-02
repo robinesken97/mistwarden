@@ -13226,6 +13226,105 @@ describe('a failed save changed by Bob and by a creature nobody is sent', () => 
 });
 
 /**
+ * A d20 rolled or typed again by a reaction (combatEvents.ts oneMoreD20, logTypedAgain): who reads it, and whose feature it names. Brannoc
+ * answers a save only his player and the GM read and a hit not everyone is sent, a creature nobody is sent answers a save that everybody reads.
+ */
+describe('a d20 rolled or typed again goes where the first one went', () => {
+  const [BOBS, SECRET] = ['Test Second Throw', 'Test Veiled Throw'];
+  const cards = (who: Who) => of(who, 'reaction.offer') as ReactionOffer[];
+  const holder = (name: string, feature: string, more: object[] = []) => sheet(name, { featuresAndTraits: [{ name: feature, effects: [{ name: feature, source: { kind: 'feature', name: feature }, modifiers: [{ on: 'allySaveFailed', do: 'reroll' }, ...more].map((hook) => ({ kind: 'reaction', reaction: hook })) }] }] });
+  const made: Record<string, { event: string; roll: string }> = {};
+  type Roll = { id: string; purpose: string | null; label: string | null };
+  const live: Record<Who, Roll[]> = { gm: [], alice: [], bob: [], carl: [], spec: [] };
+  const held = () => [hiddenSheetId, bobPcId];
+  const entry = (tokenId: string, type: 'player' | 'npc') => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 5, hp: null, type, disposition: type === 'npc' ? 'hostile' as const : null, characterId: null });
+  const firstRoll = (who: Who, id: string) => { const event = last(who, id); return event?.roll ?? event?.targets[0].roll; };
+  const secondRoll = (id: string) => last('gm', id)!.targets[0].reactions![0].rollId!;
+
+  beforeAll(async () => {
+    const sheets = await Promise.all(held().map(async (id) => (await prisma.character.findUniqueOrThrow({ where: { id } })).data));
+    await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson(holder(HIDDEN_SHEET_NAME, SECRET)) } });
+    await prisma.character.update({ where: { id: bobPcId }, data: { data: toJson(holder('Brannoc', BOBS, [{ on: 'hit', do: 'reroll' }])) } });
+    const dog = { ...base, id: 'dog', name: 'Hound', position: { x: 3, y: 1 }, controlledBy: ids.bob, type: 'npc', disposition: 'friendly', hp: null, statBlock: block };
+    const place = (spots: Record<string, object>, map: object = {}) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...tokens(), dog].map((t) => ({ ...t, ...spots[t.id] }))), lightingEnabled: false, wallSegments: toJson([]), ...map } });
+    await place({ [HIDDEN_TOKEN]: { position: { x: 4, y: 1 }, disposition: 'friendly' } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'auto', attackDamage: 'suggest' } } });
+    const before = getState(campaignId);
+    const ready = () => {
+      clearState(campaignId);
+      setState(campaignId, { active: true, round: 1, currentTokenId: 'orc', combatants: [entry('orc', 'npc'), entry(HIDDEN_TOKEN, 'npc'), entry('dog', 'npc'), entry('bob', 'player')] });
+    };
+    clearOffers();
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const answer = async (who: Who, event: string, reactor: string, typed: boolean) => {
+      await until(() => cards('gm').concat(cards(who)).some((c) => c.eventId === event && c.reactorTokenId === reactor), `the card of ${reactor}`);
+      const card = cards('gm').concat(cards(who)).find((c) => c.eventId === event && c.reactorTokenId === reactor)!;
+      expect(await ask(who, 'reaction.resolve', { id: card.id, choice: 'use', ...(typed && { typed: { total: 15 } }) })).toMatchObject({ ok: true });
+      await barrier();
+      for (const c of cards('gm').filter((o) => o.eventId === event && o.id !== card.id)) await ask('gm', 'reaction.resolve', { id: c.id, choice: 'skip' });
+      await until(() => ['resolved', 'applied'].includes(last('gm', event)?.stage ?? '') && !!last('gm', event)!.targets[0].reactions?.[0]?.rollId, 'the event');
+    };
+    for (const [saver, who, reactor] of [['dog', 'bob', 'bob'], ['bob', 'gm', HIDDEN_TOKEN]] as const) {
+      for (const choice of ['roll', 'typed'] as const) {
+        ready();
+        const event = (await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: 'orc', targetTokenIds: [saver], ability: 'dex', dc: 40, secret: false, spell: { name: 'Fireball', slotLevel: 3 } })).eventId!;
+        expect(await ask('bob', 'combat.save', { eventId: event, tokenId: saver, choice, ...(choice === 'typed' && { total: 3 }) })).toMatchObject({ ok: true });
+        await answer(who, event, reactor, choice === 'typed');
+        made[`${saver} ${choice}`] = { event, roll: secondRoll(event) };
+      }
+    }
+    // With dynamic lighting Carl and the spectator, who have no creature there, see nothing of the attack on Brannoc.
+    await place({ bob: { position: { x: 8, y: 1 } }, orc: { position: { x: 9, y: 1 } } }, { lightingEnabled: true });
+    ready();
+    // Never a 1, which would miss.
+    const dice = jest.spyOn(Math, 'random').mockReturnValue(0.5);
+    try {
+      const event = (await ask('gm', 'combat.request', attack('orc', 'bob', 40, { secret: false, roll: { expression: '1d20+30' } }))).eventId!;
+      await answer('bob', event, 'bob', false);
+      made.hit = { event, roll: secondRoll(event) };
+    } finally {
+      dice.mockRestore();
+    }
+    await barrier();
+    for (const who of WHO) live[who] = of(who, 'dice.rolled').concat(of(who, 'dice.rolled.secret')) as Roll[];
+    clearOffers();
+    clearState(campaignId);
+    setState(campaignId, before);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    for (const [i, id] of held().entries()) await prisma.character.update({ where: { id }, data: { data: toJson(sheets[i]) } });
+  });
+
+  const history = async (who: Who) => {
+    const agent = request.agent(app);
+    await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD }).expect(200);
+    return ((await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body as { rolls: Roll[] }).rolls;
+  };
+
+  it('reaches the GM and Bob each time, so its absence below is meaningful', async () => {
+    for (const who of ['gm', 'bob'] as const) {
+      for (const rolls of [live[who], await history(who)]) expect(Object.values(made).map((m) => rolls.some((r) => r.id === m.roll))).toEqual(Object.values(made).map(() => true));
+    }
+    for (const key of ['dog roll', 'dog typed', 'hit']) expect({ key, first: firstRoll('carl', made[key].event) }).toEqual({ key, first: undefined });
+    expect(live.bob.find((r) => r.id === made['dog typed'].roll)).toMatchObject({ purpose: `${BOBS} (typed)` });
+  });
+
+  it.each(MEMBERS)('%s reads the second roll only where they read the first, live and in the history', async (who) => {
+    for (const rolls of [live[who], await history(who)]) {
+      for (const [key, { event, roll }] of Object.entries(made)) expect({ key, read: rolls.some((r) => r.id === roll) }).toEqual({ key, read: !!firstRoll(who, event) });
+    }
+  });
+
+  it.each(MEMBERS)('%s is told of no feature of a creature they are not sent', async (who) => {
+    expect(live[who].find((r) => r.id === made['bob typed'].roll)).toMatchObject({ purpose: 'Save (typed)' });
+    for (const text of [JSON.stringify(heard[who]), JSON.stringify(await history(who)), JSON.stringify(await openCombatEvents(campaignId, ROLE[who], ids[who]))]) {
+      expect(text).not.toContain(SECRET);
+      expect(found(text, HIDDEN_FORMS)).toEqual([]);
+    }
+  });
+});
+
+/**
  * A reaction to a turn or a move (combatEvents.ts offerAtMoment): the orc's turn passes near Brannoc and a creature nobody is sent, which then
  * has its own turn near him and moves about.
  */
