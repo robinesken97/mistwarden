@@ -66,8 +66,10 @@ export default function HeadName({ name, type, identity, pill, rings, buttons, c
   const bare = !typed && !rings && !buttons;
   const head = (
     // Wrapped under the rings, the type line stays 12 px under the name: the rings overhang the name's capitals, 16 px from the top.
-    <div ref={box} data-head-name className={cn('grid grid-cols-[minmax(0,1fr)_auto] gap-x-2', wide && !creature ? 'pt-1 pb-[0.15625rem]' : 'min-h-11 content-center', bare && 'only:min-h-0 only:pt-1 only:pb-4')}>
-      <div className="col-start-1 row-start-1 flex min-w-0 items-start gap-2 self-center">
+    <div ref={box} data-head-name className={cn('grid grid-cols-[minmax(0,1fr)_auto] gap-x-2', wide && !creature ? 'pt-1 pb-[0.15625rem]' : 'min-h-11 content-center', bare && 'only:min-h-0 only:pt-1 only:pb-4', !!rings && 'in-data-portrait:content-start in-data-portrait:pt-[0.1640625rem]',
+      // Over a picture a type line too long to stand beside the rings begins 8 px under them, on a phone too, where they stand lower.
+      !!rings && wide && !creature && 'in-data-portrait:grid-rows-[minmax(calc(var(--ring-row)+0.5859375rem),auto)_auto]')}>
+      <div className={cn('col-start-1 row-start-1 flex min-w-0 items-start gap-2 self-center', !!rings && 'in-data-portrait:self-start')}>
         <h2 className={cn('min-w-0 font-body text-2xl leading-[1.875rem] font-bold break-words text-ink', INK)}>{name}</h2>
         {pill && (
           <span className={cn(INK_ROW, 'shrink-0 text-2xl font-bold')}>
@@ -89,8 +91,10 @@ export default function HeadName({ name, type, identity, pill, rings, buttons, c
       )}
       {(rings || buttons) && (
         // -mr-1.5: the glyph where the sketches draw it, its 32 px fill 10 px from the card's edge.
-        <div data-head-slot className={cn(INK_ROW, 'col-start-2 row-start-1 self-center text-2xl font-bold', creature ? 'gap-2.5' : 'gap-3.5', typed && (creature || !wide) && 'row-span-2', !!buttons && '-mr-1.5')}>
-          {rings && <span className="flex items-center gap-1.5">{rings}</span>}
+        <div data-head-slot className={cn(INK_ROW, 'col-start-2 row-start-1 self-center text-2xl font-bold', creature ? 'gap-2.5' : 'gap-3.5', typed && (creature || !wide) && 'row-span-2', !!buttons && '-mr-1.5',
+          // Over a picture they stand on one grid with the buttons above them (TokenPortrait --ring-row).
+          !!rings && 'in-data-portrait:relative in-data-portrait:top-[calc(var(--ring-row)-0.1640625rem)] in-data-portrait:h-0 in-data-portrait:self-start')}>
+          {rings && <span className="flex items-center gap-1.5 in-data-portrait:gap-2">{rings}</span>}
           {/* 20 px glyph, 32 px fill, 44 px to press (IconButton size hit): a 44 px fill stood in the type line under it, 28 px where that line runs under the button.
               The margin keeps the 32 px of width: the slot's width decides `wide`, so `wide` must not change it, or the two answers swap in every frame. */}
           {buttons && <span className={cn('flex items-center gap-4 [&_button]:rounded-[0.625rem]! [&_button>svg]:size-5', wide && !creature && '[&_button]:mx-0.5 [&_button]:size-7!', SKETCH_LINE)}>{buttons}</span>}

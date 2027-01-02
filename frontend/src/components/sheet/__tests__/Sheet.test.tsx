@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { TokenType } from '@/types';
 import Sheet from '../Sheet';
 import type { TabProps } from '../types';
 import { aldric, bear, character, inForm } from './fixtures';
@@ -202,5 +203,42 @@ describe('Sheet', () => {
     fireEvent.click(screen.getByRole('button', { name: 'own page' }));
     view.rerender(sheet('e2'));
     expect(onForm()).toBe(true);
+  });
+
+  describe('with a picture over its head', () => {
+    const portrait = { src: 'blob:map', own: 'blob:own', token: { type: TokenType.PLAYER, disposition: null }, gmView: false };
+    const picture = (view: { container: Element }) => view.container.querySelector('.portrait-picture');
+    const press = () => screen.queryByRole('button', { name: 'Show the picture of Aldric' });
+
+    it('opens it whole, and keeps its mark while the head is shrunk', () => {
+      const view = render(<Sheet character={character()} portrait={portrait} end={<i data-stub="fold" />} />);
+      expect(press()).toBeTruthy();
+      expect(view.container.querySelector('.portrait-buttons [data-stub="fold"]')).toBeTruthy();
+      const panel = screen.getByRole('tabpanel');
+      size(panel, { scrollTop: 50, scrollHeight: 2000, clientHeight: 400 });
+      fireEvent.scroll(panel);
+      expect(press()).toBeNull();
+      expect(view.container.querySelector('[data-pictured]')).toBeTruthy();
+    });
+
+    it('has the plain head without one, with one that does not load, and on the wide page', () => {
+      const view = render(<Sheet character={character()} portrait={portrait} />);
+      // Once more without reading its pixels, then it is given up.
+      fireEvent.error(picture(view)!);
+      fireEvent.error(picture(view)!);
+      expect([picture(view), view.container.querySelector('[data-pictured]')]).toEqual([null, null]);
+      expect(screen.getByRole('heading', { name: 'Aldric' })).toBeTruthy();
+      cleanup();
+      expect(picture(render(<Sheet character={character()} portrait={{ ...portrait, src: undefined }} />))).toBeNull();
+      cleanup();
+      expect(picture(render(<Sheet character={character()} portrait={portrait} content={{ sheet: () => null, spells: () => null, effects: () => null }} wide />))).toBeNull();
+    });
+
+    it('follows the page shown in a changed form', () => {
+      const view = render(<Sheet character={inForm()} form={bear} portrait={portrait} content={{ sheet: () => null }} />);
+      expect(picture(view)?.getAttribute('src')).toBe('blob:map');
+      fireEvent.click(screen.getByRole('button', { name: 'own page' }));
+      expect(picture(view)?.getAttribute('src')).toBe('blob:own');
+    });
   });
 });

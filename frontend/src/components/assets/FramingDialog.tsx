@@ -261,10 +261,10 @@ export function CardPictureDialog({ open, onClose, assetId, src, name }: Framing
 }
 
 /** The way into both windows, each with what it changes, as their names alone do not tell them apart. */
-export function FramingRows({ onOpen }: { onOpen: (window: 'circle' | 'card') => void }) {
+export function FramingRows({ onOpen, only }: { onOpen: (window: 'circle' | 'card') => void; only?: 'card' }) {
   return (
     <RowGroup title="Framing">
-      {([['circle', Crop, 'Adjust framing', 'The round token on the map.'], ['card', Image, 'Picture in the card', 'The picture at the top of the card.']] as const).map(([window, Icon, title, line]) => (
+      {([['circle', Crop, 'Adjust framing', 'The round token on the map.'], ['card', Image, 'Picture in the card', 'The picture at the top of the card and the sheet.']] as const).filter(([window]) => !only || window === only).map(([window, Icon, title, line]) => (
         <Row key={window} as="button" className="w-full text-left" onClick={() => onOpen(window)} lead={<RingSymbol><Icon aria-hidden="true" /></RingSymbol>}
           title={title} line={line} trailing={ROW_CHEVRON_FLUSH} />
       ))}

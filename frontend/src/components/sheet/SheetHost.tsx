@@ -11,6 +11,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
+import { useShallow } from 'zustand/react/shallow';
 import CharacterSheetViewerModal from '@/components/character/CharacterSheetViewerModal';
 import { CharacterSheetErrorBoundary } from '@/components/character-sheets/ErrorBoundary';
 import Button from '@/components/ui/Button';
@@ -23,14 +24,16 @@ import { useGameStore, useSelectedTokenId } from '@/stores/gameStore';
 import { useOpenSheet, type SheetRef } from '@/stores/openSheetStore';
 import { useTableCards } from '@/stores/tableCardsStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
-import type { Campaign, Character } from '@/types';
+import { TokenType, type Campaign, type Character } from '@/types';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import type { Shown as SeenNow } from '@/utils/shown';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { playsSheet, standsInFor, useStandIns } from '@/utils/standIns';
+import { tokenKind, tokenRing } from '@/utils/tokenColours';
 import { characterRollPublicName } from '@/utils/tokenDisplayName';
 import Sheet from './Sheet';
 import SheetChooser from './SheetChooser';
+import { sheetPicture, tokenOf, useRepainted } from './sheetPicture';
 import { useSheetHost } from './useSheetHost';
 
 const FIFTH = 'FIFTH_EDITION';
@@ -62,16 +65,17 @@ function useRollContext(ref: SheetRef) {
   const { currentMap, userRole } = useCampaign();
   const { user } = useAuth();
   const { tokenId, mapId } = ref;
-  const onScreen = useGameStore((s) => (tokenId ? s.tokens[tokenId] : undefined));
+  // Its name alone, in a list while the token is there: each step of a walking token would draw the sheet again.
+  const onScreen = useGameStore(useShallow((s) => (tokenId && s.tokens[tokenId] ? [characterRollPublicName(s.tokens[tokenId], user?.id)] : undefined)));
   if (!tokenId || !mapId) return {};
   const away = mapId !== currentMap?.id;
   // A player's own sheet stays theirs when the table moves on to another map: it only forgets the token.
   if (away && userRole !== 'GM') return {};
-  const token = onScreen ?? currentMap?.tokens?.find((t) => t.id === tokenId);
+  const token = onScreen ? undefined : currentMap?.tokens?.find((t) => t.id === tokenId);
   return {
-    publicName: characterRollPublicName(token, user?.id),
+    publicName: onScreen ? onScreen[0] : characterRollPublicName(token, user?.id),
     // A token the GM no longer finds may have been a hidden one: its sheet's rolls stay with the GM.
-    secretRolls: away || (userRole === 'GM' && !token),
+    secretRolls: away || (userRole === 'GM' && !onScreen && !token),
     rollToken: tokenRollFields(tokenId, mapId),
   };
 }
@@ -208,7 +212,19 @@ function PanelSheet({ shown, campaign, hasPlace, own, onSwitch }: { shown: Shown
   // The rail's Sheet entry wears its ring.
   const { id, name } = character;
   const player = campaign.memberships?.some((m) => m.userId === character.userId && m.role === 'PLAYER') ?? false;
-  useEffect(() => { useOpenSheet.setState({ shown: { name, player } }); }, [name, player]);
+  const { userRole } = useCampaign();
+  const onMap = useGameStore(useShallow((s) => {
+    const t = tokenOf(s.tokens, id, shown.ref.tokenId);
+    return t && { imageUrl: t.imageUrl, obscured: t.obscured, type: t.type, disposition: t.disposition };
+  }));
+  const token = useRepainted(onMap, character.tokenImageUrl);
+  const looks = { character, token, insider: userRole === 'GM' || playsSheet(user?.id, character) };
+  const portrait = {
+    src: sheetPicture(looks), own: sheetPicture({ ...looks, own: true }), gmView: userRole === 'GM',
+    token: token ?? { type: player ? TokenType.PLAYER : TokenType.NPC, disposition: null },
+  };
+  const edge = tokenRing(tokenKind(portrait.token.type, portrait.token.disposition));
+  useEffect(() => { useOpenSheet.setState({ shown: { name, player, edge } }); }, [name, player, edge]);
   useEffect(() => () => useOpenSheet.setState({ shown: null }), []);
   // A rest card was accepted: the sheet's own rest window asks, with what comes back.
   const resting = useOpenSheet((s) => s.resting === id);
@@ -237,6 +253,7 @@ function PanelSheet({ shown, campaign, hasPlace, own, onSwitch }: { shown: Shown
             onRollModeChange={offersRollMode ? actions.setRollMode : undefined}
             onOpenLarge={readOnly ? undefined : () => navigate(`/characters/${character.id}/play`, { state: { table: campaign.id } })}
             switchTo={hasPlace && own.some((c) => c.id === id) ? own.filter((c) => c.id !== id).map((c) => ({ name: c.name, run: () => onSwitch(c.id) })) : undefined}
+            portrait={portrait}
             end={FOLD_SLOT}
           />
         </CharacterSheetErrorBoundary>
