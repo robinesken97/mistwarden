@@ -523,6 +523,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
   // A melee weapon's damage dice rolled twice, once a turn (services/combatEvents.ts diceTwice).
   z.object({ kind: z.literal('halfToOthers') }).strict(),
   z.object({ kind: z.literal('nextHitTaken'), damage: diceFormula, type: damageType }).strict(),
+  z.object({ kind: z.literal('nextHitDoubled') }).strict(),
   z.object({ kind: z.literal('weaponDiceTwice'), oneOf: damageType.optional(), when: stateWhen }).strict(),
   // Medium armor worn better (fifthEditionArmorClassBreakdown, evaluate.ts armorRollModifiers).
   z.object({ kind: z.literal('mediumArmor'), dexCap: whole(3, 10).optional(), quiet: z.literal(true).optional() }).strict()

@@ -225,7 +225,8 @@ const unnamedEffect = (modifiers: readonly Modifier[]): string | null => (modifi
   : modifiers.some((m) => m.kind === 'bonus' && m.target.startsWith('speed.') && typeof m.amount === 'number' && m.amount < 0) ? 'Slowed'
     : modifiers.some((m) => m.kind === 'roll' && m.on.kind === 'attackAgainst' && m.mode === 'adv') ? 'Open to attacks'
       : modifiers.some((m) => m.kind === 'roll' && m.on.kind === 'attack' && m.mode === 'dis') ? 'Attacks hindered'
-        : modifiers.some((m) => m.kind === 'nextHitTaken') ? 'Next hit deals more' : null);
+        : modifiers.some((m) => m.kind === 'nextHitTaken') ? 'Next hit deals more'
+          : modifiers.some((m) => m.kind === 'nextHitDoubled') ? 'Next hit doubled' : null);
 
 /** What a trigger leaves on the creature hit: its modifiers as an effect of their own, and what is said with it. */
 function leaves(t: Trigger, modifiers: Modifier[], sheet: unknown, applied: boolean): { effect: Effect; notes: string[] } {

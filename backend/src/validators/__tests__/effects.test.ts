@@ -191,7 +191,7 @@ describe('effect schemas', () => {
   it('keeps what a mark does to others, and refuses what it does not read', () => {
     const next = { kind: 'nextHitTaken', damage: { count: 2, sides: 8 }, type: 'psychic' };
     expect(modifierSchema.parse(next)).toEqual(next);
-    expect(modifierSchema.parse({ kind: 'halfToOthers' })).toEqual({ kind: 'halfToOthers' });
+    for (const mark of [{ kind: 'halfToOthers' }, { kind: 'nextHitDoubled' }]) expect(modifierSchema.parse(mark)).toEqual(mark);
     for (const bad of [{ kind: 'nextHitTaken' }, { ...next, when: ['state:rage'] }, { ...next, damage: { count: 2, sides: 7 } }, { kind: 'halfToOthers', when: ['state:rage'] }]) expect(modifierSchema.safeParse(bad).success).toBe(false);
   });
 

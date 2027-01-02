@@ -197,7 +197,7 @@ import { againstCharmer, attackInFear } from './bindingSources';
 import { dropToZero } from './suffocating';
 import { againstWard, endWardOf, wardsAnswered } from './wards';
 import { tellGms } from './falls';
-import { wardedByMark } from './markedFoes';
+import { doubledByMark, marksStand, wardedByMark } from './markedFoes';
 import { endBySpell } from './lastingChanges';
 import { lastingSpellOf } from '../utils/rules/effects/lasting';
 import { endHelp, endOnce, entryList, helpStands, objectSlot, onceStands, raysOf, slotClaim, spellRuns, takeClaim, startFrenzy, turnClaim } from './combatCosts';
@@ -969,6 +969,10 @@ async function damageTarget(campaignId: string, event: CombatEvent, token: Token
   if (!taken) return;
   const attacker = await attackerOf(campaignId, event);
   const ofHit = event.against?.kind === 'ac' && event.actor ? await wardedByMark(campaignId, await eventTokens(campaignId, event), event.actor.tokenId, token) : [];
+  const marks = acts && event.against?.kind === 'ac' ? await doubledByMark(campaignId, token) : [];
+  if (marks.length > 0) target.marks = marks.map((m) => m.id);
+  else delete target.marks;
+  ofHit.push(...marks.map((m) => m.held));
   let hit = await defend(campaignId, token, taken.parts, traits, acts, attacker, ofHit);
   const oiled = acts && await withOil(campaignId, target, token, taken.parts, hit);
   if (oiled) hit = await defend(campaignId, token, oiled, traits, acts, attacker, ofHit);
@@ -2540,8 +2544,8 @@ async function dropTarget(io: Server, campaignId: string, event: CombatEvent, in
 /** Deal one target its damage, once; `amount` becomes what it took. */
 async function dealDamage(io: Server, campaignId: string, event: CombatEvent, index: number, tokens: readonly Token[]): Promise<void> {
   const target = event.targets[index];
-  // Another event's fire burnt the oil this one counted on: worked out again without.
-  if (target.damage?.applied === false && !(await oilStands(campaignId, target))) {
+  // Another event's fire burnt the oil this one counted on, or its hit used the mark: worked out again without.
+  if (target.damage?.applied === false && !((await oilStands(campaignId, target)) && (await marksStand(campaignId, target)))) {
     const covered = tokens.find((t) => t.id === target.creature.tokenId);
     if (covered && event.damage) {
       await redamageAfterReactions(campaignId, event, target, covered);
@@ -2556,10 +2560,12 @@ async function dealDamage(io: Server, campaignId: string, event: CombatEvent, in
   const before = token ? await hitPointsOf(campaignId, token) : null;
   // Read before the change: its transaction holds one connection and must not wait for another.
   const rule = token && !objectOf(token) && (await zeroRuleOf(campaignId, token));
+  const ended: EndedRow[] = [];
   const dealt = (tx: Prisma.TransactionClient, amount: number, told = amount, keptBy: string | null = null, outright = false, warded = 0) => landed(tx, event.id, async (stored) => {
     const t = stored.targets[index];
     if (t.damage?.applied !== false) throw new Error('that damage is dealt already');
     if (target.oil && (await endRows(tx, { campaignId, id: target.oil })) === 0) throw new Error('the oil burnt meanwhile');
+    if (target.marks && (await endRows(tx, { campaignId, id: { in: target.marks } }, ended)) < target.marks.length) throw new Error('the mark was used meanwhile');
     t.damage = { ...t.damage, applied: true, amount, ...(told !== amount && { told }), ...(warded > 0 && { warded }) };
     if (keptBy) t.byTraits = [...(t.byTraits ?? []), keptBy];
     if (!rule) return;
@@ -2582,9 +2588,11 @@ async function dealDamage(io: Server, campaignId: string, event: CombatEvent, in
     // The parts before the defenses: damageToken acts them itself.
     const parts = (damage.parts ?? []).filter((p) => !wasSpared(event, p)).map((p) => ({ amount: p.from, type: p.type ?? null }));
     const ofHit = event.against?.kind === 'ac' && event.actor && token ? await wardedByMark(campaignId, tokens, event.actor.tokenId, token) : [];
+    if (target.marks && token) ofHit.push(...(await doubledByMark(campaignId, token, target.marks)).map((m) => m.held));
     await damageToken(io, campaignId, { ofHit, mapId: creature.mapId, tokenId: creature.tokenId, parts, traits: event.damage?.traits ?? spellTraits(!!event.spell), attacker: await attackerOf(campaignId, event, tokens), attackerCharacterId: credited, critical: target.critical === true, knockOut: target.consequences?.some((c) => c.kind === 'down') === true }, undefined, (tx, amount, keptBy, warded) => dealt(tx, amount, amount, keptBy, false, warded));
   }
-  if (target.oil) await sendEffectsState(io, campaignId);
+  if (target.oil || target.marks) await sendEffectsState(io, campaignId);
+  if (ended.length > 0) await clearEffectConditions(ended);
 }
 
 /**

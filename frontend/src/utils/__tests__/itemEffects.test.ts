@@ -93,6 +93,7 @@ describe('in words', () => {
     [{ kind: 'saveAttack', area: { shape: 'sphere', feet: 10 }, ability: 'wis', dc: 13, action: 'action', damage: { dice: { count: 1, sides: 6 }, type: 'radiant' }, hinders: ['undead', 'fiend'], passed: { modifiers: [{ kind: 'bonus', target: 'speed.walk', amount: -10 }], rounds: 1 } }, 'WIS save asked of each creature in an area', 'While in use, disadvantage for undead, fiend, on a success −10 to walking speed'],
     [{ kind: 'actSurprised', state: 'rage' }, 'Acts while surprised once rage begins', 'While in use'],
     [{ kind: 'grantMore', of: 'Bardic Inspiration', plus: 2, tempHp: 5 }, '+2 with the die, 5 temporary hit points', 'While in use, for who gets your Bardic Inspiration die'],
+    [{ kind: 'nextHitDoubled' }, 'The next hit on it deals double damage', 'While in use'],
     [{ kind: 'situation', on: { kind: 'check', ability: 'int', skill: 'history' }, does: 'expertise', text: 'about old coins' }, 'Double proficiency about old coins', 'While in use, a switch on history checks'],
     [{ kind: 'size', steps: 1 }, 'One size larger', 'While in use'],
     [{ kind: 'slotTrade', from: 'Test Pool', slot: { costs: [2, 3] }, points: { perLevel: 1 }, action: 'bonus' }, 'Make a spell slot of up to level 2', 'Bonus action, for 2, 3 of Test Pool by level, a slot gives 1 for each level back'],

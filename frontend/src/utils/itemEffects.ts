@@ -369,6 +369,7 @@ export function modifierTitle(m: Modifier): string | null {
     case 'actSurprised': return `Acts while surprised once ${m.state.replace(/-/g, ' ')} begins`;
     case 'saveAttack': return `${m.ability ? `${SHORT(m.ability)} save` : 'A save'} asked of ${m.area?.shape === 'one' ? 'a creature' : 'each creature in an area'}`;
     case 'turn': return m.hook.do === 'heal' ? `Regain ${[m.hook.dice && amountOf(m.hook.dice), m.hook.amount !== undefined && amountOf(m.hook.amount)].filter(Boolean).join(' + ')} hit points` : null;
+    case 'nextHitDoubled': return 'The next hit on it deals double damage';
     case 'reach': return `Melee attacks reach ${m.feet} ft farther`;
     case 'creatureType': return `Creature type: ${m.type}`;
     case 'size': return `One size ${m.steps > 0 ? 'larger' : 'smaller'}`;
