@@ -18,6 +18,7 @@ import Button from '@/components/ui/Button';
 import { Hint } from '@/components/ui/Block';
 import { Input } from '@/components/ui/Input';
 import TotalField from '@/components/ui/TotalField';
+import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import ActionIcon from '@/components/ui/ActionIcon';
 import Tooltip from '@/components/ui/Tooltip';
 import { escapeWords, holdSymbol, useEscape } from '@/components/character/useEscape';
@@ -134,7 +135,7 @@ function ActionValue({ symbol, word, figure, strong }: NonNullable<ActionSaid['v
   );
 }
 /** The same in a second line, beside a button. */
-const inLine = (value: ActionSaid['value']) => value && <span className="inline-flex items-center gap-1.5">{value.symbol}<span className={TRIM}>{value.word} {value.figure}</span></span>;
+const inLine = (value: ActionSaid['value']) => value && <><span className={cn('mr-1 inline-block [&>*]:block', ICON_ON_CAPS_18)}>{value.symbol}</span>{value.word} {value.figure}</>;
 
 const opening = (key: TurnRowKey, said: ActionSaid | undefined, openRow: TabProps['openRow']) => ({
   details: said && { text: <span className="block text-pretty">{said.text}</span> }, open: openRow.key === `action:${key}`, onToggle: () => openRow.toggle(`action:${key}`),
