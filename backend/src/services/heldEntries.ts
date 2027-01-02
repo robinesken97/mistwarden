@@ -20,6 +20,7 @@
  * by nobody as it is saved (VOUCHES).
  */
 
+import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { mappingName, type MappingRow } from '../utils/rules/effects/resync';
 import { mappingsOnSheet } from '../utils/rules/effects/mappingsOnSheet';
@@ -27,6 +28,7 @@ import { ownerStillIn } from '../utils/characterCampaign';
 import { playedBy, playsSheet } from '../utils/standIns';
 import { sheetOriginNames } from './featureMappings';
 import { nameKey } from '../utils/onePerName';
+import { readFeatureEntries } from '../utils/featureEntries';
 import { SRD_FEATURES } from '../utils/rules/effects/srdFeatures';
 import { sheetItemLinks, sheetSpellLinks } from './itemLinks';
 import { dmOnlyRule, type DmOnlyRule, type LibraryReader } from './librarySources';
@@ -115,7 +117,7 @@ function wordsOnSheet(sheet: unknown): Set<string> {
 }
 /** The words that say which options of a choice a sheet has (services/featureMappings.ts choiceRowsFor). */
 const optionWords = (sheet: unknown): string[] => [
-  ...list(rec(sheet).featuresAndTraits).flatMap((e) => featureWord(typeof e === 'string' ? e : rec(e).name) ?? []),
+  ...[...readFeatureEntries(rec(sheet).featuresAndTraits), ...readFeatureEntries(rec(sheet).features)].flatMap((e) => featureWord(e.name) ?? []),
   ...readChoicePicks(rec(sheet).choices).map(pickWord),
 ];
 const featureWord = (name: unknown): string | null => (text(name) ? `features|${text(name)}` : null);
@@ -164,6 +166,20 @@ export async function withTypedNames<T>(campaignId: string | null, reader: Libra
     for (const word of added) if (!known.has(word)) typed.add(word);
   }
   return { ...sheet, ...(typed.size > 0 && { typedNames: [...typed].sort() }) } as T;
+}
+
+/**
+ * A sheet whose choices were changed (services/characterChoices.ts), with its note as withTypedNames leaves it. A feature may be
+ * named anew for its picks, with what was typed into it and a pick's own text, so each new name of one is noted for who may not
+ * see DM only entries. A pick is none: it was held to the options the sheet has, and says by itself what the sheet has of them.
+ */
+export async function withWrittenNames(campaignId: string | null, reader: LibraryReader, before: unknown, after: Record<string, unknown>, db?: Prisma.TransactionClient): Promise<Record<string, unknown>> {
+  const { typedNames: _was, ...sheet } = after;
+  const [had, words] = [wordsOnSheet(before), wordsOnSheet(sheet)];
+  const typed = [...typedOnSheet(before)].filter((w) => words.has(w));
+  const added = [...words].filter((w) => w.startsWith('features|') && !had.has(w));
+  if (added.length > 0 && !(await dmOnlyRule(campaignId, reader, db)).sees) typed.push(...added);
+  return { ...sheet, ...(typed.length > 0 && { typedNames: [...new Set(typed)].sort() }) };
 }
 
 /** The words of the server's entries a player may see, of the DM only ones a 5E sheet of their own has, and the options such a sheet has with no note. */
