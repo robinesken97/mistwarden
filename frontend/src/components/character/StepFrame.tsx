@@ -253,7 +253,7 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
           </footer>
         </div>
       </div>
-      <UnsavedDialog isOpen={asking} title="Discard changes?" onConfirm={onClose} onCancel={() => setAsking(false)} />
+      <UnsavedDialog isOpen={asking} onConfirm={onClose} onCancel={() => setAsking(false)} />
     </div>,
     document.body,
   );
