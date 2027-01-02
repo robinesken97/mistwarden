@@ -460,7 +460,9 @@ test('everything automatic: paper dice, a reload in the middle of a card, the li
   const before = await turn(gm).innerText();
   await expect(turn(second)).toHaveText(before);
   const order = await gm.getByRole('tabpanel').getByRole('button', { name: /^Initiative for/ }).evaluateAll((all) => all.map((b) => /for (.*): /.exec(b.getAttribute('aria-label')!)![1]));
-  await Promise.all([button(gm, 'Next turn').click(), button(second, 'Next turn').click()]);
+  // Both at one moment of the clock: a window that has the new turn already would rightly go on to the one after.
+  const moment = Date.now() + 1000;
+  await Promise.all([gm, second].map((page) => button(page, 'Next turn').evaluate((b: HTMLElement, when) => new Promise<void>((done) => { setTimeout(() => { b.click(); done(); }, when - Date.now()); }), moment)));
   const following = `${order[(order.indexOf(before.replace('’s turn', '')) + 1) % order.length]}’s turn`;
   await expect(turn(gm), 'two presses at once are one turn').toHaveText(following);
   await expect(turn(second)).toHaveText(following);
