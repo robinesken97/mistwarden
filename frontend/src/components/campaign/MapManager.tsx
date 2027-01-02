@@ -113,7 +113,7 @@ import { SCENE_SEG } from '@/components/ui/SettingsBlocks';
 import { lightsDecidingPeriod } from '@/utils/lightsDecide';
 
 // The sketch's row button: as wide as its word, 40 px with a mouse.
-const ROW_BUTTON = 'w-auto! px-3! h-10! pointer-coarse:h-11!';
+const ROW_BUTTON = 'w-auto! px-3! h-10! pointer-coarse:h-11! pointer-coarse:min-w-11!';
 
 interface MapManagerProps {
   isOpen: boolean;

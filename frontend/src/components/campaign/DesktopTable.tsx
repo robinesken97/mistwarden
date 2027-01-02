@@ -710,8 +710,8 @@ export default function DesktopTable({
               // The column fits 768 px of height (an iPad on its side) at 56 px a tab, at 48 (still a finger's size) up to 800 px.
               layout === 'wide' && 'h-14 [@media(max-height:50rem)]:h-12 flex-col gap-1.5 rounded-xl text-xs',
               layout === 'tablet' && 'h-12 min-w-0 flex-1 flex-col gap-1.5 rounded-xl px-1 text-xs',
-              // A phone's share the card by their words, each at least a finger wide. The open one is filled: 8 px beside its word.
-              phone && cn('h-12 min-w-11 flex-col gap-1.5 rounded-xl text-xs', shown ? 'px-2' : 'flex-auto px-0.5'),
+              // A phone's share the card by their words, each at least a finger wide. The open one is filled: 8 px beside its word, but at 360 px, where the DM's seven would not fit.
+              phone && cn('h-12 min-w-11 flex-col gap-1.5 rounded-xl text-xs', shown ? 'px-2 max-[23.4rem]:px-0.5' : 'flex-auto px-0.5'),
               // Same weight when chosen: a semibold long word overflowed the tab.
               shown ? 'bg-fill-on text-brand-ink' : 'text-ink-muted hover:text-ink hover:bg-fill',
             )}

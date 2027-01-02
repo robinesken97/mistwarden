@@ -104,7 +104,7 @@ const hinted = (hint: string | undefined, button: ReactElement) => (hint ? <Tool
 /** The column of a row's button. */
 export const ROW_SLOT = 'w-18 pointer-coarse:min-w-19.5';
 
-/** The row's one button: 72 px wide, 44 high (sketch .btn.w); a finger's words are 16 px, so 76 there. */
+/** The row's one button: 72 px wide, 44 high (sketch .btn.w); a finger's words are 16 px, so 78 there. */
 export function SheetRowButton({ className, ...rest }: ButtonProps & { ref?: Ref<HTMLButtonElement> }) {
   return <Button type="button" variant="soft" className={cn(ROW_SLOT, 'px-0! text-sm', className)} {...rest} />;
 }
