@@ -15,6 +15,7 @@ import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore } from '@/stores/gameStore';
 import { api } from '@/services/api';
+import { useRollingDice } from '@/dice/rolling';
 import type { LogViewer } from '@/components/campaign/log/eventEntry';
 import { readLine, sheetBlocks, withLines, type SheetLine } from '@/components/campaign/log/sheetLines';
 import {
@@ -359,7 +360,8 @@ export function useLogStream(campaignId: string | undefined) {
 
   const tokens = useTokenLooks();
   const players = useMemo(() => new Set(campaign?.memberships?.filter((m) => m.role === CampaignRole.PLAYER).map((m) => m.userId)), [campaign?.memberships]);
-  const viewer = useMemo((): LogViewer => ({ isGm, players, lookup: (id) => tokens[id], controls: (token) => controlsToken(token, userId, userRole) }), [isGm, players, tokens, userId, userRole]);
+  const rolling = useRollingDice((r) => r.key);
+  const viewer = useMemo((): LogViewer => ({ isGm, players, rolling, lookup: (id) => tokens[id], controls: (token) => controlsToken(token, userId, userRole) }), [isGm, players, rolling, tokens, userId, userRole]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the keys kept belong to one scope's log
   const kept = useMemo(() => new Map<string, string>(), [scope]);
   const { notSent, sentAs } = state;

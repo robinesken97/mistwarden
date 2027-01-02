@@ -95,6 +95,7 @@ const SpellIcons       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Sp
 const TargetPick       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TargetPick')) : null;
 const ChoicesDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Choices')) : null;
 const FeatsDev          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Feats')) : null;
+const DiceMotion       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/DiceMotion')) : null;
 const ThemesTable       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ThemesTable')) : null;
 const SheetHeadDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SheetHeadDev')) : null;
 const SheetDev          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SheetDev')) : null;
@@ -302,6 +303,7 @@ function App() {
           {TargetPick && <Route path="/dev/target-pick" element={<TargetPick />} />}
           {ChoicesDev && <Route path="/dev/choices" element={<ChoicesDev />} />}
           {FeatsDev && <Route path="/dev/feats" element={<FeatsDev />} />}
+          {DiceMotion && <Route path="/dev/dice-motion" element={<DiceMotion />} />}
           {ThemesTable && <Route path="/dev/themes-table" element={<ThemesTable />} />}
           {SheetHeadDev && <Route path="/dev/sheet-head" element={<SheetHeadDev />} />}
           {SheetDev && <Route path="/dev/sheet" element={<SheetDev />} />}
