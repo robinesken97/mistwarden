@@ -602,3 +602,73 @@ describe('a spell that brings a creature to 0 hit points', () => {
     expect([await hp(), said.player.filter((t) => t.startsWith('Test Feast'))]).toEqual([20, []]);
   });
 });
+
+describe('a hit taken back', () => {
+  const glory = (extra: Partial<Trigger> = {}, entry: Extra = {}) => onMoment('Test Glory', { on: 'zeroHp', action: spend([{ kind: 'bonus', target: 'ac', amount: 1 }]), duration: { rounds: 10 }, ...extra }, entry);
+  const strike = (target: string) => call(gm, 'combat.request', {
+    kind: 'attack', mapId, actorTokenId: 'hero', targetTokenId: target, roll: { expression: '1d20+50' }, damage: { expression: '20', parts: [{ expression: '20', type: 'slashing' }] }, weapon: { name: 'Mace' },
+  });
+  const undo = (event: string) => call(player, 'economy.set', { tokenId: 'hero', patch: { undo: { event } } });
+  /** A fight on the hero's turn, and the orc struck down. */
+  const felled = async (features: unknown[]) => {
+    await place(foe('orc', 2), foe('ogre', 0));
+    await store(features, { classes: [{ name: 'Fighter', level: 5 }], class: 'Fighter' });
+    fight('hero', 'orc', 'ogre');
+    const { eventId, ...rest } = await strike('orc');
+    expect(rest).toMatchObject({ ok: true });
+    await eventually(() => tokenHp('orc'), (n) => n === 0);
+    return eventId!;
+  };
+
+  it('takes the effect its moment set with it, and the damage stands', async () => {
+    const eventId = await felled([glory()]);
+    await eventually(rows, (r) => r.length === 1);
+    expect(await undo(eventId)).toMatchObject({ ok: true });
+    await eventually(rows, (r) => r.length === 0);
+    expect(await tokenHp('orc')).toBe(0);
+  });
+
+  it('brings back what an earlier hit had set in its place, unless that one is taken back too', async () => {
+    const first = await felled([glory()]);
+    const [earlier] = await eventually(rows, (r) => r.length === 1);
+    const { eventId: second = '', ...struck } = await strike('ogre');
+    expect(struck).toMatchObject({ ok: true });
+    await eventually(rows, (r) => r.length === 1 && r[0].id !== earlier.id);
+    expect(await undo(second)).toMatchObject({ ok: true });
+    await eventually(rows, (r) => r.length === 1 && r[0].id === earlier.id);
+    expect(await undo(first)).toMatchObject({ ok: true });
+    await eventually(rows, (r) => r.length === 0);
+  });
+
+  it('the earlier one taken back first does not come back with the later', async () => {
+    const first = await felled([glory()]);
+    const [earlier] = await eventually(rows, (r) => r.length === 1);
+    const { eventId: second = '', ...struck } = await strike('ogre');
+    expect(struck).toMatchObject({ ok: true });
+    await eventually(rows, (r) => r.length === 1 && r[0].id !== earlier.id);
+    expect(await undo(first)).toMatchObject({ ok: true });
+    expect(await undo(second)).toMatchObject({ ok: true });
+    await eventually(rows, (r) => r.length === 0);
+    await settled();
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it('leaves its open card nothing to use: no effect, no price', async () => {
+    const eventId = await felled([glory({ cost: { from: 'Test Glory' } }, { uses: { max: 1, used: 0, recharge: 'long' } })]);
+    const [card] = await eventually(() => offers, (o) => o.length === 1);
+    expect(await undo(eventId)).toMatchObject({ ok: true });
+    expect(await call(player, 'reaction.resolve', { id: card.id, choice: 'use' })).toMatchObject({ ok: false });
+    await settled();
+    expect([(await rows()).length, (await hero()).featuresAndTraits[0].uses?.used]).toEqual([0, 0]);
+  });
+
+  it('leaves alone what another hit set', async () => {
+    const eventId = await felled([glory(), onMoment('Test Shell', { on: 'used', used: 'dash', action: spend([{ kind: 'bonus', target: 'ac', amount: 1 }]), duration: { rounds: 1 } })]);
+    await eventually(rows, (r) => r.length === 1);
+    expect(await call(player, 'economy.use', { tokenId: 'hero', action: 'dash', slot: 'bonus' })).toMatchObject({ ok: true });
+    await eventually(rows, (r) => r.length === 2);
+    expect(await undo(eventId)).toMatchObject({ ok: true });
+    const [left, ...others] = await eventually(rows, (r) => r.length === 1);
+    expect([(left.effect as { name?: string }).name, others]).toEqual(['Test Shell', []]);
+  });
+});

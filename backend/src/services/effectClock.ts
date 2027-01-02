@@ -91,6 +91,8 @@ import type { RollAudience } from '../utils/logVisibility';
 import logger from '../utils/logger';
 import { fearInSight } from './bindingSources';
 import { applyEffect, campaignEffectsMode, endRows, inForce, seenBy, sendEffectsState, sentToItsPlayers, termsReadBy } from './effects';
+// As above, used at call time only.
+import { cameWith } from './moments';
 import { playersSeeing } from './forcedMove';
 import { heldSpellTurn } from './heldSpells';
 // A cycle (it rolls its saves here), used at call time only.
@@ -1007,7 +1009,8 @@ async function sourceIsMagical(campaignId: string, source: Effect['source']): Pr
   if (source.kind === 'spell') return true;
   if (source.kind !== 'item') return false;
   const rows = await prisma.itemTemplate.findMany({
-    where: source.id ? { id: source.id, OR: [{ campaignId }, { campaignId: null }] } : { name: { equals: source.name, mode: 'insensitive' }, OR: [{ campaignId }, { campaignId: null }] },
+    // An id that says what the effect came with (moments.ts) is no item's.
+    where: source.id && !source.id.startsWith(cameWith('')) ? { id: source.id, OR: [{ campaignId }, { campaignId: null }] } : { name: { equals: source.name, mode: 'insensitive' }, OR: [{ campaignId }, { campaignId: null }] },
     select: { campaignId: true, rarity: true, bonus: true },
   });
   // The campaign's row stands in for the instance's.
