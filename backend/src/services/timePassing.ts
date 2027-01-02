@@ -23,7 +23,8 @@ import { withMapsLocked } from '../utils/mapTokens';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { readEffects } from '../utils/rules/effects/model';
 import { ABILITY_LABELS, type AbilityKey } from '../utils/rules/fifthEdition';
-import { carriedGearLight } from '../utils/rules/gearRules';
+import { carriedGearLight, gearLightNamed } from '../utils/rules/gearRules';
+import { BURNING_GEAR } from '../utils/rules/itemUse';
 import { deathSaveStatus, deathSavesMode, sheetIsDead, type DeathSaves } from '../utils/rules/hitPoints';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { withGearLight } from '../utils/tokenSenses';
@@ -85,6 +86,22 @@ export async function passWaking(io: Server, campaignId: string, minutes: number
 /** The minutes left at which the holder of a light lit from the inventory is told that it goes out soon. */
 export const BURNS_SOON_MINUTES = 10;
 
+const lightKeyOf = (characterId: string, label: string) => `light:${characterId}:${label}`;
+/** The minutes a light has burned by its clock: another light, or one lit again after it burned out, is a fresh one. */
+const burnedOf = (held: { minutes: number; source: string | null } | null | undefined, label: string, total: number) => (held && held.source === label && held.minutes < total ? held.minutes : 0);
+
+/** The minutes each light of a character's gear still burns, by the word its "Burn time" line has (`item.burning`). Empty where the campaign counts no time. */
+export type MinutesLeft = Record<string, number>;
+export async function burningLeft(campaignId: string, characterId: string): Promise<MinutesLeft> {
+  if (!(await clockWritesSheets(campaignId))) return {};
+  const labels = [...Object.values(BURNING_GEAR), 'Lantern'];
+  const held = await prisma.timeClock.findMany({ where: { campaignId, key: { in: labels.map((l) => lightKeyOf(characterId, l)) } } });
+  return Object.fromEntries(labels.map((label) => {
+    const total = gearLightNamed(label)!.hours * 60;
+    return [label.toLowerCase(), total - burnedOf(held.find((h) => h.key === lightKeyOf(characterId, label)), label, total)];
+  }));
+}
+
 /** A light to speak of: `characterId` where its character's own gear set it. */
 interface Burned { tokenId: string; tokenName: string; characterId: string | null; label: string; left: number }
 
@@ -94,7 +111,10 @@ export async function passBurning(io: Server, campaignId: string, minutes: numbe
     const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
     const mapId = campaign?.currentMapId;
     if (!mapId) return;
+    /** Whose gear burned on: their sheets say what is left. */
+    const holders = new Set<string>();
     const said = await withMapsLocked([mapId], async (tx) => {
+      holders.clear();
       const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true, feetPerSquare: true } });
       const lines: Burned[] = [];
       const tokens = [];
@@ -106,13 +126,13 @@ export async function passBurning(io: Server, campaignId: string, minutes: numbe
         if (!gear) { tokens.push(token); continue; }
         const characterId = own ? token.characterId! : null;
         // By the character and the gear: half a torch is still half a torch on the next scene, and after a candle.
-        const key = characterId ? `light:${characterId}:${gear.label}` : `light:${token.id}`;
+        const key = characterId ? lightKeyOf(characterId, gear.label) : `light:${token.id}`;
         const total = gear.hours * 60;
         let burned = counted.get(key);
         if (burned === undefined) {
           const held = await tx.timeClock.findUnique({ where: at(campaignId, key) });
-          // Another light, or one lit again after it burned out, is a fresh one.
-          const before = held && held.source === gear.label && held.minutes < total ? held.minutes : 0;
+          const before = burnedOf(held, gear.label, total);
+          if (characterId) holders.add(characterId);
           burned = Math.min(total, before + minutes);
           counted.set(key, burned);
           await tx.timeClock.upsert({ where: at(campaignId, key), create: { campaignId, key, minutes: burned, source: gear.label }, update: { minutes: burned, source: gear.label } });
@@ -127,6 +147,10 @@ export async function passBurning(io: Server, campaignId: string, minutes: numbe
     });
     if (said.some((l) => l.left === 0)) await afterMaps(campaignId, [mapId]);
     for (const line of said) await bestEffort('time.burning.one', () => sayBurned(io, campaignId, line));
+    for (const { id, userId } of await prisma.character.findMany({ where: { id: { in: [...holders] }, campaignId }, select: { id: true, userId: true } })) {
+      const holder = { controlledBy: userId, characterId: id };
+      await emitToTokenPeople(io, campaignId, [holder], 'item.burning', { characterId: id, left: await burningLeft(campaignId, id) });
+    }
   });
 }
 

@@ -846,7 +846,7 @@ Three things decide what a player's map shows, and each has one source of truth.
 | `character.form.options` | 5 a second and 20 a minute | `error` once; through the acknowledgement when there is one |
 | `effect.apply`, `effect.end`, `effect.accept`, `effect.hide`, `condition.source` | 50 a second, each | `error` once; through the acknowledgement when there is one |
 | `economy.use`, `economy.set`, `economy.equip`, `contest.start`, `contest.roll`, `stealth.roll.group`, `stealth.ask.party`, `stealth.clear`, `stealth.compare`, `surprise.suggest`, `encounter.start`, `encounter.dismiss`, `encounter.reset`, `initiative.ask.all`, `reaction.resolve`, `ready.fire`, `token.teleport`, `token.push`, `area.move` | 50 a second, each | `error` once; through the acknowledgement when there is one |
-| `item.ammo.spend`, `item.ammo.recover`, `item.charges.cast`, `item.scroll.read`, `item.use`, `item.drunk` | 50 a second, each | `error` once; through the acknowledgement when there is one |
+| `item.ammo.spend`, `item.ammo.recover`, `item.charges.cast`, `item.scroll.read`, `item.use`, `item.drunk`, `item.burning` | 50 a second, each | `error` once; through the acknowledgement when there is one |
 | `item.identify.ask` | 5 every ten seconds | `error` once; through the acknowledgement when there is one |
 | `effect.escape` | 5 a second | `error` once; through the acknowledgement when there is one |
 | `check.roll`, `stealth.roll` | 50 a second and 200 a minute, each | `error` once; through the acknowledgement when there is one |
@@ -1818,6 +1818,7 @@ _Who may send it is read from the shared permission predicates each handler call
 | `initiative.start` | GM only | GM begins combat (round 1, first combatant active); `surprised` names who is surprised. |
 | `item.ammo.recover` | Any member | the minute's search after the battle: half the ammunition each row fired comes back (AmmoRecoverSchema); answered with what came back. |
 | `item.ammo.spend` | Any member | one attack with a weapon that has the ammunition property fires a piece (AmmoSpendSchema); answered with the row spent from, what is left, and a warning when none was left. |
+| `item.burning` | Any member | how many minutes each light of the character's gear still burns (ItemBurningSchema): `{ ok: true, left: { torch, candle, lamp, lantern } }`, `left` empty where the campaign counts no time. |
 | `item.charges.cast` | Any member | cast a spell from a wand or staff, its charges spent (ChargesCastSchema); answered with the level, the save DC and attack bonus it uses, and what is left. |
 | `item.drunk` | Any member | a potion the sheet has used up was drunk (ItemDrunkSchema). |
 | `item.identify.ask` | Any member | the character's owner alone asks the DM what an item in its inventory is (IdentifyAskSchema); answered with `asked` alone, whatever the item is. |
@@ -1945,6 +1946,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `initiative.missing` | Members the handler picks | `initiativeAsks.ts` |
 | `initiative.state` | Members the handler picks | `initiative.ts` |
 | `invitation.received` | One user's sockets | `campaigns.ts` |
+| `item.burning` | The GM and the tokens' players | `timePassing.ts` |
 | `item.curse.notice` | Members the handler picks | `itemCurses.ts` |
 | `item.curse.revealed` | Members the handler picks | `itemCurses.ts` |
 | `item.identify.asked` | Members the handler picks | `itemSecrets.ts` |
