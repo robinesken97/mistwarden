@@ -13,7 +13,9 @@ import { useGameStore } from '@/stores/gameStore';
 import { useTableCards } from '@/stores/tableCardsStore';
 import { useOpenSheet } from '@/stores/openSheetStore';
 import type { Token } from '@/types';
-import type { CheckPrompt, CheckState, LairNotice, UndeadTurnCard } from '@/types/tableCards';
+import { useAreasOnScreen } from '@/components/campaign/map/areasOnScreen';
+import type { MapArea } from '@/types/areas';
+import type { CheckOutcome, CheckPrompt, CheckState, LairNotice, UndeadTurnCard } from '@/types/tableCards';
 
 const rollCampaignTable = vi.hoisted(() => vi.fn());
 const getCharacter = vi.hoisted(() => vi.fn());
@@ -24,7 +26,7 @@ import { lairOptions, TableCards, type TableCardSocket } from '../TableCards';
 
 type Answer = { ok: true; [key: string]: unknown } | { ok: false; error: string };
 const send = () => vi.fn(async (..._: unknown[]): Promise<Answer> => ({ ok: true }));
-const socket = { requestCheck: send(), answerCheck: send(), closeCheck: send(), declineRest: send(), closeEventPrompt: send(), markLairAction: send(), resolveTurning: send() };
+const socket = { requestCheck: send(), answerCheck: send(), closeCheck: send(), declineRest: send(), closeEventPrompt: send(), markLairAction: send(), resolveTurning: send(), grantDie: send(), takeStandardAction: send(), setTrapState: send(), showDoor: send(), disarmTrap: send(), on: send(), off: send() };
 const store = () => useTableCards.getState();
 const show = (isGm: boolean, dice: 'app' | 'table' = 'app') => render(
   <ToastProvider><ToastContainer /><TableNoticeHost /><TableCards socket={socket as unknown as TableCardSocket} isGm={isGm} campaignId="c1" automation={{ dice }} /></ToastProvider>,
@@ -49,6 +51,7 @@ const TURNING: UndeadTurnCard = {
 beforeEach(() => {
   for (const mock of Object.values(socket)) { mock.mockReset(); mock.mockResolvedValue({ ok: true }); }
   rollCampaignTable.mockReset();
+  getCharacter.mockRejectedValue(new Error('no'));
   store().reset(true);
   useGameStore.getState().clearGameState();
   useGameStore.setState({ tokens: { wight: { id: 'wight', name: 'Wight', type: 'npc' } as unknown as Token, cleric: { id: 'cleric', name: 'Ilse', type: 'player' } as unknown as Token } });
@@ -287,6 +290,84 @@ describe('the DM\'s running request', () => {
     expect(screen.queryByRole('button', { name: 'End' })).toBeNull();
     await press('Done');
     expect(cards()).toHaveLength(0);
+  });
+});
+
+describe('what an asked check is for', () => {
+  const searched = (outcome: CheckOutcome, more: Partial<CheckState> = {}): CheckState => ({
+    ...REQUEST, check: { kind: 'skill', ability: 'wis', skill: 'perception' }, label: 'Wisdom (Perception) Check', dc: null, status: 'done', missing: [], successes: 0,
+    creatures: [{ ...REQUEST.creatures[0], result: { total: 17, success: null }, outcome }], ...more,
+  });
+  const PIT = { id: 'pit', label: 'Spiked pit', audience: 'GM', detectDc: 15, disableDc: 13, triggers: [] } as unknown as MapArea;
+  beforeEach(() => useAreasOnScreen.setState({ areas: [PIT], walls: [], map: null }));
+
+  it('shows a trap that was found by one press, then says so for good', async () => {
+    store().requestArrived(searched({ kind: 'trap', found: true, areaId: 'pit', mapId: 'm1', name: 'Spiked pit' }));
+    show(true);
+    await press('Show the trap');
+    expect(socket.setTrapState).toHaveBeenCalledExactlyOnceWith({ areaId: 'pit', hidden: false });
+    act(() => useAreasOnScreen.setState({ areas: [{ ...PIT, audience: 'ALL' }] }));
+    expect(screen.getByRole('button', { name: 'Shown' })).toBeDisabled();
+    expect(screen.getAllByRole('region')[0]).toHaveTextContent('The players see it now.');
+  });
+
+  it('reads a DC of the DM\'s own off the result', () => {
+    store().purposeHeld('q1', { kind: 'trap', areaId: 'pit' });
+    store().requestArrived({ ...searched({ kind: 'trap', found: false }), creatures: [{ ...REQUEST.creatures[0], result: { total: 17, success: true } }] });
+    show(true);
+    expect(screen.getByRole('button', { name: 'Show the trap' })).toBeEnabled();
+  });
+
+  it('shows a creature that was found, and says who was not', () => {
+    store().requestArrived(searched({ kind: 'hidden', found: true, creatures: [{ tokenId: 'wight', name: 'Wight', stealth: 12, found: true }] } as CheckOutcome));
+    show(true);
+    expect(screen.getAllByRole('region')[0]).toHaveTextContent('Stealth 12');
+    expect(screen.getByRole('button', { name: 'Show Wight' })).toBeInTheDocument();
+  });
+
+  it('puts a disarm on the trap with the payload the server gave, once', async () => {
+    const disarm = { areaId: 'pit', tokenId: 'brann', total: 17, how: 'tools' as const, setsOff: false, requestId: 'q1' };
+    store().requestArrived(searched({ kind: 'disarm', success: true, applied: false, areaId: 'pit', disarm } as CheckOutcome));
+    show(true);
+    socket.disarmTrap.mockResolvedValue({ ok: true, disabled: true });
+    await press('Disarm');
+    expect(socket.disarmTrap).toHaveBeenCalledExactlyOnceWith(disarm);
+    expect(await screen.findByRole('button', { name: 'Disarmed' })).toBeDisabled();
+  });
+
+  it('says who wins a contest', () => {
+    store().requestArrived(searched({ kind: 'contest', result: 'won', against: { creatureId: 'ogre', name: 'Ogre', total: 9 } } as unknown as CheckOutcome, {
+      creatures: [
+        { ...REQUEST.creatures[0], result: { total: 17, success: null }, outcome: { kind: 'contest', result: 'won', against: { creatureId: 'ogre', name: 'Ogre', total: 9 } } as unknown as CheckOutcome },
+        { ...REQUEST.creatures[1], result: { total: 9, success: null }, against: true },
+      ],
+    }));
+    show(true);
+    expect(screen.getAllByRole('region')[0]).toHaveTextContent('Brann wins against Ogre');
+    expect(screen.getAllByRole('region')[0]).toHaveTextContent('Loses');
+  });
+});
+
+describe('what the player has for the roll', () => {
+  const held = { currentHp: 9, maxHp: 9, grantedDice: [{ die: 6, from: 'Mira', featureName: 'Bardic Inspiration' }] };
+  beforeEach(() => { getCharacter.mockReset(); getCharacter.mockResolvedValue({ character: { data: held } }); });
+
+  it('says what it is rolled for and that it was helped, and sends the die that is picked', async () => {
+    store().checkAsked({ ...PROMPT, check: { kind: 'skill', ability: 'wis', skill: 'perception' }, label: 'Wisdom (Perception) Check', helped: true });
+    show(false);
+    expect(screen.getAllByRole('region')[0]).toHaveTextContent('Perception to find what is hidden.');
+    expect(screen.getAllByRole('region')[0]).toHaveTextContent('Helped: roll two d20, the higher counts.');
+    await userEvent.click(await screen.findByRole('button', { name: /^Bardic Inspiration/ }));
+    await press('Roll');
+    expect(socket.answerCheck).toHaveBeenCalledExactlyOnceWith({ requestId: 'q1', creatureId: 'brann', die: { index: 0, die: 6, from: 'Mira', featureName: 'Bardic Inspiration' } });
+  });
+
+  it('has Guidance cast by a caster who knows it', async () => {
+    getCharacter.mockResolvedValue({ character: { data: { ...held, grantedDice: [], spellcasting: { cantrips: ['Guidance'] } } } });
+    store().checkAsked(PROMPT);
+    show(false);
+    await userEvent.click(await screen.findByRole('button', { name: 'Cast Guidance' }));
+    expect(socket.grantDie).toHaveBeenCalledWith({ fromCharacterId: 'brann', toCharacterId: 'brann', spell: 'Guidance' });
   });
 });
 

@@ -1150,6 +1150,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   });
   // The token card reads them (tokenCard/EffectsSection.tsx): what a zone does to the token.
   useEffect(() => useAreasOnScreen.setState({ areas: mapAreas.areas }), [mapAreas.areas]);
+  useEffect(() => useAreasOnScreen.setState({ walls: wallSegments, map: currentMap ?? null }), [wallSegments, currentMap]);
   const coneRule = campaign?.gameSystem === GameSystem.FANTASY_D20 ? 'quarter-circle' as const : 'width-equals-distance' as const;
   // Who is in an area, by the campaign's table rule (utils/rules/tableRules.ts areaHit), as the server reads it.
   const { areaHit, lineHit, wallsStopAreas } = tableRulesOf(campaign?.rules);

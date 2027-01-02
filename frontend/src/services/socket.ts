@@ -91,7 +91,8 @@ import type {
   TriggerFiredEvent, TriggerFireEvent, TriggerResolveEvent, TriggerResolveAck, TriggerResolvedEvent,
   TrapNoticeAck, TrapNoticedEvent, TrapStateEvent, TrapStateAck, TrapDisarmEvent, TrapDisarmAck, TrapSenseAck,
 } from '@/types/areas';
-import type { DoorKnockAck, DoorKnockEvent, DoorNoticeAck, DoorNoticedEvent } from '@/types/walls';
+import type { DoorKnockAck, DoorKnockEvent, DoorNoticeAck, DoorNoticedEvent, WallSegment } from '@/types/walls';
+import { withDoorLock } from '@/utils/doorLocks';
 import type {
   CharacterDiedEvent, CheckAnswer, CheckAnswerAck, CheckPrompt, CheckRequest, CheckRequestAck, CheckState, RestOffer, CurseNoticeEvent, CurseRevealedEvent, EventPromptCard,
   IdentifyAskedEvent, LairNotice, LairUseAck, LegendaryNotice, UndeadTurnCard, UndeadTurned,
@@ -1763,6 +1764,11 @@ class SocketClient {
     if (!answer.ok) return;
     const said = answer.opened ? (how === 'pick' ? 'The lock is open.' : 'The door gives way.') : `The door holds (${answer.total}).`;
     for (const callback of this.listeners.get('error') ?? []) (callback as (data: { message: string }) => void)({ message: answer.warning ? `${said} ${answer.warning}` : said });
+  }
+
+  /** GM: the players find a secret door. Sent without an `opId`, so this page takes it from `wall:updated` as every other does. */
+  showDoor(mapId: string, door: WallSegment): void {
+    this.socket?.emit('wall:update', { mapId, segment: withDoorLock(door, { secret: false }) });
   }
 
   /** GM: who would notice a secret door in passing. */

@@ -20,6 +20,8 @@
 // question about an item.
 // ============================================
 
+import { findingsOf } from '@/components/campaign/checkPurposes';
+import { useTableCards } from '@/stores/tableCardsStore';
 import { useEffect, useRef } from 'react';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -59,6 +61,11 @@ export function useEffectsSync() {
     };
     const refused = (why: string) => { showToast(why, 'error'); };
     const handleHook = (event: EffectHookEvent) => {
+      if (event.outcome && dm.current.isGm) {
+        // An asked check has its own card (`check.state`).
+        if (event.effect !== 'Search') return;
+        if (findingsOf([event.outcome]).length > 0) return void useTableCards.getState().toldArrived(event);
+      }
       const action = event.ends ? endAction(socket, { ...event, ends: event.ends }, refused) : dm.current.isGm ? hookAction(socket, event, dm.current.automation, refused) : undefined;
       if (event.ends && event.ends !== SHEET_RAGE) offered.current.add(event.ends);
       if (action) showToast(event.text, 'info', NOTICE_WITH_BUTTON_MS, action);

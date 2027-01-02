@@ -14,7 +14,8 @@ import { useId, useRef, useState } from 'react';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { useToast } from '@/contexts/ToastContext';
 import type { Token } from '@/types';
-import type { MapArea, TrapDisarmAck, TrapDisarmEvent, TrapNoticeAck } from '@/types/areas';
+import type { MapArea, TrapDisarmEvent, TrapNoticeAck } from '@/types/areas';
+import AskCheckDialog from '@/components/campaign/AskCheckDialog';
 import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
 import Button from '@/components/ui/Button';
 import { BlockRow, BlockRows, Hint } from '@/components/ui/Block';
@@ -25,7 +26,8 @@ import StatusPill from '@/components/ui/StatusPill';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { DC_BOX } from './SpellAreaCard';
 import { GHOST_IN_ROW } from './cardParts';
-import { playersHave, TrapDc, trapName, TrapNoticeCard } from './TrapNotices';
+import { disarmWords, playersHave, trapName } from './areaWords';
+import { TrapDc, TrapNoticeCard } from './TrapNotices';
 
 export interface TrapControlsProps {
   area: MapArea;
@@ -37,9 +39,6 @@ export interface TrapControlsProps {
 
 const HOW: Record<TrapDisarmEvent['how'], string> = { tools: "Thieves' tools", arcana: 'Arcana', dispel: 'Dispel Magic' };
 const TOTAL = { min: -20, max: 100 };
-
-/** What a check came to, as the server answered it. */
-const outcomeWords = (done: Extract<TrapDisarmAck, { ok: true }>) => (done.disabled ? 'The trap is disabled.' : done.setOff ? 'The check fails and the trap goes off.' : 'The check fails. The trap stays armed.');
 
 export default function TrapControls({ area, tokens, who }: TrapControlsProps) {
   const socket = useOptionalWebSocket()?.socket;
@@ -53,6 +52,8 @@ export default function TrapControls({ area, tokens, who }: TrapControlsProps) {
   const [setsOff, setSetsOff] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Whose player is asked for the roll. */
+  const [asking, setAsking] = useState<string | null>(null);
   const inFlight = useRef(false);
 
   const { detectDc = null, disableDc = null, dispelDc = null, magical, disabled = false } = area;
@@ -80,7 +81,7 @@ export default function TrapControls({ area, tokens, who }: TrapControlsProps) {
   const change = (state: { hidden?: boolean; disabled?: boolean }) => run(() => socket?.setTrapState({ areaId: area.id, ...state }), () => setDone(null));
   const disarm = () => {
     if (!ready) return;
-    void run(() => socket?.disarmTrap({ areaId: area.id, tokenId: creature!.id, total: number!, how: how!, setsOff }), (answer) => { setDone(outcomeWords(answer)); setTotal(''); if (answer.disabled) setOpen(false); });
+    void run(() => socket?.disarmTrap({ areaId: area.id, tokenId: creature!.id, total: number!, how: how!, setsOff }), (answer) => { setDone(disarmWords(answer)); setTotal(''); if (answer.disabled) setOpen(false); });
   };
 
   const dcs = [['Notice', detectDc], ['Disarm', disableDc], ['Dispel', dispelDc]] as const;
@@ -123,16 +124,20 @@ export default function TrapControls({ area, tokens, who }: TrapControlsProps) {
               </BlockRow>
               <SettingsRow label="Failure sets it off"><OnOff label="Failure sets it off" checked={setsOff} onChange={setSetsOff} /></SettingsRow>
             </BlockRows>
-            <Button type="submit" variant="soft-accent" className="w-full" disabled={!ready || busy}>Check</Button>
+            <div className="grid grid-cols-2 gap-3 *:only:col-span-2">
+              {disableDc !== null && <Button type="button" variant="soft" disabled={!creature || busy} onClick={() => setAsking(creature!.id)}>Ask the player</Button>}
+              <Button type="submit" variant="soft-accent" disabled={!ready || busy}>Check</Button>
+            </div>
           </form>
         </Unfold>
         {done && <Hint role="status">{done}</Hint>}
       </div>
       {asked && (
         <TableNotice data-trap-card>
-          <TrapNoticeCard name={trapName(area)} detectDc={asked.detectDc} magical={magical} characters={asked.characters} onClose={() => setAsked(null)} />
+          <TrapNoticeCard name={trapName(area)} detectDc={asked.detectDc} magical={magical} characters={asked.characters} onAsk={disableDc !== null && !disabled ? setAsking : undefined} onClose={() => setAsked(null)} />
         </TableNotice>
       )}
+      {asking && <AskCheckDialog disarm={{ areaId: area.id, tokenId: asking }} onClose={() => setAsking(null)} />}
     </RowGroup>
   );
 }

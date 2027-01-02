@@ -10,7 +10,8 @@
 // ============================================
 
 import { create } from 'zustand';
-import type { CheckPrompt, CheckState, EventPromptCard, LairNotice, LegendaryNotice, RestOffer, UndeadTurnCard, UndeadTurned } from '@/types/tableCards';
+import type { EffectHookEvent } from '@/types/effects';
+import type { CheckPrompt, CheckPurpose, CheckState, EventPromptCard, LairNotice, LegendaryNotice, RestOffer, UndeadTurnCard, UndeadTurned } from '@/types/tableCards';
 
 /** What belongs to the turn it came in (`turnId`): it is over once another begins. */
 export interface OfTurn<T> { notice: T; turnId: string | undefined }
@@ -22,12 +23,19 @@ interface TableCardsState {
   rests: Record<string, RestOffer>;
   /** The DM's requests, by id: open, or ended with something rolled. */
   requests: Record<string, CheckState>;
+  /**
+   * What a request was for that went out without it, with the DM's own DC (AskCheckDialog), by request.
+   * shortcut: this page alone knows it, until it is loaded anew. The result then offers nothing: show it on the map.
+   */
+  held: Record<string, CheckPurpose>;
   events: Record<string, EventPromptCard>;
   lair: OfTurn<LairNotice> | null;
   legendary: OfTurn<LegendaryNotice> | null;
   /** By `turningKey`. */
   turnings: Record<string, UndeadTurnCard>;
   turned: Array<UndeadTurned & { key: number }>;
+  /** What `effect.hook` tells that is a card and no toast: what a search found. By `toldKey`, so a later word of the same takes its place. */
+  told: Record<string, EffectHookEvent>;
   checkAsked: (prompt: CheckPrompt) => void;
   checkAnswered: (requestId: string, creatureId: string) => void;
   /** Every prompt of the request goes. */
@@ -36,6 +44,7 @@ interface TableCardsState {
   restOver: (offerId: string) => void;
   requestArrived: (state: CheckState) => void;
   requestClosed: (requestId: string) => void;
+  purposeHeld: (requestId: string, purpose: CheckPurpose) => void;
   eventArrived: (card: EventPromptCard) => void;
   eventClosed: (id: string) => void;
   lairArrived: (notice: LairNotice, turnId: string | undefined) => void;
@@ -48,6 +57,8 @@ interface TableCardsState {
   turningClosed: (key: string) => void;
   turnedArrived: (told: UndeadTurned) => void;
   turnedClosed: (key: number) => void;
+  toldArrived: (event: EffectHookEvent) => void;
+  toldClosed: (key: string) => void;
   /** Another turn, or no fight: what belonged to the turn before is over. */
   turnIs: (turnId: string | undefined) => void;
   /** A (re)join: what the server sends again is dropped; `all` on a campaign switch or leaving the table. */
@@ -58,6 +69,8 @@ export const checkKey = (requestId: string, creatureId: string) => `${requestId}
 /** A card with nothing to answer has no id: its cleric's next takes its place. */
 export const turningKey = (card: Pick<UndeadTurnCard, 'id' | 'clericTokenId'>) => card.id ?? `none:${card.clericTokenId}`;
 
+export const toldKey = (event: EffectHookEvent) => `${event.effect}:${event.characterId ?? event.tokenId}`;
+
 const without = <T,>(record: Record<string, T>, drop: (value: T, key: string) => boolean): Record<string, T> =>
   Object.fromEntries(Object.entries(record).filter(([key, value]) => !drop(value, key)));
 
@@ -66,9 +79,11 @@ let turnedCount = 0;
 
 export const useTableCards = create<TableCardsState>((set) => ({
   ...SENT_AGAIN,
+  held: {},
   lair: null,
   legendary: null,
   turned: [],
+  told: {},
   checkAsked: (prompt) => set((s) => ({ checks: { ...s.checks, [checkKey(prompt.requestId, prompt.creatureId)]: prompt } })),
   checkAnswered: (requestId, creatureId) => set((s) => ({ checks: without(s.checks, (_, key) => key === checkKey(requestId, creatureId)) })),
   checkOver: (requestId) => set((s) => ({ checks: without(s.checks, (c) => c.requestId === requestId) })),
@@ -81,6 +96,7 @@ export const useTableCards = create<TableCardsState>((set) => ({
     return { requests: { ...s.requests, [state.requestId]: state } };
   }),
   requestClosed: (requestId) => set((s) => ({ requests: without(s.requests, (r) => r.requestId === requestId) })),
+  purposeHeld: (requestId, purpose) => set((s) => ({ held: { ...s.held, [requestId]: purpose } })),
   eventArrived: (card) => set((s) => ({ events: { ...s.events, [card.id]: card } })),
   eventClosed: (id) => set((s) => ({ events: without(s.events, (c) => c.id === id) })),
   lairArrived: (notice, turnId) => set({ lair: { notice, turnId } }),
@@ -96,11 +112,13 @@ export const useTableCards = create<TableCardsState>((set) => ({
   turningClosed: (key) => set((s) => ({ turnings: without(s.turnings, (_, k) => k === key) })),
   turnedArrived: (told) => set((s) => ({ turned: [...s.turned, { ...told, key: ++turnedCount }] })),
   turnedClosed: (key) => set((s) => ({ turned: s.turned.filter((t) => t.key !== key) })),
+  toldArrived: (event) => set((s) => ({ told: { ...without(s.told, (_, key) => key === toldKey(event)), [toldKey(event)]: event } })),
+  toldClosed: (key) => set((s) => ({ told: without(s.told, (_, k) => k === key) })),
   turnIs: (turnId) => set((s) => {
     const over = (held: OfTurn<unknown> | null) => held !== null && (turnId === undefined || held.turnId !== turnId);
     if (!over(s.lair) && !over(s.legendary)) return s;
     return { ...(over(s.lair) && { lair: null }), ...(over(s.legendary) && { legendary: null }) };
   }),
   // The lair, the legendary actions and the results are not sent again, so a rejoin keeps them: the turn ends the first two.
-  reset: (all = false) => set(all ? { ...SENT_AGAIN, lair: null, legendary: null, turned: [] } : SENT_AGAIN),
+  reset: (all = false) => set(all ? { ...SENT_AGAIN, held: {}, lair: null, legendary: null, turned: [], told: {} } : SENT_AGAIN),
 }));
