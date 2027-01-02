@@ -50,7 +50,7 @@ const VARIANT_CLASSES: Record<Exclude<ButtonVariant, 'soft' | 'soft-accent' | 's
 const SOFT = 'inline-flex h-11 items-center justify-center gap-2 rounded-[10px] px-4 text-sm pointer-coarse:text-base font-semibold whitespace-nowrap';
 const SOFT_VARIANTS: Partial<Record<ButtonVariant, string>> = {
   // The fills of btn-secondary and btn-primary, written out: a custom utility and these would be ordered by the stylesheet.
-  soft: `${SOFT} bg-fill text-ink hover:bg-fill-on transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand`,
+  soft: `${SOFT} bg-fill text-ink hover:bg-hover transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand`,
   // The mock's `.btn.gh`: the soft button's shape with no fill, grey words (a Cancel beside a block header).
   'soft-ghost': `${SOFT} bg-transparent text-ink-secondary hover:bg-fill hover:text-ink transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand`,
   'soft-accent': `${SOFT} bg-accent text-accent-text hover:bg-accent-hover transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`,

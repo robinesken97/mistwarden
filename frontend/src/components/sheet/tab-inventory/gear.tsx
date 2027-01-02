@@ -112,7 +112,7 @@ export function useTableItems(socket: typeof socketClient | undefined, character
       done = true;
       if (answer.repeated) showToast(`${EARLIER_COUNTED}: ${answer.left} left.`, 'success');
       else if (answer.done && how.fire) showToast(how.fire === 'reload' ? `${itemDisplayName(name)} reloaded.` : `A spray from ${itemDisplayName(name)}.`, 'success');
-      else if (answer.done && answer.item === 'healingPotion') showToast(`${answer.healed !== undefined ? `${onWhom} regains ${answer.healed} hit point${answer.healed === 1 ? '' : 's'}` : `${itemDisplayName(name)} given to ${onWhom}: ${answer.rolled} rolled`}.${answer.spent ? ` ${answer.left} left.` : ''}`, 'success');
+      else if (answer.done && answer.item === 'healingPotion') showToast(`${answer.healed !== undefined ? `${onWhom} regains ${answer.healed} hit point${answer.healed === 1 ? '' : 's'}` : `${itemDisplayName(name)} given to ${onWhom}: ${answer.rolled} rolled`}.${answer.spent ? ` Potions left: ${answer.left}.` : ''}`, 'success');
       else if (answer.done) showToast(`${how.weapon ? `${onWhom} is coated with ${itemDisplayName(name)}` : answer.item === 'huntingTrap' ? `${itemDisplayName(name)} is set` : answer.item === 'climbersKit' ? `${onWhom} is anchored` : how.light ? `${itemDisplayName(name)} ${LIGHT_SAID[how.light]}` : `${itemDisplayName(name)} used on ${onWhom}`}.${answer.spent ? ` ${answer.left} left.` : ''}`, 'success');
       if (answer.warning) showToast(sentence(answer.warning), 'warning');
     });

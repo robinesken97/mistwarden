@@ -32,7 +32,8 @@ import { asSentence } from '@/utils/format';
 
 export type OutcomeSocket = Pick<typeof socketClient, 'setTrapState' | 'showDoor' | 'disarmTrap'>;
 
-const SEEN = 'The players see it now.';
+// Behind a wall or out of the light the players may still not see it.
+const SEEN = 'No longer hidden.';
 const LIGHT = { dim: 'Dim light', dark: 'Darkness, by hearing alone', blocked: 'Behind a wall' } as const;
 
 /** One row: what it is, what can be done with it. `done`: what the line says once it is. */
@@ -63,7 +64,7 @@ export function CheckFindings({ outcomes, socket, campaignId }: { outcomes: Read
     if (f.kind === 'trap') {
       const area = areas.find((a) => a.id === f.areaId);
       return (
-        <FindingRow key={f.key} lead={<HandoutRing icon={Bomb} />} title={area ? trapName(area) : f.name ?? 'Trap'} line="Found. The players do not see it yet."
+        <FindingRow key={f.key} lead={<HandoutRing icon={Bomb} />} title={area ? trapName(area) : f.name ?? 'Trap'} line="Still hidden from the players."
           act={{ label: 'Show the trap' }} done={area && playersHave(area) ? SEEN : null} doneLabel="Shown"
           run={async () => { const answer = await socket.setTrapState({ areaId: f.areaId, hidden: false }); return answer.ok || refused(answer.error); }} />
       );
@@ -72,7 +73,7 @@ export function CheckFindings({ outcomes, socket, campaignId }: { outcomes: Read
       const wall = map?.id === f.mapId ? walls.find((w) => w.id === f.wallId) : undefined;
       const name = map && trapDoors(walls, map).find((d) => d.id === f.wallId)?.name;
       return (
-        <FindingRow key={f.key} lead={<HandoutRing icon={Search} />} title={name || 'Secret door'} line={wall ? 'Found. The players do not see it yet.' : 'It is on another scene. Open that scene to show it.'}
+        <FindingRow key={f.key} lead={<HandoutRing icon={Search} />} title={name || 'Secret door'} line={wall ? 'Still hidden from the players.' : 'It is on another scene. Open that scene to show it.'}
           act={{ label: 'Show the door', off: !wall }} done={wall && !isUnfoundDoor(wall) ? SEEN : null} doneLabel="Shown"
           run={async () => { socket.showDoor(f.mapId, wall!); return true; }} />
       );

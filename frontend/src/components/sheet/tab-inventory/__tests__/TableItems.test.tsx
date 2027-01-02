@@ -241,9 +241,22 @@ describe('a healing potion', () => {
     show({ rows, live });
     open('Potion of Healing');
     press('Drink Potion of Healing');
-    await said(/regains 7 hit points\. 1 left\./);
+    await said(/regains 7 hit points\. Potions left: 1\./);
     expect(socket.applyItem).toHaveBeenCalledExactlyOnceWith(sent);
     expect(live.drinkItem).not.toHaveBeenCalled();
+  });
+
+  it('is neither drunk nor given by a player at 0 hit points, and says who can help; the DM does both', () => {
+    const hero = { ...aldric, inventory: rows, hp: { ...aldric.hp, current: 0 } };
+    const { unmount } = show({ hero });
+    open('Potion of Healing');
+    expect(screen.getByRole('button', { name: 'Drink Potion of Healing' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Drink Potion of Healing' })).toHaveAccessibleDescription('At 0 hit points: no actions. Somebody else can give you one.');
+    expect(screen.getByRole('button', { name: 'Give Potion of Healing to someone' })).toBeDisabled();
+    unmount();
+    show({ hero, role: 'GM' });
+    open('Potion of Healing');
+    expect(screen.getByRole('button', { name: 'Drink Potion of Healing' })).toBeEnabled();
   });
 
   it('is given to somebody else, never to oneself, and tells a player what was rolled, not what another was healed', async () => {
@@ -255,7 +268,7 @@ describe('a healing potion', () => {
     act(() => useGameStore.setState({ selectedTokenId: 't3' }));
     fireEvent.click(screen.getAllByRole('option', { name: 'Vex' })[0]);
     press('Give');
-    await said('Potion of Healing given to Vex: 7 rolled. 1 left.');
+    await said('Potion of Healing given to Vex: 7 rolled. Potions left: 1.');
     expect(socket.applyItem).toHaveBeenCalledExactlyOnceWith({ ...sent, targetTokenId: 't3' });
   });
 

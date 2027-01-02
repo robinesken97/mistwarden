@@ -308,7 +308,7 @@ describe('what an asked check is for', () => {
     expect(socket.setTrapState).toHaveBeenCalledExactlyOnceWith({ areaId: 'pit', hidden: false });
     act(() => useAreasOnScreen.setState({ areas: [{ ...PIT, audience: 'ALL' }] }));
     expect(screen.getByRole('button', { name: 'Shown' })).toBeDisabled();
-    expect(screen.getAllByRole('region')[0]).toHaveTextContent('The players see it now.');
+    expect(screen.getAllByRole('region')[0]).toHaveTextContent('No longer hidden.');
   });
 
   it('reads a DC of the DM\'s own off the result', () => {

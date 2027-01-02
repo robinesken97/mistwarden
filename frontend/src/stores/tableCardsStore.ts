@@ -40,6 +40,8 @@ interface TableCardsState {
   turned: Array<UndeadTurned & { key: number }>;
   /** What `effect.hook` tells that is a card and no toast: what a search found, a light about to go out, the saves a creature owes. By `toldKey`, so a later word of the same takes its place. */
   told: Record<string, ToldEvent>;
+  /** Rolls a card has sent and shows itself: the DM's window for a secret roll would only cover it (SecretRollWindow). */
+  ownRolls: number;
   checkAsked: (prompt: CheckPrompt) => void;
   checkAnswered: (requestId: string, creatureId: string) => void;
   /** Every prompt of the request goes. */
@@ -89,6 +91,13 @@ const without = <T,>(record: Record<string, T>, drop: (value: T, key: string) =>
 const SENT_AGAIN = { checks: {}, rests: {}, requests: {}, events: {}, turnings: {} };
 let turnedCount = 0;
 
+/** A roll whose result the card shows; its `dice.rolled` comes before the answer. */
+export async function shownOnCard<T>(answer: Promise<T>): Promise<T> {
+  const count = (by: number) => useTableCards.setState((s) => ({ ownRolls: s.ownRolls + by }));
+  count(1);
+  try { return await answer; } finally { count(-1); }
+}
+
 export const useTableCards = create<TableCardsState>((set) => ({
   ...SENT_AGAIN,
   held: {},
@@ -96,6 +105,7 @@ export const useTableCards = create<TableCardsState>((set) => ({
   legendary: null,
   turned: [],
   told: {},
+  ownRolls: 0,
   checkAsked: (prompt) => set((s) => ({ checks: { ...s.checks, [checkKey(prompt.requestId, prompt.creatureId)]: prompt } })),
   checkAnswered: (requestId, creatureId) => set((s) => ({ checks: without(s.checks, (_, key) => key === checkKey(requestId, creatureId)) })),
   checkOver: (requestId) => set((s) => ({ checks: without(s.checks, (c) => c.requestId === requestId) })),

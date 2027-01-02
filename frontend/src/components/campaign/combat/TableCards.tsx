@@ -42,7 +42,7 @@ import { Row } from '@/components/ui/Row';
 import { useToast } from '@/contexts/ToastContext';
 import type socketClient from '@/services/socket';
 import { api } from '@/services/api';
-import { checkKey, turningKey, useTableCards, type DueSave, type ToldEvent } from '@/stores/tableCardsStore';
+import { checkKey, shownOnCard, turningKey, useTableCards, type DueSave, type ToldEvent } from '@/stores/tableCardsStore';
 import { askedRoll, ruledD20 } from '@/components/sheet/askedRoll';
 import { useAskRoll } from '@/components/sheet/useAskRoll';
 import { openRest } from '@/stores/openSheetStore';
@@ -246,7 +246,7 @@ export function CheckRequestCard({ request, socket, campaignId }: { request: Che
   // The server drops an old request without a word: the first refusal takes its card away.
   const ifOver = (error: string) => { if (/request is over/.test(error)) useTableCards.getState().requestClosed(requestId); };
   const roll = async (creatureId: string, given?: number) => {
-    const done = await ask(socket.answerCheck({ requestId, creatureId, ...(given !== undefined && { bonus: given }) }), (error) => { ifOver(error); if (/has no bonus to read/.test(error)) { setUnread(creatureId); setBonus(0); } });
+    const done = await ask(shownOnCard(socket.answerCheck({ requestId, creatureId, ...(given !== undefined && { bonus: given }) })), (error) => { ifOver(error); if (/has no bonus to read/.test(error)) { setUnread(creatureId); setBonus(0); } });
     if (done) setUnread(null);
   };
   const done = () => {
@@ -269,7 +269,7 @@ export function CheckRequestCard({ request, socket, campaignId }: { request: Che
               <StaticLibraryRow key={c.creatureId} data-check-creature={c.creatureId}
                 symbol={<CreatureSymbol tokenId={c.tokenId} name={c.name} />}
                 name={c.name}
-                parts={[...(c.label && c.label !== request.label ? [c.label] : []), ...(c.helped ? ['Helped'] : []), c.result ? (c.result.total === null ? ((c.check ?? check).kind === 'save' ? 'Decided by a condition' : 'Automatic success') : `Rolled ${c.result.total}${c.result.byRule ? ', automatic success' : ''}`) : 'Has not rolled']}
+                parts={[...(c.label && c.label !== request.label ? [c.label] : []), ...(c.helped ? ['Helped'] : []), ...(c.result ? [c.result.total === null ? ((c.check ?? check).kind === 'save' ? 'Decided by a condition' : 'Automatic success') : `Rolled ${c.result.total}${c.result.byRule ? ', automatic success' : ''}`] : open && c.label && c.label !== request.label ? [] : ['Has not rolled'])]}
                 slots={[
                   inSlot(!c.result ? (open && <Word>Waiting</Word>) : resultOf(c, outcomes[i])),
                   ...(open ? [{ width: 44, center: true, node: !c.result && <IconButton icon={Dices} label={`Roll for ${c.name}`} title={`Roll for ${c.name}`} size="hit" disabled={busy} onClick={() => void roll(c.creatureId)} /> }] : []),
@@ -597,7 +597,7 @@ export function SavesDueCard({ told, socket, atTable, onClose }: { told: Array<[
 
   /** One save; what is still owed of it, or null where the server took none. */
   const roll = async (key: string, due: DueSave, result?: 'success' | 'failure'): Promise<DueSave | null> => {
-    const answer = await socket.advanceAffliction({ id: due.effectId, ...(result && { result }) });
+    const answer = await shownOnCard(socket.advanceAffliction({ id: due.effectId, ...(result && { result }) }));
     if (!answer.ok) {
       if (/^The server cannot roll/.test(answer.error)) rolled(key, due.effectId, { byHand: true });
       // Rolled on the token's card or by another DM, or ended.
@@ -649,7 +649,7 @@ export function SavesDueCard({ told, socket, atTable, onClose }: { told: Array<[
         </TargetList>
       )}
       ruled
-      primary={left === 0 || !askable ? { label: left === 0 ? 'Done' : 'Not now', onClick: onClose, disabled: busy } : { label: left === 1 ? 'Roll' : 'Roll all', onClick: () => void rollAll(), disabled: busy }}
+      primary={left === 0 || !askable ? { label: left === 0 ? 'Done' : 'Not now', onClick: onClose, disabled: busy, soft: left > 0 } : { label: left === 1 ? 'Roll' : 'Roll all', onClick: () => void rollAll(), disabled: busy }}
       secondary={left > 0 && askable ? { label: 'Not now', onClick: onClose, disabled: busy } : undefined}
       className={WIDE_CARD}
     />

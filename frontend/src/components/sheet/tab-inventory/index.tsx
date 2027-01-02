@@ -72,7 +72,7 @@ import { useAimPlace, useWeaponAim } from '../target/useWeaponAim';
 import { carryingCapacity, equipPlaces, equipSlotWarnings, fifthEditionAttunementMax, sheetAbilityScore } from '@/utils/rules/fifthEdition';
 import { carriedWeight, containerCapacityOf, containerLoads, tableRulesOf } from '@/utils/rules/tableRules';
 import { ammoKindOf, chargesOf, healingPotionOf, itemSpellsOf, scrollSpellOf, usedGearOf, type ItemSpell } from '@/utils/rules/itemUse';
-import { chargesHint, chargeSpendChoice, pickAttuned, seenRow, weaponMarksOf, type ItemRef, type RowSeen, coinExchange } from '@/utils/sheetMechanics';
+import { chargesHint, chargeSpendChoice, pickAttuned, seenRow, unableToAct, weaponMarksOf, type ItemRef, type RowSeen, coinExchange } from '@/utils/sheetMechanics';
 import { levelLabel } from '@/utils/combatEventRows';
 import { PlaceAreaButton } from '@/components/sheet/AreaRow';
 import { requestSpellArea, SpellAreaCampaign } from '@/utils/spells';
@@ -491,6 +491,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
         work: () => api.liftItemCurse(dm.campaignId, props.character.id, at) }) });
     }
     for (const p of pressesOf(index)) acts.push({ id: p.label, word: p.verb, label: p.label, disabled: p.off, asks: p.asks, run: p.press });
+    // The server refuses a player's action here; the DM's goes through.
+    const unable = kit && !dm ? unableToAct(data) : undefined;
     const expression = kit && quantity >= 1 ? healingPotionOf(row) : null;
     if (expression) {
       const { gear } = kit!;
@@ -498,12 +500,12 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
       const symbol = <SymbolGlyph src={carriedGlyph(row, link)} />;
       const dice = { expression, icon: symbol };
       const panel = (drink?: true) => setAskingGear({ index, was: JSON.stringify(row), drink });
-      acts.push({ id: 'drink', word: 'Drink', label: `Drink ${shownName}`, disabled: gear.busy, asks: suggest, run: () => (suggest ? panel(true) : void gear.use(index, name, { dice }, props.character.name)) });
-      acts.push({ id: 'give', word: 'Give', label: `Give ${shownName} to someone`, disabled: gear.busy, asks: true, run: () => {
+      acts.push({ id: 'drink', word: 'Drink', label: `Drink ${shownName}`, disabled: gear.busy || !!unable, ...(unable && { note: `${unable}: no actions. Somebody else can give you one.` }), asks: suggest, run: () => (suggest ? panel(true) : void gear.use(index, name, { dice }, props.character.name)) });
+      acts.push({ id: 'give', word: 'Give', label: `Give ${shownName} to someone`, disabled: gear.busy || !!unable, asks: true, run: () => {
         if (!stand || suggest) return panel();
         chooseTargets({
           ...stand.ctx, source: { key: `give:${index}`, name: shownName, symbol, sheet: props.character.id },
-          need: { kind: 'one' }, words: { line: 'Choose who drinks it.', done: 'Give' }, self: false, reachFt: { near: 5 }, without: () => panel(),
+          need: { kind: 'one' }, words: { line: 'Choose who drinks it.', done: 'Give' }, self: false, reachFt: { near: 5 }, without: () => panel(), withoutWord: 'From a list',
           send: async ([tokenId]) => {
             let error = 'It could not be sent.';
             const taken = await gear.use(index, name, { dice, targetTokenId: tokenId }, tokenDisplayName(useGameStore.getState().tokens[tokenId]), (text) => { error = text; });
@@ -516,7 +518,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     if (light) {
       const { gear, lights } = kit!;
       const burns = lights.lit === light;
-      const act = (id: string, word: string, label: string, how: 'lit' | 'hooded' | 'out') => acts.push({ id, word, label, disabled: gear.busy, run: () => void gear.use(index, name, { light: how }, shownName) });
+      const act = (id: string, word: string, label: string, how: 'lit' | 'hooded' | 'out') => acts.push({ id, word, label, disabled: gear.busy || !!unable, ...(unable && id === 'light' && { note: `${unable}: no actions.` }), run: () => void gear.use(index, name, { light: how }, shownName) });
       act('light', burns ? 'Put out' : 'Light', `${burns ? 'Put out' : 'Light'} ${shownName}`, burns ? 'out' : 'lit');
       if (burns && light === 'lantern') act('hood', lights.hooded ? 'Hood up' : 'Hood down', `${lights.hooded ? 'Hood up' : 'Hood down'}: ${shownName}`, lights.hooded ? 'lit' : 'hooded');
     }
