@@ -547,6 +547,32 @@ findings, which the primitives migration (`components/ui`) works through; CI run
 only `node scripts/geometry-sweep.mjs --selftest`, which checks that each rule
 still catches a made-up break.
 
+### Measuring the tabs and tools
+
+`frontend/scripts/measure-tabs.mjs` presses every tab at the table, the tabs in
+them, the map's tools and the character sheet's and a creature card's tabs in a
+real browser, the processor slowed four times, and prints for each how long it
+took to show pressed and to show its content, the longest blocked stretch, the
+components drawn and the requests sent, and what the parts not shown do while
+something happens. `measure-tabs-seed.ts` fills a database you can throw away with
+the campaign it is meant for, of the size of a well-used server, of twice that
+(`--size double`) or a fresh install (`--size fresh`), and prints the campaign's
+id. Run both before a release, and before and after a change, on the same machine,
+which does nothing else meanwhile:
+
+```bash
+cd backend    # a database with `test` in its name, laid out by `npx prisma db push`
+DATABASE_URL=postgresql://cozyvtt:cozyvtt@localhost:55500/cozyvtt_test_tabs \
+  npx ts-node -T src/__tests__/helpers/measure-tabs-seed.ts --size owner --creds /tmp/creds.json
+
+cd frontend   # with the backend on port 4000, on that database
+npm run build && npx vite preview --port 4173
+node scripts/measure-tabs.mjs --base http://localhost:4173 --creds /tmp/creds.json --campaign <campaign id>
+```
+
+`--only Log,Measure` measures some, `--touch` an
+iPad on its side, `--browser webkit` WebKit, which cannot be slowed.
+
 ### What a large map costs
 
 Two scripts measure it on castles they make themselves (500, 2000 and 5000

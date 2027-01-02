@@ -118,8 +118,8 @@ export function TableNoticeHost() {
   const layout = useTableLayout();
   const table = cover.top > 0;
   const held = useHeld();
-  // Under the top cards, over what is held open below: a phone's stat block, the dock's sheet.
-  const toastRoom = useTableChrome((st) => st.toastRoom);
+  // Under the top cards (a toast, an encounter's strip), over what is held open below: a phone's stat block, the dock's sheet.
+  const toastRoom = useTableChrome((st) => st.toastRoom + st.stripRoom);
   // A phone's panel as its head alone stands on the cards (DesktopTable).
   const sheetHead = useTableChrome((st) => st.sheetHead);
   // A phone's video stands between those and the cards: the oldest scroll out where it is (AtmosphereYouTube).
@@ -155,7 +155,8 @@ export function TableNoticeHost() {
       <div
         data-notice-host=""
         className={cn(
-          'pointer-events-none fixed inset-x-0 z-50 flex justify-center',
+          // Under a card the DM opened from the map's rail (z-31, MapRail), which stands in the same place.
+          'pointer-events-none fixed inset-x-0 z-50 flex justify-center in-data-rail-card:z-30',
           table
             ? cn('top-[calc(0.5rem+env(safe-area-inset-top))] px-2 sm:justify-end', atTop ? 'items-start' : 'items-end', cover.bottom ? 'bottom-2' : 'bottom-[max(0.5rem,env(safe-area-inset-bottom))]')
             : cn(NOTICE_EDGES_CLASS, 'items-start px-3 min-[1024px]:items-end min-[1024px]:justify-end min-[1024px]:pr-[4.75rem]'),

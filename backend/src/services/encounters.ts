@@ -258,7 +258,9 @@ export async function lookForEncounters(io: Server, mapId: string): Promise<void
   const kept = (opened?.pairs ?? []).filter((p) => !isFresh.has(pairKey(p.creature.tokenId, p.character.tokenId)) && fogged.has(p.creature.tokenId) && fogged.has(p.character.tokenId));
   const pairs = [...fresh, ...kept.map((p) => ({ ...p, isNew: false }))];
   const among = [...new Set(pairs.flatMap((p) => [p.creature.tokenId, p.character.tokenId]))].map((tokenId) => ({ tokenId, mapId }));
-  const surprise = fresh.length > 0 ? await surpriseAmong(campaignId, among) : null;
+  // Somebody of it was deleted or moved to another scene: told again without them, judged anew.
+  const fewer = !!opened && kept.length + fresh.length < opened.pairs.length;
+  const surprise = fresh.length > 0 || (fewer && pairs.length > 0) ? await surpriseAmong(campaignId, among) : null;
   const groups = table.near ? await groupsNear(campaignId, stored, hostile.filter((t) => !inOrder.has(t.id)), characters, fogged) : [];
 
   // From here on nothing is awaited until it is stored.
@@ -275,6 +277,11 @@ export async function lookForEncounters(io: Server, mapId: string): Promise<void
   if (!surprise) {
     const sneaks = anyHiding(campaignId, { mapId, tokens: stored.tokens }, characters);
     if (hint && (inSight.size > 0 || sneaks || !table.near)) return closeOpen(io, campaignId, inSight.size > 0 ? 'spotted' : sneaks ? 'sneaking' : 'off');
+    if (fewer) {
+      await closeOpen(io, campaignId, 'gone');
+      // For the hint that the encounter kept back.
+      return lookSoon(mapId);
+    }
     if (opened || inSight.size > 0 || sneaks) return;
     const news = groups.filter((g) => g.nearestFt <= NEAR_FT && !known.includes(g));
     const told = idsOf(hint?.groups ?? []);
@@ -392,6 +399,7 @@ export interface EncounterStarted {
 
 const FAILED = 'That did not work. Try again.';
 const GONE = 'No longer on the map';
+const NO_FOE = 'None of the opponents is on the map any more';
 /** Campaigns whose encounter is being started: a second press meanwhile would roll twice. */
 const starting = new Set<string>();
 
@@ -418,7 +426,7 @@ async function showTokens(io: Server, campaignId: string, mapId: string, tokenId
  * (services/initiative.ts rollInitiativeGroup), and the players of the others are asked. The DM starts the combat itself (`initiative.start`).
  *
  * Refused as a whole before anything is done where it cannot be meant: a fight runs, the map is not the one the table is on, nobody
- * named is there. After that a part that fails is named in `failed`, and the others go on.
+ * named is there, or those gone leave no opponent. After that a part that fails is named in `failed`, and the others go on.
  */
 export async function startEncounter(io: Server, actor: EconomyActor, data: EncounterStart): Promise<Outcome<EncounterStarted>> {
   if (actor.role !== 'GM') return refuse(ENCOUNTER_DM_ONLY);
@@ -434,6 +442,11 @@ export async function startEncounter(io: Server, actor: EconomyActor, data: Enco
     const joining = [...new Set(data.tokenIds)].filter((id) => there.has(id));
     if (joining.length === 0) return refuse('None of those creatures is on the map');
 
+    const gone = [...new Set(data.tokenIds)].filter((id) => !there.has(id));
+    // Deleted as the DM pressed: nobody is left to fight, unless one is in the order already.
+    const meant = new Set([...joining, ...getState(campaignId).combatants.map((c) => c.tokenId)]);
+    if (gone.length > 0 && (await partiesOf(campaignId, map.tokens.filter((t) => meant.has(t.id)))).hostile.length === 0) return refuse(NO_FOE);
+
     const out: EncounterStarted = { mapId, shown: [], added: [], surprised: [], rolls: [], asked: [], failed: [] };
     const failed = (step: EncounterFailure['step'], tokenIds: string[], error: string) => { if (tokenIds.length > 0) out.failed.push({ step, tokenIds, error }); };
     /** One part: what it throws is a failure of this part alone. */
@@ -446,7 +459,6 @@ export async function startEncounter(io: Server, actor: EconomyActor, data: Enco
         failed(step, tokenIds, FAILED);
       }
     };
-    const gone = [...new Set(data.tokenIds)].filter((id) => !there.has(id));
     failed('add', gone, GONE);
 
     const show = (data.show ?? []).filter((id) => there.has(id));

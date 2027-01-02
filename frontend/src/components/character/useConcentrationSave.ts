@@ -17,7 +17,8 @@
  *   and a failure offers End concentration.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { ALWAYS_SHOWN, type Shown } from '@/utils/shown';
 import { closeEverywhere, useSharedClose } from '@/hooks/useSharedClose';
 import { dropConcentrationSave, endConcentration } from '@/utils/sheetMechanics';
 import { collectModifiers, rollDiceExpression, rollDiceTerms } from '@/utils/rules/effects/evaluate';
@@ -66,7 +67,7 @@ export interface ConcentrationSave {
   dismiss: () => void;
 }
 
-export function useConcentrationSave({ socket, characterId, concentration, mayRoll, ownsCharacter, mode, rollMode = 'normal', rollContext, local }: {
+export function useConcentrationSave({ socket, characterId, concentration, mayRoll, ownsCharacter, shown = ALWAYS_SHOWN, mode, rollMode = 'normal', rollContext, local }: {
   socket?: typeof socketClient | null;
   characterId: string;
   concentration: FifthEditionConcentration | null | undefined;
@@ -74,6 +75,8 @@ export function useConcentrationSave({ socket, characterId, concentration, mayRo
   mayRoll: boolean;
   /** The owner's client: the one that rolls by itself in auto mode. */
   ownsCharacter: boolean;
+  /** Whether this page shows the sheet: it rolls by itself only then, and as soon as it does. */
+  shown?: Shown;
   mode: 'auto' | 'suggest' | 'manual';
   rollMode?: RollMode;
   /** The token the roll is made for (the server masks or hides it as the token says), and a secret roll. */
@@ -121,15 +124,17 @@ export function useConcentrationSave({ socket, characterId, concentration, mayRo
   // request that finds none does nothing, so the result shown stays.
   const owedKey = owed ? `${concentration?.pendingSaves?.length}:${owed.dc}:${owed.damage}` : null;
   const asked = useRef<{ key: string; read: unknown } | null>(null); // `read`: the sheet's concentration the table was asked for, null for a roll of the page's own
-  useEffect(() => {
+  const rollOwed = useEffectEvent(() => {
     if (!owedKey) { asked.current = null; return; }
     const last = asked.current;
-    if (mode !== 'auto' || !ownsCharacter || !roll) return;
+    if (mode !== 'auto' || !ownsCharacter || !shown.now() || !roll) return;
     if (last?.key === owedKey && !(table && last.read && last.read !== concentration)) return;
     asked.current = { key: owedKey, read: table ? concentration : null };
     if (table) ask(); else roll();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each read or save owed
-  }, [owedKey, concentration, table, mode, ownsCharacter]);
+  });
+  // Once for each read or save owed.
+  useEffect(() => { rollOwed(); }, [owedKey, concentration, table, mode, ownsCharacter]);
+  useEffect(() => shown.on(() => rollOwed()), [shown]);
 
   return {
     check: open ?? result,

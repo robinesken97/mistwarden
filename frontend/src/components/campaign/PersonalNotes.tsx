@@ -54,6 +54,7 @@
 
 import Unfold from '@/components/ui/Unfold';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { tabShown, useTabShown } from '@/hooks/useTabShown';
 import Markdown from '@/components/common/Markdown';
 import { ArrowDown, ArrowLeftRight, ArrowUp, CalendarDays, ChevronLeft, Download, Ellipsis, Eye, FolderInput, Loader2, NotebookPen, Pencil, Plus, ScrollText, Sparkles, Trash2 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
@@ -72,7 +73,8 @@ import { Hint, Input, Textarea } from '@/components/ui';
 import FormatBar from '@/components/common/FormatBar';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { Row, RowGroup } from '@/components/ui/Row';
-import HeadTabs, { type HeadTab } from '@/components/sheet-head/HeadTabs';
+import type { HeadTab } from '@/components/sheet-head/HeadTabs';
+import PressedTabs from '@/components/sheet-head/PressedTabs';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { useOpenNote } from './AiWriteCard';
 import AiDraftsList from '@/components/ai/AiDraftsList';
@@ -240,7 +242,6 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
   // each time it comes back and after a reconnect: the GM may have shared, edited
   // or unshared lore meanwhile, and an open note of the GM's that is no longer
   // shared closes.
-  const onScreen = useGameStore((s) => s.sessionShown && s.sessionTab === 'notes');
   const openRef = useRef<string | null>(null);
   openRef.current = readOnly ? selectedId : null; // only the DM's lore can vanish from under the reader
   const readAgain = () => {
@@ -249,12 +250,13 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
       if (openRef.current && fetched && !fetched.some((n) => n.id === openRef.current)) deselect();
     });
   };
+  useTabShown('notes', readAgain);
   const firstRun = useRef(true);
   useEffect(() => {
     if (firstRun.current) { firstRun.current = false; return; }
-    if (onScreen) readAgain();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the tab comes on screen or the campaign changes
-  }, [onScreen, loadList]);
+    if (tabShown('notes')) readAgain();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the campaign changes
+  }, [loadList]);
   const { joinedEpoch } = useWebSocket();
   useOnRejoin(joinedEpoch, readAgain);
   // The DM shared, hid or deleted lore.
@@ -922,7 +924,7 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
       )}
 
       <div className="flex h-full min-h-0 flex-col">
-        {!only && <HeadTabs id="notes" flush label="Notes" tabs={isGm ? DM_TABS : TABS} active={tab} onSelect={chooseTab} />}
+        {!only && <PressedTabs id="notes" flush label="Notes" tabs={isGm ? DM_TABS : TABS} active={tab} onSelect={chooseTab} />}
         <div className="flex min-h-0 flex-1 flex-col" {...(only ? {} : { id: 'notes-panel', role: 'tabpanel', 'aria-labelledby': `notes-tab-${tab}` })}>
           {only ? noteView : tab === 'sessions' ? <SessionHistory drafts={recapDrafts} /> : tab === 'drafts' && isGm ? <AiDraftsList campaignId={campaignId} /> : selectedId ? noteView : listView}
         </div>

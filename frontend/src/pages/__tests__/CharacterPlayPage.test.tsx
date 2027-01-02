@@ -38,6 +38,8 @@ vi.mock('@/services/api', () => {
 });
 vi.mock('@/contexts/AuthContext', async () => ({ AuthContext: (await import('react')).createContext(undefined), useAuth: () => ({ user: { id: 'user-1', displayName: 'Robin', platformRole: 'USER' } }) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: mocks.showToast }), useOptionalToast: () => ({ showToast: vi.fn() }) }));
+// Its own test: combat/__tests__/TableEncounters.test.tsx.
+vi.mock('@/components/campaign/combat/TableEncounters', () => ({ default: () => null }));
 vi.mock('@/contexts/WebSocketContext', () => ({
   WebSocketProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   useOptionalWebSocket: () => mocks.ws.current,

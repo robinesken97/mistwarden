@@ -20,6 +20,7 @@
  */
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { ALWAYS_SHOWN, type Shown } from '@/utils/shown';
 import { closeEverywhere, useSharedClose } from '@/hooks/useSharedClose';
 import type socketClient from '@/services/socket';
 import { useCombatState } from '@/stores/gameStore';
@@ -172,17 +173,21 @@ const sheetListeners = new Set<() => void>();
 const sheetsChanged = () => { for (const listener of sheetListeners) listener(); };
 
 /** A sheet at the table that shows this character's death saves itself, while mounted. */
-export function useSheetShowsDeathSaves(characterId: string, shows: boolean) {
+export function useSheetShowsDeathSaves(characterId: string, shows: boolean, shown: Shown = ALWAYS_SHOWN) {
   useEffect(() => {
     if (!shows) return;
-    openSheets.set(characterId, (openSheets.get(characterId) ?? 0) + 1);
-    sheetsChanged();
-    return () => {
-      const left = (openSheets.get(characterId) ?? 1) - 1;
-      if (left > 0) openSheets.set(characterId, left); else openSheets.delete(characterId);
+    let counted = false;
+    const count = (on: boolean) => {
+      if (on === counted) return;
+      counted = on;
+      const open = (openSheets.get(characterId) ?? 0) + (on ? 1 : -1);
+      if (open > 0) openSheets.set(characterId, open); else openSheets.delete(characterId);
       sheetsChanged();
     };
-  }, [characterId, shows]);
+    count(shown.now());
+    const off = shown.on(() => count(shown.now()));
+    return () => { off(); count(false); };
+  }, [characterId, shows, shown]);
 }
 
 /** Whether a sheet of this character shows its death saves now. */

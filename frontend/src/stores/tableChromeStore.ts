@@ -47,6 +47,8 @@ interface TableChromeState {
   stackFoot: number;
   /** The height a notice (ToastContainer) takes at the top of the card column, its gap included; 0: none, or it stands in the top cards' row. */
   toastRoom: number;
+  /** The height the strip of an encounter in sight (SpottedStrip) takes under the top cards, its gap included; 0: none. */
+  stripRoom: number;
   /** An upright phone's video player, its gap included: kept free under the top cards, so it stays on screen above any number of cards. */
   videoRoom: number;
   /** An upright phone's panel while it is its head alone on the waiting cards: the cards' foot above the tabs, and the height the head takes over them. */
@@ -122,6 +124,7 @@ export const useTableChrome = create<TableChromeState>(() => ({
   notices: 0,
   stackFoot: 0,
   toastRoom: 0,
+  stripRoom: 0,
   videoRoom: 0,
   sheetHead: null,
   headerRoom: null,

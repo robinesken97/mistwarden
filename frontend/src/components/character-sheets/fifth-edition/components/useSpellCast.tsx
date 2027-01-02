@@ -24,7 +24,8 @@ import { holdEarlyPress, justShown } from './justShown';
 import { WINDOW_ACTIONS } from '@/components/ui/Modal';
 import { usePending } from '@/hooks/usePending';
 import { levelName, castSlots, castSlotName, spendsPact, type CastSlot, type SlotAutomation, concentratesOn, concentrationOnCast, sheetAfterSpend, spendsOnCast, unproficientArmor, remainingSlots } from '@/utils/sheetMechanics';
-import { abilityTermOf, fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, spellcastingAbilityKey, spellcastingAbilityModifier, type BreakdownTerm } from '@/utils/rules/fifthEdition';
+import { castAttack, castSaveDC } from '@/utils/castNumbers';
+import { abilityTermOf, spellcastingAbilityKey, spellcastingAbilityModifier, type BreakdownTerm } from '@/utils/rules/fifthEdition';
 import { spellClass, withSpellAbility } from '@/utils/rules/spellAbility';
 import { higherLevelsText, readTargetBase, readTargetScaling, spellAimTargets, withoutHigherLevels, type SpellAoE } from '@/utils/spells';
 import { damagePurpose, healPurpose } from '@/utils/rollPurposes';
@@ -473,7 +474,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     // Whether they are down is asked of the creatures chosen there, not of the one selected on the map.
     const [healed, healedDown] = linked && noDamageOnCast(linked.name, linked.noCastDamage) ? [] : [false, true].map((down) => healAt(level, down));
     return {
-      spell, linked, slotLevel: level, characterLevel, sheet, mods, attackBonus: fifthEditionSpellAttackBonus(sheet), dc: fifthEditionSpellSaveDC(sheet), innate: !!innate,
+      spell, linked, slotLevel: level, characterLevel, sheet, mods, attackBonus: castAttack(sheet).total, dc: castSaveDC(sheet), innate: !!innate,
       ...(healed && { heal: healed.expression, healDown: healedDown?.expression, healTerms: [...(abilityKey && healed.abilityMod ? [abilityTermOf(abilityKey, healed.abilityMod)] : []), ...healed.terms] }), targets: aimTargets,
     };
   };
@@ -579,7 +580,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     });
   };
   /** A lasting area is offered to be placed once its cast is taken (Web). */
-  const offerArea = () => { if (aim?.area) aim.to.offer(aim.source, aim.area, fifthEditionSpellSaveDC(sheet)); };
+  const offerArea = () => { if (aim?.area) aim.to.offer(aim.source, aim.area, castSaveDC(sheet)); };
   /** Which kind of slot goes, where the sheet has both at this level. */
   const poolOf = (choice: Choice): Pick<CastRequest, 'slotPool'> => { const pool = slotAt(choice)?.pool; return pool === undefined ? {} : { slotPool: pool }; };
   /** A ritual spends no slot, but the sorcery points and Overchannel use picked for it are spent (by hand: by the player). */
