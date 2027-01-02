@@ -502,7 +502,7 @@ export async function proposeFollowUps(io: Server, campaignId: string, event: Co
     const ours = [...next, ...(alive(target) ? plans : plans.filter(stays))].slice(0, FOLLOW_UPS_MAX);
     if (ours.length === 0) continue;
     const done = [];
-    for (const plan of ours) done.push(plan.second && !alive(target) && mode !== 'manual' ? { said: fellTo(plan), proposed: [], dealt: [] } : await run(io, campaignId, event, actor, token, plan, plan.name === unasked?.name ? 'manual' : mode, rollsDamage, target.critical === true));
+    for (const plan of ours) done.push(plan.second && !alive(target) && mode !== 'manual' && plan.name !== unasked?.name ? { said: fellTo(plan), proposed: [], dealt: [] } : await run(io, campaignId, event, actor, token, plan, plan.name === unasked?.name ? 'manual' : mode, rollsDamage, target.critical === true));
     target.followUps = done.map((d) => d.said);
     // One that was not for this creature (its size, its type) has not been used this turn.
     if (caught.length === 1) done.forEach((d, i) => { if ((ours[i].oncePerTurn || ours[i].firstRound) && d.said.result === 'notFor') usedInTurn.delete(turnKey(campaignId, actor, ours[i])); });

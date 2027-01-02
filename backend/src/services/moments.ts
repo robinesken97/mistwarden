@@ -328,6 +328,7 @@ async function moment(io: Server, campaignId: string, holder: MomentHolder, fact
   const mode = await campaignEffectsMode(campaignId);
   const unseen = about.secret === true || (!!about.creature && !(await sentToItsPlayers(campaignId, holder.token, about.creature.tokenId)));
   for (const { plan: planned, onto, hidden } of ready) {
+    if (!(await stands(campaignId, about))) return;
     const plan = about.with && planned.effect ? { ...planned, effect: { ...planned.effect, source: { ...planned.effect.source, id: cameWith(about.with) } } } : planned;
     // One asked about has had its turn too, whatever the answer: as a hit's is.
     const { active, turnId } = getState(campaignId);
@@ -374,12 +375,19 @@ async function ask(io: Server, campaignId: string, holder: MomentHolder, plan: P
   await offerReaction(io, campaignId, token, {
     kind: 'event', reactorTokenId: token.id, mapId: mapId!, reactorName: tokenDisplayName(token), triggerTokenId: about.creature?.tokenId ?? null, triggerName: null,
     text: `${plan.name}${named}: ${plan.does}?`, mode: 'suggest', options: among ? among.map((t) => ({ key: t.id, name: `${plan.name}: ${tokenPublicName(t)}` })) : [{ key: plan.name, name: `${plan.name}${price}` }],
-  }, reactionTimeoutMs(automation), closeAsk(campaignId, plan, onto, about.pay), { on: `moment:${randomUUID()}`, turnId: fight.turnId, turnsBegun: fight.turnsBegun?.[token.id] ?? 0, free: true });
+  }, reactionTimeoutMs(automation), closeAsk(campaignId, plan, onto, about), { on: `moment:${randomUUID()}`, turnId: fight.turnId, turnsBegun: fight.turnsBegun?.[token.id] ?? 0, free: true });
 }
 
-const closeAsk = (campaignId: string, plan: PlannedFollowUp, onto: Onto, pay?: MomentAbout['pay']): EventCardClose => (io, card, choice, by, answer) => oneAtATime(card.id, async () => {
+/** Whether what set it off still stands: a state taken back meanwhile (`with`) takes with it what came of it, or was still to come. */
+const stands = async (campaignId: string, { with: row }: MomentAbout): Promise<boolean> => !row || (await prisma.activeEffect.count({ where: { id: row, campaignId } })) > 0;
+
+const closeAsk = (campaignId: string, plan: PlannedFollowUp, onto: Onto, about: MomentAbout): EventCardClose => (io, card, choice, by, answer) => oneAtATime(card.id, async () => {
   if (!offerOpen(card.id)) return { ok: false, error: 'That is over' };
   if (choice === 'use') {
+    if (!(await stands(campaignId, about))) {
+      await endOffer(io, card.id, 'skip', by);
+      return { ok: false, error: `${plan.name}: what set it off was taken back` };
+    }
     const token = (await mapTokens(campaignId, card.mapId))?.tokens.find((t) => t.id === card.reactorTokenId);
     const picked = answer.option ?? (card.options!.length === 1 ? card.options![0].key : undefined);
     if (!card.options!.some((o) => o.key === picked)) return { ok: false, error: 'Pick one of those offered' };
@@ -389,7 +397,7 @@ const closeAsk = (campaignId: string, plan: PlannedFollowUp, onto: Onto, pay?: M
       if (!taken?.ok) return { ok: false, error: taken?.error ?? `${plan.name} cannot be used now` };
       await emitCharacterUpdated(campaignId, taken.character, { characterId: taken.character.id, tokensChanged: false });
     }
-    const paid = await pay?.();
+    const paid = await about.pay?.();
     if (paid?.ok === false) return paid;
     await bestEffort('moments.use', () => act(io, campaignId, { token, mapId: card.mapId }, plan, onto && 'among' in onto ? { tokenId: picked! } : onto));
   }
