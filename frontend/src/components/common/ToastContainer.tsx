@@ -96,7 +96,8 @@ export default function ToastContainer() {
   const under = mapTop + table + 8;
   const place = inRow && header
     ? { top: header.top, left: (header.left + header.right) / 2, maxWidth: header.right - header.left - 16 }
-    : phone
+    // One that waits for an answer leaves a phone's map tools free too.
+    : phone && !(rail && toasts.some((t) => t.duration === 0))
       ? { top: under, left: 8, right: 8 }
       // Left of the rail, where the column stands (TableNoticeHost, StatBlockCards), and never over an open panel's side.
       : { top: under, right: coverRight + (rail ? rail + 16 : 8), width: `min(${CARD_COLUMN.rem}rem, calc(100vw - ${coverLeft + coverRight + (rail ? rail + 16 : 8) + 8}px))` };

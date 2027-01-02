@@ -59,7 +59,7 @@ function useNoticeSlot(): HTMLElement | null {
 let arrivals = 0;
 
 /** A notice in its slot, in the character's accent colour; `null` until the page has a slot. */
-export function TableNotice({ themeColor, children, ...data }: { themeColor?: string; children: React.ReactNode } & { [key: `data-${string}`]: boolean | undefined }) {
+export function TableNotice({ themeColor, children, ...data }: { themeColor?: string; children: React.ReactNode } & { [key: `data-${string}`]: boolean | string | undefined }) {
   const slot = useNoticeSlot();
   // The card's own box, put in the slot in the order it came, so nothing in it is drawn anew: what was typed stays.
   const [box] = useState(() => {

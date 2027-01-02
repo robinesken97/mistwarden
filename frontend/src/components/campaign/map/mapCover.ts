@@ -15,6 +15,28 @@ export function openRect(canvas: { width: number; height: number }, cover: MapCo
 
 type Rect = ReturnType<typeof openRect>;
 
+/** A card nearer than this to an edge lies on it; farther in, a ring at the edge runs round it. */
+const ON_EDGE = 24;
+/** Left between the ring and a card. */
+const CARD_GAP = 8;
+
+/** An open part without the cards that lie on its edges: for each, the strip that leaves the most is cut away. */
+export function clearOf(open: Rect, cards: readonly Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>[]): Rect {
+  let [left, top, right, bottom] = [open.x, open.y, open.x + open.width, open.y + open.height];
+  for (const card of cards) {
+    const apart = card.right <= card.left || card.bottom <= card.top || card.right <= left || card.left >= right || card.bottom <= top || card.top >= bottom;
+    const inside = Math.min(card.left - left, card.top - top, right - card.right, bottom - card.bottom) > ON_EDGE;
+    if (apart || inside) continue;
+    const kept = ([
+      [left, top, card.left - CARD_GAP, bottom], [card.right + CARD_GAP, top, right, bottom],
+      [left, top, right, card.top - CARD_GAP], [left, card.bottom + CARD_GAP, right, bottom],
+    ] as const).filter(([l, t, r, b]) => r - l >= MIN_OPEN && b - t >= MIN_OPEN).sort((a, b) => (b[2] - b[0]) * (b[3] - b[1]) - (a[2] - a[0]) * (a[3] - a[1]));
+    // A card over nearly all of it leaves nothing to go round.
+    if (kept.length > 0) [left, top, right, bottom] = kept[0];
+  }
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
 /** The box round some points. */
 export function boundsOf(points: readonly { x: number; y: number }[]): Rect {
   const [x, y] = [Math.min(...points.map((p) => p.x)), Math.min(...points.map((p) => p.y))];

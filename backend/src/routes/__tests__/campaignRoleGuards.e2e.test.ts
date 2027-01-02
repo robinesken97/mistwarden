@@ -63,6 +63,7 @@ const GM_ONLY = [
   'PUT /api/campaigns/:campaignId/members/:userId/role',
   'DELETE /api/campaigns/:campaignId/messages/join-leave',
   'POST /api/campaigns/:campaignId/practice/reset',
+  'POST /api/campaigns/:campaignId/practice/fight',
   'PUT /api/campaigns/:campaignId/sessions/:sessionId/notes',
   'GET /api/campaigns/:campaignId/notes/download/campaign',
   'POST /api/campaigns/:campaignId/sessions',

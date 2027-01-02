@@ -255,7 +255,7 @@ describe('the automation', () => {
     // The time to react and the player results are no preset's: they are kept as they were.
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { automation: { ...AUTOMATION_PRESETS.hybrid, reactionTimeout: 'none', playerResults: 'wait' } }));
     expect(preset('Hybrid')).toBeChecked();
-    expect(screen.getByText(/^Hybrid: dice at the table/)).toBeInTheDocument();
+    expect(screen.getByText(/^Hybrid: players roll real dice/)).toBeInTheDocument();
     expect(within(group('Rolls')).getByRole('radio', { name: 'At the table' })).toBeChecked();
     // Custom is only what the tiles make, so a preset locks it.
     expect(preset('Custom')).toBeDisabled();

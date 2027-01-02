@@ -300,6 +300,7 @@ describe("a Library header's close (PanelCloseContext)", () => {
 
   it('keeps its X elsewhere', () => {
     render(header(null));
-    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+    // The tour finds it by this name, to clear the map before a step about it.
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveAttribute('data-tour', 'fold-panel');
   });
 });

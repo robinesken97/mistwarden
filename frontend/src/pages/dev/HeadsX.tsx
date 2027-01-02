@@ -106,7 +106,7 @@ export default function HeadsX() {
           </section>
         )}
         {KIND === 'tour' && (
-          <Table><TableTour campaignId="dev" kind="gm" practice={false} live userId="dm" role="GM" /></Table>
+          <Table><TableTour campaignId="dev" kind="map" practice={false} live userId="dm" role="GM" /></Table>
         )}
         {KIND === 'rail' && <Rail />}
         {KIND === 'atmo' && <Table><AtmospherePanel isOpen onClose={noop} /></Table>}

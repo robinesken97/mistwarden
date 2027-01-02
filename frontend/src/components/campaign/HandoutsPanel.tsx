@@ -36,6 +36,7 @@ import { sameData } from './log/sameData';
 import { CAP, CHOSEN, FolderHead, LIST_SCROLL, ListSearch, NONE, PLUS_BUTTON, RowMore, SEGMENTS, useRowMenu } from './panelList';
 import PersonalNotes from './PersonalNotes';
 import ScenesMenu from './ScenesMenu';
+import { tourAnchor } from './tour/tourSteps';
 
 type Kind = 'all' | HandoutRow['kind'];
 const KINDS = [['all', 'All'], ['picture', 'Pictures'], ['document', 'Documents'], ['lore', 'Lore']] as const;
@@ -274,6 +275,7 @@ const HandoutLine = memo(function HandoutLine({ row, said, saidToGm, folder, dat
   const SeenIcon = SEEN_ICON[row.seen];
   return (
     <Row
+      data-tour={tourAnchor('handout', row.name)}
       data-menu={isGM ? row.key : undefined}
       lead={row.kind === 'picture'
         ? <span className={PICTURE_RING}><img src={row.picture.thumbnailUrl} alt="" loading="lazy" className="size-full object-cover" /></span>

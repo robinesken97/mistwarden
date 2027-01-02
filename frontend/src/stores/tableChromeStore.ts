@@ -35,9 +35,11 @@ interface TableChromeState {
   panelHeader: { tab: string; el: HTMLElement } | null;
   /** The middle of what the screen shows of the map, in map pixels, for what is placed on it (map/placeSpot.ts); null: no map on screen. */
   mapCentre: (() => { x: number; y: number } | null) | null;
+  /** Where the tokens of these names stand in the map's view, in CSS px from its corner (map/placeSpot.ts); null: no map on screen. */
+  tokenBoxes: ((names: readonly string[]) => Array<{ x: number; y: number; width: number; height: number }>) | null;
   /** How much of the map is covered: it keeps its size and view under the cover, fits and follows in what is left, and its controls stand clear of it. */
   mapCover: MapCover;
-  /** How far down the window the map begins: the height of the page's own banners (the two-factor reminder), which a fixed notice adds to the cover. */
+  /** How far down the window the map begins: under a line over the whole page (two-factor, backup codes). For what is placed on the window and not on the map. */
   mapTop: number;
   /** The height a banner floating under the top cards takes, its gap included; 0: none. Part of the map's cover on top. */
   banner: number;
@@ -120,6 +122,7 @@ export const useTableChrome = create<TableChromeState>(() => ({
   mapmakerSlot: null,
   panelHeader: null,
   mapCentre: null,
+  tokenBoxes: null,
   mapCover: NO_COVER,
   mapTop: 0,
   banner: 0,

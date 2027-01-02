@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import ToastContainer from '../ToastContainer';
 import { ToastProvider, useToast } from '@/contexts/ToastContext';
+import { PHONE_QUERY } from '@/constants/layout';
 import { NO_COVER, useTableChrome } from '@/stores/tableChromeStore';
 
 /** The notice's width on one line, which jsdom does not lay out. */
@@ -24,7 +25,8 @@ function show() {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-  useTableChrome.setState({ mapCover: NO_COVER, mapTop: 0, headerRoom: null });
+  vi.unstubAllGlobals();
+  useTableChrome.setState({ mapCover: NO_COVER, mapTop: 0, rail: 0, headerRoom: null });
 });
 
 describe('a notice at the table', () => {
@@ -45,9 +47,16 @@ describe('a notice at the table', () => {
     expect(useTableChrome.getState().toastRoom).toBe(62);
   });
 
-  it('stands under the top cards where a banner of the page pushes the table down', () => {
+  it('stands under the top cards where a line over the whole page (two-factor) pushes them down', () => {
     oneLine(500);
-    useTableChrome.setState({ mapTop: 44 });
-    expect(show().style.top).toBe('112px');
+    useTableChrome.setState({ mapTop: 105 });
+    expect(show().style.top).toBe('173px');
+  });
+
+  it('leaves a phone’s map tools free while it waits for an answer', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === PHONE_QUERY, media: query, addEventListener: () => {}, removeEventListener: () => {} }));
+    oneLine(500);
+    useTableChrome.setState({ rail: 54 });
+    expect(show().style.right).toBe('70px');
   });
 });
