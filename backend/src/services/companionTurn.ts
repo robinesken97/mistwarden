@@ -8,7 +8,7 @@
  * - `command: 'bonus'`: all it does of itself is move, Dodge and react. Any other action, an attack or a spell costs its owner's bonus action, taken as
  *   the companion acts, once for that turn: Multiattack needs one command. A second command in the same round is refused, as there is no bonus action left.
  *   Without an owner in the fight who can act it is free. By `automation.standardActions` as every cost of a turn: refused on `auto`, told on
- *   `suggest`, nothing by hand; the DM is never refused. Taken back with the action it paid for.
+ *   `suggest`, nothing by hand; the DM is never refused. Taken back with the action it was spent on.
  * - `returns: 'long'`: after a long rest the DM lets pass it has all its hit points again, one that had fallen too. With the clock by hand the DM is told.
  */
 
