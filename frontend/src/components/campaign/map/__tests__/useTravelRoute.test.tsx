@@ -140,6 +140,9 @@ describe('useTravelRoute', () => {
     // A place is shown, or another DM moves a token: the map comes again, the journey in it the same.
     rerender({ travel: structuredClone(travel), day: 3 });
     expect([result.current.plan.miles, result.current.changed]).toEqual([5, true]);
+    // Nor by what is no part of the journey: a day written down takes the undo of the last walk away.
+    rerender({ travel: { ...travel, canTakeBack: false, lastSceneId: 's9' } as typeof travel, day: 3 });
+    expect([result.current.plan.miles, result.current.changed]).toEqual([5, true]);
     rerender({ travel, day: 4 });
     expect(result.current.plan.miles).toBe(5);
     act(() => result.current.undo());

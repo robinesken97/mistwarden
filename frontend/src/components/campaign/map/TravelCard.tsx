@@ -166,8 +166,8 @@ export default function TravelCard({ travel, tokens, strip, onShowPlace, onOpenS
     if (stop.why === 'day' && today && fiveMinutes(today.hours) < MARCH_HOURS * 60) return <Row title={hours} line={facts(`The next stretch would pass ${MARCH_HOURS} hours.`, later)} />;
     return <Row title={{ chosen: 'The hours chosen for today are walked', day: "The day's march is done", forced: 'The forced march is done' }[stop.why]} line={today && facts(miles, hours, later)} />;
   };
-  /** Any hour more today is past the eight. */
-  const forced = travel.marched || stop?.why === 'day' || stop?.why === 'forced';
+  /** Any hour more today is past the eight: as the server kept it, and by the hours for a stop from before it did. A ship's crew never marches. */
+  const forced = stop?.why ? stop.why !== 'chosen' : travel.marched;
   /** A fight is ahead and there is a scene to play it in. */
   const chooses = !reached && !stop?.night && !!encounter && !encounter.fought && ground !== '';
 

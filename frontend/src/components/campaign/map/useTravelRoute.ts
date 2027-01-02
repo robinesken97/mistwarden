@@ -34,6 +34,8 @@ export function useTravelRoute({ campaignId, map, tokens, isGM, now = null, open
   // By what it says: the map is sent again for every token that changes, and the journey in it is then another object.
   const words = useMemo(() => JSON.stringify(map?.travel ?? null), [map?.travel]);
   const sent = useMemo(() => JSON.parse(words) as MapTravel | null, [words]);
+  /** What makes it another journey: not whether the last walk can be taken back, nor the last fight's scene. */
+  const journeyKey = useMemo(() => JSON.stringify([sent?.trail, sent?.route, sent?.stop, sent?.today]), [sent]);
   const [x, y] = [party?.position.x, party?.position.y];
   /** A party the DM has dragged somewhere else has left its route and its stop behind, as the server says from then on (travelSentTo). */
   const newDay = !!now && !!sent?.today?.began && sent.today.began.day !== now.day;
@@ -58,7 +60,7 @@ export function useTravelRoute({ campaignId, map, tokens, isGM, now = null, open
   const [drawing, setDrawing] = useState(false);
 
   // Another map, or the party has moved on: what was drawn was for where it stood.
-  useEffect(() => { setDrawn(null); setBefore([]); setGround(null); setProblem(null); }, [mapId, sent, x, y]);
+  useEffect(() => { setDrawn(null); setBefore([]); setGround(null); setProblem(null); }, [mapId, journeyKey, x, y]);
   useEffect(() => { setOpen(startsOpen); }, [mapId, startsOpen]);
   const close = useCallback(() => setOpen(false), []);
 
