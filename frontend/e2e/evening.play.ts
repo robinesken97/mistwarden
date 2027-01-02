@@ -145,6 +145,14 @@ async function nextUntil(who: string): Promise<void> {
 }
 /** The target in the turn order: as good as a press on the map, and it does not hang on where the map stands. */
 const aimAt = (page: Page, name: string) => page.getByRole('tabpanel').getByRole('button', { name, exact: true }).first().click();
+/** The slot to cast with. A list that has only just opened holds presses back for a moment. */
+async function slotLevel(page: Page, level: RegExp): Promise<void> {
+  const row = page.getByRole('menuitem', { name: level });
+  await row.waitFor();
+  await page.waitForTimeout(700);
+  await row.click();
+  await expect(row).toHaveCount(0);
+}
 async function ruleSet(name: 'Digital' | 'Hybrid' | 'Table'): Promise<void> {
   const { gm } = pages;
   await button(gm, 'Campaign settings').click();
@@ -194,7 +202,7 @@ test.beforeAll(async ({ browser }) => {
   for (const name of ['gm', ...PLAYERS] as Name[]) await sit(browser, name);
 });
 /** What everyone saw when a step failed. */
-test.afterEach(async ({}, info) => {
+test.afterEach(async ({ browserName: _ }, info) => {
   if (info.status === info.expectedStatus) return;
   for (const [name, page] of Object.entries(pages)) await page.screenshot({ path: info.outputPath(`${name}.png`) }).catch(() => undefined);
 });
@@ -496,7 +504,7 @@ test('everything automatic: paper dice, a reload in the middle of a card, the li
   await nextUntil(HERO.bo);
   await sheetTab(bo, 'spells');
   await button(bo, 'Cast Healing Word').click();
-  await bo.getByRole('menuitem', { name: /^1st level/ }).click();
+  await slotLevel(bo, /^1st level/);
   // The phone's map brings the cleric and whoever the spell reaches into view by itself.
   await bo.waitForTimeout(900);
   await bo.touchscreen.tap(...(await aimed(bo, HERO.cy)));
