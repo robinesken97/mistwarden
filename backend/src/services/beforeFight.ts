@@ -40,6 +40,8 @@ export interface Night {
   checked: number;
   /** The characters asleep now, who are not in a fight yet: in one, an effect on the sheet says so. */
   asleep: string[];
+  /** The tokens of the creatures that broke it off, once they are put on the map (routes/mapTravel.ts). */
+  met?: string[];
   /** A fight has come since it was broken off: what broke it is not met again. */
   fought?: true;
 }
@@ -52,6 +54,17 @@ export async function beforeFight(campaignId: string): Promise<BeforeFight> {
   return read((await prisma.campaign.findUnique({ where: { id: campaignId }, select: { beforeFight: true } }))?.beforeFight);
 }
 
+/** One change of it inside `tx`, under the campaign's row lock: as it was and as it is kept, or null for no change. */
+export async function changeBeforeFightIn(tx: Prisma.TransactionClient, campaignId: string, change: (now: BeforeFight) => BeforeFight | null): Promise<{ was: BeforeFight; next: BeforeFight } | null> {
+  await tx.$queryRaw`SELECT id FROM "Campaign" WHERE id = ${campaignId} FOR UPDATE`;
+  const row = await tx.campaign.findUnique({ where: { id: campaignId }, select: { beforeFight: true } });
+  const was = read(row?.beforeFight);
+  const next = row && change(was);
+  if (!next) return null;
+  await tx.campaign.update({ where: { id: campaignId }, data: { beforeFight: Object.keys(next).length > 0 ? toJson(next) : Prisma.DbNull }, select: { id: true } });
+  return { was, next };
+}
+
 /**
  * Change it under the campaign's row lock: `change` answers what is kept from now on, or null for no change. True where it was written. Asked once
  * without the lock, as mostly nothing is kept and nothing changes. Where the clock is held no longer, what waited passes, once whoever asks at the
@@ -59,17 +72,8 @@ export async function beforeFight(campaignId: string): Promise<BeforeFight> {
  */
 export async function changeBeforeFight(campaignId: string, change: (now: BeforeFight) => BeforeFight | null, release: (held: HeldClock) => unknown = (held) => passHeld(campaignId, held)): Promise<boolean> {
   if (!change(await beforeFight(campaignId))) return false;
-  let released: HeldClock | undefined;
-  const changed = await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "Campaign" WHERE id = ${campaignId} FOR UPDATE`;
-    const row = await tx.campaign.findUnique({ where: { id: campaignId }, select: { beforeFight: true } });
-    const now = read(row?.beforeFight);
-    const next = row && change(now);
-    if (!next) return false;
-    released = next.night?.held ? undefined : now.night?.held;
-    await tx.campaign.update({ where: { id: campaignId }, data: { beforeFight: next.pace || next.night ? toJson(next) : Prisma.DbNull }, select: { id: true } });
-    return true;
-  });
+  const changed = await prisma.$transaction((tx) => changeBeforeFightIn(tx, campaignId, change));
+  const released = changed?.next.night?.held ? undefined : changed?.was.night?.held;
   if (released) await release(released);
-  return changed;
+  return changed !== null;
 }
