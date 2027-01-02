@@ -189,7 +189,8 @@ client.defaults.adapter = (config) => {
   const url = (config.url ?? '').replace(/\?.*$/, '');
   const data = url === '/api/auth/me' ? { user: { id: 'dev', username: 'dev' } }
     : url === '/api/auth/appearance' ? { themeId: 'mistwarden', fontId: 'mistwarden', customThemeColors: null, customLogoUrl: null, customMascotUrl: null, customFaviconUrl: null, instanceName: 'Mistwarden' }
-      : url.startsWith('/api/characters/') ? { character: part.cases!.find((c) => url.endsWith(`/${c.character.id}`))?.character }
+      : /^\/api\/characters\/[^/]+\/library$/.test(url) ? { classes: [], subclasses: [], species: [], backgrounds: [], feats: [], mappings: [] }
+        : url.startsWith('/api/characters/') ? { character: part.cases!.find((c) => url.endsWith(`/${c.character.id}`))?.character }
         : null;
   return data ? Promise.resolve({ data, status: 200, statusText: '', headers: {}, config }) : network(config);
 };

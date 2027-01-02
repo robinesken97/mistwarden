@@ -5,16 +5,21 @@
 // yes and sends nothing. Lair, turning and reminder texts are invented; other names are SRD 5.1.
 // ============================================
 
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { ToastFace } from '@/components/Toast';
 import { ReactionCard } from '@/components/campaign/TurnPrompts';
 import { TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
-import { CheckPromptCard, CheckRequestCard, EventCard, LairCard, LegendaryLine, TurnedCard, TurningCard, type TableCardSocket } from '@/components/campaign/combat/TableCards';
+import { SearchCard } from '@/components/campaign/combat/CheckOutcomes';
+import { useAreasOnScreen } from '@/components/campaign/map/areasOnScreen';
+import { BurnCard, SavesDueCard, CheckPromptCard, CheckRequestCard, EventCard, LairCard, LegendaryLine, TurnedCard, TurningCard, type TableCardSocket } from '@/components/campaign/combat/TableCards';
+import { useGameStore } from '@/stores/gameStore';
+import type { DueSave, ToldEvent } from '@/stores/tableCardsStore';
+import type { MapArea } from '@/types/areas';
 import type { ReactionOffer } from '@/types/economy';
-import type { CheckPrompt, CheckState, EventPromptCard, LairNotice, UndeadTurnCard } from '@/types/tableCards';
+import type { CheckOutcome, CheckPrompt, CheckState, EventPromptCard, LairNotice, UndeadTurnCard } from '@/types/tableCards';
 
 const ok = async () => ({ ok: true as const });
-const SOCKET = { requestCheck: ok, answerCheck: ok, closeCheck: ok, closeEventPrompt: ok, markLairAction: ok, resolveTurning: ok } as unknown as TableCardSocket;
+const SOCKET = { requestCheck: ok, answerCheck: ok, closeCheck: ok, closeEventPrompt: ok, markLairAction: ok, resolveTurning: ok, grantDie: ok, setTrapState: ok, showDoor: ok, disarmTrap: ok, advanceAffliction: ok, clearStealth: ok, on: () => {}, off: () => {} } as unknown as TableCardSocket;
 const none = () => undefined;
 
 const CHECK: CheckPrompt = { requestId: 'q1', creatureId: 'char-brann', characterId: 'char-brann', tokenId: 'brann', name: 'Brann', check: { kind: 'skill', ability: 'str', skill: 'athletics' }, label: 'Strength (Athletics) Check' };
@@ -24,6 +29,25 @@ const REQUEST: CheckState = {
   creatures: [asked('brann', 'Brann', { total: 17, success: true }), asked('fanatic', 'Cult Fanatic', null), asked('odo', 'Odo', null), asked('ilse', 'Ilse', { total: 8, success: false })],
 };
 const DONE: CheckState = { ...REQUEST, status: 'done', successes: 2, missing: [], verdict: 'success', creatures: [asked('brann', 'Brann', { total: 17, success: true }), asked('odo', 'Odo', { total: 13, success: true }), asked('ilse', 'Ilse', { total: 8, success: false })] };
+
+const PERCEPTION = { check: { kind: 'skill', ability: 'wis', skill: 'perception' }, label: 'Wisdom (Perception) Check' } as const;
+/** A search's result: what each creature's check came to. */
+const found = (requestId: string, outcomes: Array<[id: string, name: string, total: number, outcome: CheckOutcome, success?: boolean]>, more: Partial<CheckState> = {}): CheckState => ({
+  ...DONE, ...PERCEPTION, requestId, dc: null, verdict: null, successes: null, creatures: outcomes.map(([id, name, total, outcome, success = null]) => ({ ...asked(id, name, { total, success }), outcome })), ...more,
+});
+const PIT = { id: 'pit', label: 'Spiked pit', audience: 'GM', detectDc: 15, disableDc: 13, triggers: [] } as unknown as MapArea;
+const AGAINST: CheckOutcome = { kind: 'contest', result: 'won', against: { creatureId: 'fanatic', name: 'Cult Fanatic', total: 9 } };
+
+const due = (name: string, tokenId: string, ...saves: DueSave[]): [string, ToldEvent] => [`Save due:${tokenId}`, { effect: 'Save due', text: `${name}: save due.`, tokenId, saves }];
+const FEVER: DueSave = { effectId: 'e1', affliction: 'cackle-fever', name: 'Cackle Fever', ability: 'con', dc: 13, count: 1, hidden: true };
+const TINCTURE: DueSave = { effectId: 'e2', affliction: 'pale-tincture', name: 'Pale Tincture', ability: 'con', dc: 16, count: 2, hidden: false };
+const PLAGUE: DueSave = { ...FEVER, effectId: 'e3', affliction: 'sewer-plague', name: 'Sewer Plague', dc: 11 };
+const DUE = [due('Brann', 'brann', FEVER), due('Odo', 'odo', TINCTURE), due('Ilse', 'ilse', PLAGUE)];
+const ROLLED = [
+  due('Brann', 'brann', { ...FEVER, count: 0, total: 15, passed: true, text: 'The DC drops by 4 to 9.' }), due('Odo', 'odo', { ...TINCTURE, count: 0, total: 8, passed: false, text: 'Failed save. It takes 1d6 poison damage.' }),
+  due('Ilse', 'ilse', PLAGUE),
+];
+const burning = (minutesLeft: number): ToldEvent => ({ effect: 'Burn time', text: minutesLeft ? `Brann: the torch goes out in ${minutesLeft} minutes.` : 'Brann: the torch has burned out.', characterId: 'char-brann', burning: { characterId: 'char-brann', gear: 'torch', minutesLeft } });
 
 const EVENT: EventPromptCard = { id: 'p1', labels: ['Lingering injury'], who: { name: 'Brann', characterId: 'char-brann' }, save: { ability: 'con', dc: 15 }, tableId: 't1', note: 'On a fail, roll on the injury table.' };
 const ARRIVED: EventPromptCard = { id: 'p3', labels: ['Lantern Warden'], who: { name: 'Skeleton', tokenId: 'skeleton', mapId: 'm1' }, note: '+6 hit points, +3 damage, attacks count as magical', boons: { mapId: 'm1', tokenIds: ['skeleton'] } };
@@ -55,8 +79,21 @@ const LEAVES: ReactionOffer = { ...OFFER, id: 'r2', kind: 'opportunityAttack', e
 const STATES: Array<[string, ReactNode]> = [
   ['check', <CheckPromptCard prompt={CHECK} socket={SOCKET} atTable={false} />],
   ['check-dc', <CheckPromptCard prompt={{ ...CHECK, dc: 13, check: { kind: 'save', ability: 'dex' }, label: 'Dexterity Save' }} socket={SOCKET} atTable />],
+  ['check-helped', <CheckPromptCard prompt={{ ...CHECK, ...PERCEPTION, helped: true, d20: { mode: 'advantage' } }} socket={SOCKET} atTable={false} />],
+  ['check-table', <CheckPromptCard prompt={{ ...CHECK, ...PERCEPTION, helped: true, d20: { mode: 'advantage' } }} socket={SOCKET} atTable />],
   ['request', <CheckRequestCard request={REQUEST} socket={SOCKET} />],
   ['request-done', <CheckRequestCard request={DONE} socket={SOCKET} />],
+  ['found-trap', <CheckRequestCard request={found('q-pit', [['brann', 'Brann', 17, { kind: 'trap', found: true, areaId: 'pit', mapId: 'm1', name: 'Spiked pit' }, true], ['odo', 'Odo', 8, { kind: 'trap', found: false }, false]], { dc: 15, successes: 1 })} socket={SOCKET} />],
+  ['found-hidden', <CheckRequestCard request={found('q-hid', [['brann', 'Brann', 17, { kind: 'hidden', found: true, creatures: [{ tokenId: 'skeleton', name: 'Skeleton', stealth: 12, found: true }, { tokenId: 'ghoul', name: 'Ghoul', stealth: 19, found: false, light: 'dim' }] }]])} campaignId="dev" socket={SOCKET} />],
+  ['contest', <CheckRequestCard request={found('q-con', [['brann', 'Brann', 17, AGAINST]], { check: REQUEST.check, label: 'Dexterity Check', creatures: [{ ...asked('brann', 'Brann', { total: 17, success: null }), outcome: AGAINST }, { ...asked('fanatic', 'Cult Fanatic', { total: 9, success: null }), against: true }] })} socket={SOCKET} />],
+  ['disarm', <CheckRequestCard request={found('q-dis', [['brann', 'Brann', 17, { kind: 'disarm', success: true, applied: false, areaId: 'pit', disarm: { areaId: 'pit', tokenId: 'brann', total: 17, how: 'tools', setsOff: false, requestId: 'q-dis' } }, true]], { check: { kind: 'tool', ability: 'dex', tool: 'thieves' }, label: "Thieves' Tools Check", dc: 13, successes: 1 })} socket={SOCKET} />],
+  ['search', <SearchCard event={{ effect: 'Search', text: 'Brann searches: 17.', characterId: 'char-brann', outcome: { kind: 'hidden', found: true, creatures: [{ tokenId: 'skeleton', name: 'Skeleton', stealth: 12, found: true }] } }} socket={SOCKET} campaignId="dev" onClose={none} />],
+  ['burn-low', <BurnCard event={burning(10)} onClose={none} />],
+  ['burn-out', <BurnCard event={burning(0)} onClose={none} />],
+  ['saves-due', <SavesDueCard told={DUE} socket={SOCKET} atTable={false} onClose={none} />],
+  ['saves-rolled', <SavesDueCard told={ROLLED} socket={SOCKET} atTable={false} onClose={none} />],
+  ['saves-one', <SavesDueCard told={DUE.slice(0, 1)} socket={SOCKET} atTable={false} onClose={none} />],
+  ['saves-table', <SavesDueCard told={DUE.slice(0, 2)} socket={SOCKET} atTable onClose={none} />],
   ['reminder', <EventCard card={EVENT} socket={SOCKET} campaignId="dev" />],
   ['summoned', <EventCard card={ARRIVED} socket={SOCKET} campaignId="dev" />],
   ['reminder-two', <EventCard card={EVENTS} socket={SOCKET} campaignId="dev" />],
@@ -85,6 +122,11 @@ const STATES: Array<[string, ReactNode]> = [
 ];
 
 export default function TableCardsSample({ only }: { only: string }) {
+  useEffect(() => {
+    useAreasOnScreen.setState({ areas: [PIT] });
+    const hidden = (id: string, name: string) => ({ id, name, type: 'NPC', disposition: 'hostile', visible: false });
+    useGameStore.setState((s) => ({ tokens: { ...s.tokens, skeleton: hidden('skeleton', 'Skeleton'), ghoul: hidden('ghoul', 'Ghoul') } as never, tokensMapId: 'm1' }));
+  }, []);
   // A table notice stands over the page: the legendary line shows only on its own address.
   const shown = STATES.filter(([name]) => !only || name === only).map(([name, card]) => [name, name === 'legendary' && !only ? null : card] as const);
   return (

@@ -244,6 +244,26 @@ describe('a torch, a candle and a lamp', () => {
     expect((await pass(20)).anna).toEqual(['Anna: the torch has burned out.']);
   });
 
+  it('says how long each light still burns, as it is asked and as time passes', async () => {
+    const left = (socket = annaSocket) => socket.timeout(5000).emitWithAck('item.burning', { characterId: anna });
+    const fresh = { torch: 60, candle: 60, lamp: 360, lantern: 360 };
+    expect(await left()).toEqual({ ok: true, left: fresh });
+    await light(0, 'lit');
+    const told = new Promise((resolve) => annaSocket.once('item.burning', resolve));
+    await pass(22);
+    expect(await told).toEqual({ characterId: anna, left: { ...fresh, torch: 38 } });
+    await light(0, 'out');
+    expect(await left()).toEqual({ ok: true, left: { ...fresh, torch: 38 } });
+    expect(await left(benSocket)).toMatchObject({ ok: false });
+    // What is burned down is a fresh one again.
+    await light(0, 'lit');
+    await pass(38);
+    expect(await left()).toEqual({ ok: true, left: fresh });
+    // Where the clock writes nothing, nothing burns down.
+    await automation({ effectClock: 'manual' });
+    expect(await left()).toEqual({ ok: true, left: {} });
+  });
+
   it('uses up a flask of oil for a lamp, and needs one', async () => {
     await light(2, 'lit');
     expect((await pass(360)).anna).toEqual(['Anna: the lamp has burned out.']);

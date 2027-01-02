@@ -78,7 +78,7 @@ describe('the player\'s save prompt', () => {
     expect(card).toHaveTextContent(/DC\s*15/);
     expect(card).toHaveTextContent(/DEX \+4/);
     expect(card).not.toHaveTextContent(/success/);
-    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(card).toHaveTextContent('Real dice? Type the total with your bonus.');
     act(() => store().eventArrived(event()));
     expect(card).toHaveTextContent('A fail takes the full damage, a success half.');
     await userEvent.click(button('Roll save'));
@@ -115,16 +115,17 @@ describe('the player\'s save prompt', () => {
     expect(card).toHaveTextContent('DEX');
   });
 
-  it('takes the d20 of real dice where the table rolls them, 1 to 20 only', async () => {
+  it('takes the total of real dice in place of the roll, and nothing else where the table rolls them', async () => {
     store().promptArrived(PROMPT);
     player({ dice: 'table' });
-    const field = screen.getByRole('textbox', { name: 'd20 rolled by hand' });
-    await userEvent.type(field, '21');
-    expect(button('Roll save')).toBeDisabled();
-    expect(screen.getByText('A d20 shows 1 to 20.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Roll save' })).toBeNull();
+    const field = screen.getByRole('textbox', { name: 'Total of Grak' });
+    await userEvent.type(field, '1-');
+    expect(button('Use total')).toBeDisabled();
+    expect(screen.getByText('A total is a whole number from -20 to 99.')).toBeInTheDocument();
     await userEvent.clear(field);
     await userEvent.type(field, '17{Enter}');
-    expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'face', face: 17 });
+    expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'typed', total: 17 });
   });
 
   describe('with the character\'s switch for real dice', () => {
@@ -134,67 +135,44 @@ describe('the player\'s save prompt', () => {
       useGameStore.setState({ tokens: { orc: { id: 'orc', name: 'Grak', characterId: 'c1' } as unknown as Token } });
       store().promptArrived(PROMPT);
     };
-    const roll = async (shown: string) => {
-      await userEvent.click(button('Roll save'));
-      await userEvent.type(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Total rolled' }), `${shown}{Enter}`);
-    };
     afterEach(() => { sheetOf.now = undefined; localStorage.clear(); });
 
-    it.each(['app', 'table'] as const)('asks what the d20 shows and adds the bonus (dice in the %s)', async (dice) => {
+    it.each(['app', 'table'] as const)('takes only the total (dice in the %s)', async (dice) => {
       asCharacter({ savingThrows: { dexterity: { bonus: 4 } } });
       player({ dice });
-      expect(screen.queryByRole('textbox')).toBeNull();
-      await roll('13');
+      expect(screen.getByRole('region')).toHaveTextContent('DEX +4');
+      expect(button('Use total')).toBeDisabled();
+      await userEvent.type(screen.getByRole('textbox'), '17{Enter}');
       expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'typed', total: 17 });
     });
 
-    it('asks for two d20 as the server rules them for that ability, its flat number added', async () => {
+    it('asks for two d20 as the server rules them for that ability, its flat number in the bonus', () => {
       asCharacter({ savingThrows: { dexterity: { bonus: 4 } } });
       store().reset();
       store().promptArrived({ ...PROMPT, disadvantage: 'Heightened Spell', d20: { dex: { mode: 'advantage', modifier: -1 }, str: { mode: 'disadvantage' } } });
       player();
-      await userEvent.click(button('Roll save'));
-      const dialog = within(screen.getByRole('dialog'));
-      expect(screen.getByRole('dialog')).toHaveTextContent('Roll the d20 twice and type the higher. 3 is added.');
-      await userEvent.type(dialog.getByRole('textbox', { name: 'Total rolled' }), '12{Enter}');
-      expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'typed', total: 15 });
+      expect(screen.getByRole('region')).toHaveTextContent('Roll the d20 twice and type the total of the higher with your bonus.');
+      expect(screen.getByRole('region')).toHaveTextContent('DEX +3');
     });
 
-    it('adds what the server says counts on this save alone, and names it on the card', async () => {
+    it('names what the server says counts on this save alone', () => {
       asCharacter({ savingThrows: { dexterity: { bonus: 2 } } });
       store().reset();
       store().promptArrived({ ...PROMPT, d20: { dex: { plus: { label: 'Test Cover', amount: 3 } } } });
       player();
       expect(screen.getByText('Test Cover +3')).toBeInTheDocument();
-      await roll('10');
-      expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'typed', total: 15 });
     });
 
-    it('adds the dice the server says count against who asks, on top of the sheet\'s own as they are now', async () => {
+    it('names the dice that count against who asks, on top of the sheet\'s own as they are now', () => {
       asCharacter({ savingThrows: { dexterity: { bonus: 2 } } });
       store().reset();
       store().promptArrived({ ...PROMPT, dice: { dex: '+1d6' } });
       player();
       // Put on while the card is open.
       act(() => useGameStore.setState({ effects: [{ id: 'bless', targetCharacterId: 'c1', effect: { name: 'Bless', source: { kind: 'spell', name: 'Bless' }, modifiers: [{ kind: 'bonus', target: 'save.all', dice: { count: 1, sides: 4 } }] } }] as never }));
-      await userEvent.click(button('Roll save'));
-      expect(screen.getByRole('dialog')).toHaveTextContent('1d6');
-      expect(screen.getByRole('dialog')).toHaveTextContent('1d4');
+      expect(screen.getByRole('region')).toHaveTextContent('+1d6');
+      expect(screen.getByRole('region')).toHaveTextContent('+1d4');
       useGameStore.setState({ effects: [] });
-    });
-
-    it('says the d20\'s own 1', async () => {
-      asCharacter({ savingThrows: { dexterity: { bonus: 4 } } });
-      player();
-      await roll('1');
-      expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'typed', total: 5, natural: 1 });
-    });
-
-    it('asks for the whole total where the sheet cannot be read', async () => {
-      asCharacter(undefined);
-      player();
-      await roll('23');
-      expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'typed', total: 23 });
     });
   });
 

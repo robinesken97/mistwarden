@@ -26,11 +26,13 @@ import { deriveAttacks } from '../../utils/rules/effects/attacks';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { EffectApplySchema } from '../../validators/effects';
 import { applyEffect } from '../../services/effects';
+import { offerReaction, openFor } from '../../services/reactions';
+import * as sheetHp from '../../services/sheetHp';
 import * as unansweredCards from '../../services/unansweredCards';
 import { Server } from 'socket.io';
 import { getState, setState } from '../../websocket/initiativeState';
 import { setSocketInstance } from '../../websocket/utils';
-import { PRACTICE_CHARACTER_NAME, PRACTICE_NOTE_TITLE, PRACTICE_COURTYARD_NAME, PRACTICE_SCOUT_NAME, PRACTICE_ZONE_LABEL, PRACTICE_CONCENTRATION, PRACTICE_YARD_NAME } from '../../services/practiceCampaign';
+import { PRACTICE_CHARACTER_NAME, PRACTICE_NOTE_TITLE, PRACTICE_COURTYARD_NAME, PRACTICE_SCOUT_NAME, PRACTICE_ZONE_LABEL, PRACTICE_CONCENTRATION, PRACTICE_YARD_NAME, practiceTokenId } from '../../services/practiceCampaign';
 import { PRACTICE_YARD_SHEETS } from '../../services/practiceSheets';
 import type { Token } from '../../websocket/shared';
 import { sheetModifiers } from '../../utils/rules/effects/evaluate';
@@ -267,7 +269,7 @@ describe('POST /api/campaigns/:campaignId/practice/reset', () => {
     // The order is the practice fight again, on the new courtyard, in round 1.
     const order = getState(campaignId);
     expect(order).toMatchObject({ active: true, round: 1 });
-    expect(order.combatants.map((c) => c.name)).toEqual(['Scout', 'Wolf', 'Cellar Rat', 'Warden', 'Skeleton']);
+    expect(order.combatants.map((c) => c.name)).toEqual(['Wolf', 'Scout', 'Cellar Rat', 'Warden', 'Skeleton']);
     expect(order.combatants.every((c) => c.mapId === res.body.mapId)).toBe(true);
     expect(order.currentTokenId).toBe(order.combatants[0].tokenId);
     expect(after.rollHistoryClearedAt).not.toBeNull();
@@ -352,6 +354,201 @@ describe('POST /api/campaigns/:campaignId/practice/reset', () => {
   });
 });
 
+describe('POST /api/campaigns/:campaignId/practice/fight', () => {
+  const tokensOf = async (mapId: string) => (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as unknown as Token[];
+
+  it('puts the fight back, and nothing else', async () => {
+    const gm = await signIn('Practice Fight DM');
+    const player = await signIn('Practice Fight Player');
+    const campaignId = (await gm.agent.post('/api/campaigns/practice')).body.campaign.id as string;
+    await prisma.campaignMembership.create({ data: { userId: player.id, campaignId, role: 'PLAYER', characterIds: [] } });
+    expect((await gm.agent.post(`/api/campaigns/${campaignId}/practice/fight`)).status).toBe(200);
+    const start = await contentOf(campaignId);
+    const mapId = courtyardOf(start).id;
+    const startTokens = await tokensOf(mapId);
+    const scout = startTokens.find((t) => t.name === 'Scout')!;
+    expect(scout).toMatchObject({ controlledBy: player.id, hp: { current: 14, max: 14 } });
+
+    // A fight fought: the Scout hurt and prone, moved; the Wolf deleted; a token added; another scene shown; an effect, an attack, a roll.
+    const extra = { ...startTokens.find((t) => t.name === 'Skeleton')!, id: 'added-by-the-gm', name: 'Added' };
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: [
+      ...startTokens.filter((t) => t.name !== 'Wolf').map((t) => (t.name === 'Scout' ? { ...t, position: { x: 7, y: 7 }, conditions: ['prone'], hp: { current: 3, max: 14, temp: 0 } } : t)),
+      extra,
+    ] as never } });
+    await prisma.character.update({ where: { id: scout.characterId! }, data: { data: { characterName: 'Hurt' } } });
+    const member = { campaignId, userId: gm.id, role: 'GM' };
+    const own = await prisma.character.create({ data: { userId: player.id, campaignId, name: 'Own', data: {}, gameSystem: 'FIFTH_EDITION' } });
+    for (const target of [{ tokenId: startTokens.find((t) => t.name === 'Skeleton')!.id }, { characterId: own.id }]) {
+      expect(await applyEffect(io, member, EffectApplySchema.parse({ targets: [target], effect: { name: 'Practice mark', source: { kind: 'item', name: 'Practice mark' }, modifiers: [{ kind: 'condition', condition: 'prone' }] } }))).toMatchObject({ ok: true });
+    }
+    const other = await prisma.map.create({ data: { campaignId, name: 'Other', imageUrl: '', baseLayerUrl: '', width: 5, height: 5, tokens: [], annotations: [] } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: other.id, automation: { effects: 'manual' } } });
+    await prisma.combatEvent.create({ data: { campaignId, data: {} } });
+    setState(campaignId, { active: true, round: 4, currentTokenId: 'gone', combatants: [] });
+    const reactor = startTokens.find((t) => t.name === 'Skeleton')!;
+    await offerReaction(io, campaignId, reactor, { kind: 'opportunityAttack', reactorTokenId: reactor.id, mapId, reactorName: 'Skeleton', triggerTokenId: scout.id, triggerName: 'Scout', text: 'leaves', mode: 'suggest' }, null);
+    expect(openFor(campaignId, 'GM', gm.id).offers).toHaveLength(1);
+    const messages = await prisma.message.count({ where: { campaignId } });
+
+    const told = jest.spyOn(sheetHp, 'emitHitPoints');
+    const res = await gm.agent.post(`/api/campaigns/${campaignId}/practice/fight`);
+    expect(res.status).toBe(200);
+    expect(told).toHaveBeenCalledWith(io, campaignId, scout.characterId);
+    told.mockRestore();
+    expect(res.body.mapId).toBe(mapId);
+
+    const after = await contentOf(campaignId);
+    const tokens = await tokensOf(mapId);
+    // Every token as it was, by its own id, but the deleted Wolf, which is made anew; the one added stays.
+    const without = (list: Token[]) => list.filter((t) => t.name !== 'Wolf' && t.name !== 'Added');
+    expect(without(tokens)).toEqual(without(startTokens));
+    expect(tokens.find((t) => t.name === 'Wolf')).toMatchObject({ position: startTokens.find((t) => t.name === 'Wolf')!.position, hp: { current: 11 } });
+    expect(tokens.find((t) => t.id === extra.id)).toBeDefined();
+    expect(after.characters.find((c) => c.id === scout.characterId)!.data).toMatchObject({ level: 2, hp: { current: 14, maximum: 14 } });
+    expect(after.currentMapId).toBe(mapId);
+    const order = getState(campaignId);
+    expect(order).toMatchObject({ active: true, round: 1, currentTokenId: tokens.find((t) => t.name === 'Wolf')!.id });
+    expect(order.combatants.map((c) => c.name)).toEqual(['Wolf', 'Scout', 'Cellar Rat', 'Warden', 'Skeleton']);
+    expect(await prisma.combatEvent.count({ where: { campaignId } })).toBe(0);
+    expect(openFor(campaignId, 'GM', gm.id).offers).toEqual([]);
+    // The Scout's concentration on the Warden runs again; the effect outside the fight was left.
+    const effects = await prisma.activeEffect.findMany({ where: { campaignId } });
+    expect(effects.map((e) => e.targetCharacterId ?? tokens.find((t) => t.id === e.targetTokenId)?.name).sort()).toEqual([own.id, 'Warden'].sort());
+
+    // Nothing else: scenes, areas, pictures, notes, chat and settings as they were.
+    expect(after.maps.map((m) => m.id).sort()).toEqual([...start.maps.map((m) => m.id), other.id].sort());
+    expect(courtyardOf(after).areas).toEqual(courtyardOf(start).areas);
+    expect(after.galleryPictures).toEqual(start.galleryPictures);
+    expect(after.personalNotes).toEqual(start.personalNotes);
+    expect(after.automation).toEqual({ effects: 'manual' });
+    expect(await prisma.message.count({ where: { campaignId } })).toBe(messages);
+  });
+
+  /** A practice campaign with one player at its table. */
+  const table = async (name: string) => {
+    const gm = await signIn(`${name} DM`);
+    const player = await signIn(`${name} Player`);
+    const campaignId = (await gm.agent.post('/api/campaigns/practice')).body.campaign.id as string;
+    await prisma.campaignMembership.create({ data: { userId: player.id, campaignId, role: 'PLAYER', characterIds: [] } });
+    const fight = (moment?: string) => gm.agent.post(`/api/campaigns/${campaignId}/practice/fight`).send(moment ? { moment } : {});
+    const mapId = ((await fight()).body as { mapId: string }).mapId;
+    const named = async (wanted: string) => (await tokensOf(mapId)).find((t) => t.id === practiceTokenId(campaignId, wanted))!;
+    return { gm, player, campaignId, mapId, fight, named };
+  };
+
+  it('keeps what the DM made of a token, and leaves one placed by hand and a member\'s own character alone', async () => {
+    const { gm, player, campaignId, mapId, fight, named } = await table('Practice Fight Kept');
+    const warden = await named('Warden');
+    const own = await prisma.character.create({ data: { userId: player.id, campaignId, name: 'Own', data: {}, gameSystem: 'FIFTH_EDITION' } });
+    const byHand = [
+      { ...(await named('Wolf')), id: 'wolf-by-hand', position: { x: 9, y: 9 }, hp: { current: 2, max: 11, temp: 0 } },
+      { ...(await named('Scout')), id: 'scout-by-hand', characterId: own.id, position: { x: 8, y: 9 }, conditions: ['prone'] },
+    ];
+    const edited = { controlledBy: player.id, name: 'Old Warden', notes: 'Knows the gate.', imageUrl: '/uploads/mine.png', visible: false };
+    const stored = await tokensOf(mapId);
+    // Placed first in the list: found by name they would be taken for the fight's own.
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: [...byHand, ...stored.map((t) => (t.id === warden.id
+      ? { ...t, ...edited, position: { x: 1, y: 1 }, hp: { current: 1, max: t.hp!.max, temp: 0 }, conditions: ['prone'] } : t))] as never } });
+    const mark = { name: 'Practice mark', source: { kind: 'item', name: 'Practice mark' }, modifiers: [{ kind: 'condition', condition: 'prone' }] };
+    const member = { campaignId, userId: gm.id, role: 'GM' };
+    for (const target of [{ tokenId: 'wolf-by-hand' }, { characterId: own.id }]) {
+      expect(await applyEffect(io, member, EffectApplySchema.parse({ targets: [target], sourceTokenId: (await named('Wolf')).id, effect: mark }))).toMatchObject({ ok: true });
+    }
+
+    const ofHand = async () => (await tokensOf(mapId)).filter((t) => t.id.endsWith('-by-hand'));
+    const before = await ofHand();
+
+    expect((await fight()).status).toBe(200);
+    expect(await named('Warden')).toMatchObject({ ...edited, position: warden.position, hp: warden.hp, conditions: warden.conditions ?? [] });
+    expect(await ofHand()).toEqual(before);
+    const marks = await prisma.activeEffect.findMany({ where: { campaignId, effect: { path: ['name'], equals: 'Practice mark' } } });
+    expect(marks.map((e) => e.targetCharacterId ?? e.targetTokenId).sort()).toEqual([own.id, 'wolf-by-hand'].sort());
+  });
+
+  it('takes over a courtyard from before its tokens had ids of their own', async () => {
+    const { campaignId, mapId, fight, named } = await table('Practice Fight Old');
+    const stored = await tokensOf(mapId);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: stored.map((t, i) => ({ ...t, id: `old-${i}` })) as never } });
+    expect((await fight()).status).toBe(200);
+    expect((await tokensOf(mapId)).map((t) => t.id).sort()).toEqual(stored.map((t) => t.id).sort());
+    expect(getState(campaignId).currentTokenId).toBe((await named('Wolf')).id);
+  });
+
+  it('closes the trigger cards that wait on the courtyard, and runs one restart at a time', async () => {
+    const { campaignId, mapId, fight, named } = await table('Practice Fight Twice');
+    const area = await prisma.mapArea.findFirstOrThrow({ where: { mapId } });
+    await prisma.triggerCard.create({ data: { id: 'practice-trigger-card', campaignId, mapId, card: { id: 'practice-trigger-card', areaId: area.id }, area: area as never, token: (await named('Wolf')) as never } });
+    expect((await Promise.all([fight(), fight(), fight('damage')])).map((r) => r.status)).toEqual([200, 200, 200]);
+    expect(await prisma.triggerCard.count({ where: { campaignId } })).toBe(0);
+    expect(getState(campaignId).combatants).toHaveLength(5);
+    expect(await prisma.character.count({ where: { campaignId, name: PRACTICE_SCOUT_NAME } })).toBe(1);
+  });
+
+  describe.each([
+    ['digital', { dice: 'app', attackDamage: 'auto', damageDefenses: 'auto', opportunityAttacks: 'auto', reactions: 'auto', concentration: 'auto', effects: 'auto', movement: 'auto' }],
+    ['hybrid', { dice: 'table', attackDamage: 'suggest', damageDefenses: 'suggest', opportunityAttacks: 'suggest', reactions: 'suggest', concentration: 'suggest', effects: 'suggest', movement: 'auto' }],
+    ['table', { dice: 'table', attackDamage: 'manual', damageDefenses: 'manual', opportunityAttacks: 'manual', reactions: 'manual', concentration: 'manual', effects: 'manual', movement: 'manual' }],
+  ])('brings the fight to what a step needs, %s', (way, automation) => {
+    it('after every step skipped, and leaves it alone once it stands there', async () => {
+      const { campaignId, fight, named } = await table(`Practice Moments ${way}`);
+      await prisma.campaign.update({ where: { id: campaignId }, data: { automation } });
+      const scoutHp = async () => (((await prisma.character.findFirstOrThrow({ where: { campaignId, name: PRACTICE_SCOUT_NAME } })).data) as { hp: { current: number } }).hp.current;
+      const pending = async () => (((await prisma.character.findFirstOrThrow({ where: { campaignId, name: PRACTICE_SCOUT_NAME } })).data) as { concentration?: { pendingSaves?: unknown[] } }).concentration?.pendingSaves ?? [];
+      const bites = async () => (await prisma.combatEvent.findMany({ where: { campaignId } })).map((e) => e.data as { stage?: string; targets?: Array<{ outcome?: string }> });
+
+      expect((await fight('damage')).status).toBe(200);
+      if (way === 'hybrid') {
+        expect(await bites()).toMatchObject([{ stage: 'resolved', targets: [{ outcome: 'hit' }] }]);
+        expect(await scoutHp()).toBe(14);
+      } else {
+        expect(await scoutHp()).toBe(way === 'digital' ? 8 : 14);
+      }
+      expect((await fight('damage')).body.message).toBe('Practice fight ready');
+
+      expect((await fight('save')).status).toBe(200);
+      expect(await scoutHp()).toBe(8);
+      expect(await pending()).toHaveLength(1);
+
+      // The save, skipped, is not left over the next step.
+      expect((await fight('turn')).body.message).toBe('Practice fight put back');
+      expect(await pending()).toHaveLength(0);
+      expect((await fight('turn')).body.message).toBe('Practice fight ready');
+      expect(getState(campaignId).currentTokenId).toBe((await named('Wolf')).id);
+
+      expect((await fight('reaction')).body.message).toBe('Practice fight ready');
+      expect(getState(campaignId).currentTokenId).toBe((await named('Scout')).id);
+      expect((await fight('turn')).body.message).toBe('Practice fight put back');
+      expect(getState(campaignId)).toMatchObject({ round: 1, currentTokenId: (await named('Wolf')).id });
+
+      // Away from the courtyard, the order ended: every moment is made again.
+      for (const moment of ['fight', 'damage', 'turn', 'reaction']) {
+        setState(campaignId, { active: false, round: 1, currentTokenId: null, combatants: [] });
+        expect((await fight(moment)).body.message).toBe('Practice fight put back');
+        expect(getState(campaignId)).toMatchObject({ active: true, currentTokenId: (await named(moment === 'reaction' ? 'Scout' : 'Wolf')).id });
+      }
+      expect((await fight('dinner')).status).toBe(400);
+    });
+  });
+
+  it('refuses a campaign that is not one, a deleted courtyard, a player and a stranger', async () => {
+    const gm = await signIn('Practice Fight Refused DM');
+    const player = await signIn('Practice Fight Refused Player');
+    const own = await createTestCampaign(gm.id);
+    await prisma.campaignMembership.create({ data: { userId: gm.id, campaignId: own.id, role: 'GM', characterIds: [] } });
+    const campaignId = (await gm.agent.post('/api/campaigns/practice')).body.campaign.id as string;
+    const fight = (agent: typeof gm.agent, id: string) => agent.post(`/api/campaigns/${id}/practice/fight`);
+
+    expect((await fight(gm.agent, own.id)).status).toBe(409);
+    expect((await fight(player.agent, campaignId)).status).toBe(403);
+    await prisma.campaignMembership.create({ data: { userId: player.id, campaignId, role: 'PLAYER', characterIds: [] } });
+    expect((await fight(player.agent, campaignId)).status).toBe(403);
+    expect((await request(app).post(`/api/campaigns/${campaignId}/practice/fight`)).status).toBe(401);
+
+    await prisma.map.deleteMany({ where: { campaignId, name: PRACTICE_COURTYARD_NAME } });
+    expect(await fight(gm.agent, campaignId)).toMatchObject({ status: 409, body: { message: expect.stringContaining('Reset the practice campaign') } });
+  });
+});
+
 describe('what the tour has a task for', () => {
   type Sheet = { spellcasting?: { spells?: Array<{ name: string; librarySpellId?: string }> }; concentration?: { spell: string } };
   const scoutOf = async (campaignId: string) => {
@@ -388,7 +585,7 @@ describe('what the tour has a task for', () => {
     const courtyard = courtyardOf(campaign);
     const tokens = courtyard.tokens as unknown as Array<Record<string, unknown>>;
     const named = (name: string) => tokens.find((t) => t.name === name)!;
-    expect(named('Scout')).toMatchObject({ characterId: character.id, controlledBy: player.id, hp: { current: 8, max: 8, temp: 0 } });
+    expect(named('Scout')).toMatchObject({ characterId: character.id, controlledBy: player.id, hp: { current: 14, max: 14, temp: 0 } });
     expect(named('Wolf').statBlock).toMatchObject({ actions: [expect.objectContaining({ name: 'Bite' })] });
     expect(named('Skeleton').statBlock).toMatchObject({ ac: 13 });
 

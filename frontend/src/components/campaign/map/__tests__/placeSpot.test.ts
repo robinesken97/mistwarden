@@ -66,13 +66,26 @@ describe('spotOnScreen', () => {
 
   it('follows the pan and the zoom, in the part of the map nothing covers', () => {
     const view = { current: { zoom: 2, pan: { x: -1000, y: 0 } } };
-    const { unmount } = renderHook(() => useMapCentre({ x: 100, y: 0, width: 220, height: 60 }, view));
+    const { unmount } = renderHook(() => useMapCentre({ x: 100, y: 0, width: 220, height: 60 }, view, map));
     // The middle, 210 and 30 on screen: 605 and 15 on the map.
     expect(spotOnScreen({ ...map, id: 'map-a' }, one)).toEqual({ x: 12, y: 9 });
     view.current = { zoom: 1, pan: { x: 0, y: 0 } };
     expect(spotOnScreen({ ...map, id: 'map-a' }, one)).toEqual({ x: 4, y: 9 });
     unmount();
     expect(spotOnScreen({ ...map, id: 'map-a' }, one)).toEqual({ x: 10, y: 5 });
+  });
+
+  it('says where named tokens stand on the screen, and nothing without a map', () => {
+    useGameStore.getState().setTokens([token('a', 3, 7), token('b', 4, 7)], 'map-a');
+    const view = { current: { zoom: 2, pan: { x: -100, y: 10 } } };
+    const area = { x: 0, y: 0, width: 800, height: 600 };
+    const { rerender, unmount } = renderHook(({ on }) => useMapCentre(area, view, on), { initialProps: { on: map as typeof map | null } });
+    // Column 3, third row from the top, at twice the size and 100 to the left.
+    expect(useTableChrome.getState().tokenBoxes?.(['a'])).toEqual([{ x: 200, y: 210, width: 100, height: 100 }]);
+    rerender({ on: null });
+    expect(useTableChrome.getState().tokenBoxes?.(['a'])).toEqual([]);
+    unmount();
+    expect(useTableChrome.getState().tokenBoxes).toBeNull();
   });
 
   it('keeps clear of this map’s tokens, not another’s', () => {
