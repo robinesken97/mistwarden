@@ -531,6 +531,8 @@ export interface FifthEditionCharacterData extends SheetChrome {
   daysWithoutFood?: number;
   /** How many of the present exhaustion levels come from hunger or thirst: a long rest does not go below them. Where it is above `exhaustionLevel`, that counts. */
   needsExhaustion?: number;
+  /** How many of them a chase brought: the server takes them off with a rest. */
+  chaseExhaustion?: number;
   /** The id of the last day of travel applied to this sheet. */
   lastTravelDay?: string;
   /** When the last long rest ended, in the campaign's passed time (rules/dayRules.ts LastLongRest). */
