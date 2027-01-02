@@ -754,7 +754,8 @@ describe('spellRequests', () => {
       return built.ok ? null : built.reason;
     };
     expect(reason('Blindness/Deafness', { saveAbility: 'constitution' })).toMatch(/several effects/);
-    expect(reason('Magic Missile', { damage: '1d4+1 force', projectiles: 3 })).toMatch(/hit by themselves/);
+    expect(reason('Magic Missile', { damage: '1d4+1 force', projectiles: 3 })).toMatch(/each of the 3 darts/);
+    expect(reason('Magic Missile', { projectiles: 3 })).toMatch(/no damage for a dart/);
     expect(reason('Acid Arrow', { attackType: 'ranged', damage: '4d4 acid', delayedDamage: '2d4 acid', missEffect: 'half' })).toMatch(/missed/);
     expect(reason('Acid Arrow', { attackType: 'ranged', damage: '4d4 acid', delayedDamage: '2d4 acid' })).toMatch(/next turn/);
     expect(reason('Sleep', { saveAbility: null, hpPool: '5d8' })).toMatch(/pool/);

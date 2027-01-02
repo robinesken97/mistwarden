@@ -180,7 +180,7 @@ function targetFor(viewer: CombatViewer, target: CombatTarget, event: CombatEven
   const applied = event.stage === 'applied';
   const id = target.creature.tokenId;
   if (!sees(viewer, id)) {
-    if (!viewer.controlsActor || target.added || !event.against) return null;
+    if (!viewer.controlsActor || target.added || (!event.against && target.darts === undefined)) return null;
     return {
       creature: maskedFor(viewer, target.creature),
       ...(target.outcome !== undefined && { outcome: target.outcome }),
@@ -188,13 +188,14 @@ function targetFor(viewer: CombatViewer, target: CombatTarget, event: CombatEven
       ...(target.pending && { pending: true }),
     };
   }
-  const { creature, ac, damage, heal, consequences, reactions, added: _added, roll, ability, automatic, passedBy, disadvantage, ...rest } = target;
+  const { creature, ac, damage, heal, consequences, reactions, added: _added, roll, ability, automatic, passedBy, disadvantage, darts, ...rest } = target;
   const showDefenses = (viewer.seeDefenses || viewer.readByAll(id)) && damage?.secret !== true;
   // Until the GM applies it a player learns no amount (nor down / killed, which tell one): it may still change.
   const hp = applied && viewer.readsHp(id);
   const plain = Object.fromEntries(Object.entries(rest).filter(([key]) => PLAYER_TARGET_FIELDS.has(key)));
   const sent: CombatTargetSent = { ...plain, creature: creatureFor(viewer, creature), ...(roll && viewer.readsSave(id) && { roll: plainRoll(roll) }), ...(ability && viewer.readsSave(id) && { ability }) };
   if (viewer.seeTargetNumbers && ac !== undefined) sent.ac = ac;
+  if (darts !== undefined && !actorMasked) sent.darts = darts;
   if (passedBy && !actorMasked) sent.passedBy = passedBy;
   if (disadvantage && !actorMasked) sent.disadvantage = disadvantage;
   // Left out, not empty, where only the GM may read it: nothing says that something is kept from them.
@@ -245,7 +246,7 @@ export const PLAYER_EVENT_FIELDS: Readonly<Record<keyof CombatEvent, 'plain' | '
   heal: 'shaped', spell: 'shaped', weapon: 'shaped', feature: 'shaped', options: 'shaped', onSuccess: 'shaped', reactions: 'shaped', turn: 'shaped', breakdown: 'shaped', action: 'shaped', area: 'shaped',
   missed: 'kept', missedDown: 'kept', denied: 'kept', targetAsked: 'kept', hit: 'kept', additions: 'kept', redirect: 'kept', redirected: 'kept', flask: 'kept', siege: 'kept', melee: 'kept', attackKind: 'kept', ranFt: 'kept',
   opportunity: 'kept', bonusAttack: 'kept', announced: 'kept', dmWindow: 'kept', offered: 'kept', actorTurnsBegun: 'kept', damageFor: 'kept', byPlayer: 'kept', open: 'kept',
-  undoable: 'kept', record: 'kept',
+  undoable: 'kept', spares: 'kept', record: 'kept',
 };
 const PLAIN_EVENT_FIELDS: ReadonlySet<string> = new Set(Object.entries(PLAYER_EVENT_FIELDS).flatMap(([key, how]) => (how === 'plain' ? [key] : [])));
 
@@ -278,7 +279,7 @@ export function closedUnanswered({ area: _area, awaitsDamage, damageQuestion: _q
 const waitsFor = (event: CombatEvent, viewer: CombatViewer): boolean => event.targets.some((t) => {
   const id = t.creature.tokenId;
   if (!event.open?.includes(id)) return false;
-  if (!sees(viewer, id)) return viewer.controlsActor && !t.added && !!event.against;
+  if (!sees(viewer, id)) return viewer.controlsActor && !t.added && (!!event.against || t.darts !== undefined);
   const kept = (t.outcome === 'fail' && t.damage?.half) || t.damage?.unread?.length || t.traitsNotRolled?.length;
   return !kept || viewer.seeDefenses || viewer.readByAll(id);
 });

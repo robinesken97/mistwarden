@@ -9,6 +9,7 @@ import { GameSystem } from '../../../game-systems';
 
 // Import templates
 import { getFifthEditionTemplates } from '../fifthEdition-templates';
+import { fifthEditionArmorClass, fifthEditionSpeed } from '../../rules/fifthEdition';
 import { getHorrorD100Templates } from '../horrorD100-templates';
 import { getFantasyD20Templates } from '../fantasyD20-templates';
 
@@ -55,6 +56,13 @@ describe('Character Templates Validation', () => {
       const blank = templates.find(t => t.name === 'Blank 5E Character');
       expect(blank).toBeDefined();
       expect(blank?.data).toHaveProperty('characterName');
+    });
+
+    it('a blank sheet works its Armor Class and speed out, so the scores a player fills in count', () => {
+      const blank = templates.find(t => t.name === 'Blank 5E Character')!.data;
+      const filled = { ...blank, stats: { ...(blank.stats as object), dexterity: { score: 14, modifier: 2 } } };
+      expect(fifthEditionArmorClass(filled)).toMatchObject({ value: 12, mode: 'computed' });
+      expect(fifthEditionSpeed(filled)).toMatchObject({ value: 30, mode: 'computed' });
     });
 
     it('fighter template should have characterName field', () => {

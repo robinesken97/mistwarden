@@ -105,6 +105,10 @@ describe('the combat event methods', () => {
   });
 
 
+  it('sends combat.spare as the fixture has it', async () => {
+    await client.spareCombatTarget('event-1', 'orc', true);
+    expect(current().asked).toEqual(payloads['combat.spare'].map((data) => ({ event: 'combat.spare', data })));
+  });
   it('sends combat.undo as the fixture has it', async () => {
     await client.undoCombatEvent('event-1');
     await client.undoCombatEvent('event-1', { targetTokenId: 'orc', changedToo: true });

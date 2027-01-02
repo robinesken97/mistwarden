@@ -5092,8 +5092,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     return pan;
   };
 
-  // On a phone the bar for choosing a target comes up over the map's foot, in place of a sheet or on free map: the creature that
-  // acts, and who stands near it, stay in sight over it and its stat block's head. A view moved away by hand before stays.
+  // On a phone the bar for choosing a target comes up over the map's foot, in place of a sheet or on free map: the map takes the room
+  // between the top bar and it, with the creature that acts and whoever it can take in sight. A view moved away by hand before stays.
   const aimedFrom = useTargets((s) => (s.choice?.mapId === currentMap?.id ? s.choice?.actorTokenId : undefined));
   const aimFoot = openArea.y + openArea.height - (tableLayout === 'phone' ? Math.max(0, notices - mapCover.bottom) : 0);
   // Only as the bar comes up: a notice that joins or grows later must not move the map under a finger about to press a target.
@@ -5106,9 +5106,16 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     if (!actor || !currentMap) return;
     const view = mapControls.viewRef.current;
     const at = tokenCentre(actor, gridFrame(currentMap)).y * view.zoom + view.pan.y;
-    // Two more squares under it: whoever it fights may stand there.
-    const free = aimFoot - openArea.y;
-    if (at >= openArea.y && at <= canvasSize.height) keepInView(actor, { ...openArea, height: Math.max(free / 2, free - 2 * currentMap.gridSize * view.zoom) });
+    if (at < 0 || at > canvasSize.height) return;
+    const free = { ...openArea, height: aimFoot - openArea.y };
+    // A map that is small enough for the free room is in the middle of it, as large as it can be there: it stood above the sheet before.
+    if (view.zoom <= wholeMapFit(free, currentMap) * 1.01) { mapControls.fitToScreen(free.width, free.height, false, undefined, free); return; }
+    // Else the creature that acts with whoever it can take, and two squares round them: whoever it fights may stand there.
+    const marks = targets.drawnRef.current.look?.marks;
+    const seen = tokens.filter((t) => t === actor || ['can', 'picked'].includes(marks?.get(t.id) ?? ''));
+    const round = Math.min(2 * currentMap.gridSize, free.width / view.zoom / 4, free.height / view.zoom / 4);
+    const part = boundsOf(seen.map((t) => tokenCentre(t, gridFrame(currentMap))));
+    mapControls.bringIntoView({ x: part.x - round, y: part.y - round, width: part.width + 2 * round, height: part.height + 2 * round }, free);
   });
   useEffect(() => { if (performance.now() - aimedAt.current <= AIM_SETTLE_MS) followAim(); }, [aimFoot]);
 
@@ -7422,6 +7429,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <FloatingLayer>
           <div
             ref={contextMenuRef}
+            role="menu"
+            aria-label={`Menu of ${tokenDisplayName(contextMenu.token)}`}
             className={cn(MAP_MENU_BOX, 'fixed z-50 w-64 max-w-[calc(100vw-1rem)] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain', tokenMenuTall && SCROLLS)}
             style={{
               left: `${contextMenuPos ? contextMenuPos.x : contextMenu.x}px`,
@@ -7643,6 +7652,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <FloatingLayer>
           <div
             ref={doorMenuRef}
+            role="menu"
+            aria-label="Menu of the door"
             className={cn(MAP_MENU_BOX, 'fixed z-50 w-max min-w-[12.5rem] max-w-[18rem] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain')}
             style={{
               left: `${doorMenuPos ? doorMenuPos.x : doorContextMenu.x}px`,

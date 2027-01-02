@@ -19,7 +19,7 @@ import type { AreaSpec } from '@/utils/areaGeometry';
 import { CASTER_ONLY_SPELLS } from '@/utils/castEffect';
 import { castWithTargets, usesCombatEvents, type Held } from '@/utils/combatCast';
 import {
-  COVER_REFUSAL, EXPRESSION_MAX, NAME_MAX, NO_ROW, creatureActionRequest, refused, secretOf, spellBar, spellRequests, spellSent, weaponAttackRequest,
+  COVER_REFUSAL, EXPRESSION_MAX, NAME_MAX, NO_ROW, creatureActionRequest, hasDarts, projectilesAt, refused, secretOf, spellBar, spellRequests, spellSent, weaponAttackRequest,
   type AttackSituation, type Built, type BuiltMany, type RequestContext, type SpellCastInput, type WeaponAttackInput, type WeaponAttackOptions,
 } from '@/utils/combatRequests';
 import { diceExpressionProblem } from '@/utils/diceExpression';
@@ -217,7 +217,8 @@ export function spellPress(ctx: RequestContext, input: SpellPressInput, situatio
   const linked = withBeams(input.linked, input.characterLevel);
   const i = { ...input, linked };
   const { spell, slotLevel } = i;
-  const rolls = !!linked.attackType || !!linked.saveAbility;
+  const darts = hasDarts(linked);
+  const rolls = !!linked.attackType || !!linked.saveAbility || darts;
   const area: SpellArea | null = linked.saveAbility && !linked.attackType ? linked.area : null;
   const above = Math.max(0, (slotLevel ?? spell.level) - spell.level);
   const twinned = i.casting?.metamagic?.includes('Twinned Spell') === true;
@@ -250,8 +251,14 @@ export function spellPress(ctx: RequestContext, input: SpellPressInput, situatio
     return { need: creatures, self: true, attack: false, build: (targets) => one(effectRequest(ctx, { ...i, targets })) };
   }
   const { targets: _count, heal: _heal, healDown: _healDown, healTerms: _healTerms, ...cast } = i;
+  const rays = projectilesAt(linked, above);
+  if (darts) {
+    return {
+      need: { kind: 'rays', count: rays, darts: true }, self: false, attack: false,
+      build: (targets) => spellRequests(ctx, targets[0] === STAND_IN ? { ...cast, targets: Array<string>(rays).fill(STAND_IN) } : { ...cast, targets, situations: Object.fromEntries(targets.map((id) => [id, situationOf(id) ?? {}])) }),
+    };
+  }
   if (linked.attackType) {
-    const rays = linked.projectiles ? linked.projectiles + (linked.projectilesPerSlot ?? 0) * above : 1;
     const attacks = (targets: readonly string[], picked?: SendHow['mode']) => spellRequests(ctx, { ...cast, targets, situations: Object.fromEntries(targets.flatMap((id) => (id === STAND_IN ? [] : [[id, situationOf(id, picked) ?? {}]]))) });
     // Twinned Spell: the same attack once at each of the two, in one group.
     const each = twinned && rays === 1;

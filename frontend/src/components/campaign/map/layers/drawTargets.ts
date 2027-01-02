@@ -43,8 +43,9 @@ export function targetLook(choice: TargetChoice | null, picked: readonly string[
   if (!choice || choice.need.kind === 'area') return null;
   const reach = choice.reachFt && (choice.reachFt.far ?? choice.reachFt.near);
   const from = choice.reachFrom ?? (actor ? [actor] : []);
+  const only = choice.need.kind === 'several' ? choice.need.of : undefined;
   const judged = drawn
-    .filter((t) => choice.self || t.id !== choice.actorTokenId)
+    .filter((t) => (choice.self || t.id !== choice.actorTokenId) && (only?.includes(t.id) ?? true))
     .map((t) => {
       const feet = from.length ? Math.min(...from.map((f) => tokenDistanceFt(f, t, { ...map, tokens: drawn }))) : 0;
       const barred = notFor(choice.side, t, actor, map.sides);

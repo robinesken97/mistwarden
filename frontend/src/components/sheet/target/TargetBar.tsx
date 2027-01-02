@@ -6,7 +6,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FC, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowBigDown, ArrowBigUp, Hourglass, X } from 'lucide-react';
+import { ArrowBigDown, ArrowBigUp, Check, Hourglass, X } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
@@ -23,6 +23,7 @@ import { INK_ROW } from '@/components/sheet-head/types';
 import { Name } from '@/components/campaign/log/LogRow';
 import { TARGET_BAR } from '@/components/campaign/map/useTargetTool';
 import { eventEntry, type LogViewer } from '@/components/campaign/log/eventEntry';
+import { dartsText } from '@/utils/combatEventRows';
 import { LogRing, ModeArrow } from '@/components/campaign/log/parts';
 import { useAuth } from '@/contexts/AuthContext';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
@@ -31,7 +32,7 @@ import { useCombatEvents } from '@/stores/combatEventsStore';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import {
-  actorOf, barOf, cancelTargets, closeTargetResult, isOpenHit, pickTargetLevel, pickTargetMode, pressTarget, rollWithoutTarget, sendTargets, takeBackRay, targetAgain, targetsComplete, useTargets, warnResult,
+  actorOf, barOf, cancelTargets, closeTargetResult, isOpenHit, pickTargetLevel, pickTargetMode, pressTarget, rayWord, rollWithoutTarget, sendTargets, takeBackRay, targetAgain, targetsComplete, useTargets, warnResult,
   type TargetChoice, type TargetNeed, type TargetResult,
 } from '@/stores/targetStore';
 import { damageWithAdditions, sentAdditions, type HitAddition } from '@/utils/combatCast';
@@ -51,7 +52,7 @@ import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import FormQuestion, { FormOrder, formNoun, formWord } from './FormQuestion';
 import { askAgain } from './hits';
 import type { HitAsk } from './request';
-import TypedDice, { d20Question, damageQuestion } from './TypedDice';
+import TypedDice, { d20Question, damageQuestion, dartsQuestion } from './TypedDice';
 
 /** Without a sheet (a creature's bar) both are absent. */
 interface BarProps { props?: SheetProps; core?: SheetCore }
@@ -68,11 +69,15 @@ const MODES: ReadonlyArray<readonly [RollMode, ReactNode]> = [
 const nth = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n] ?? 'th'}`;
 const QUIET = 'text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]';
 
+/** The creatures a choice lists in the bar, a button each. */
+const MARK_LIST = '-my-2 max-h-44 overflow-y-auto';
+const MARK_ROW = 'flex min-h-11 w-full items-center gap-2 rounded-lg text-left hover:bg-fill-on focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
+
 /** What the choice asks for. Never how many could be reached, or that nobody could. */
 const LINE: { [K in TargetNeed['kind']]: (need: Extract<TargetNeed, { kind: K }>) => string } = {
   one: () => 'Choose a target on the map.',
   several: ({ max, min }) => `Choose ${min === max ? '' : 'up to '}${max} targets on the map.`,
-  rays: () => 'Choose a target for each ray.',
+  rays: (need) => `Choose a target for each ${rayWord(need, 1)}.`,
   area: () => 'Place the area on the map.',
 };
 /** For one side alone it says whom, and within how far: those the map does not dim. */
@@ -133,7 +138,7 @@ const TargetBar: FC<BarProps & { tokenId?: string }> = ({ props, core, tokenId }
 };
 
 const Bar: FC<BarProps & { id: string; openHit?: CombatEventSent }> = ({ props, core, id, openHit }) => {
-  const { choice, result, offer, refusal, sending, picked, marks, throwing } = useTargets();
+  const { choice, result, offer, refusal, sending, picked, marks, throwing, drawn } = useTargets();
   const tokens = useGameStore((s) => s.tokens);
   const ringOf = (tokenId: string) => <LogRing ring={{ kind: 'creature', token: tokens[tokenId] ?? null }} name={nameOf(tokenId)} />;
   const smallRing = (tokenId: string) => <span className="flex size-6 shrink-0 items-center justify-center [&>*]:scale-60">{ringOf(tokenId)}</span>;
@@ -146,13 +151,14 @@ const Bar: FC<BarProps & { id: string; openHit?: CombatEventSent }> = ({ props, 
     body = (
       <Ask ring={target ? 'border-transparent' : choice.source.ring ?? PLAIN_RING} symbol={target ? ringOf(target) : choice.source.symbol}
         title={target ? nameOf(target) : choice.source.name} parts={target ? [choice.source.name] : undefined} line={throwing ? undefined : 'Waiting for the result.'} {...(throwing && { onClose: cancelTargets, closeLabel: 'Cancel' })}>
-        {throwing && <TypedDice {...d20Question(throwing.attacks)} done="Attack" onDone={throwing.answer} back={{ word: 'Back', run: () => throwing.answer(null) }} />}
+        {throwing && <TypedDice {...(throwing.darts ? dartsQuestion(throwing.darts) : d20Question(throwing.attacks))} done={throwing.darts ? 'Cast' : 'Attack'} onDone={throwing.answer} back={{ word: 'Back', run: () => throwing.answer(null) }} />}
       </Ask>
     );
   } else if (choice) {
     const { need, levels, words } = choice;
     const again = targetAgain(useTargets.getState());
     const rays = need.kind === 'rays' ? [...new Set(marks)] : [];
+    const listed = need.kind === 'several' ? need.of?.filter((id) => tokens[id] && (drawn?.has(id) ?? true)) ?? [] : [];
     body = <>
       {openHit && (
         <div className="flex items-center gap-3 border-t border-hairline bg-fill p-4">
@@ -165,21 +171,33 @@ const Bar: FC<BarProps & { id: string; openHit?: CombatEventSent }> = ({ props, 
         <div className="flex flex-col gap-4">
           {choice.mode && <ChoiceSegments label="Roll mode" hideLabel value={picked ?? choice.mode} options={MODES} onChange={pickTargetMode} className="pointer-fine:[&_[role=radio]]:min-h-10 [&>[role=radiogroup]]:bg-surface [&>[role=radiogroup]]:[grid-template-columns:1.25fr_1fr_1.1fr]" />}
           {rays.length > 0 && (
-            <ul aria-label="Rays" className="-my-2 max-h-44 overflow-y-auto">
+            <ul aria-label={need.kind === 'rays' && need.darts ? 'Darts' : 'Rays'} className={MARK_LIST}>
               {rays.map((id) => {
                 const count = marks.filter((m) => m === id).length;
                 return (
                   <li key={id} className="border-hairline [li+&]:border-t">
-                    <button type="button" aria-label={`Take back a ray from ${nameOf(id)}`} onClick={() => takeBackRay(marks.lastIndexOf(id))}
-                      className="flex min-h-11 w-full items-center gap-2 rounded-lg text-left hover:bg-fill-on focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
+                    <button type="button" aria-label={`Take back a ${rayWord(need, 1)} from ${nameOf(id)}`} onClick={() => takeBackRay(marks.lastIndexOf(id))} className={MARK_ROW}>
                       {smallRing(id)}
                       <span className={`min-w-0 flex-1 text-base text-ink [overflow-wrap:anywhere] ${CAPS}`}>{nameOf(id)}</span>
-                      <span className={QUIET}>{count} {count === 1 ? 'ray' : 'rays'}</span>
+                      <span className={QUIET}>{count} {rayWord(need, count)}</span>
                       <span className="flex w-5 shrink-0 justify-center text-ink-secondary"><X aria-hidden="true" className="size-4" /></span>
                     </button>
                   </li>
                 );
               })}
+            </ul>
+          )}
+          {listed.length > 0 && !refusal?.anyway && (
+            <ul aria-label="Creatures in the area" className={MARK_LIST}>
+              {listed.map((id) => (
+                <li key={id} className="border-hairline [li+&]:border-t">
+                  <button type="button" aria-pressed={marks.includes(id)} onClick={() => pressTarget(id)} className={MARK_ROW}>
+                    {smallRing(id)}
+                    <span className={`min-w-0 flex-1 text-base text-ink [overflow-wrap:anywhere] ${CAPS}`}>{nameOf(id)}</span>
+                    <span className="flex w-5 shrink-0 justify-center text-brand-ink">{marks.includes(id) && <Check aria-hidden="true" className="size-4" />}</span>
+                  </button>
+                </li>
+              ))}
             </ul>
           )}
           <div className="flex gap-2 empty:hidden">
@@ -202,7 +220,7 @@ const Bar: FC<BarProps & { id: string; openHit?: CombatEventSent }> = ({ props, 
               {choice.without && (!levels || marks.length === 0) && <Button variant="soft" className="flex-1 basis-0 bg-fill-on!" onClick={rollWithoutTarget}>{choice.withoutWord ?? 'Without target'}</Button>}
               {(need.kind === 'several' || need.kind === 'rays') && (!levels || marks.length > 0) && (
                 <Button variant="soft-accent" className="flex-1 basis-0" disabled={!targetsComplete(useTargets.getState())} onClick={() => void sendTargets()}>
-                  {words ? `${words.done} ${marks.length}` : need.kind === 'rays' ? `Cast ${marks.length} of ${need.count}` : `Cast on ${marks.length}`}
+                  {words ? (marks.length === 0 && words.none) || `${words.done} ${marks.length}` : need.kind === 'rays' ? `Cast ${marks.length} of ${need.count}` : need.max === 0 ? 'Try again' : `Cast on ${marks.length}`}
                 </Button>
               )}
             </>}
@@ -366,9 +384,10 @@ const ResultEvent: FC<BarProps & { result: TargetResult; event: CombatEventSent;
         const word = row.result?.kind === 'word' ? row.result : null;
         const figure = row.result?.kind === 'figure' ? row.result : null;
         const own = row.middle?.caption;
+        const darts = event.targets.find((t) => 'tokenId' in t.creature && rowKey(entry, t.creature.tokenId) === row.key)?.darts;
         // A critical hit and a natural 1 say so; else the outcome stands under the die.
         const caption = own && (own.tone === 'critical' || own.tone === 'danger') ? own
-          : word ? { text: word.word, tone: word.tone } : !figure ? null : event.against?.kind === 'ac' ? { text: 'Hit', tone: 'success' as const } : own?.tone === 'success' ? own : null;
+          : word ? { text: word.word, tone: word.tone } : !figure ? null : event.against?.kind === 'ac' ? { text: 'Hit', tone: 'success' as const } : darts ? { text: dartsText(darts), tone: 'plain' as const } : own?.tone === 'success' ? own : null;
         const die = row.middle?.show?.kind === 'die' ? row.middle.show : null;
         return (
           <div key={row.key} data-target-row="" className="flex flex-col gap-3">
