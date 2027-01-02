@@ -31,12 +31,13 @@ const state = vi.hoisted(() => ({
   ai: false,
   leavePage: (() => undefined) as (to: string) => void,
   keyboard: 0,
+  viewedMap: undefined as object | undefined,
   infoProps: [] as Array<{ onLeft?: unknown }>,
 }));
 
 const mocks = vi.hoisted(() => ({ startSession: vi.fn(), setActiveSession: vi.fn(), updateCampaignStatus: vi.fn(), showToast: vi.fn() }));
 
-vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ userRole: state.role, campaign, setActiveSession: mocks.setActiveSession, updateCampaignStatus: mocks.updateCampaignStatus }) }));
+vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ userRole: state.role, viewedMap: state.viewedMap, campaign, setActiveSession: mocks.setActiveSession, updateCampaignStatus: mocks.updateCampaignStatus }) }));
 vi.mock('@/services/api', () => { const api = { startSession: mocks.startSession, listMoods: async () => ({ moods: [] }) }; return { api, default: api }; });
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ status: state.status }) }));
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: { ai: { enabled: state.ai } } }) }));
@@ -76,7 +77,7 @@ function SheetPart() {
 }
 
 type Layout = 'wide' | 'phone' | 'tablet';
-function renderTable({ isOwner = false, layout, status, gameSystem }: { isOwner?: boolean; layout?: Layout; status?: string; gameSystem?: string } = {}) {
+function renderTable({ isOwner = false, layout, status, gameSystem, name }: { isOwner?: boolean; layout?: Layout; status?: string; gameSystem?: string; name?: string } = {}) {
   const props = {
     onOpenTool: vi.fn(),
     onOpenShortcuts: vi.fn(),
@@ -84,7 +85,7 @@ function renderTable({ isOwner = false, layout, status, gameSystem }: { isOwner?
   };
   const table = (as = layout) => (
     <TableHosts parts={{ map: <div>Map part</div>, session: <div>Session part</div>, sheet: <SheetPart />, party: <div>Party part</div> }}>
-      <DesktopTable layout={as} campaign={{ ...campaign, ...(status && { status }), ...(gameSystem && { gameSystem }) } as Campaign} isOwner={isOwner} {...props} />
+      <DesktopTable layout={as} campaign={{ ...campaign, ...(status && { status }), ...(gameSystem && { gameSystem }), ...(name && { name }) } as Campaign} isOwner={isOwner} {...props} />
     </TableHosts>
   );
   const { rerender } = render(table());
@@ -505,6 +506,9 @@ describe('the dock', () => {
     expect(sheet.dataset.dockSize).toBe('tall');
     fireEvent.keyDown(within(sheet).getByRole('button', { name: 'Panel height' }), { key: 'Enter' });
     expect(sheet.dataset.dockSize).toBe('mid');
+    // Its group carries the rule that keeps the grip off the rows once the head has slid away.
+    expect(sheet).toHaveClass('group/panel');
+    expect(within(sheet).getByRole('button', { name: 'Panel height' })).toHaveClass('pointer-coarse:group-has-data-collapsed/panel:h-6');
     cleanup();
     renderTable({ layout: 'phone' });
     act(() => openLibrary('spells'));
@@ -725,14 +729,82 @@ describe('what lies over the map', () => {
     expect(selectedTabs()).toEqual([tab('Session')]);
   });
 
-  it('lets the title card grow for the name while Start session stands in it, and only then', () => {
-    const card = () => screen.getByRole('heading', { level: 1 }).closest('[data-table-card]')!.className.split(/\s+/);
-    renderTable({ status: 'PREPARATION' });
-    expect(card()).toContain('min-w-[29.375rem]');
-    expect(card()).not.toContain('w-[29.375rem]');
-    cleanup();
+  it('holds the title card at its parts, and at the panel’s width only through a box inside it', () => {
     renderTable();
-    expect(card()).toContain('w-[29.375rem]');
+    const parts = document.querySelector<HTMLElement>('[data-title-parts]')!;
+    const widths = (el: HTMLElement) => el.className.split(/\s+/).filter((c) => /^(min-)?w-/.test(c));
+    // A second narrowest width on the card would fight `min-w-min`, which keeps its parts from running out of it beside the buttons.
+    expect(widths(parts.parentElement!)).toEqual(['min-w-min']);
+    expect(parts.parentElement).toHaveAttribute('data-table-card');
+    expect(widths(parts)).toEqual(['min-w-[calc(28.1875rem-2px)]']);
+    expect(parts).toContainElement(screen.getByRole('heading', { level: 1 }));
+  });
+
+  it('sets a name its card is too low for in smaller lines, and cuts only what those do not hold', () => {
+    const tall = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get');
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(50);
+    const look = () => ({ ...(screen.getByRole('heading', { level: 1 }).firstElementChild as HTMLElement).dataset });
+    tall.mockReturnValue(31);
+    renderTable();
+    expect(look()).toEqual({});
+    cleanup();
+    tall.mockImplementation(function (this: HTMLElement) { return 'small' in this.dataset ? 42 : 51; });
+    renderTable();
+    expect(look()).toEqual({ small: '' });
+    cleanup();
+    tall.mockReturnValue(58);
+    renderTable();
+    expect(look()).toEqual({ small: '', cut: '' });
+    vi.restoreAllMocks();
+  });
+
+  it('takes the scene’s conditions away whole, the longest first, before the name has a second line', () => {
+    const shown = () => [...document.querySelectorAll<HTMLElement>('[data-scene-part]')].filter((p) => !p.hidden).map((p) => p.textContent);
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return 'scenePart' in this.dataset ? this.textContent!.length : 0; });
+    let room = 1;
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(() => (shown().length > room ? 31 : 11));
+    const real = window.getComputedStyle;
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => new Proxy(real(el, pseudo), { get: (css, key) => (key === 'lineHeight' ? '20px' : Reflect.get(css, key, css)) }));
+    state.viewedMap = { sceneConditions: [{ id: 'a', label: 'Heavy precipitation', effects: [] }, { id: 'b', label: 'Strong wind', effects: [] }] };
+    renderTable();
+    expect(shown()).toEqual(['Strong wind']);
+    expect(screen.getByText('Scene: Heavy precipitation, Strong wind')).toBeInTheDocument();
+    cleanup();
+    room = 0;
+    renderTable();
+    expect(shown()).toEqual([]);
+    cleanup();
+    room = 2;
+    renderTable();
+    expect(shown()).toEqual(['Heavy precipitation', 'Strong wind']);
+    state.viewedMap = undefined;
+    vi.restoreAllMocks();
+  });
+
+  it('asks the buttons’ card whether it is squeezed, not a card fading out behind it', () => {
+    const shown = () => [...document.querySelectorAll<HTMLElement>('[data-scene-part]')].filter((p) => !p.hidden).length;
+    const measures: (() => void)[] = [];
+    vi.stubGlobal('ResizeObserver', class { constructor(measure: () => void) { measures.push(measure); } observe() {} unobserve() {} disconnect() {} });
+    // The buttons' card gets its room only once one of the two parts is gone.
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return 'tableCard' in this.dataset && shown() > 1 ? 200 : 300; });
+    state.viewedMap = { sceneConditions: [{ id: 'a', label: 'Heavy precipitation', effects: [] }, { id: 'b', label: 'Strong wind', effects: [] }] };
+    renderTable();
+    expect(shown()).toBe(1);
+    screen.getByRole('heading', { level: 1 }).closest('header')!.append(Object.assign(document.createElement('div'), { inert: true }));
+    act(() => measures.forEach((measure) => measure()));
+    expect(shown()).toBe(1);
+    state.viewedMap = undefined;
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('breaks no word of the name on the wide bar, except one that would push the buttons off the page', () => {
+    const breaks = () => screen.getByRole('heading', { level: 1 }).firstElementChild!.className.includes('[overflow-wrap:anywhere]');
+    renderTable({ layout: 'wide', name: 'The Long Winter of Barrowmere' });
+    expect(breaks()).toBe(false);
+    cleanup();
+    renderTable({ layout: 'wide', name: `The ${'winter'.repeat(8)}` });
+    expect(breaks()).toBe(true);
   });
 
   it.each([['PREPARATION', /already/], ['INACTIVE', /once a session runs/]] as const)('says what holds for the players’ tokens while the status is %s', (status, words) => {

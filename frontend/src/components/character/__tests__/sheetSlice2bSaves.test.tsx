@@ -73,6 +73,14 @@ describe('concentration on a cast, by mode', () => {
     expect(srv.data().spellcasting?.slots?.['3']?.expended).toBe(1);
     expect(logLine.mock.calls).toEqual([['casts Haste (3rd level)']]);
   });
+  it('spends the slot of a spell of the class\'s list that the sheet has no row for, and writes none', async () => {
+    const { hook, srv, logLine } = setup({ data: sheet({ class: 'Cleric', classes: [{ name: 'Cleric', level: 3 }] }) });
+    cast(hook, { name: 'Aid', spellLevel: 2, slotLevel: 2, concentration: undefined });
+    await flush();
+    expect(srv.data().spellcasting?.slots?.['2']).toEqual({ total: 3, expended: 3 });
+    expect(srv.data().spellcasting?.spells).toBeUndefined();
+    expect(logLine.mock.calls).toEqual([['casts Aid (2nd level)']]);
+  });
   it('auto replaces the held spell and says so before the cast', async () => {
     const { hook, srv, logLine } = setup({ data: sheet({ concentration: fly }), campaign: { automation: { concentration: 'auto' } } });
     cast(hook);

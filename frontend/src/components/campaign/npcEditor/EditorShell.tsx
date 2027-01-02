@@ -79,7 +79,7 @@ export default function EditorShell({ name, head, onClose, children }: { name: s
       )}
     >
       <span aria-hidden="true" className="flex h-4 shrink-0 items-center justify-center sm:hidden"><span className="h-1 w-9 rounded-full bg-ink/30" /></span>
-      <header className="flex shrink-0 items-center gap-3 border-b border-hairline px-[15px] pt-[15px] pb-4">{head}</header>
+      <header className="flex shrink-0 items-center gap-3 border-b border-hairline px-[15px] pt-2.5 pb-4 sm:pt-[15px]">{head}</header>
       {/* One column with 12 px between its parts, so a group head stands 28 px under what precedes it (index.css .block-col); 24 under a folded head. 15 px beside the card's 1 px border: the sketch's 16. */}
       <div ref={scroll.ref} className={cn('block-col flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain px-[15px] pb-[15px] [&>.group-head+.group-head]:mt-3', scrollFade(scroll.more, { axis: 'y' }))}>{children}</div>
     </section>
