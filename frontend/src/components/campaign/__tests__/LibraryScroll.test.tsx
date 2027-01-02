@@ -134,9 +134,9 @@ describe('the panel header on a scrolling list', () => {
   });
 
   it('starts 4 px under a phone sheet’s handle, so its tile stands 16 px from the card’s edge', () => {
-    expect(panel(true).header.querySelector('.border-b')).toHaveClass('pt-1');
+    expect(panel(true).header.querySelector('.pt-1')).toBeInTheDocument();
     cleanup();
-    expect(panel(false).header.querySelector('.border-b')).not.toHaveClass('pt-1');
+    expect(panel(false).header.querySelector('.pt-1')).toBeNull();
   });
 
   it('slides over a list that keeps its place and its height', () => {
