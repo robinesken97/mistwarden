@@ -4,7 +4,7 @@
  */
 
 import { it, expect, vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 
 const nothing = vi.hoisted(() => () => ({ default: () => null }));
 let role = 'GM';
@@ -18,6 +18,7 @@ vi.mock('../PersonalNotes', nothing);
 vi.mock('../HandoutsPanel', nothing);
 
 import SessionPanels from '../SessionPanels';
+import { useGameStore } from '@/stores/gameStore';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 
 const PANELS = ['log', 'initiative', 'notes', 'handouts', 'session'];
@@ -27,6 +28,15 @@ it('names each panel by its tab on the desktop', () => {
   const panels = Array.from(container.querySelectorAll('[role="tabpanel"]'));
   expect(panels.map((p) => p.getAttribute('aria-labelledby'))).toEqual(PANELS.map((tab) => `session-tab-${tab}`));
   expect(panels.every((p) => !p.hasAttribute('aria-label'))).toBe(true);
+});
+
+it('hides the panels not shown from a screen reader, and the shown one not', () => {
+  const { container } = render(<SessionPanels />);
+  const heard = () => Array.from(container.querySelectorAll('[role="tabpanel"]:not([aria-hidden])')).map((p) => p.id);
+  for (const tab of ['notes', 'log'] as const) {
+    act(() => useGameStore.getState().setSessionTab(tab));
+    expect(heard()).toEqual([`session-tabpanel-${tab}`]);
+  }
 });
 
 it.each(['PLAYER', 'SPECTATOR'])('draws a %s no Session panel', (who) => {

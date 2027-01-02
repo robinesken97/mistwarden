@@ -18,6 +18,16 @@ type Tab = { id: SheetTabId; label: string; icon: LucideIcon };
 /** One column: the tabs' bodies under each other, in this order. */
 const COLUMN: readonly SheetTabId[] = ['sheet', 'spells', 'effects', 'inventory'];
 
+/** A tab put aside keeps its sizes: what it lays out by measuring (tab-sheet/columns.ts) is right when it is shown again. */
+export const KEEPS_LAYOUT = typeof CSS !== 'undefined' && CSS.supports?.('content-visibility', 'hidden') === true;
+/**
+ * A tab not shown: put aside with its layout where the browser can (index.css), so it need not be laid out anew each time
+ * it is shown; `hidden` elsewhere.
+ */
+const TAB_AWAY = KEEPS_LAYOUT ? { 'data-tab-away': '' } : { hidden: true };
+/** A tab put aside, either way. */
+export const TAB_AWAY_SELECTOR = '[hidden], [data-tab-away]';
+
 export default function SheetFrame({ wide, column, tail, head, shrunk, foot, headTabs, tabs, seen, active, body, scroller }: {
   wide: boolean;
   /** The panel's form with every body in one scroll, `tail` under them; the tab bar jumps there (Sheet.tsx). */
@@ -78,7 +88,7 @@ export default function SheetFrame({ wide, column, tail, head, shrunk, foot, hea
             ))}
             {tail}
           </>
-        ) : tabs.map(({ id }) => seen.has(id) && <div key={id} data-sheet-tab={id} hidden={id !== active}>{body(id)}</div>)}
+        ) : tabs.map(({ id }) => seen.has(id) && <div key={id} data-sheet-tab={id} {...(id !== active && TAB_AWAY)}>{body(id)}</div>)}
       </div>
       {foot}
     </div>

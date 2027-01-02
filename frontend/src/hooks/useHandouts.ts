@@ -9,10 +9,10 @@ import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useAssetDelete } from '@/hooks/useAssetDelete';
 import { useChangeReload } from '@/hooks/useChangeReload';
 import { useOnRejoin } from '@/hooks/useOnRejoin';
+import { useTabShown } from '@/hooks/useTabShown';
 import api from '@/services/api';
 import { listEveryAsset } from '@/services/assetPages';
 import { addPictureFile } from '@/services/galleryUpload';
-import { useGameStore } from '@/stores/gameStore';
 import { AssetScope, AssetType, type Asset, type CampaignDocument, type GalleryPicture, type PersonalNoteSummary } from '@/types';
 import { DOCUMENT_ROOTS, shownLoreFolder, storedLoreFolder, underRoot } from '@/utils/documentFolders';
 import { apiErrorMessage } from '@/utils/errors';
@@ -104,12 +104,7 @@ export function useHandouts() {
   // each time the tab comes on screen, and again after a reconnect.
   const { joinedEpoch } = useWebSocket();
   useOnRejoin(joinedEpoch, () => { void reload(); });
-  const onScreen = useGameStore((s) => s.sessionShown && s.sessionTab === 'handouts');
-  const wasOnScreen = useRef(onScreen);
-  useEffect(() => {
-    if (onScreen && !wasOnScreen.current) void reload();
-    wasOnScreen.current = onScreen;
-  }, [onScreen, reload]);
+  useTabShown('handouts', () => { void reload(); });
 
   const players = useMemo(() => (campaign?.memberships ?? []).filter((m) => m.role !== 'GM'), [campaign?.memberships]);
   const rows = useMemo(() => handoutRows(lists, { isGM, playerIds: players.map((m) => m.userId) }), [lists, isGM, players]);

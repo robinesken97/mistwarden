@@ -3205,7 +3205,7 @@ describe('a hidden creature that comes into sight of the party, and the fight op
 
   it.each(MEMBERS)('%s hears of the opened fight their own ask alone, and nothing of the hidden creature', (who) => {
     const own = { alice: ['pc'], bob: ['bob'], carl: [], spec: [] }[who];
-    expect(opened[who].filter(([e]) => e === 'initiative.ask').map(([, p]) => p)).toEqual(own.map((tokenId) => ({ tokens: [{ tokenId, mapId }] })));
+    expect(opened[who].filter(([e]) => e === 'initiative.ask').map(([, p]) => p)).toEqual(own.map((tokenId) => ({ tokens: [{ tokenId, mapId, bonus: expect.any(Number) }] })));
     expect([...new Set(opened[who].map(([e]) => e))].filter((e) => !['dice.rolled', 'initiative.state', 'initiative.ask'].includes(e))).toEqual([]);
     expect(opened[who].filter(([e, p]) => e === 'dice.rolled' && !String((p as { label?: string }).label ?? '').startsWith('barrier '))).toEqual([]);
     expect(found(JSON.stringify(opened[who]), HIDDEN_FORMS)).toEqual([]);

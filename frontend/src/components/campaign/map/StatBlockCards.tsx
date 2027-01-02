@@ -84,7 +84,7 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll, onOpe
   const choosing = useTargets((t) => t.choice?.actorTokenId);
   const notices = useTableChrome((s) => s.notices);
   const stackFoot = useTableChrome((s) => s.stackFoot);
-  const toastRoom = useTableChrome((s) => s.toastRoom);
+  const toastRoom = useTableChrome((s) => s.toastRoom + s.stripRoom);
   // Every new card folds the block, except one somebody types in: that one stays, on a phone at half height, and the new card is a line.
   useEffect(() => useTableChrome.subscribe((s, before) => {
     if (s.waiting <= before.waiting) return;

@@ -18,6 +18,7 @@ import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websoc
 import { backgroundWork } from '../../utils/backgroundWork';
 import { withMapsLocked, writersWaitingFor } from '../../utils/mapTokens';
 import { readTokens, toJson } from '../../utils/prisma-json';
+import { sendEffectsState } from '../../services/effects';
 import { clearEncounters, closeStaleEncounter, lookForEncounters, resetEncounters, type AttackOutsideFight, type EncounterClosed, type EncounterNear, type EncounterSpotted, type EncounterStarted, type SpottedPair } from '../../services/encounters';
 import { addCombatants, endCombat, forgetSentOrders, startCombat } from '../../services/initiative';
 import type { InitiativeAsk, InitiativeMissing } from '../../services/initiativeAsks';
@@ -619,6 +620,19 @@ describe('told once', () => {
     expect(second.pairs.map((p) => [p.creature.tokenId, p.isNew])).toEqual([['second', true], ['goblin', false]]);
   });
 
+  it('drops a creature deleted or moved to another scene from the open encounter, and closes with the last', async () => {
+    await place(brann(), goblin(), goblin({ id: 'second', position: { x: 7, y: 5 } }));
+    await look();
+    await place(brann(), goblin());
+    expect(await look()).toEqual([]);
+    const [first, second] = spotted();
+    expect(second).toMatchObject({ encounterId: first.encounterId, pairs: [{ creature: { tokenId: 'goblin' }, isNew: false }] });
+    expect(second.surpriseWhy.map((w) => w.tokenId).sort()).toEqual(['brann', 'goblin']);
+    await place(brann());
+    expect(await look()).toEqual([]);
+    expect(closed()).toEqual(['gone']);
+  });
+
   it('closes by encounter.dismiss and stays away, until encounter.reset', async () => {
     await look();
     const { encounterId } = spotted()[0];
@@ -729,6 +743,38 @@ describe('encounter.start', () => {
     expect(started.failed!.map((f) => [f.step, f.tokenIds])).toEqual([['add', ['gone']], ['surprise', ['brann']], ['roll', ['goblin']]]);
   });
 
+  it('makes no fight ready whose opponents are all gone', async () => {
+    await place(brann());
+    expect(await call(gm, 'encounter.start', { mapId, tokenIds: ['brann', 'goblin'] })).toEqual({ ok: false, error: 'None of the opponents is on the map any more' });
+    expect(getState(campaignId).combatants).toEqual([]);
+    expect(asks(player)).toEqual([]);
+    // One that is in the order already is an opponent.
+    await place(brann(), goblin());
+    await addCombatants(server.io, dm(), { tokenIds: ['goblin'], mapId });
+    expect(await call(gm, 'encounter.start', { mapId, tokenIds: ['brann', 'second'] })).toMatchObject({ ok: true, added: ['brann'] });
+  });
+
+  it('calls off an order that waits, not a fight another DM has started', async () => {
+    await call(gm, 'encounter.start', { mapId, tokenIds: ['brann', 'goblin'] });
+    await startCombat(server.io, dm());
+    expect(await call(gm, 'initiative.end', { beforeStart: true })).toEqual({ ok: false, error: 'Combat has started already' });
+    expect(getState(campaignId).active).toBe(true);
+    expect(await call(gm, 'initiative.end')).toEqual({ ok: true });
+    await call(gm, 'encounter.start', { mapId, tokenIds: ['brann', 'goblin'] });
+    expect(await call(gm, 'initiative.end', { beforeStart: true })).toEqual({ ok: true });
+    expect(getState(campaignId).combatants).toEqual([]);
+  });
+
+  it('starts an order that waits, not a fight another DM has started', async () => {
+    await call(gm, 'encounter.start', { mapId, tokenIds: ['brann', 'goblin'] });
+    expect(await call(gm, 'initiative.start', { beforeStart: true })).toEqual({ ok: true });
+    setState(campaignId, { ...getState(campaignId), round: 3 });
+    expect(await call(gm, 'initiative.start', { beforeStart: true })).toEqual({ ok: false, error: 'Combat has started already' });
+    expect(getState(campaignId)).toMatchObject({ active: true, round: 3 });
+    expect(await call(gm, 'initiative.start')).toEqual({ ok: true });
+    expect(getState(campaignId).round).toBe(1);
+  });
+
   it('leaves the encounter open where nobody came into the order', async () => {
     await look();
     const broken = jest.spyOn(rolls, 'addCombatants').mockRejectedValue(new Error('down'));
@@ -750,7 +796,7 @@ describe('encounter.start', () => {
     // As Start combat leaves it: the start itself may write to the map held here.
     setState(campaignId, { ...getState(campaignId), active: true, round: 1, currentTokenId: 'isra' });
     held();
-    expect(await starting).toMatchObject({ ok: true, shown: ['goblin'], added: [], rolls: [], failed: [{ step: 'add', tokenIds: ['goblin'], error: 'The fight has started already' }] });
+    expect(await starting).toMatchObject({ ok: true, shown: ['goblin'], added: [], rolls: [], failed: [{ step: 'add', tokenIds: ['goblin'], error: 'Combat has started already' }] });
     expect(getState(campaignId).combatants.map((c) => c.tokenId)).toEqual(['isra']);
   });
 
@@ -790,7 +836,7 @@ describe('encounter.start', () => {
     expect(getState(campaignId).combatants).toEqual([]);
     await addCombatants(server.io, dm(), { tokenIds: ['brann'], mapId });
     await startCombat(server.io, dm());
-    expect(await start({ mapId, tokenIds: ['goblin'] })).toEqual({ ok: false, error: 'The fight has started already' });
+    expect(await start({ mapId, tokenIds: ['goblin'] })).toEqual({ ok: false, error: 'Combat has started already' });
   });
 
   it('refuses a player and a spectator with one answer, and sends them nothing', async () => {
@@ -825,6 +871,38 @@ describe('initiative asked of the players', () => {
     expect(asks(spec)).toEqual([]);
     expect(of(spec, 'initiative.missing')).toEqual([]);
     expect(of(player, 'initiative.missing')).toEqual([]);
+  });
+
+  it('says to its player alone what each adds to the d20, the one from a stat block too, and nothing else of it', async () => {
+    const of1 = (socket: ClientSocket) => of<InitiativeAsk>(socket, 'initiative.ask').map((a) => a.tokens);
+    // Exhausted in secret: the die of a player's roll does not tell, and neither does this.
+    await place(brann(), isra(), goblin({ controlledBy: playerId, statBlock: { senses: 'passive Perception 9', abilities: { dex: 13 } }, conditions: ['Exhaustion 1'], hiddenConditions: ['Exhaustion 1'] }));
+    await call(gm, 'initiative.ask.all');
+    await settled();
+    expect(of1(player)).toEqual([[{ tokenId: 'brann', mapId, bonus: 2 }, { tokenId: 'goblin', mapId, bonus: 1 }]]);
+    expect(of1(other)).toEqual([[{ tokenId: 'isra', mapId, bonus: 2 }]]);
+    expect(of1(spec)).toEqual([]);
+    // A typed total is taken as it is.
+    roll(player, 'goblin', { typed: { total: 9 } });
+    await until('rolled', () => getState(campaignId).combatants.some((c) => c.tokenId === 'goblin' && c.initiative === 9));
+  });
+
+  it('says it anew as an aura that adds to it starts and ends while they are asked', async () => {
+    await call(gm, 'initiative.ask.all');
+    await settled();
+    const bonuses = (socket: ClientSocket) => of<InitiativeAsk>(socket, 'initiative.ask').map((a) => a.tokens.map((t) => t.bonus));
+    const { id } = await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: otherCharId, effect: toJson({
+      name: 'Quick company', source: { kind: 'area', name: 'Quick company', id: `aura:${mapId}:brann:0` }, modifiers: [{ kind: 'bonus', target: 'initiative', amount: 3 }],
+    }) } });
+    await sendEffectsState(server.io, campaignId);
+    await settled();
+    expect(bonuses(other)).toEqual([[2], [5]]);
+    await prisma.activeEffect.delete({ where: { id } });
+    await sendEffectsState(server.io, campaignId);
+    await settled();
+    expect(bonuses(other)).toEqual([[2], [5], [2]]);
+    // Nobody else's card changed.
+    expect(bonuses(player)).toEqual([[2]]);
   });
 
   it('closes with their own roll, real dice included, and with the DM\'s', async () => {
@@ -910,7 +988,7 @@ describe('initiative asked of the players', () => {
 
   it('refuses once the fight runs, and with nobody in the order', async () => {
     await startCombat(server.io, dm());
-    expect(await call(gm, 'initiative.ask.all')).toEqual({ ok: false, error: 'The fight has started already' });
+    expect(await call(gm, 'initiative.ask.all')).toEqual({ ok: false, error: 'Combat has started already' });
     await endCombat(server.io, dm());
     expect(await call(gm, 'initiative.ask.all')).toMatchObject({ ok: false });
   });

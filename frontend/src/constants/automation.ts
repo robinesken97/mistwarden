@@ -7,12 +7,12 @@
  */
 
 import { movementRule } from '@/utils/movementCost';
-import type { AutomationDice, AutomationMode, AutomationRule, CampaignAutomation, PlayerResults, ReactionTimeout } from '@/types/librarySources';
+import type { AutomationDice, AutomationMode, AutomationRule, CampaignAutomation, EncounterMode, PlayerResults, ReactionTimeout } from '@/types/librarySources';
 
 export type AutomationKey = AutomationRule | 'dice';
 export type AutomationPreset = 'digital' | 'hybrid' | 'table' | 'custom';
 /** Every setting with a value: what the Rules tab and the presets work with. */
-export type AutomationValues = Record<AutomationRule, AutomationMode> & { dice: AutomationDice; reactionTimeout: ReactionTimeout; playerResults: PlayerResults };
+export type AutomationValues = Record<AutomationRule, AutomationMode> & { dice: AutomationDice; reactionTimeout: ReactionTimeout; playerResults: PlayerResults; encounters?: EncounterMode };
 /** What a preset sets: everything but the time to react and the player results, which no preset changes. */
 export type AutomationPresetValues = Omit<AutomationValues, 'reactionTimeout' | 'playerResults' | 'encounters' | 'encountersNear'>;
 

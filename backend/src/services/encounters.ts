@@ -278,7 +278,9 @@ export async function lookForEncounters(io: Server, mapId: string): Promise<void
   const kept = (opened?.pairs ?? []).filter((p) => !(running && inOrder.has(p.creature.tokenId)) && !isFresh.has(pairKey(p.creature.tokenId, p.character.tokenId)) && fogged.has(p.creature.tokenId) && fogged.has(p.character.tokenId));
   const pairs = [...fresh, ...kept.map((p) => ({ ...p, isNew: false }))];
   const among = [...new Set(pairs.flatMap((p) => [p.creature.tokenId, p.character.tokenId]))].map((tokenId) => ({ tokenId, mapId }));
-  const surprise = fresh.length === 0 ? null : running ? await surpriseOfNewcomers(campaignId, among, new Set(pairs.map((p) => p.creature.tokenId))) : await surpriseAmong(campaignId, among);
+  // Somebody of it was deleted or moved to another scene: told again without them, judged anew.
+  const fewer = !!opened && kept.length + fresh.length < opened.pairs.length;
+  const surprise = fresh.length > 0 || (fewer && pairs.length > 0) ? (running ? await surpriseOfNewcomers(campaignId, among, new Set(pairs.map((p) => p.creature.tokenId))) : await surpriseAmong(campaignId, among)) : null;
   const sneaks = !surprise && await anyHiding(campaignId, { mapId, tokens: stored.tokens }, characters);
   const groups = table.near && !running ? await groupsNear(campaignId, stored, hostile.filter((t) => !inOrder.has(t.id)), characters, fogged) : [];
 
@@ -299,6 +301,11 @@ export async function lookForEncounters(io: Server, mapId: string): Promise<void
     // Added by hand, or gone: nobody is left to join.
     if (running) return opened && kept.length === 0 ? closeOpen(io, campaignId, 'joined') : undefined;
     if (hint && (inSight.size > 0 || sneaks || !table.near)) return closeOpen(io, campaignId, inSight.size > 0 ? 'spotted' : sneaks ? 'sneaking' : 'off');
+    if (fewer) {
+      await closeOpen(io, campaignId, 'gone');
+      // For the hint that the encounter kept back.
+      return lookSoon(mapId);
+    }
     if (opened || inSight.size > 0 || sneaks) return;
     const news = groups.filter((g) => g.nearestFt <= NEAR_FT && !knownGroups.includes(g));
     const told = idsOf(hint?.groups ?? []);
@@ -424,6 +431,7 @@ export interface EncounterStarted {
 
 const FAILED = 'That did not work. Try again.';
 const GONE = 'No longer on the map';
+const NO_FOE = 'None of the opponents is on the map any more';
 /** Campaigns whose encounter is being started: a second press meanwhile would roll twice. */
 const starting = new Set<string>();
 
@@ -450,7 +458,7 @@ async function showTokens(io: Server, campaignId: string, mapId: string, tokenId
  * (services/initiative.ts rollInitiativeGroup), and the players of the others are asked. The DM starts the combat itself (`initiative.start`).
  *
  * Refused as a whole before anything is done where it cannot be meant: a fight runs, the map is not the one the table is on, nobody
- * named is there. After that a part that fails is named in `failed`, and the others go on.
+ * named is there, or those gone leave no opponent. After that a part that fails is named in `failed`, and the others go on.
  *
  * `joinEncounter` (`encounter.join`) is the same for a fight that runs, and only then: the creatures not in it yet join it with their initiative. Nobody
  * who fights already is marked surprised or rolled for, and no player is asked: one whose creature joins rolls in the tracker.
@@ -475,6 +483,11 @@ async function openFight(io: Server, actor: EconomyActor, data: EncounterStart, 
     const joining = named.filter((id) => !fighting.has(id));
     if (joining.length === 0) return refuse('Those creatures are in the fight already');
 
+    const gone = [...new Set(data.tokenIds)].filter((id) => !there.has(id));
+    // Deleted as the DM pressed: nobody is left to fight, unless one is in the order already.
+    const meant = new Set([...joining, ...getState(campaignId).combatants.map((c) => c.tokenId)]);
+    if (gone.length > 0 && (await partiesOf(campaignId, map.tokens.filter((t) => meant.has(t.id)))).hostile.length === 0) return refuse(NO_FOE);
+
     const out: EncounterStarted = { mapId, shown: [], added: [], surprised: [], rolls: [], asked: [], failed: [] };
     const failed = (step: EncounterFailure['step'], tokenIds: string[], error: string) => { if (tokenIds.length > 0) out.failed.push({ step, tokenIds, error }); };
     /** One part: what it throws is a failure of this part alone. */
@@ -487,7 +500,6 @@ async function openFight(io: Server, actor: EconomyActor, data: EncounterStart, 
         failed(step, tokenIds, FAILED);
       }
     };
-    const gone = [...new Set(data.tokenIds)].filter((id) => !there.has(id));
     failed('add', gone, GONE);
     failed('add', named.filter((id) => fighting.has(id)), 'In the fight already');
 
