@@ -308,8 +308,8 @@ export function ClassDetails({ name, hitDie, row, detail, level, subclassName, s
   const prog = (full ?? row)?.progression;
   const facts = (
     <FactList ruled={picks ? 'closed' : true}>
-      <Fact label="Hit Die" icon={factIcon(Dices)}>{hitDie ? <DieWord die={hitDie} /> : '—'}</Fact>
-      {row && <Fact label="Primary Ability" icon={factIcon(Target)}>{primary(row).length ? abilityWords(primary(row)) : '—'}</Fact>}
+      <Fact label="Hit Die" icon={factIcon(Dices)}>{hitDie ? <DieWord die={hitDie} /> : <span data-none="">—</span>}</Fact>
+      {row && <Fact label="Primary Ability" icon={factIcon(Target)}>{primary(row).length ? abilityWords(primary(row)) : <span data-none="">—</span>}</Fact>}
       {prog && <SavesFact saves={prog.savingThrows} second={!!second} />}
       {prog && <Fact label="Spellcasting" icon={factIcon(WandSparkles)}><CasterWord kind={prog.casterKind} /></Fact>}
     </FactList>
@@ -347,7 +347,7 @@ export function ClassDetails({ name, hitDie, row, detail, level, subclassName, s
 
 /** The saving throws a class gives: none to who had another class before (SRD 5.1, Multiclassing). */
 export const SavesFact = ({ saves, second }: { saves: readonly Ability[]; second: boolean }) => (
-  <Fact label="Saving Throws" icon={factIcon(ShieldCheck)}>{second ? 'None' : saves.length ? abilityWords([...saves]) : '—'}</Fact>
+  <Fact label="Saving Throws" icon={factIcon(ShieldCheck)}>{second ? <span data-none="">None</span> : saves.length ? abilityWords([...saves]) : <span data-none="">—</span>}</Fact>
 );
 
 const sentences = (parts: ReadonlyArray<string | false | undefined>) => parts.filter(Boolean).map((t) => `${t}.`).join(' ');

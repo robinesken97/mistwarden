@@ -45,11 +45,11 @@ beforeEach(() => {
   mocks.updateCharacter.mockImplementation(async (_id: string, body: { data: Character['data'] }) => ({ character: { ...fifthEditionCharacter(), data: body.data, updatedAt: 'v2' } }));
 });
 
-function open(over: Record<string, unknown> = WIZARD, as: { campaignId?: string | null; isDm?: boolean; standIn?: boolean; levelUpOff?: EditHost['levelUpOff'] } = {}) {
+function open(over: Record<string, unknown> = WIZARD, as: { campaignId?: string | null; isDm?: boolean; standIn?: boolean; step?: string; levelUpOff?: EditHost['levelUpOff'] } = {}) {
   const onClose = vi.fn();
   const onLevelUp = vi.fn();
   const onUndoLevelUp = vi.fn();
-  const modal = <CharacterSheetEditorModal character={{ ...fifthEditionCharacter(over), campaignId: as.campaignId ?? null }} isDm={as.isDm} onClose={onClose} edit={as.standIn ? {} : { onLevelUp, onUndoLevelUp, levelUpOff: as.levelUpOff }} />;
+  const modal = <CharacterSheetEditorModal character={{ ...fifthEditionCharacter(over), campaignId: as.campaignId ?? null }} isDm={as.isDm} onClose={onClose} edit={as.standIn ? {} : { step: as.step, onLevelUp, onUndoLevelUp, levelUpOff: as.levelUpOff }} />;
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <AuthContext.Provider value={{ user: { id: 'friend' } } as ComponentProps<typeof AuthContext.Provider>['value']}>{modal}</AuthContext.Provider>
@@ -69,7 +69,7 @@ const sent = () => mocks.updateCharacter.mock.calls[0][1].data as FifthEditionCh
 describe('nothing changed', () => {
   it('sends nothing and asks nothing, whatever steps were looked at', async () => {
     const { onClose } = open();
-    for (const name of ['Class', 'Background', 'Abilities', 'Details', 'All fields']) step(name);
+    for (const name of ['Class', 'Background', 'Abilities', 'Name', 'All fields']) step(name);
     for (const name of SECTIONS) section(name);
     press('Save');
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
@@ -83,10 +83,33 @@ describe('nothing changed', () => {
   });
 });
 
+describe('the steps', () => {
+  const steps = () => within(screen.getByRole('navigation', { name: 'Steps' })).getAllByRole('button').map((b) => b.textContent);
+
+  it('start with the name, where the window opens', () => {
+    open();
+    expect(steps()).toEqual(['Name', 'Race', 'Class', 'Background', 'Abilities', 'All fields']);
+    expect(screen.getByLabelText(/^Character Name/i)).toBeInTheDocument();
+  });
+
+  it('open on the class for an opener that is about it', async () => {
+    open(WIZARD, { step: 'class' });
+    expect(await screen.findByText(/Remove level takes back Wizard 4/)).toBeInTheDocument();
+  });
+
+  it.each([['Race', 'Name of the race'], ['Background', 'Name of the background']])('%s: its note leads to All fields', async (name, field) => {
+    open();
+    step(name);
+    await screen.findByRole('textbox', { name: field });
+    fireEvent.click(within(screen.getByText(/The name alone changes here/)).getByRole('button', { name: 'All fields' }));
+    expect(sections()).toHaveTextContent('Character');
+  });
+});
+
 describe('a change', () => {
   it('is saved with every other number and every field the window does not know as they were', async () => {
     open();
-    step('Details');
+    step('Name');
     fireEvent.change(screen.getByLabelText(/^Character Name/i), { target: { value: 'Elowen' } });
     press('Save');
     await waitFor(() => expect(mocks.updateCharacter).toHaveBeenCalledTimes(1));
@@ -99,7 +122,7 @@ describe('a change', () => {
     step('Background');
     fireEvent.change(await background(), { target: { value: 'Sailor' } });
     press('Close');
-    expect(screen.getByText('Discard changes?')).toBeInTheDocument();
+    expect(screen.getByText('Close without saving?')).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
   });
 
@@ -117,7 +140,7 @@ describe('leaving with a change', () => {
   const back = async () => { act(() => { window.history.back(); }); await act(() => new Promise((resolve) => setTimeout(resolve, 30))); };
   const reload = () => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; };
   const answer = async (name: string) => { fireEvent.click(screen.getByRole('button', { name })); await act(() => new Promise((resolve) => setTimeout(resolve, 30))); };
-  const rename = () => { step('Details'); fireEvent.change(screen.getByLabelText(/^Character Name/i), { target: { value: 'Elowen' } }); };
+  const rename = () => { step('Name'); fireEvent.change(screen.getByLabelText(/^Character Name/i), { target: { value: 'Elowen' } }); };
   // The window of the test before gives its history entry back a moment after it is gone.
   beforeEach(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); window.history.pushState({}, '', '/before'); window.history.pushState({}, '', '/sheet'); });
 
@@ -132,8 +155,8 @@ describe('leaving with a change', () => {
     const { onClose } = open();
     rename();
     await back();
-    expect(screen.getByText('Discard changes?')).toBeInTheDocument();
-    await answer('Keep Editing');
+    expect(screen.getByText('Close without saving?')).toBeInTheDocument();
+    await answer('Keep editing');
     expect(window.location.pathname).toBe('/sheet');
     expect(screen.getByLabelText(/^Character Name/i)).toHaveValue('Elowen');
     expect(onClose).not.toHaveBeenCalled();
@@ -152,7 +175,7 @@ describe('leaving with a change', () => {
     expect(window.location.pathname).toBe('/sheet');
   });
 
-  it('does nothing at Escape while a save runs', async () => {
+  it('does nothing at Escape or the browser\'s Back while a save runs', async () => {
     let stored: (value: unknown) => void = () => {};
     mocks.updateCharacter.mockReturnValue(new Promise((resolve) => { stored = resolve; }));
     const { onClose } = open();
@@ -160,7 +183,10 @@ describe('leaving with a change', () => {
     press('Save');
     await waitFor(() => expect(mocks.updateCharacter).toHaveBeenCalled());
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByText('Discard changes?')).toBeNull();
+    await back();
+    expect(screen.queryByText('Close without saving?')).toBeNull();
+    expect(window.location.pathname).toBe('/sheet');
+    expect(onClose).not.toHaveBeenCalled();
     await act(async () => { stored({ character: fifthEditionCharacter(WIZARD) }); });
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
@@ -221,6 +247,7 @@ describe('the old sections', () => {
 
   it('stays closed where the open step has the refused box itself', async () => {
     open();
+    step('Race');
     fireEvent.change(await screen.findByRole('textbox', { name: 'Name of the race' }), { target: { value: '' } });
     press('Save');
     expect(mocks.updateCharacter).not.toHaveBeenCalled();
@@ -293,7 +320,7 @@ describe('the class and its level', () => {
     open({ ...WIZARD, experiencePoints: 0 }, { campaignId: 'c1', levelUpOff: (sheet) => ((sheet.experiencePoints ?? 0) >= 6500 ? undefined : 'Needs 6500 XP') });
     step('Class');
     expect(await within(window_()).findByRole('button', { name: 'Level up' })).toBeDisabled();
-    step('Details');
+    step('Name');
     fireEvent.change(screen.getByLabelText(/^Experience/i), { target: { value: '6500' } });
     step('Class');
     expect(within(window_()).getByRole('button', { name: 'Level up' })).toBeEnabled();

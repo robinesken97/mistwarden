@@ -9,10 +9,10 @@ import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 import { canEditCharacterIn, characterEditRefusal } from '@/services/permissions';
 import { Navigate, useParams, useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, AlertCircle, Loader2, Lock, Download, FileText, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, AlertCircle, Loader2, Lock, Download, FileText } from 'lucide-react';
 import NewCharacterTemplateModal from '@/components/character/NewCharacterTemplateModal';
 import CharacterSheetSkeleton from '@/components/skeletons/CharacterSheetSkeleton';
-import ConfirmDialog from '@/components/common/ConfirmDialog';
+import { UnsavedDialog } from '@/components/common/ConfirmDialog';
 import SignedOutNotice from '@/components/common/SignedOutNotice';
 import { useTable, type CharacterRoute } from '@/hooks/useTable';
 import { useUnsavedWorkGuard } from '@/hooks/useUnsavedWorkGuard';
@@ -368,14 +368,9 @@ export default function CharacterEditorPage() {
   // Main editor
   return (
     <>
-    <ConfirmDialog
+    <UnsavedDialog
       isOpen={confirmLeave}
-      title="Unsaved changes"
-      icon={AlertTriangle}
-      message="You have unsaved changes. Are you sure you want to leave? Your changes will be lost."
-      confirmLabel="Leave"
-      cancelLabel="Stay"
-      variant="warning"
+      title="Leave without saving?"
       onConfirm={() => navigate('/characters', { state: route })}
       onCancel={() => setConfirmLeave(false)}
     />

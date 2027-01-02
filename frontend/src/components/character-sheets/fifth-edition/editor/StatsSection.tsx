@@ -34,7 +34,7 @@ import { cn } from '@/utils/cn';
 import ListLimitNote, { listIsFull } from '../../ListLimitNote';
 import { PROFICIENCY_ICON, SKILL_ICONS } from '../components/skillIcons';
 import AbilityScores from './AbilityScores';
-import { AddRow, classIcon, ListRow, NoRows, NumberEntry, RowBack, signed, TextEntry, Worked, type EditorForm } from './shared';
+import { addsBack, AddRow, classIcon, ListRow, NoRows, NumberEntry, RowBack, signed, TextEntry, Worked, type EditorForm } from './shared';
 
 const ABILITIES = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'] as const;
 const FACES: readonly number[] = [4, 6, 8, 10, 12, 20];
@@ -98,11 +98,13 @@ export default function StatsSection({ form, levelBonus, initiativeModifier, pas
         {ABILITIES.map((ability) => {
           const save = data.savingThrows?.[ability as keyof FifthEditionSavingThrows];
           const on = !!save?.proficient;
-          const was = classGivesSave(data, ability, library) || !!opened.savingThrows?.[ability as keyof FifthEditionSavingThrows]?.proficient;
-          const back = [
-            ...(on !== was ? [{ to: was ? 'proficient' : 'not proficient', run: () => update(`savingThrows.${ability}.proficient`, was) }] : []),
-            ...(save?.otherBonus ? [{ to: 'no other bonus', run: () => update(`savingThrows.${ability}.otherBonus`, 0) }] : []),
-          ];
+          const held = opened.savingThrows?.[ability as keyof FifthEditionSavingThrows];
+          const back = addsBack(
+            { level: on ? 'proficient' : 'none', other: save?.otherBonus ?? 0 },
+            { level: held?.proficient ? 'proficient' : 'none', other: held?.otherBonus ?? 0 },
+            classGivesSave(data, ability, library),
+            { level: (to) => update(`savingThrows.${ability}.proficient`, to !== 'none'), other: (bonus) => update(`savingThrows.${ability}.otherBonus`, bonus) },
+          );
           return (
             <Row key={ability}
               title={<span className="flex items-center gap-2">

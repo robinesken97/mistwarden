@@ -24,7 +24,7 @@ vi.mock('@/services/api', () => ({
 }));
 
 /** The window's step with the name. */
-const toName = () => fireEvent.click(screen.getByRole('button', { name: /^Details/ }));
+const toName = () => fireEvent.click(screen.getByRole('button', { name: /^Name/ }));
 
 beforeEach(() => {
   updateCharacter.mockReset();

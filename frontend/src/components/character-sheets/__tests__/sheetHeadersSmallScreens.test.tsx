@@ -174,6 +174,10 @@ describe.each([
     if (system !== '5E') {
       expect(widths(column).length).toBeGreaterThan(0);
       expect(widths(column)).toEqual(widths(circle));
+    } else {
+      expect(widths(column)).toEqual([]);
+      expect(classes(column)).toContain('min-w-0');
+      expect(classes(column.parentElement)).toContain('grid-cols-2');
     }
     for (const list of [classes(box), classes(column)]) {
       for (const utility of ['absolute', 'fixed', 'whitespace-nowrap', 'w-max', 'w-fit']) {

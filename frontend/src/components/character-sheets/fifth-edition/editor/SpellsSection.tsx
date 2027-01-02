@@ -185,16 +185,17 @@ export default function SpellsSection({
   return (
     <>
       <EditorHead>Spellcasting</EditorHead>
-      <div className="field-row grid grid-cols-2 gap-x-2">
+      <div className="field-row relative grid grid-cols-2 gap-x-2">
         <TextEntry label="Class" id="spellcasting-class" icon={classIcon(data.spellcasting?.class)} aria-label="Spellcasting Class" placeholder="e.g. Wizard" maxLength={SHEET_SHORT_TEXT_MAX}
           value={data.spellcasting?.class || ''} onChange={(value) => update('spellcasting.class', value)} />
-        <TextEntry label="Ability" id="spellcasting-ability" icon={nameSymbol(data.spellcasting?.ability ?? '', { what: 'ability' })} aria-label="Spellcasting Ability" placeholder="e.g., Intelligence" maxLength={SHEET_SHORT_TEXT_MAX}
+        <TextEntry label="Ability" id="spellcasting-ability" icon={nameSymbol(data.spellcasting?.ability ?? '', { what: 'ability' })} aria-label="Spellcasting Ability" placeholder="e.g. Intelligence" maxLength={SHEET_SHORT_TEXT_MAX}
           value={data.spellcasting?.ability || ''} onChange={(value) => update('spellcasting.ability', value)} />
-      </div>
       {given && (data.spellcasting?.class?.trim().toLowerCase() !== given.class.toLowerCase() || !sameAbility(data.spellcasting?.ability, given.ability)) && (
-        <BackTo to={`${given.class}, ${given.ability}`} label="Spellcasting" onClick={() => { update('spellcasting.class', given.class); update('spellcasting.ability', given.ability); }} />
+        // At the end of the labels' line, its middle on theirs: the two boxes keep their width whether it stands there or not.
+        <BackTo bare className="absolute! right-0 top-[calc((1cap-2rem)/2)] text-sm" to={`${given.class}, ${given.ability}`} label="Spellcasting" onClick={() => { update('spellcasting.class', given.class); update('spellcasting.ability', given.ability); }} />
       )}
-      <Hint>The class is the heading on your sheet. Leave both blank if you don&apos;t cast.</Hint>
+      </div>
+      <Hint className="text-center">The class is the heading on your sheet. Leave both blank if you don&apos;t cast.</Hint>
       <div className="field-row grid grid-cols-2 gap-x-2">
         <Worked label="Spell Save DC" id="fifth-edition-spell-dc-label" icon={<ShieldCheck />} value={spellSaveDC} title={`8 + ${abilitySum}`} />
         <NumberEntry label="Other bonus" id="spell-dc-other" aria-label="Spell save DC other bonus" min={dcOtherBonusMin} max={MAX_BONUS_OVERRIDE} fallback={0}
@@ -210,7 +211,7 @@ export default function SpellsSection({
           {!!data.spellcasting?.spellAttackOtherBonus && <BackTo to={0} label="Spell attack other bonus" onClick={() => update('spellcasting.spellAttackOtherBonus', 0)} />}
         </NumberEntry>
       </div>
-      <Hint>Both are worked out from your proficiency bonus and spellcasting ability. Use &quot;Other bonus&quot; for anything else that changes them: a Wand of the War Mage, a Robe of the Archmagi.</Hint>
+      <Hint className="text-center">Both are worked out from your proficiency bonus and spellcasting ability. Use &quot;Other bonus&quot; for anything else that changes them: a Wand of the War Mage, a Robe of the Archmagi.</Hint>
 
       {preparedLimit.prepares && (
         <NumberEntry label="Number of prepared spells" id="fifth-edition-prepared-max" min={0} max={99} fallback={0} value={preparedLimit.max}
@@ -249,7 +250,7 @@ export default function SpellsSection({
           ))}
         </div>
       </RowGroup>
-      <Hint>{data.slotsMode === 'manual' ? 'Typed by hand: a level-up leaves the totals as they are.' : 'A level-up sets the totals from your classes.'}</Hint>
+      <Hint className="text-center">{data.slotsMode === 'manual' ? 'Typed by hand: a level-up leaves the totals as they are.' : 'A level-up sets the totals from your classes.'}</Hint>
       {data.slotsMode === 'manual' && (
         <BackTo to="the slots of your classes" onClick={() => {
           // Until the library is read only the next level-up can set them.

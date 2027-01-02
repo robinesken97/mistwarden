@@ -125,7 +125,7 @@ export default function CharacterSection({ form, standsIn, pictures, colour, onL
       {!brief && (
         <>
           <div className="field-row grid grid-cols-2 gap-x-2">
-            <TextEntry label="Class" id="fifth-edition-class" icon={classIcon(data.class)} placeholder="e.g., Fighter" maxLength={SHEET_SHORT_TEXT_MAX} disabled={standsIn}
+            <TextEntry label="Class" id="fifth-edition-class" icon={classIcon(data.class)} placeholder="e.g. Fighter" maxLength={SHEET_SHORT_TEXT_MAX} disabled={standsIn}
               value={data.class || ''} onChange={(value) => update('class', value)} error={errors.class} />
             <EditorField label="Level" htmlFor="fifth-edition-level">
               <span className="contents" onFocus={onLevelFocus} onBlur={onLevelBlur}>
@@ -138,9 +138,9 @@ export default function CharacterSection({ form, standsIn, pictures, colour, onL
             {!standsIn && <p id="fifth-edition-level-hint" className="col-span-2 mt-2 text-center text-sm leading-5 text-ink-muted">A new level here changes only the proficiency bonus. Level up does the rest.</p>}
           </div>
           <div className="field-row grid grid-cols-2 gap-x-2">
-            <TextEntry label={words.One} id="fifth-edition-race" icon={<SymbolGlyph src={origin('species', data.race ?? '').src} className="block size-3.5" />} placeholder="e.g., Human" maxLength={SHEET_SHORT_TEXT_MAX}
+            <TextEntry label={words.One} id="fifth-edition-race" icon={<SymbolGlyph src={origin('species', data.race ?? '').src} className="block size-3.5" />} placeholder="e.g. Human" maxLength={SHEET_SHORT_TEXT_MAX}
               value={data.race || ''} onChange={(value) => update('race', value)} error={errors.race} />
-            <TextEntry label="Background" id="fifth-edition-background" icon={<SymbolGlyph src={optionSymbol('background').src} className="block size-3.5" />} placeholder="e.g., Acolyte" maxLength={SHEET_SHORT_TEXT_MAX}
+            <TextEntry label="Background" id="fifth-edition-background" icon={<SymbolGlyph src={optionSymbol('background').src} className="block size-3.5" />} placeholder="e.g. Acolyte" maxLength={SHEET_SHORT_TEXT_MAX}
               value={data.background || ''} onChange={(value) => update('background', value)} />
           </div>
           {(['race', 'background'] as const).map((key) => !!opened[key] && data[key] !== opened[key] && (
@@ -149,7 +149,7 @@ export default function CharacterSection({ form, standsIn, pictures, colour, onL
         </>
       )}
       <div className="field-row grid grid-cols-2 gap-x-2">
-        <TextEntry label="Alignment" id="fifth-edition-alignment" placeholder="e.g., Lawful Good" maxLength={SHEET_SHORT_TEXT_MAX}
+        <TextEntry label="Alignment" id="fifth-edition-alignment" placeholder="e.g. Lawful Good" maxLength={SHEET_SHORT_TEXT_MAX}
           value={data.alignment || ''} onChange={(value) => update('alignment', value)} />
         <NumberEntry label="Experience Points" icon={elementSymbol('xp')} id="fifth-edition-experience" min={0} fallback={0} value={data.experiencePoints ?? 0}
           onChange={(value) => update('experiencePoints', value)}>
@@ -189,7 +189,7 @@ export default function CharacterSection({ form, standsIn, pictures, colour, onL
                 onChange={(e) => { if (e.target.value === '' || /^#[0-9A-Fa-f]{0,6}$/.test(e.target.value)) colour.custom(e.target.value); }}
                 className={cn(FIELD_BOX, 'w-full')} />
             </div>
-            <p className="hint text-center text-sm text-ink-muted">Enter hex code (e.g., #b91c1c)</p>
+            <p className="hint text-center text-sm text-ink-muted">Enter hex code (e.g. #b91c1c)</p>
             {errors.themeColor && <p role="alert" className="text-center text-sm text-danger-ink">{errors.themeColor}</p>}
             {colour.isCustom && colour.hex && <p className="text-center text-sm text-ink-muted">Custom: {colour.hex}</p>}
           </Block>

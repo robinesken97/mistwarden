@@ -3,7 +3,7 @@
 // "Edit character" of an invented character, for pictures and ui-check: the app's own window over the editor, and what the
 // next step adds. A dev-only route (/dev/edit-character, App.tsx), nothing is saved; the server is played from memory by
 // ./Builder, whose options these are. Names are invented.
-//   ?step=species|class|background|abilities|details|all     the window on that step; &player  as a player in a campaign
+//   ?step=details|species|class|background|abilities|all     the window on that step; &player  as a player in a campaign
 //          has it, &dm  as its DM, &single  with one class
 //   ?v=2c  the class step of "Level up", a new class taken (?take=Rogue: one held)
 //   ?v=3d  the level-up's improvement with its parts
@@ -162,7 +162,7 @@ function Changes({ removes }: { removes: boolean }) {
 }
 
 function Mock() {
-  const step = useState(V.startsWith('4') ? 'background' : q.get('step') ?? 'species');
+  const step = V.startsWith('4') ? 'background' : q.get('step') ?? undefined;
   return (
     <>
       <CharacterSheetEditorModal character={CHARACTER} isDm={q.has('dm')} onClose={noop} edit={{ step, onLevelUp: noop, onUndoLevelUp: noop }} />
