@@ -33,7 +33,7 @@ function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: str
 
   return (
     <motion.div
-      layout
+      layout="position"
       {...TOAST_MOVE}
       exit={cardExit}
     >
