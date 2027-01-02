@@ -14,6 +14,7 @@ export function inkBox(svg: SVGSVGElement): { x: number; y: number; width: numbe
   const { x, y, width, height } = svg.getBBox();
   if (!width) return null;
   const box = { x, y, width, height };
-  known.set(drawing, box);
+  // A letter is as wide as its font, which may still be loading.
+  if (!drawing.includes('<text')) known.set(drawing, box);
   return box;
 }

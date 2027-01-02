@@ -573,6 +573,16 @@ node scripts/measure-tabs.mjs --base http://localhost:4173 --creds /tmp/creds.js
 `--only Log,Measure` measures some, `--touch` an
 iPad on its side, `--browser webkit` WebKit, which cannot be slowed.
 
+`frontend/scripts/measure-table.mjs` takes the same database and the same three
+options, and measures the rest: opening the dashboard, the table, a sheet, the
+asset library and the print page (time, requests, kB), an attack from its press to
+the damage taken, opening and folding rows, scrolling the log, the large map
+standing, dragged and zoomed without weather and in the rain, a player's page while
+the DM moves ten tokens, and a page that has heard two hours of events (memory,
+listeners, timers). `--only load,fight` measures some; all of it takes about five
+minutes a run. Compare the work in each frame, not the frames, where the machine has
+no graphics card.
+
 ### What a large map costs
 
 Two scripts measure it on castles they make themselves (500, 2000 and 5000
