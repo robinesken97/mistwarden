@@ -537,6 +537,9 @@ export interface RailCardProps {
   className?: string;
 }
 
+/** A rail card's width, for what keeps clear of it (`w-[21rem]` below). */
+export const RAIL_CARD_REM = 21;
+
 /**
  * A tool's card: the header (and tabs) fixed, the rest scrolling under them
  * with a fade where there is more. As a strip on a phone it is at most half

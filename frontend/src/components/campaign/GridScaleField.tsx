@@ -52,7 +52,7 @@ export default function GridScaleField({ feet, onFeet, hex }: { feet: number; on
             onBlur={() => setTyped(null)} className={cn(NUMBER_BOX, 'w-18!')} />
         )}
       </div>
-      <Hint>{choice === 'miles' ? `1 ${one} is ${milesWords(feet / FEET_PER_MILE)}. This is a travel map: the party is one token and walks a route.` : 'How many feet each grid square represents.'}</Hint>
+      <Hint>{choice === 'miles' ? `1 ${one} is ${milesWords(feet / FEET_PER_MILE)}. This is a travel map: the party is one token and walks a route.` : `How many feet each ${one} is. Miles makes it a travel map.`}</Hint>
     </Block>
   );
 }

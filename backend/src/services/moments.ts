@@ -52,6 +52,7 @@ import { gmRoller, rollForMember } from './dice';
 import { tellGms } from './falls';
 import { say } from './featureTurn';
 import { placedTokens } from './fogCover';
+import { refillWard } from './pointWards';
 import { endOffer, isDown, offerOpen, offerReaction, reactionTimeoutMs, type EventCardClose } from './reactions';
 import { sidesOf } from './sides';
 import type { TokenMovedEvent } from './tokenMoved';
@@ -65,6 +66,10 @@ export interface MomentAbout {
   secret?: boolean;
   /** What set it off is a creature: the DM alone is told where the holder's player is not sent it. */
   creature?: { tokenId: string };
+  /** A use its player asked for (services/featureUse.ts): what it takes, as its card is used. Refused, the card stays. */
+  pay?: () => Promise<{ ok: true } | { ok: false; error: string }>;
+  /** What the card says it costs, where `pay` takes it. */
+  price?: string;
   /** The effect row that set it off: an effect that comes with it goes with it where it is taken back (services/featureStates.ts). */
   with?: string;
 }
@@ -100,8 +105,41 @@ export async function holderOfCharacter(campaignId: string, characterId: string)
 // ── A moment ──
 
 /** On whom a plan falls: each foe within `feet` of the holder, one creature (by its token's id), the one picked `among` several, `other` than the holder, else the holder. */
-type Onto = { feet: number } | { tokenId: string } | { among: Token[] } | { other: MomentHolder } | undefined;
+export type Onto = { feet: number } | { tokenId: string } | { among: Token[] } | { other: MomentHolder } | undefined;
 interface Ready { plan: PlannedFollowUp; onto: Onto; /** Of an effect hidden from the players. */ hidden: boolean }
+
+/** Whether what this creature does to another may be told to who plays that one: they are sent it, or nobody but the DM plays the other. */
+export const tellsOf = async (campaignId: string, holder: Token, other: Token): Promise<boolean> =>
+  !holder.id || !(await playerController(campaignId, other.controlledBy ?? null)) || (await sentToItsPlayers(campaignId, other, holder.id));
+
+/** Whoever plays the other creature would read of a holder they are not sent (tellsOf): the DM is told in place of it. */
+const leftToDm = (campaignId: string, { token }: MomentHolder, { name, does }: PlannedFollowUp, other: MomentHolder) =>
+  tellGms(campaignId, name, `${name}: ${does.startsWith(tokenPublicName(other.token)) ? '' : `${tokenDisplayName(other.token)} `}${does}. Its player is not shown ${tokenDisplayName(token)}, so nothing was done: apply it by hand.`, token.id || undefined);
+
+/**
+ * A use its player asked for does what it does (services/featureUse.ts), as `automation.effects` is: `suggest` asks in a fight by the same card, and takes
+ * the price as that is used; else it is spent now, and carried out, or said where effects are kept by hand.
+ */
+export async function carryUse(io: Server, campaignId: string, holder: MomentHolder, { source, trigger }: Pick<SourcedTrigger, 'source' | 'trigger'>, sheet: unknown, onto: Onto, about: Required<Pick<MomentAbout, 'pay' | 'price'>>): Promise<{ ok: true; asked?: true } | { ok: false; error: string }> {
+  const plan = planOf({ source, effectName: source.name, trigger }, sheet);
+  if (!plan) return { ok: false, error: `${source.name} does nothing this can carry out` };
+  const mode = await campaignEffectsMode(campaignId);
+  const other = onto && 'other' in onto ? onto.other : null;
+  if (other && !(await tellsOf(campaignId, holder.token, other.token))) {
+    const spent = await about.pay();
+    if (spent.ok) await leftToDm(campaignId, holder, plan, other);
+    return spent;
+  }
+  if (mode === 'suggest' && getState(campaignId).active && holder.mapId) {
+    await ask(io, campaignId, holder, other ? { ...plan, does: `${tokenPublicName(other.token)} ${plan.does}` } : plan, onto, about);
+    return { ok: true, asked: true };
+  }
+  const spent = await about.pay();
+  if (!spent.ok) return spent;
+  if (mode === 'auto') await bestEffort('moments.use', () => act(io, campaignId, holder, plan, onto));
+  else await tell(io, campaignId, holder, plan, `${other ? `${tokenPublicName(other.token)} ` : ''}${plan.does} (apply it by hand)`);
+  return { ok: true };
+}
 
 /** What a trigger does, as what follows a hit is planned; an effect for its holder goes by the trigger's own source. */
 function planOf(sourced: SourcedTrigger, sheet: unknown, ownTurn = true): PlannedFollowUp | null {
@@ -263,6 +301,13 @@ async function triggersOf(campaignId: string, token: Token, on: MomentFacts['on'
   return { sheet, all: of(held), open: () => of(held.filter((h) => !h.hidden)) };
 }
 
+/** A refill by the level of the spell just cast, as the number it comes to. */
+function byLevel(sourced: SourcedTrigger, { spell }: MomentFacts): SourcedTrigger {
+  const { action } = sourced.trigger;
+  if (!('refill' in action) || !action.perSpellLevel) return sourced;
+  return { ...sourced, trigger: { ...sourced.trigger, action: { refill: action.refill, amount: action.perSpellLevel * (spell?.level ?? 0) } } };
+}
+
 async function readyAt(campaignId: string, { token }: MomentHolder, facts: MomentFacts, about: MomentAbout): Promise<Ready[]> {
   const { sheet, all: has, open: shown } = await triggersOf(campaignId, token, facts.on);
   const all = momentTriggers(has, facts);
@@ -270,7 +315,7 @@ async function readyAt(campaignId: string, { token }: MomentHolder, facts: Momen
   const open = momentTriggers(shown(), facts).map((t) => JSON.stringify(t));
   const fight = getState(campaignId);
   return all.flatMap((sourced) => {
-    const plan = planOf(sourced, sheet, !fight.active || fight.currentTokenId === token.id);
+    const plan = planOf(byLevel(sourced, facts), sheet, !fight.active || fight.currentTokenId === token.id);
     const { foesWithin, on } = sourced.trigger;
     const onto: Onto = foesWithin ? { feet: foesWithin } : on === 'passes' && !plan?.gains && about.creature ? { tokenId: about.creature.tokenId } : undefined;
     return plan ? [{ plan, onto, hidden: !open.includes(JSON.stringify(sourced)) }] : [];
@@ -326,7 +371,7 @@ async function ask(io: Server, campaignId: string, holder: MomentHolder, plan: P
   }
   const { automation } = await campaignSettings(campaignId);
   const among = onto && 'among' in onto ? onto.among : null;
-  const price = plan.cost ? ` (${await priceOf(campaignId, holder, plan)})` : '';
+  const price = about.price ? ` (${about.price})` : plan.cost ? ` (${await priceOf(campaignId, holder, plan)})` : '';
   const fight = getState(campaignId);
   const other = onto && 'tokenId' in onto ? (await mapTokens(campaignId, mapId!))?.tokens.find((t) => t.id === onto.tokenId) : undefined;
   const named = other ? ` on ${tokenPublicName(other)}` : '';
@@ -355,7 +400,12 @@ const closeAsk = (campaignId: string, plan: PlannedFollowUp, onto: Onto, about: 
       if (!taken?.ok) return { ok: false, error: taken?.error ?? `${plan.name} cannot be used now` };
       await emitCharacterUpdated(campaignId, taken.character, { characterId: taken.character.id, tokensChanged: false });
     }
-    await bestEffort('moments.use', () => act(io, campaignId, { token, mapId: card.mapId }, plan, onto && 'among' in onto ? { tokenId: picked! } : onto));
+    const spent = await about.pay?.();
+    if (spent?.ok === false) return spent;
+    const holder = { token, mapId: card.mapId };
+    const other = onto && 'other' in onto ? onto.other : null;
+    if (other && !(await tellsOf(campaignId, token, other.token))) await leftToDm(campaignId, holder, plan, other);
+    else await bestEffort('moments.use', () => act(io, campaignId, holder, plan, onto && 'among' in onto ? { tokenId: picked! } : onto));
   }
   await endOffer(io, card.id, choice, by);
   return { ok: true };
@@ -428,6 +478,11 @@ async function act(io: Server, campaignId: string, holder: MomentHolder, plan: P
     return;
   }
   if (plan.save) return byHand();
+  if (plan.refill) {
+    const back = token.characterId ? await refillWard(io, campaignId, token.characterId, plan.refill.ward, plan.refill.points) : null;
+    // Whole already: nothing to tell of.
+    return back === null ? byHand() : back > 0 ? tell(io, campaignId, holder, plan, `refills ${plan.refill.ward} by ${back}`) : undefined;
+  }
   const gains = given(plan);
   if (gains) {
     const parts = await rolled(io, campaignId, holder, [{ expression: gains.expression, type: null }], gains.temp ? 'custom' : 'heal', plan.name);

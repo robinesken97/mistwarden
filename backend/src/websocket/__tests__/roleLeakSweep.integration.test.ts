@@ -13568,6 +13568,64 @@ describe('what features do at a moment, where a creature nobody is sent is what 
   });
 });
 
+describe('what a feature\'s use does (feature.use), by a player and by a creature nobody is sent', () => {
+  const [INSIGHT, OMEN, AEGIS, GLOOM, VEIL] = ['Test Insight', 'Test Omen', 'Test Aegis', 'Test Gloom', 'Test Hidden Veil'];
+  let before: Array<{ id: string; data: unknown }>;
+  let learned: Reply;
+  beforeAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    before = await prisma.character.findMany({ where: { id: { in: [wizardId, hiddenSheetId] } }, select: { id: true, data: true } });
+    const feature = (name: string, modifiers: object[], more: object = {}) => ({ name, description: '', effects: [{ name, source: { kind: 'feature', name }, modifiers, ...more }] });
+    const ward = { kind: 'heal', to: 'one', feet: 300, gives: { modifiers: [{ kind: 'absorb', points: 9, stays: true }], duration: { until: 'long' } } };
+    const uses = { uses: { max: 9, used: 0, recharge: 'long' } };
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(sheet('Aldra', { featuresAndTraits: [
+      feature(INSIGHT, [{ kind: 'showsDefenses', feet: 300 }]), { ...feature(OMEN, [{ kind: 'rollAhead', count: 2, sides: 6, does: 'add' }]), ...uses }, { ...feature(AEGIS, [ward]), ...uses },
+    ] })) } });
+    const hiddenData = before.find((c) => c.id === hiddenSheetId)!.data as object;
+    await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson({ ...hiddenData, featuresAndTraits: [
+      { ...feature(GLOOM, [{ kind: 'placesArea', feet: 60, range: 300, lasts: { rounds: 10 }, reach: 'all', grants: { speed: 0 } }, { kind: 'rollAhead', count: 2, sides: 6, does: 'add' }, { kind: 'makesItem', item: { name: `${GLOOM} shard` }, atMost: 1, lasts: { rounds: 10 } }]), ...uses },
+      feature(`${GLOOM} call`, [{ kind: 'allyActs', does: ['attack'], feet: 300 }]),
+    ] }) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto' } } });
+    await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'orc', hidden: true, effect: toJson({ name: VEIL, source: { kind: 'spell', name: VEIL }, modifiers: [{ kind: 'resist', damage: ['psychic'], level: 'immunity' }] }) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const use = (who: Who, characterId: string, featureIndex: number, featureName: string, what: object) => ask(who, 'feature.use', { requestId: randomUUID(), characterId, featureIndex, featureName, ...what });
+    learned = await use('alice', wizardId, 0, INSIGHT, { do: 'study', target: { tokenId: 'orc' } });
+    expect(await use('alice', wizardId, 1, OMEN, { do: 'rollAhead' })).toMatchObject({ ok: true });
+    expect(await ask('alice', 'feature.heal', { requestId: randomUUID(), characterId: wizardId, featureIndex: 2, featureName: AEGIS, targets: [{ tokenId: 'bob' }], anyway: true })).toMatchObject({ ok: true });
+    expect(await ask('gm', 'character.hp.update', { characterId: bobPcId, delta: -2 })).toMatchObject({ ok: true });
+    for (const what of [{ do: 'place', mapId, at: { x: 75, y: 75 } }, { do: 'rollAhead' }, { do: 'make' }]) expect(await use('gm', hiddenSheetId, 0, GLOOM, what)).toMatchObject({ ok: true });
+    await until(() => JSON.stringify(heard.gm).includes('"absorbed":2'), 'the ward');
+    await until(() => JSON.stringify(heard.gm).includes(`${GLOOM} shard`), 'the made item');
+    await barrier();
+  });
+  afterAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.mapArea.deleteMany({ where: { mapId, label: GLOOM } });
+    for (const { id, data } of before) await prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('answers its player alone with the defenses, without what the DM keeps hidden', () => {
+    expect(learned).toMatchObject({ ok: true, shown: expect.any(Object) });
+    expect(JSON.stringify(learned)).not.toMatch(/psychic|Test Hidden Veil/);
+    expect(JSON.stringify(heard.gm)).toMatch(/Test Insight: .*psychic/);
+  });
+
+  it.each(MEMBERS)('%s reads of none of it but their own', (who) => {
+    const all = JSON.stringify(heard[who]);
+    expect(found(all, { 'token name': HIDDEN_FORMS['token name'], 'sheet name': HIDDEN_FORMS['sheet name'] })).toEqual([]);
+    expect(all).not.toMatch(/Test Gloom|Test Hidden Veil|Test Insight: |psychic|"placed":/);
+    expect(/"shown":/.test(all)).toBe(who === 'alice');
+    // The dice rolled ahead are the wizard's, the ward's points its giver's and its bearer's.
+    expect(/"aheadDice"/.test(all)).toBe(who === 'alice');
+    const effects = JSON.stringify(heard[who].filter(([event]) => event === 'effects.state'));
+    expect([effects.includes(AEGIS), /"absorbed"|"points"/.test(effects)]).toEqual([true, who === 'alice' || who === 'bob']);
+  });
+});
+
 describe('a player\'s state that names a creature nobody is sent, and what one roll of theirs ends', () => {
   const WARD = 'Test Warding Oath';
   let before: Array<{ id: string; data: unknown }>;

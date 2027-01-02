@@ -35,8 +35,8 @@ import {
 } from './sheetLimits';
 import { sheetList } from './sheetLists';
 import { ITEM_KINDS, ITEM_LIMITS } from '../items';
-import { asOneValue, featureEffectFields, modifierSchema } from '../effects';
-import { DAMAGE_TYPES, EFFECT_CONDITIONS, MODIFIERS_PER_EFFECT_MAX } from '../../utils/rules/effects/model';
+import { asOneValue, modifierSchema, sheetEffects } from '../effects';
+import { AHEAD_DICE_MAX, DAMAGE_TYPES, DICE_SIDES, EFFECT_CONDITIONS, MODIFIERS_PER_EFFECT_MAX } from '../../utils/rules/effects/model';
 import { CHOICE_PICKS_MAX, CHOICE_SPELLS_MAX, CHOICE_TEXT_MAX } from '../../utils/rules/effects/choices';
 import { LASTING_DICE, LASTING_ENDS } from '../../utils/rules/effects/lasting';
 import { SCORE_BONUS_KINDS } from '../../utils/rules/scoreParts';
@@ -373,7 +373,7 @@ const inventoryItemSchema = z.object({
   acBonus: manualBonusSchema.optional(),
   // Mistwarden (2026-12-25): what the item does while in use, checked as a feature entry's effects are; they speak instead of its SRD
   // mapping. The server stores an instance's mapping here (services/itemEffects.ts).
-  effects: featureEffectFields.effects,
+  effects: sheetEffects,
   // Mistwarden (2026-12-12): switches off what the item's effects or its SRD mapping do (rules/effects/srdFeatures.ts), say a Ring of Protection's +1.
   effectsOff: z.literal(true).optional(),
   // Mistwarden (2026-12-14): the Item Library row's own data, copied when it is given or added (services/itemGive.ts,
@@ -402,7 +402,7 @@ const inventoryItemSchema = z.object({
   // Mistwarden (2026-12-25): the option of a feature that is in the item (rules/effects/imbue.ts); set by POST /api/characters/:id/choices.
   imbued: z.object({
     feature: shortText.min(1).max(220), option: shortText.min(1).max(CHOICE_TEXT_MAX), name: shortText.min(1).max(CHOICE_TEXT_MAX), order: z.number().int().min(0).max(1_000_000),
-    bonus: z.number().int().min(1).max(3).optional(), attunement: z.literal(true).optional(), effects: featureEffectFields.effects,
+    bonus: z.number().int().min(1).max(3).optional(), attunement: z.literal(true).optional(), effects: sheetEffects,
   }).optional(),
   // Mistwarden (2026-12-25): the curse the item has, once it has shown itself.
   curse: rowCurseSchema.optional(),
@@ -419,6 +419,8 @@ const inventoryItemSchema = z.object({
     attackBonus: z.number().int().min(-10).max(20).optional(),
   }).optional(),
   scroll: z.object({ spell: shortText.min(1), level: z.number().int().min(0).max(9).optional() }).optional(),
+  // Mistwarden (2027-01-02): the feature that made the item, its own id, who made it and when (services/madeItems.ts). The server writes it.
+  madeBy: z.object({ feature: shortText.min(1), id: z.string().min(1).max(100), maker: z.string().min(1).max(40), at: z.number().int().min(0) }).optional(),
   // Mistwarden (2027-01-01): the DM only spells of the library this item casts, as the server links them where a DM gives it (services/itemLinks.ts linkItemSpells).
   itemSpellIds: z.array(z.string().min(1).max(100)).max(ITEM_SPELLS_MAX + 1).optional(),
 });
@@ -842,6 +844,8 @@ export const fifthEditionCharacterDataSchema = z.object({
   // The unused d20 results a foretelling feature rolled after the last long rest; read by the owner and the GM
   // alone (utils/foretold.ts). Each is spent by a roll that replaces its d20.
   foretoldRolls: z.array(z.number().int().min(1).max(20)).max(FORETOLD_MAX).optional(),
+  // Dice a feature rolled ahead of time and has not used (utils/aheadDice.ts), with what each shows; likewise the owner's and the GM's alone.
+  aheadDice: z.array(z.object({ id: z.string().min(1).max(100), sides: z.number().refine((n) => (DICE_SIDES as readonly number[]).includes(n)), value: z.number().int().min(1).max(20), feature: shortText.min(1) })).max(AHEAD_DICE_MAX).optional(),
   // Dice other characters' features granted this one (Bardic Inspiration), each spent by a roll (utils/grantedDice.ts).
   grantedDice: z
     .array(

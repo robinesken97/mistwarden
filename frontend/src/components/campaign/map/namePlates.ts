@@ -136,6 +136,27 @@ const NAME_FILL = 'rgba(35, 33, 38, 0.88)';
 const NAME_RIM = 'rgba(255, 255, 255, 0.18)';
 /** A name plate at full size: 22 px tall, its text 12 px, 6 px in from each end. */
 export const NAME_PLATE_HEIGHT = 22;
+/** A box in map units. */
+export interface MapBox { x: number; y: number; w: number; h: number }
+/** How far a name keeps from what lies over the map. */
+const PLATE_AIR = 8;
+/**
+ * How far a name as wide as `plate` moves aside (canvas pixels) so that neither the edge of `view` nor anything in
+ * `covered` cuts it, or null where it is left off: what it names lies under one of them itself, or there is no room for it.
+ */
+export function plateAside(plate: MapBox, of: { x: number; y: number }, view: MapBox, covered: readonly MapBox[]): number | null {
+  if (of.x < view.x || of.x > view.x + view.w || of.y < view.y || of.y > view.y + view.h) return null;
+  let [from, to] = [view.x + PLATE_AIR, view.x + view.w - PLATE_AIR];
+  if (plate.y + plate.h > view.y + view.h || plate.y < view.y) return null;
+  for (const box of covered) {
+    if (of.x >= box.x && of.x <= box.x + box.w && of.y >= box.y && of.y <= box.y + box.h) return null;
+    if (plate.y >= box.y + box.h || plate.y + plate.h <= box.y) continue;
+    if (of.x < box.x) to = Math.min(to, box.x - PLATE_AIR);
+    else if (of.x > box.x + box.w) from = Math.max(from, box.x + box.w + PLATE_AIR);
+    else return null;
+  }
+  return to - from < plate.w ? null : Math.max(from, Math.min(to - plate.w, plate.x)) - plate.x;
+}
 const PAD_X = 6;
 const MAX_TEXT = 120;
 /** Room for the GM's hidden-name mark, left of the name. */
@@ -204,9 +225,10 @@ export interface NamePlateMarks {
 
 /**
  * A plate centred under `x`, its top at `y` (map units), at `zoom`, drawn
- * `scale` times its full size.
+ * `scale` times its full size. Returns its width in map units.
+ * `aside` says how far a plate so wide (pixels) moves to the side, null for not at all drawn.
  */
-export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: number, zoom: number, name: string, marks: NamePlateMarks = {}, scale = 1): void {
+export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: number, zoom: number, name: string, marks: NamePlateMarks = {}, scale = 1, aside?: (width: number) => number | null): number {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale / zoom, scale / zoom);
@@ -224,6 +246,12 @@ export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: numbe
   // No name: the disc alone, the plate's round end all round it.
   const bare = !!marks.disposition && text === '' && !said;
   const w = bare ? NAME_PLATE_HEIGHT : width + PAD_X * 2 + cue + mark + (flying ? WING_GAP * 2 + WING + heightW : 0) + said + (said > 0 && !saidAlone ? PART_GAP * 2 + 1 : 0);
+  const moved = aside ? aside(w * scale) : 0;
+  if (moved === null) {
+    ctx.restore();
+    return 0;
+  }
+  if (moved !== 0) ctx.translate(moved / scale, 0);
   const left = -w / 2;
   const h = NAME_PLATE_HEIGHT;
   const cy = h / 2;
@@ -289,6 +317,7 @@ export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: numbe
     ctx.fillText(OUT_OF_REACH, saidX, cy + capHeight / 2);
   }
   ctx.restore();
+  return (w * scale) / zoom;
 }
 
 /**
