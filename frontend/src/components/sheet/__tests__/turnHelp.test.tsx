@@ -78,6 +78,19 @@ describe('Search', () => {
     expect(row()).not.toHaveTextContent('Perception 17');
   });
 
+  it.each([undefined, 'real dice'])('sends the total of real dice in place of the roll (%s)', async (byHand) => {
+    table.mode = 'auto';
+    socket.takeStandardAction.mockImplementationOnce(async () => { act(() => shown.rerender(turn(true, byHand))); return { ok: true, search: { total: 14, rollId: 'r' } }; });
+    const shown = await more(byHand);
+    const field = screen.getByRole('textbox', { name: 'Total of Search' });
+    await userEvent.type(field, '1x');
+    expect(screen.getByRole('button', { name: /Search/ })).toBeDisabled();
+    await userEvent.clear(field);
+    await userEvent.type(field, '14{Enter}');
+    expect(socket.takeStandardAction).toHaveBeenCalledExactlyOnceWith({ tokenId: 'brann', action: 'search', typed: { total: 14 } });
+    expect(row()).toHaveTextContent('Perception 14');
+  });
+
   it.each([['suggest', undefined], ['auto', 'real dice']])('asks the DM where the table rolls (%s, %s)', async (mode, byHand) => {
     table.mode = mode;
     socket.takeStandardAction.mockImplementationOnce(async () => { act(() => shown.rerender(turn(true, byHand))); return { ok: true }; });
