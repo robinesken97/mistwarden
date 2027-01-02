@@ -602,7 +602,7 @@ describe('what lies over the map', () => {
     expect(screen.getByText(/^The session is paused/).textContent).toBe(words);
   });
 
-  const NO_SESSION = { PLAYER: 'The DM has not started the session. Your tokens wait until then.', SPECTATOR: 'The DM has not started the session.', GM: 'No session is running. Players’ tokens wait.' } as const;
+  const NO_SESSION = { PLAYER: 'The DM has not started the session. Your tokens wait until then.', SPECTATOR: 'The DM has not started the session.', GM: 'No session is running. Players cannot move their tokens yet.' } as const;
   it.each(['PLAYER', 'SPECTATOR', 'GM'] as const)('says to a %s why nothing moves once the session has ended, with the button for the DM alone', (role) => {
     state.role = role;
     renderTable({ status: 'INACTIVE', layout: 'phone' });
@@ -918,10 +918,10 @@ describe('the ⋯ list', () => {
     state.leavePage = () => undefined;
   });
 
-  it.each(['PLAYER', 'SPECTATOR'] as const)("gives a %s Members and colour, everyone's rows and Leave campaign after them, which asks first", async (role) => {
+  it.each(['PLAYER', 'SPECTATOR'] as const)("gives a %s Members and color, everyone's rows and Leave campaign after them, which asks first", async (role) => {
     state.role = role;
     renderTable();
-    expect(rowNames(openList('More'))).toEqual(['Members and colour', ...everyone, 'Leave campaign']);
+    expect(rowNames(openList('More'))).toEqual(['Members and color', ...everyone, 'Leave campaign']);
     fireEvent.click(screen.getByRole('button', { name: 'Leave campaign' }));
     await listClosed('More');
     // The question outlives the menu that asked it.

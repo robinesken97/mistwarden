@@ -23,6 +23,7 @@ import { useEffect, useRef } from 'react';
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import { useCoarsePointer } from '@/hooks/useMediaQuery';
 import { dialogOpened, nextOpening } from '@/components/campaign/compact/sheetHistory';
+import { windowOpen } from '@/utils/pageMarks';
 
 const FOCUSABLE_SELECTORS = [
   'a[href]',
@@ -108,6 +109,7 @@ export function useFocusTrap(isOpen: boolean, onClose?: () => void, options: Foc
 
     const trap: OpenTrap = {};
     openTraps.push(trap);
+    const unmark = windowOpen(document.body);
     openedRef.current = nextOpening();
 
     // Remember the element that had focus before the modal opened
@@ -186,6 +188,7 @@ export function useFocusTrap(isOpen: boolean, onClose?: () => void, options: Foc
       cancelAnimationFrame(frame);
       document.removeEventListener('keydown', handleKeyDown);
       openTraps.splice(openTraps.indexOf(trap), 1);
+      unmark?.();
       // Restore focus to the element that was focused before the modal opened
       previousFocusRef.current?.focus();
     };

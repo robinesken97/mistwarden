@@ -107,10 +107,10 @@ export function RowMore({ name, menuKey, open, onPress }: { name: string; menuKe
 }
 
 /**
- * A folder's group head: it folds; with a `menuKey` its menu opens by right click or long press, and with `onMenu` (useRowMenu's
- * toggleMenu) by a "..." beside the name as well. A `count` in words of its own takes no `unit`.
+ * A folder's group head: it folds; with a `menuKey` its menu opens by right click, long press or the menu key (useRowMenu), and
+ * its tooltip says so. A `count` in words of its own takes no `unit`.
  */
-export function FolderHead({ title, icon, count, unit, open, menuKey, menuOpen, onMenu, onToggle }: { title: string; icon?: LucideIcon; count?: number | string; unit?: string; open: boolean; menuKey?: string; menuOpen?: boolean; onMenu?: (from: HTMLElement) => void; onToggle: () => void }) {
+export function FolderHead({ title, icon, count, unit, open, menuKey, menuOpen, onToggle }: { title: string; icon?: LucideIcon; count?: number | string; unit?: string; open: boolean; menuKey?: string; menuOpen?: boolean; onToggle: () => void }) {
   const Chevron = open ? ChevronDown : ChevronRight;
   const head = (
     <button
@@ -129,17 +129,15 @@ export function FolderHead({ title, icon, count, unit, open, menuKey, menuOpen, 
         {title}
         <span className="whitespace-nowrap">
           {count !== undefined && <span className="ml-2 font-normal text-ink-muted">{count}</span>}
-          {/* Centred on the capitals; one margin for both, as the sketch's closed head. */}
-          <Chevron strokeWidth={2.75} className="ml-1.5 -mr-0.5 inline-block size-3.5 align-[calc(.5cap_-_.4375rem)]" aria-hidden="true" />
+          {/* Centred on the capitals. The line starts 12 px after its ink, which ends earlier in the box on a closed head. */}
+          <Chevron strokeWidth={2.75} className={cn('ml-1.5 inline-block size-3.5 align-[calc(.5cap_-_.4375rem)]', open ? '-mr-[0.171875rem]' : '-mr-[0.28125rem]')} aria-hidden="true" />
         </span>
       </span>
     </button>
   );
-  // Its 44 px take no height in the head.
-  const more = menuKey && onMenu ? <span className="-my-4 flex"><RowMore name={title} menuKey={menuKey} open={menuOpen ?? false} onPress={onMenu} /></span> : undefined;
   return (
-    <BlockHeader as="h3" tone="sub" size={16} icon={icon} end={more} className={cn(!open && 'mb-0!', menuOpen && 'relative isolate before:absolute before:-inset-x-2 before:top-1/2 before:-z-10 before:-mt-3 before:h-7 before:rounded-lg before:bg-fill')}>
-      {menuKey && !onMenu ? <Tooltip className="flex!" side="bottom" content="Right-click for more.">{head}</Tooltip> : head}
+    <BlockHeader as="h3" tone="sub" size={16} icon={icon} className={cn(!open && 'mb-0!', menuOpen && 'relative isolate before:absolute before:-inset-x-2 before:top-1/2 before:-z-10 before:-mt-3 before:h-7 before:rounded-lg before:bg-fill')}>
+      {menuKey ? <Tooltip className="flex!" side="bottom" content="Right-click for more.">{head}</Tooltip> : head}
     </BlockHeader>
   );
 }

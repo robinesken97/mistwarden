@@ -8,7 +8,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PDFDocument } from 'pdf-lib';
 
-const api = vi.hoisted(() => ({ getSheetForm: vi.fn(), uploadSheetForm: vi.fn(), deleteSheetForm: vi.fn() }));
+const api = vi.hoisted(() => ({ getServerConfig: vi.fn(), getSheetForm: vi.fn(), uploadSheetForm: vi.fn(), deleteSheetForm: vi.fn() }));
 vi.mock('@/services/api', () => ({ api, default: api }));
 
 import SheetFormPanel from '../SheetFormPanel';
@@ -22,14 +22,18 @@ async function form(names: string[]): Promise<ArrayBuffer> {
 
 const show = () => render(<QueryClientProvider client={new QueryClient()}><SheetFormPanel /></QueryClientProvider>);
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  api.getServerConfig.mockResolvedValue({ sheetForm: { available: true } });
+});
 
 describe('Sheet form PDF', () => {
-  it('says when no form is uploaded', async () => {
-    api.getSheetForm.mockRejectedValue({ response: { status: 404 } });
+  it('says when no form is uploaded, without asking for one that is not there', async () => {
+    api.getServerConfig.mockResolvedValue({ sheetForm: { available: false } });
     show();
     expect(await screen.findByText('No form uploaded')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Upload form' })).toBeInTheDocument();
+    expect(api.getSheetForm).not.toHaveBeenCalled();
   });
 
   it('counts the uploaded form’s fields it fills', async () => {

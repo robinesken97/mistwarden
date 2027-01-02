@@ -205,13 +205,13 @@ function TravelWindow({ campaignId, day, onDay, onClose, way }: DayProps & { cam
     perCharacter: hasOwn ? Object.fromEntries(going.map((c) => [c.id, draft.own[c.id] ?? draft.each])) : draft.each,
     ...(draft.check !== 'none' && { check: { purpose: draft.check, dc: draft.dc } }),
   };
-  const now = JSON.stringify(wanted);
-  const settled = useDebounce(now);
+  const now = going.length > 0 ? JSON.stringify(wanted) : 'null';
+  const settled = useDebounce(now, 300, 'null');
   // One query per set of fields, so the answer shown is always the last one's, whatever order they come in.
   const query = useQuery({
     queryKey: ['travel-preview', campaignId, settled],
     queryFn: async () => { const request = JSON.parse(settled) as TravelRequest; return { request, preview: await api.previewTravel(campaignId, request) }; },
-    enabled: going.length > 0 && (JSON.parse(settled) as TravelRequest).characterIds.length > 0,
+    enabled: now !== 'null',
     placeholderData: keepPreviousData,
     staleTime: 0,
     gcTime: 0,

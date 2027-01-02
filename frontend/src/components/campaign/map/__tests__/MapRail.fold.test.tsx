@@ -112,14 +112,14 @@ describe('a rail card coming and going', () => {
 });
 
 describe('the hint beside the rail', () => {
-  it('waits while a card or the strip may reach over its place', () => {
+  it('waits while a card, the strip or a notice is up', () => {
     render(<RailHint onDismiss={() => {}} />);
     const hint = () => screen.queryByText('Press and hold for names.');
     expect(hint()).not.toBeNull();
-    for (const over of [{ waiting: 1 }, { stripRoom: 86 }]) {
+    for (const over of [{ waiting: 1 }, { stripRoom: 86 }, { toastRoom: 62 }, { toastWaits: true }]) {
       act(() => useTableChrome.setState(over));
       expect(hint()).toBeNull();
-      act(() => useTableChrome.setState({ waiting: 0, stripRoom: 0 }));
+      act(() => useTableChrome.setState({ waiting: 0, stripRoom: 0, toastRoom: 0, toastWaits: false }));
     }
     expect(hint()).not.toBeNull();
   });

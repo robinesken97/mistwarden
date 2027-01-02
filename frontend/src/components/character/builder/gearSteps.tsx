@@ -7,7 +7,7 @@ import { slotPart } from '@/components/ui/nameSymbol';
 import { facts } from '@/components/common/rowParts';
 import { CoinIcon } from '@/components/ui/Price';
 import { Input, Select } from '@/components/ui/Input';
-import { BlockRows } from '@/components/ui/Block';
+import { BlockRows, Hint } from '@/components/ui/Block';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { EditorField } from '@/components/campaign/EditorWindow';
 import { AREA_BOX, FIELD_BOX, NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
@@ -357,10 +357,11 @@ export function DetailsStep({ state, set, campaignId, picture, onPicture, summar
             <span className="grid size-24 place-items-center overflow-hidden rounded-full bg-fill text-ink-muted">
               {picture ? <img src={picture} alt="" className="size-full object-cover" /> : <ImageIcon className="size-8" aria-hidden="true" />}
             </span>
-            {picture ? 'Change picture' : 'Add picture'}
+            {picture ? 'Change portrait' : 'Add portrait'}
             <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only" onChange={(e) => onPicture(e.target.files?.[0] ?? null)} />
           </label>
-          {picture && <button type="button" onClick={() => onPicture(null)} className="touch-target text-sm text-ink-muted underline">Remove picture</button>}
+          {picture && <button type="button" onClick={() => onPicture(null)} className="touch-target text-sm text-ink-muted underline">Remove portrait</button>}
+          <Hint className="text-center">The token picture is set on the sheet, under Edit.</Hint>
         </div>
         <div className="fields-mid field-row grid w-full min-w-0 flex-1 gap-4 sm:grid-cols-2">
           <EditorField label="Name" htmlFor="builder-name">

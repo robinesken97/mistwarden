@@ -103,6 +103,17 @@ describe('a stale save on the full-page editor', () => {
     expect(client.getQueryData<CharacterSummary[]>(queryKeys.characters)?.[0]).toEqual(toCharacterSummary(saved));
   });
 
+  it('asks on Cancel before it drops what was typed, as the back arrow does', async () => {
+    renderPage(new QueryClient());
+    fireEvent.change(await screen.findByPlaceholderText('Character Name'), { target: { value: 'Aldra the Bold' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    const question = await screen.findByRole('dialog', { name: 'Discard changes?' });
+    expect(screen.getByPlaceholderText('Character Name')).toHaveValue('Aldra the Bold');
+    fireEvent.click(within(question).getByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(screen.queryByPlaceholderText('Character Name')).toBeNull());
+    expect(updateCharacter).not.toHaveBeenCalled();
+  });
+
   it('saves nothing and keeps the edits when told to keep editing, and asks again on the next save', async () => {
     renderPage(new QueryClient());
 

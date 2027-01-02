@@ -18,11 +18,14 @@ describe('TopBarMenu', () => {
     const { container, onSelect } = show(sheet);
     const list = screen.getByRole('group', { name: 'View' });
     expect(container).not.toContainElement(list);
+    // The tour's offer would lie over it, and makes way (ToastContainer).
+    expect(document.body.hasAttribute('data-window-open')).toBe(true);
     press(screen.getByRole('button', { name: 'Markers' }));
     expect(list).toBeInTheDocument();
     press(screen.getByRole('button', { name: 'Tour' }));
     expect(onSelect).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(list).not.toBeInTheDocument());
+    expect(document.body.hasAttribute('data-window-open')).toBe(false);
   });
 
   it('closes on a press outside it, and on Escape with the keys back on its button', () => {

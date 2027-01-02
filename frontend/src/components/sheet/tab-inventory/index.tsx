@@ -89,7 +89,7 @@ import type { socketClient } from '@/services/socket';
 import { CampaignRole, type Campaign } from '@/types';
 import type { CurseRef, ItemCurse, ItemSecretEntry, RowRef } from '@/types/itemSecrets';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
-import { GearPanel, leftWords, lightOf, sentence, useLights, useTableItems } from './gear';
+import { GearPanel, leftWords, lightOf, sentence, usedOnOneself, useLights, useTableItems } from './gear';
 import ImbueWindow from './ImbueWindow';
 import { CurseWindow, entryName, hiddenCurse, IdentifyWindow, LostItems, SecretNotes, ShownCurse, useItemSecrets, useSecretChange } from './secrets';
 import { AddItemRow, ItemLibrary, ItemWindow } from './ItemWindows';
@@ -538,10 +538,15 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
       if (burns && light === 'lantern') act('hood', lights.hooded ? 'Hood up' : 'Hood down', `${lights.hooded ? 'Hood up' : 'Hood down'}: ${shownName}`, lights.hooded ? 'lit' : 'hooded');
     }
     const used = kit && quantity >= 1 && !light ? usedGearOf(row) : null;
-    if (used) acts.push({ id: 'use-on', word: used === 'poison' ? 'Coat a weapon' : 'Use on', label: used === 'poison' ? `Coat a weapon with ${shownName}` : `Use ${shownName} on someone`, disabled: kit!.gear.busy, asks: true, run: () => {
+    const asksSpend = chargeSpendChoice(live.ammoCharges ?? 'auto') === 'ask';
+    if (used && usedOnOneself(used)) {
+      // A climber's kit is not used up, so there is nothing to count.
+      const asks = asksSpend && used !== 'climbersKit';
+      acts.push({ id: 'use-self', word: 'Use', label: `Use ${shownName}`, disabled: kit!.gear.busy, asks, run: () => (asks ? setAskingGear({ index, was: JSON.stringify(row) }) : void kit!.gear.use(index, name, {}, props.character.name)) });
+    } else if (used) acts.push({ id: 'use-on', word: used === 'poison' ? 'Coat a weapon' : 'Use on', label: used === 'poison' ? `Coat a weapon with ${shownName}` : `Use ${shownName} on someone`, disabled: kit!.gear.busy, asks: true, run: () => {
       const panel = () => setAskingGear({ index, was: JSON.stringify(row) });
       // Whom is chosen on the map where the panel has nothing else to ask; the panel's list stays behind "Without target".
-      if (used === 'poison' || !place || chargeSpendChoice(live.ammoCharges ?? 'auto') === 'ask') return panel();
+      if (used === 'poison' || !place || asksSpend) return panel();
       chooseTargets({
         ...place.ctx, source: { key: `use:${index}`, name: shownName, symbol: <SymbolGlyph src={carriedGlyph(row, link)} />, sheet: props.character.id },
         need: { kind: 'one' }, self: true, reachFt: { near: 5 }, without: panel,

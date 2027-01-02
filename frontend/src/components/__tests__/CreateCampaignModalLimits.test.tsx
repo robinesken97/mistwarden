@@ -36,7 +36,8 @@ it.each([
   open();
   fireEvent.change(screen.getByPlaceholderText('The Lantern Road'), { target: { value: name } });
   fireEvent.click(screen.getByRole('button', { name: /Create campaign/ }));
-  await waitFor(() => expect(createCampaign).toHaveBeenCalledWith(expect.objectContaining({ name })));
+  // Nothing chosen: 5E (2014 rules).
+  await waitFor(() => expect(createCampaign).toHaveBeenCalledWith(expect.objectContaining({ name, gameSystem: 'FIFTH_EDITION' })));
 });
 
 // The first place a new GM reads the role's name says what it is.

@@ -3755,9 +3755,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * not move, until it lifts: where it began, whether the map has been
    * dragged since, and whether its lift clears the selection (a click on
    * empty ground does; a drag never does). `token`: the one it selected,
-   * which its lift opens unless the map was dragged.
+   * which its lift opens unless the map was dragged. `again`: a double
+   * click's second, whose first may have moved the map from under it.
    */
-  const groundPressRef = useRef<{ x: number; y: number; panned: boolean; clears: boolean; mapPx?: { x: number; y: number }; token?: { token: Token; toggles: boolean; detail: number } } | null>(null);
+  const groundPressRef = useRef<{ x: number; y: number; panned: boolean; clears: boolean; again?: boolean; mapPx?: { x: number; y: number }; token?: { token: Token; toggles: boolean; detail: number } } | null>(null);
+  /** The press before opened a creature's block and may have moved the map. */
+  const movedMapRef = useRef(false);
   /**
    * A mouse button pressed on a token this viewer may move, not yet moved:
    * a click if it lifts (select, and open what openPressed says), a carry
@@ -3776,7 +3779,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const openWhole = (token: Token) => {
     const opens = pressOpens(token);
     if (opens === 'sheet') void tokenMenuActions.viewSheet(token);
-    else if (opens === 'block') useStatBlockCards.getState().open(token.id);
+    else if (opens === 'block') {
+      useStatBlockCards.getState().open(token.id);
+      // Out from under its own block, where its bar and the creatures beside it can be pressed.
+      movedMapRef.current = !compact;
+      if (!compact) keepInView(token, { ...openArea, width: openArea.width - besideRailPx(useStatBlockCards.getState().cards.length) });
+    }
   };
   /**
    * A click or a tap that did not drag opens the token: its block, its sheet,
@@ -4050,7 +4058,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             selectByPress(seen, e);
             setSelectionDetailsClosedFor(null);
           }
-          groundPressRef.current = { x: e.clientX, y: e.clientY, panned: false, clears: via !== 'drag' && !seen, mapPx, token: seen ? { token: seen, toggles: e.shiftKey || e.metaKey || e.ctrlKey, detail: e.detail } : undefined };
+          groundPressRef.current = { x: e.clientX, y: e.clientY, panned: false, clears: via !== 'drag' && !seen, again: e.detail >= 2 && movedMapRef.current, mapPx, token: seen ? { token: seen, toggles: e.shiftKey || e.metaKey || e.ctrlKey, detail: e.detail } : undefined };
+          movedMapRef.current = false;
           // Only start panning if we're not holding a token
           mapControls.startDrag(e);
         }
@@ -4108,7 +4117,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       const press = groundPressRef.current;
       groundPressRef.current = null;
       if (press?.token && !press.panned) openPressed(press.token.token, press.token);
-      if (press?.clears && !press.panned) {
+      if (press?.clears && !press.panned && !press.again) {
         // A tap on empty ground picks the placed area where it landed, or puts the picked one down.
         const where = press.mapPx ?? at?.mapPx;
         const hit = where ? areaAt(where) : null;
@@ -6198,6 +6207,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const railPx = railWidth(railTwoCol && !railFold.folded ? 2 : 1, railCell) * rootScale;
   // The notices' column stands beside the rail (TableNoticeHost).
   const railTaken = railHow === 'none' ? 0 : railPx;
+  /** What the rail and `columns` card columns beside it take of the map's right side. */
+  const besideRailPx = (columns: number) =>
+    railPx + BAND_GAP + columns * (CARD_COLUMN.rem * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) + BAND_GAP);
   fitAreaRef.current = travel.open && !compact && currentMap ? openBeside(openArea, railTaken + 2 * BAND_GAP, { width: RAIL_CARD_REM * rootScale * 16, height: TRAVEL_CARD_REM * rootScale * 16 }, BAND_GAP, currentMap) : openArea;
   useLayoutEffect(() => { useTableChrome.setState({ rail: railTaken }); }, [railTaken]);
   useLayoutEffect(() => () => { useTableChrome.setState({ rail: 0 }); }, []);
@@ -6980,7 +6992,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             // which is the whole map again where they leave too little of it: then the bar has no room and hides.
             // An upright phone's video stands on the cards, and the bar above it.
             // shortcut: a card dragged elsewhere is not followed; measure the cards once one is in the way.
-            bounds={{ left: openArea.x, top: Math.max(mapCover.top + (tableLayout === 'phone' ? toastRoom : 0), stackFoot), width: openArea.x + openArea.width - railPx - BAND_GAP - (tableLayout === 'phone' ? 0 : Math.max(compact ? 0 : statCards, notices || stackFoot ? 1 : 0) * (CARD_COLUMN.rem * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) + BAND_GAP)), height: canvasSize.height - Math.max(mapCover.bottom + underNotices, videoRoom && notices && notices + sheetHeadRoom + videoRoom) }}
+            bounds={{ left: openArea.x, top: Math.max(mapCover.top + (tableLayout === 'phone' ? toastRoom : 0), stackFoot), width: openArea.x + openArea.width - besideRailPx(tableLayout === 'phone' ? 0 : Math.max(compact ? 0 : statCards, notices || stackFoot ? 1 : 0)), height: canvasSize.height - Math.max(mapCover.bottom + underNotices, videoRoom && notices && notices + sheetHeadRoom + videoRoom) }}
           />
         );
       })()}
@@ -7312,8 +7324,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             <p className="text-sm text-warm-gray mb-2">No scene is open.</p>
             <p className="text-xs text-stone-gray">
               {!isGM ? 'The DM has not opened a scene yet.'
-                : campaign?.maps?.some((m) => !m.isTemplate) ? 'Open a scene from Scenes in the Library.'
-                : 'Create a scene under Scenes in the Library to get started.'}
+                : campaign?.maps?.some((m) => !m.isTemplate) ? 'Open one in the Scenes tab.'
+                : 'Make one in the Scenes tab: +, New scene.'}
             </p>
           </div>
         </div>

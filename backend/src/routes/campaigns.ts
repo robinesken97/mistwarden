@@ -2054,7 +2054,7 @@ router.put('/:campaignId/members/:userId/color', campaignMember, async (req: Aut
   try {
     const { campaignId, userId } = req.params;
     if (userId !== req.session.userId && req.campaignMembership!.role !== 'GM') {
-      return res.status(403).json({ error: 'Forbidden', message: "Only the GM can change another member's color" });
+      return res.status(403).json({ error: 'Forbidden', message: "Only the DM can change another member's color" });
     }
     const color = PLAYER_COLORS.find((c) => c === req.body?.color);
     if (!color) {
@@ -3138,7 +3138,7 @@ router.put('/:campaignId/sessions/:sessionId/pause', campaignGM, async (req: Aut
     // Send system message
     await sendSystemMessage(
       campaignId,
-      `Session ${session.sessionNumber} has been paused. See you next time!`,
+      `Session ${session.sessionNumber} is paused.`,
       { sessionId: session.id, sessionNumber: session.sessionNumber, action: 'session.paused' }
     );
 
@@ -3202,7 +3202,7 @@ router.put('/:campaignId/sessions/:sessionId/end', campaignGM, async (req: Authe
     await announceSessionEnded(
       campaignId,
       session,
-      `Session ${session.sessionNumber} has ended.${saveState ? ' Game state saved!' : ''}`,
+      `Session ${session.sessionNumber} has ended.`,
       saveState,
     );
     inBackground('unanswered cards closed', () => closeUnanswered(new Date(), campaignId));

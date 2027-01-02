@@ -37,14 +37,14 @@ export function SessionPausedBanner({ spectator = false }: { spectator?: boolean
 export function NoSessionBanner({ role, starting = false, onStart, onClose }: { role: 'GM' | 'PLAYER' | 'SPECTATOR'; starting?: boolean; onStart?: () => void; onClose?: () => void }) {
   const gm = role === 'GM';
   return (
-    <div className={cn(LINE, gm && 'py-1 pr-1')}>
+    <div className={cn(LINE, gm && 'py-1 pr-1 max-sm:flex-wrap max-sm:pb-4 max-sm:pl-4')}>
       <CirclePause className="w-4 h-4 text-accent-ink shrink-0" aria-hidden="true" />
-      <p className={cn(WORDS, gm && 'min-w-0')}>
-        {gm ? 'No session is running. Players’ tokens wait.'
+      <p className={cn(WORDS, gm && 'min-w-0 max-sm:flex-1')}>
+        {gm ? 'No session is running. Players cannot move their tokens yet.'
           : role === 'SPECTATOR' ? 'The DM has not started the session.'
             : 'The DM has not started the session. Your tokens wait until then.'}
       </p>
-      {gm && onStart && <Button variant="soft-accent" icon={Play} className="ml-2 shrink-0" loading={starting} onClick={onStart}>Start session</Button>}
+      {gm && onStart && <Button variant="soft-accent" icon={Play} className="ml-2 max-sm:order-last max-sm:mr-3 max-sm:ml-0 max-sm:basis-full sm:shrink-0" loading={starting} onClick={onStart}>Start session</Button>}
       {gm && onClose && (
         <button type="button" aria-label="Close" title="Close" onClick={onClose} className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
           <X className="size-4" aria-hidden="true" />

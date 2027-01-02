@@ -136,7 +136,7 @@ function AddCombatantModal({ open, tokens, combatantIds, onAdd, onClose }: AddCo
       {/* No scroll area of its own: the dialog scrolls, as Start Combat's does. */}
       <div>
         {available.length === 0 ? (
-          <ModalLead>All visible tokens are already in initiative.</ModalLead>
+          <ModalLead>Every token that is not hidden is in the order. Add a hidden one from its menu on the map.</ModalLead>
         ) : (
           // Party first, then Friendly, Indifferent, Hostile and Objects with their counts, as Start Combat lists them (one group alone has no head).
           groupCreatures(available, (t) => ({ type: t.type, disposition: t.disposition, name: t.name })).map((group, _i, groups) => (
