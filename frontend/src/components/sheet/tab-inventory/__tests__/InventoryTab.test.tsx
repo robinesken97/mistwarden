@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-23.
 /** The new Inventory tab keeps what the old sheet's Inventory and equipment places do (5d S3), inside the real Sheet. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
 import { api } from '@/services/api';
@@ -133,6 +133,20 @@ describe('Inventory tab', () => {
     cleanup();
     show({ data });
     expect(screen.getByText(/^5 \/ \d+ lb$/)).toBeInTheDocument();
+  });
+
+  it('unpacks a pack from its opened row, by the name it has', async () => {
+    const inventory = [{ name: "Explorer's pack" }, { name: 'Torch', quantity: 2 }];
+    let now: Array<{ name: string; quantity?: number }> = [];
+    const addItems: SheetLive['addItems'] = async (add) => { now = add([{ name: 'Rope' }, ...inventory]); return true; };
+    show({ live: fake({ addItems }), data: { ...gear, inventory } });
+    open('Torch');
+    expect(screen.queryByRole('button', { name: 'Unpack Torch' })).toBeNull();
+    open("Explorer's pack");
+    const unpack = screen.getByRole('button', { name: "Unpack Explorer's pack" });
+    await waitFor(() => expect(unpack).toBeEnabled());
+    fireEvent.click(unpack);
+    expect(now.map((row) => [row.name, row.quantity ?? 1]).slice(0, 3)).toEqual([['Rope', 1], ['Backpack', 1], ['Torch', 12]]);
   });
 
   it('keeps an item in a container and says when one is overfull, only where the campaign checks it', () => {

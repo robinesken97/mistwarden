@@ -1294,6 +1294,8 @@ Each item's row shows what its kind needs, such as a weapon's damage or an armor
 
 A sheet's row from the library keeps a copy of the item's name, weight, value, attunement and effects. When you change the item (or change or reset a server item for the campaign), the sheet's editor shows **Library changed — apply?** under the row, and **Apply** copies the new values; quantity, equipped, attuned and notes stay the player's.
 
+**The SRD's gear.** Besides weapons, armor and magic items, the server's library has the SRD's adventuring gear, equipment packs and tools, with their prices and weights. On a server set up before version 2.1.0 an administrator presses **Update SRD items** in the menu beside the search once to add them. Where an imported book has gear or a tool of the same name, the list shows one entry: the one that says more. Choose the book under **Source** to see its own. Ammunition is sold by the bundle and carried by the piece, so giving one **Arrows (20)** puts 20 arrows on the sheet.
+
 **Importing items from Markdown.** An administrator imports them with the rest of a book (see [Importing Stat Blocks from Markdown](#importing-stat-blocks-from-markdown)). A magic item is a heading with a type line below it, such as `*Wondrous item, uncommon (requires attunement by a druid)*`, and then its text. An equipment list is a table with a column `Name`, `Armor`, `Item` or `Goods` and a column `Cost`, under a heading that says what kind of items they are.
 
 ## Roll Tables

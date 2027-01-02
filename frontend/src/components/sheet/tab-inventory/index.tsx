@@ -19,7 +19,8 @@ import { pickConflict, type SheetLive } from '@/components/character-sheets/fift
 import { LibraryChangedNotice, WithLinkedItems } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import ChargeSpend, { SpendAsk } from '@/components/character-sheets/fifth-edition/components/ChargeSpend';
 import { itemAreaAoE, makesArea } from '@/utils/itemAreas';
-import { useCampaignSpellsQuery } from '@/hooks/queries';
+import { useCampaignItemsQuery, useCampaignSpellsQuery } from '@/hooks/queries';
+import { unpackPack } from '@/utils/unpackPack';
 import { UsePips } from '@/components/character-sheets/fifth-edition/components/FeatureUses';
 import { wholeNumber } from '@/components/character-sheets/fifth-edition/components/LivePanels';
 import { CAP, OUT_OF_USE } from '@/components/character-sheets/fifth-edition/sheetStyle';
@@ -62,7 +63,7 @@ import { useCharacterChoices } from '@/hooks/useCharacterChoices';
 import { choiceDisc } from '@/components/campaign/OptionIcon';
 import { readImbued } from '@/utils/rules/effects/imbue';
 import { apiErrorText } from '@/utils/errors';
-import { GEAR_LIGHTS } from '@/utils/rules/gearRules';
+import { GEAR_LIGHTS, packContentsOf } from '@/utils/rules/gearRules';
 import { isNet } from '@/utils/rules/worldRules';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
@@ -296,6 +297,8 @@ interface TableKit {
 const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; kit?: TableKit }> = ({ data, roll, live, core, openRow, props, inventory, linked, kit }) => {
   const toast = useOptionalToast();
   const campaignId = props.character.campaignId ?? null;
+  // What a pack is unpacked into is taken from the library.
+  const packItems = useCampaignItemsQuery(campaignId, !!live?.addItems && inventory.some((row) => packContentsOf(row.name)));
   const firearms = tableRulesOf(props.rollRules?.rules).firearms;
   const selected = useGameStore((s) => s.selectedTokenId);
   const showWeight = props.trackEncumbrance ?? true;
@@ -563,6 +566,13 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     if (quantity >= 1 && scrollSpellOf(row) && table) {
       acts.push({ id: 'read', word: 'Read', label: `Read ${name}`, loading: items!.busy === `read ${index}`, disabled: !!items!.busy, run: () => table.read(index, name) });
     }
+    if (quantity >= 1 && !row.curse && live.addItems && packContentsOf(name)) acts.push({ id: 'unpack', word: 'Unpack', label: `Unpack ${shownName}`, disabled: packItems.isLoading, run: () => {
+      // The list may have moved since: the pack is found again by its name.
+      void live.addItems!((stored) => {
+        const at = stored[index]?.name === name ? index : stored.findIndex((r) => r.name === name);
+        return at < 0 ? stored : unpackPack(stored, at, packItems.data ?? [], containers);
+      }).then((done) => { if (done) toast?.(`${shownName} is unpacked.`, 'success'); });
+    } });
     if (ammo) acts.push({ id: 'spend', word: 'Spend', label: `Spend one of ${name}`, disabled: quantity < 1, run: () => items!.fire(index, name) });
     if (ammo && table) acts.push({ id: 'recover', word: 'Recover', label: `Recover ${name}`, loading: items!.busy === 'recover' && !!spent, disabled: !spent || !!table.noSearch || !!items!.busy, run: () => table.recover() });
     if (arms && reloadSize(row) !== null) acts.push({ id: 'reload', word: 'Reload', label: `Reload ${shownName}`, disabled: !shotsFired(row) || kit!.gear.busy, run: () => void kit!.gear.use(index, name, { fire: 'reload' }, shownName) });
