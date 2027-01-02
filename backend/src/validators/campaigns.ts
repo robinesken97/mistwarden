@@ -238,6 +238,7 @@ export const PLAYER_RESULTS = ['wait', 'apply'] as const;
 export const AUTOMATION_DICE = ['app', 'table'] as const;
 /** Whether the DM is told when a hostile creature and the party come into each other's sight outside a fight (automation.encounters, services/encounters.ts). Read in 5E campaigns alone. Left out: `suggest`. */
 export const ENCOUNTER_MODES = ['off', 'suggest'] as const;
+/* automation.encountersNear takes the same two: whether the DM is told before that, as hostile creatures are near and nobody sees anybody yet. Left out: as automation.encounters, and off where that is off. */
 export const AUTOMATION_MODES = ['auto', 'suggest', 'manual'] as const;
 const automationMode = z.enum(AUTOMATION_MODES, { error: 'An automation setting must be auto, suggest or manual' });
 export const AutomationSchema = z.object(
@@ -247,6 +248,7 @@ export const AutomationSchema = z.object(
     reactionTimeout: z.enum(REACTION_TIMEOUTS, { error: 'automation.reactionTimeout must be none, 30s or 60s' }).optional(),
     playerResults: z.enum(PLAYER_RESULTS, { error: 'automation.playerResults must be wait or apply' }).optional(),
     encounters: z.enum(ENCOUNTER_MODES, { error: 'automation.encounters must be off or suggest' }).optional(),
+    encountersNear: z.enum(ENCOUNTER_MODES, { error: 'automation.encountersNear must be off or suggest' }).optional(),
   },
   { error: 'automation must be an object' },
 ).strict();
@@ -296,6 +298,7 @@ export const UpdateCampaignSchema = z.object({
   playersMayUseAi: z.boolean({ error: 'playersMayUseAi must be true or false' }).optional(),
   aiDraftsPerDay: z.number({ error: 'aiDraftsPerDay must be a whole number from 1 to 100' }).int('aiDraftsPerDay must be a whole number from 1 to 100').min(1, 'aiDraftsPerDay must be a whole number from 1 to 100').max(100, 'aiDraftsPerDay must be a whole number from 1 to 100').optional(),
   playersSeeDefenses: z.boolean({ error: 'playersSeeDefenses must be true or false' }).optional(),
+  showOlderMessages: z.boolean({ error: 'showOlderMessages must be true or false' }).optional(),
   playersSeeTargetNumbers: z.boolean({ error: 'playersSeeTargetNumbers must be true or false' }).optional(),
   requireLevelUpApproval: z.boolean({ error: 'requireLevelUpApproval must be true or false' }).optional(),
   inspirationAsPoints: z.boolean({ error: 'inspirationAsPoints must be true or false' }).optional(),

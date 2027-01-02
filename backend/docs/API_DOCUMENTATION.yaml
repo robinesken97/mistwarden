@@ -2810,6 +2810,13 @@ paths:
                   type: integer
                   minimum: 1
                   maximum: 300
+                showOlderMessages:
+                  type: boolean
+                  description: >-
+                    Show older messages to new players. Off, a member who is
+                    not the GM reads chat, rolls and combat events from when
+                    they joined on, and of the older ones what they wrote,
+                    rolled or were whispered.
                 endSessionAfterHours:
                   type: integer
                   enum: [0, 12, 24, 48]
@@ -2878,6 +2885,16 @@ paths:
                         Read in 5E campaigns alone; left out, `suggest`.
                         Anything else answers 400 with "automation.encounters
                         must be off or suggest".
+                    encountersNear:
+                      type: string
+                      enum: ['off', 'suggest']
+                      description: >-
+                        Whether the GM is told over the socket
+                        (`encounter.near`) that hostile creatures are within
+                        60 feet of a player's character before either side
+                        sees the other. Off wherever `encounters` is; left
+                        out, `suggest`. Anything else answers 400 with
+                        "automation.encountersNear must be off or suggest".
                 abilityMethods:
                   type: array
                   minItems: 1
@@ -2988,6 +3005,7 @@ paths:
                               id: { type: string, format: uuid }
                               name: { type: string }
                               tokenImageUrl: { type: string, nullable: true }
+                              npc: { type: boolean, description: Whether the sheet is an NPC's. Sent to the GM alone. }
                               gameSystem: { type: string, nullable: true }
                               userId: { type: string, format: uuid }
                               icon:
@@ -6159,7 +6177,9 @@ paths:
         - Messages
       summary: Get message history
       description: >
-        Chat history for a campaign, newest first, for a campaign member.
+        Chat history for a campaign, newest first, for a campaign member. One
+        who is not the GM reads it from when they joined on, unless the
+        campaign's `showOlderMessages` is on.
 
         Paging is by keyset, not offset: take `pagination.nextCursor` from one
         response and send it back as `cursor` to get the page before it. Repeat
@@ -7141,6 +7161,140 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+
+  /api/campaigns/{campaignId}/maps/{mapId}/travel:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - name: mapId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Maps]
+      summary: Walk the party's route on a travel map
+      description: >-
+        GM only. A day of travel as `travel/apply` takes it, along `route`. The campaign's table named Random encounters is rolled for each four hours begun before anyone walks; the party walks to what comes, to the end of the day's march or to the end of the way. A repeated `dayId` walks nothing and answers the day again.
+      operationId: walkTravelRoute
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dayId, route, characterIds, pace, hours, perCharacter]
+              properties:
+                dayId: { type: string, maxLength: 64 }
+                route:
+                  type: array
+                  minItems: 2
+                  maxItems: 5000
+                  description: The cells from the party on, each beside the one before it.
+                  items:
+                    type: object
+                    required: [x, y]
+                    properties:
+                      x: { type: integer }
+                      y: { type: integer }
+                      hard: { type: boolean, description: Difficult terrain on the way to this cell. }
+                rest: { type: string, enum: [long], description: They sleep first and set out the next morning. }
+                characterIds: { type: array, minItems: 1, maxItems: 20, items: { type: string } }
+                pace: { type: string, enum: [fast, normal, slow] }
+                hours: { type: number, minimum: 0, maximum: 24 }
+                perCharacter: { type: object, description: "`{ pounds, gallons }` for everyone, or one such object by character id" }
+                passTime: { type: boolean }
+                announce: { type: boolean }
+      responses:
+        '200':
+          description: "The answer of `travel/apply`, with the miles walked"
+        '400':
+          description: Invalid body, no travel map or no party on it, a route with a gap or another start, or not a 5E campaign; nothing moves
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Map not found
+        '409':
+          description: The table kept changing while the party set out; nothing moved
+
+  /api/campaigns/{campaignId}/maps/{mapId}/travel/scene:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - name: mapId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Maps]
+      summary: Put the party into a scene
+      description: >-
+        GM only. Puts the characters, and hidden from the players the creatures, into a scene of the campaign or a new one made from a template. A character who stands there is not put in twice, and a repeat at the same stop sets up nothing again. The table does not switch.
+      operationId: openTravelScene
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [characterIds]
+              description: Exactly one of `sceneId` and `templateId`.
+              properties:
+                sceneId: { type: string, format: uuid }
+                templateId: { type: string, format: uuid }
+                characterIds: { type: array, maxItems: 20, items: { type: string, format: uuid } }
+                creatures:
+                  type: array
+                  maxItems: 20
+                  items:
+                    type: object
+                    required: [name, count]
+                    properties:
+                      name: { type: string }
+                      count: { type: integer, minimum: 0, maximum: 100 }
+      responses:
+        '200':
+          description: "`map`, the scene as `GET /maps/{id}` answers it for the GM"
+        '400':
+          description: Invalid body, no travel map, or a character of another campaign
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Map, scene or template not found in this campaign
+        '409':
+          description: A template named as the scene, or a scene as the template
+
+  /api/campaigns/{campaignId}/maps/{mapId}/travel/undo:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - name: mapId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Maps]
+      summary: Take back the last walk
+      description: >-
+        GM only. Puts back everything the last walk on this map changed, or nothing.
+      operationId: takeBackTravel
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: "Taken back"
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Map not found
+        '409':
+          description: No walk to take back, or something else has happened since; nothing was changed
 
   /api/campaigns/{campaignId}/travel/apply:
     parameters:
@@ -10507,10 +10661,12 @@ paths:
         A campaign asset with no campaign recorded is its uploader's and an
         admin's alone. `campaign` and `campaignId` name the asset's campaign
         only to that campaign's members and to admins; anyone else is sent
-        both as `null`. A campaign's token picture or sound is named `Token`
-        or `Audio`, with no description or tags, to a caller who neither runs
-        the campaign nor uploaded it. So is any other track a GM plays, or has
-        next, to that campaign's other members while `playersSeeTitles` is off.
+        both as `null`. A token picture or sound of a campaign, or of someone's
+        own library, is answered 404 to a caller who neither runs the campaign
+        nor uploaded it, though its file is served. A track of the server's
+        library that a GM plays, or has next, is named `Audio`, with no
+        description or tags, to that campaign's other members while
+        `playersSeeTitles` is off.
       operationId: getAssetById
       security:
         - cookieAuth: []
@@ -11903,7 +12059,7 @@ paths:
         `gridSize`, `feetPerSquare`, `diagonalRule` and `drawnBackground` are
         never rejected: a missing or out-of-range value is replaced with its
         default (50, 5, `flat`, null). `gridSize` is in range as a number from 10 to 500,
-        not necessarily whole, `feetPerSquare` as a whole number from 1 to 100.
+        not necessarily whole, `feetPerSquare` as a whole number from 1 to 158400 (30 miles).
         `gridType` (`square`, `hexPointy`, `hexFlat`; default `square`) and
         `gridOffsetX`/`gridOffsetY` (numbers from -500 to 500, default 0)
         may be left out, but one sent that is not one of these answers 400.
@@ -11984,7 +12140,7 @@ paths:
                 feetPerSquare:
                   type: integer
                   default: 5
-                  description: Falls back to 5 when omitted or not an integer from 1 to 100.
+                  description: Falls back to 5 when omitted or not an integer from 1 to 158400. Over 100 it is a travel map, which begins with the party's token.
                 diagonalRule:
                   type: string
                   enum: [flat, alternating]
@@ -12145,7 +12301,7 @@ paths:
         field sent is checked and a bad one answers 400; unlike on create,
         nothing is replaced with a default. `width` and `height` must be
         whole numbers from 1 to 500, `gridSize` a number from 10 to 500,
-        `feetPerSquare` from 1 to 100, `diagonalRule` `flat` or
+        `feetPerSquare` from 1 to 158400, `diagonalRule` `flat` or
         `alternating`, `gridType` `square`, `hexPointy` or `hexFlat`,
         `gridOffsetX` and `gridOffsetY` numbers from -500 to 500,
         `snapTokens` a boolean, `gridColor` a colour as `#rrggbb`,
@@ -12369,6 +12525,11 @@ paths:
                   type: array
                   maxItems: 100
                   description: The boxes no weather falls inside, the whole list (replaces the stored one). A player is never sent it, only the sheltered ground they see or have seen, in `weather:state`. The app's From walls and the MCP server's `shelter_rooms` work out the rooms that walls close in themselves and send the longer list here; the server has no route of its own for it.
+                  items: { $ref: '#/components/schemas/ShelteredArea' }
+                shelteredAreasFrom:
+                  type: array
+                  maxItems: 100
+                  description: The list `shelteredAreas` was made from. With it only what the two differ in is changed in the stored list, so that an area another page added or removed meanwhile stays so; 409 where that makes more than 100. Without it the whole list is replaced. 400 without `shelteredAreas`.
                   items: { $ref: '#/components/schemas/ShelteredArea' }
                 sceneConditions:
                   type: array
@@ -18239,7 +18400,9 @@ paths:
       tags: [Campaign Export/Import]
       summary: Export campaign
       description: |
-        Export a campaign as a .mistwarden ZIP archive (GM only). The archive is
+        Export a campaign as a .mistwarden ZIP archive (GM only). It carries
+        the caller's own notes with the pictures their text shows, and nobody
+        else's. The archive is
         sent as it is made, with no `Content-Length`; asset files are stored
         in it uncompressed. Before anything is sent, the asset files' recorded
         sizes, the JSON files and the ZIP's own overhead are added up, and an
@@ -18291,6 +18454,12 @@ paths:
         - name: includeTokens
           in: query
           description: Map tokens are left out only for exactly `false`.
+          schema:
+            type: boolean
+            default: true
+        - name: includeNotes
+          in: query
+          description: The caller's own notes are left out only for exactly `false`.
           schema:
             type: boolean
             default: true
@@ -20913,7 +21082,9 @@ paths:
         Everything is filtered server-side for the caller: rolls and messages
         by the rules of their own routes, an event as the caller stands now
         and never saying more than when it was made. An event kept from the
-        caller takes no place on the page, and neither `hasMore` nor
+        caller takes no place on the page (nor does anything from before a
+        member who is not the GM joined, while the campaign's
+        `showOlderMessages` is off), and neither `hasMore` nor
         `nextCursor` tells of it. Only where more than about 900 events in a
         row are kept from the caller can `items` be shorter than `limit`, or
         empty, while `hasMore` is true.
@@ -20992,7 +21163,9 @@ paths:
         sent: a player receives public rolls plus their own secret ones, a GM
         receives everything. Initiative rolls that threw dice are included,
         as a secret roll when the token was not sent to every player. Rolls
-        older than the last history clear are omitted; the rows themselves
+        older than the last history clear are omitted, and for a member who is
+        not the GM those from before they joined while the campaign's
+        `showOlderMessages` is off; the rows themselves
         are kept, so a GM can still audit them. `realName` is in a GM's copy
         only; a player's has no such key.
       operationId: getCampaignDiceRolls
@@ -22675,6 +22848,10 @@ components:
           type: integer
           default: 5
           description: 1 to 300 when written.
+        showOlderMessages:
+          type: boolean
+          default: false
+          description: Whether members who are not the GM read chat, rolls and combat events from before they joined.
         playersMayDraw:
           type: boolean
           default: true
@@ -23383,6 +23560,24 @@ components:
           type: array
           description: Boxes no weather falls inside. The GM's alone, anyone else is always sent an empty list.
           items: { $ref: '#/components/schemas/ShelteredArea' }
+        travel:
+          type: object
+          nullable: true
+          description: The journey on a travel map (`feetPerSquare` over 100), null on any other. Anyone but the GM is sent `trail` and nothing else.
+          properties:
+            trail: { type: array, items: { type: object, properties: { x: { type: integer }, y: { type: integer } } } }
+            route: { type: array, description: 'GM only. The way ahead, `{ x, y, hard? }`.', items: { type: object } }
+            stop: { type: object, nullable: true, description: 'GM only. `encounter`, `placeTokenId` or `night`.' }
+            today: { type: object, description: 'GM only. `hours` and `miles` walked, and when they set out (`began`).' }
+            canTakeBack: { type: boolean, description: GM only. }
+            lastSceneId: { type: string, description: GM only. }
+        travelFrom:
+          type: object
+          nullable: true
+          description: The travel map the scene was opened from. The GM's alone, left out for anyone else.
+          properties:
+            mapId: { type: string, format: uuid }
+            name: { type: string }
         sceneConditions:
           type: array
           description: The scene's conditions, at most 5. A player is sent the shown ones, without the key `shown`.
@@ -23592,6 +23787,19 @@ components:
           type: boolean
           default: false
           description: The GM has hidden what this token is. GM only on write; players who do not control it receive it masked (see the schema description).
+        party:
+          type: boolean
+          description: The whole party's one token on a travel map, at most one a map. No fog covers it. GM only on write.
+        sceneId:
+          type: string
+          format: uuid
+          nullable: true
+          description: The scene a place of a travel map opens, null once that is deleted. GM only.
+        hiddenGround:
+          type: integer
+          minimum: 1
+          maximum: 3
+          description: The cells round a hidden place that the trail leaves under the fog; absent is 1. GM only.
         icon:
           type: string
           nullable: true
@@ -23714,6 +23922,14 @@ components:
           minimum: 0.5
           maximum: 100
           description: Dim-light radius in grid squares; at least brightRadius
+        reach:
+          type: object
+          description: The whole reach in feet, where a change of the map's scale cut the radii; it counts while the radii are still those in `bright` and `dim`.
+          properties:
+            brightFt: { type: number }
+            dimFt: { type: number }
+            bright: { type: number }
+            dim: { type: number }
         color:
           type: string
           pattern: '^#[0-9a-fA-F]{6}$'
@@ -24538,6 +24754,14 @@ components:
           maximum: 100
           description: Dim-light radius in grid squares (must be ≥ brightRadius)
           example: 8
+        reach:
+          type: object
+          description: The whole reach in feet, where a change of the map's scale cut the radii; it counts while the radii are still those in `bright` and `dim`.
+          properties:
+            brightFt: { type: number }
+            dimFt: { type: number }
+            bright: { type: number }
+            dim: { type: number }
         color:
           type: string
           pattern: '^#[0-9a-fA-F]{6}$'

@@ -243,6 +243,11 @@ model Campaign {
   // Chat Settings
   chatCooldownEnabled Boolean @default(false)
   chatCooldownSeconds Int     @default(5)
+  // Mistwarden, 2027-01-01: show older messages to new players. Off, whoever is
+  // not the GM reads chat and rolls from their own joinedAt on
+  // (utils/logVisibility.ts historyFrom), and what they wrote or were whispered
+  // before. On for campaigns made before it.
+  showOlderMessages   Boolean @default(false)
 
   // Mistwarden, 2026-12-26: hours without play after which an open session ends
   // by itself (services/sessionEnd.ts). 0: never.
@@ -443,6 +448,7 @@ model Campaign {
   moods               AtmosphereMood[]
   tables              CampaignTable[]
   timeClocks          TimeClock[]
+  travelWalks         TravelWalk[]
   itemSecrets         ItemSecret[]
   sourceOverrides     CampaignSource[]
   shownEntries        CampaignShownEntry[]
@@ -1013,11 +1019,18 @@ model Map {
   weather        Json?
   shelteredAreas Json  @default("[]")
 
+  // Mistwarden, 2027-01-01: the journey on a travel map (utils/travelMap.ts MapTravel): the trail everyone sees, and the DM's
+  // route, stop, day and last scene. Null on every other map.
+  travel     Json?
+  // The travel map a scene was opened from, { mapId, name } (routes/mapTravel.ts). The DM's alone.
+  travelFrom Json?
+
   // Metadata
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   // Relations
+  travelWalks     TravelWalk[]
   activeCampaigns Campaign[]       @relation("CurrentMap")
   explorations    MapExploration[]
   drawings        MapDrawing[]
@@ -2097,6 +2110,26 @@ model TimeClock {
   source  String @default("")
 
   @@id([campaignId, key])
+}
+
+/// Mistwarden, 2027-01-01: one walk on a travel map (services/travelMap.ts), by the day's id the DM's page sent: the same id again
+/// answers it and walks nothing. Server only, in no answer and no export.
+model TravelWalk {
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  dayId      String
+  mapId      String
+  map        Map      @relation(fields: [mapId], references: [id], onDelete: Cascade)
+
+  /// The day as it is worked out for the characters (services/travelMap.ts WalkedDay), for a repeat
+  day  Json
+  /// What the walk changed, as it was before, for taking it back (services/travelUndo.ts); null once that is over
+  undo Json?
+
+  createdAt DateTime @default(now())
+
+  @@id([campaignId, dayId])
+  @@index([mapId])
 }
 
 model CampaignTable {

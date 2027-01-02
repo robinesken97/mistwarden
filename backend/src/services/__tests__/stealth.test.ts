@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 /** The numbers of hiding and surprise (services/stealth.ts), without a database. */
 
-import { blockPassive, blockSenses, blockSkill, notices, passivePerception, sensesPassive, surprisedOf, type Watcher } from '../stealth';
+import { blockPassive, blockSenses, blockSkill, notices, passivePerception, sensesPassive, surprisedOf, surpriseWhy, type Watcher } from '../stealth';
 import { opposed, sideOf, type Side } from '../../utils/rules/effects/aura';
 import { withD20Floor } from '../dice';
 import { rollDice } from '../../utils/dice-parser';
@@ -170,6 +170,22 @@ describe('who is surprised', () => {
     expect(who({ a: { score: 4 }, b: { score: 9 } })).toEqual({ surprised: [], unknown: [] });
     expect(who({ a: { score: 4 }, b: { score: 9, byHearingOnly: true } })).toEqual({ surprised: [], unknown: [], byHearingOnly: ['x'] });
     expect(who({ a: { score: 9 }, b: { score: 9, byHearingOnly: true } })).toEqual({ surprised: [], unknown: [] });
+  });
+
+  it('says why: who sneaks, which one was noticed, and where it cannot tell', () => {
+    const why = (creatures: Watcher[], id = 'x') => { const { surprised, reason } = surpriseWhy(creatures).find((w) => w.tokenId === id)!; return [surprised, reason]; };
+    const [open, sneaks, loud] = [c('a', 'party', null, 12), c('b', 'party', 15, 12), c('d', 'party', 4, 12)];
+    const x = c('x', 'hostile', null, 9);
+    expect(why([open, x])).toEqual([false, 'nobodySneaks']);
+    expect(why([open, sneaks, x])).toEqual([false, 'notAllSneak']);
+    expect(why([sneaks, loud, x])).toEqual([false, 'noticed']);
+    expect(why([sneaks, x])).toEqual([true, 'noneNoticed']);
+    expect(why([sneaks, c('x', 'hostile', null, null)])).toEqual([null, 'unknown']);
+    expect(why([open, { ...x, passive: { score: 9, unaware: true } }])).toEqual([true, 'unaware']);
+    expect(why([sneaks, { ...x, alert: true }])).toEqual([false, 'alert']);
+    expect(surpriseWhy([sneaks, loud, x]).find((w) => w.tokenId === 'x')!.opponents).toEqual([{ tokenId: 'b', total: 15, passive: 9, notices: false }, { tokenId: 'd', total: 4, passive: 9, notices: true }]);
+    // With nobody on the other side there is nothing to say.
+    expect(surpriseWhy([sneaks])).toEqual([]);
   });
 
   it('both sides at once where both hide', () => {
