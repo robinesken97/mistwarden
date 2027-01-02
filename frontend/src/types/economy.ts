@@ -288,7 +288,7 @@ export interface ReactionOffer {
   expiresAt: number | null;
   /** An event card's: the combat event it answers, and the reactions the creature can take (`reaction.resolve` names one as `option`, a spell's slot as `slotLevel`). */
   eventId?: string;
-  options?: Array<{ key: string; name: string; slotLevels?: number[]; weapons?: string[]; /** A failed save whose total was typed is rolled again: the answer carries the new total. */ typed?: true }>;
+  options?: Array<{ key: string; name: string; slotLevels?: number[]; weapons?: string[]; /** A failed save whose total was typed is rolled again: the answer carries the new total. */ typed?: true; /** The dice it rolls, which its player may throw instead (`typed` in the answer, with the number that goes with them). */ dice?: string }>;
 }
 
 /** `reaction.resolved`: the card closed. */

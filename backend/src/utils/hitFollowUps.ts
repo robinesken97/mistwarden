@@ -19,7 +19,7 @@ import type { HitPart } from './rules/effects/res';
 import type { FollowUpLasting } from './rules/effects/combatEvent';
 import type { SourcedTrigger } from './rules/effects/evaluate';
 import { DICE_SIDES } from './rules/effects/model';
-import type { AbilityKey, DamageType, DiceFormula, Effect, EffectCondition, Formula, Modifier, Trigger, TurnHook } from './rules/effects/model';
+import type { AbilityKey, DamageType, DiceFormula, Effect, EffectCondition, FeatureTable, Formula, Modifier, Trigger, TurnHook } from './rules/effects/model';
 
 /** What a follow-up keeps on a character's sheet, its dice not rolled yet. `diesAtZero` of a maximum is only said: it always does (services/lastingChanges.ts). */
 export type PlannedLasting = Exclude<FollowUpLasting, { kind: 'score' } | { kind: 'hpMax' }>
@@ -72,6 +72,8 @@ export interface PlannedFollowUp {
   gains?: { expression: string; temp?: true } | { dealt: 'all' | 'half'; type?: DamageType };
   /** The ward of this feature of the holder's regains so many points (model.ts Trigger `refill`). */
   refill?: { ward: string; points: number };
+  /** A roll on a table of its feature's own (model.ts FeatureTable). `state`: that of the row `with` that set it off; `rolled`: what the die showed on the table. */
+  table?: FeatureTable & { state?: string; rolled?: number };
   /** The condition a save failed by 5 or more adds to `effect`. */
   failedBy5?: EffectCondition;
   /** It is a coat on the weapon whose hits are counted (services/weaponStates.ts takeCoats). */
@@ -225,7 +227,8 @@ const unnamedEffect = (modifiers: readonly Modifier[]): string | null => (modifi
   : modifiers.some((m) => m.kind === 'bonus' && m.target.startsWith('speed.') && typeof m.amount === 'number' && m.amount < 0) ? 'Slowed'
     : modifiers.some((m) => m.kind === 'roll' && m.on.kind === 'attackAgainst' && m.mode === 'adv') ? 'Open to attacks'
       : modifiers.some((m) => m.kind === 'roll' && m.on.kind === 'attack' && m.mode === 'dis') ? 'Attacks hindered'
-        : modifiers.some((m) => m.kind === 'nextHitTaken') ? 'Next hit deals more' : null);
+        : modifiers.some((m) => m.kind === 'nextHitTaken') ? 'Next hit deals more'
+          : modifiers.some((m) => m.kind === 'nextHitDoubled') ? 'Next hit doubled' : null);
 
 /** What a trigger leaves on the creature hit: its modifiers as an effect of their own, and what is said with it. */
 function leaves(t: Trigger, modifiers: Modifier[], sheet: unknown, applied: boolean): { effect: Effect; notes: string[] } {
@@ -307,6 +310,7 @@ export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unk
       const points = Math.max(0, formulaValue(a.amount ?? 0, sheet));
       return { ...base, refill: { ward: a.refill, points }, does: cut(`refills ${a.refill} by ${points}`), notes: [] };
     }
+    if ('table' in a) return { ...base, table: a.table, does: `rolls 1d${a.table.sides} on its table`, notes: [] };
     if ('heal' in a || 'tempHp' in a) {
       const plan = { ...base, ...save, gains: 'heal' in a ? { expression: diceText(a.heal, sheet) } : { expression: diceText(a.tempHp, sheet), temp: true as const } };
       return { ...plan, does: wordsOf(plan), notes: [] };

@@ -150,13 +150,13 @@ export const ContestRollSchema = z.object({
 }).strict().refine((r) => (r.expression === undefined) !== (r.typed === undefined), { error: 'Give the dice to roll or the total, one of the two' });
 export type ContestRoll = z.infer<typeof ContestRollSchema>;
 
-/** `reaction.resolve`: the holder (or the DM) uses the reaction or lets it pass. On a combat event's card, `option` names the reaction (one of its `options`) and `slotLevel` a spell's slot. */
+/** `reaction.resolve`: the holder (or the DM) uses the reaction or lets it pass. On a combat event's card, `option` names the reaction (one of its `options`) and `slotLevel` a spell's slot; `typed` what the die of an option with `dice` showed at the table. */
 export const ReactionResolveSchema = z.object({
   id,
   choice: z.enum(['use', 'skip']),
   option: z.string().min(1).max(200).optional(),
   slotLevel: z.number().int().min(1).max(9).optional(),
-  /** The new total of a failed save thrown again with real dice, where the option says `typed`. */
+  /** The new total of a failed save thrown again with real dice, where the option says `typed`, or what the option's `dice` came to. */
   typed: TypedRollSchema.optional(),
 }).strict();
 export type ReactionResolve = z.infer<typeof ReactionResolveSchema>;
