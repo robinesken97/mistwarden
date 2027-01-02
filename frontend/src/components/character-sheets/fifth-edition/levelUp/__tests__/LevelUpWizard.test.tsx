@@ -309,7 +309,7 @@ describe('the level-up wizard', () => {
     chooseOption(select, 'Circle of the Land');
     await nextUntil('Spells');
     expect(screen.getByText('Bonus Cantrip: add 1 cantrip, from the Druid list.')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Spell Library/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose for your features' }));
     expect(await screen.findByRole('button', { name: 'Add Shillelagh' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add Druidcraft' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add Fire Bolt' })).not.toBeInTheDocument();
@@ -320,12 +320,20 @@ describe('the level-up wizard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add Shillelagh' }));
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(screen.getByText(/1 chosen/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Spell Library/ }));
+    // The feature's own, so nothing goes past the class's number.
+    expect(screen.queryByText(/learns no cantrips/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Choose for your features' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Add Druidcraft' }));
-    expect(screen.getByText(/2 chosen/)).toBeInTheDocument();
+    // The feature gives one: a second is past the class's number, which is said and not refused.
+    expect(screen.getByText('1 of 0 chosen')).toBeInTheDocument();
+    // A second press takes one back, in the picker too.
+    fireEvent.click(screen.getByRole('button', { name: 'Take back Shillelagh' }));
+    expect(screen.getByText(/1 chosen/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.getByText(/1 chosen/)).toBeInTheDocument();
-    expect(screen.queryByText('Druidcraft')).not.toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Choose Druidcraft' })).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Choose Shillelagh' }));
+    expect(screen.queryByText(/1 chosen/)).not.toBeInTheDocument();
   });
 
   it('shows the save DC of the levelled class\'s own ability, not of the class the sheet names', async () => {
@@ -840,7 +848,7 @@ describe('replacing a spell at the level', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Warlock/ }));
     await nextUntil('Spells');
     fireEvent.click(screen.getByRole('button', { name: /Choose the spell to give up/ }));
-    fireEvent.click(screen.getByRole('button', { name: /^Hex/ }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'The spell to give up' })).getByRole('button', { name: /^Hex/ }));
   }
 
   it("offers the class's list with what the subclass adds to it, and a spell held through another class", async () => {
@@ -861,17 +869,70 @@ describe('replacing a spell at the level', () => {
     fireEvent.click(screen.getByRole('button', { name: /Write one in/ }));
     fireEvent.change(screen.getByPlaceholderText('Spell name'), { target: { value: 'fly' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
-    expect(screen.getByText(/0 chosen/)).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('fly is chosen already.');
     fireEvent.change(screen.getByPlaceholderText('Spell name'), { target: { value: 'hex' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Already on the sheet.');
-    expect(screen.getByText(/0 chosen/)).toBeInTheDocument();
     await nextUntil('Summary');
     api.getCharacter.mockResolvedValue({ character: { ...c, data: { ...c.data, spellcasting: { ...(c.data as FifthEditionCharacterData).spellcasting!, spells: [] } } } });
     fireEvent.click(screen.getByRole('button', { name: 'Advance to level 7' }));
     expect(await screen.findByText('Hex cannot be replaced at this level.')).toBeInTheDocument();
     expect(api.updateCharacter).not.toHaveBeenCalled();
+  });
+});
+
+describe("the class's whole list at the level", () => {
+  const spell = (name: string, level: number, classes: string[]) => ({ id: name, name, level, classes, source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, school: 'Evocation', castingTime: null, range: null, components: null, duration: null, concentration: false, ritual: false, area: null, element: 'none' });
+  const ring = (name: string) => screen.getByRole('checkbox', { name });
+  async function caster(name: string, progression: object, spells: object[]) {
+    const cls = row(`c-${name}`, name, 'srd', {});
+    cls.progression = { ...cls.progression, hitDie: 8, casterKind: 'full', subclassLevel: 1, ...progression };
+    api.listCampaignClasses.mockResolvedValue({ classes: [cls], subclasses: [] });
+    api.getCampaignClass.mockResolvedValue(detail(cls, {}));
+    api.listCampaignSpells.mockResolvedValue([spell('Light', 0, [name]), spell('Bane', 1, [name]), spell('Bless', 1, [name]), spell('Silence', 2, [name]), spell('Shield', 1, ['Wizard']), spell('Revivify', 3, [name])]);
+    const c = character({ class: name, level: 2, classes: [{ name, level: 2, subclass: 'Sample' }], spellcasting: { class: name, ability: 'Wisdom', cantrips: [], slots: {} as never, spells: spells as never } });
+    api.getCharacter.mockResolvedValue({ character: c });
+    api.updateCharacter.mockResolvedValue({ character: c });
+    open(c);
+    await screen.findByRole('heading', { name: 'Class' });
+    await nextUntil('Spells');
+    return c;
+  }
+  const known = (name: string, over = {}) => ({ name, level: 1, prepared: false, ...over });
+
+  it('a circle chooses a spell, a second press takes it back, and one too many only warns', async () => {
+    await caster('Bard', { levels: Array.from({ length: 20 }, (_, i) => ({ features: [], cantripsKnown: 0, spellsKnown: i })) }, [known('Bless')]);
+    expect(screen.getByRole('heading', { name: 'Learn 1 spell' })).toBeInTheDocument();
+    // What the sheet had rests, and what the level does not open or the class does not teach is not listed.
+    expect(screen.getByRole('img', { name: 'On your sheet' })).toBeInTheDocument();
+    for (const name of ['Choose Bless', 'Choose Revivify', 'Choose Shield']) expect(screen.queryByRole('checkbox', { name })).not.toBeInTheDocument();
+    fireEvent.click(ring('Choose Silence'));
+    expect(screen.getByText('1 of 1')).toBeInTheDocument();
+    fireEvent.click(ring('Choose Bane'));
+    expect(screen.getByText('2 of 1')).toBeInTheDocument();
+    expect(screen.getByText(/^2 of 1 new spells\./)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Next/ })).toBeEnabled();
+    fireEvent.click(ring('Choose Silence'));
+    expect(ring('Choose Silence')).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByText(/new spells\./)).not.toBeInTheDocument();
+    // Every spell of the library stays open to the table, off the list with a warning.
+    fireEvent.click(ring('Choose Bane'));
+    fireEvent.click(screen.getByRole('button', { name: 'From the Spell Library' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Shield' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    fireEvent.click(ring('Choose Shield'));
+    expect(screen.queryByRole('checkbox', { name: 'Choose Shield' })).not.toBeInTheDocument();
+  });
+
+  it('a class that prepares from its list saves what is chosen here as prepared, and leaves the rest alone', async () => {
+    await caster('Cleric', { spellcastingAbility: 'wisdom', preparedSpells: { level: 'full' } }, [known('Bless')]);
+    fireEvent.click(ring('Prepare Silence'));
+    fireEvent.click(ring('Choose Light'));
+    await nextUntil('Summary');
+    fireEvent.click(screen.getByRole('button', { name: 'Advance to level 3' }));
+    await waitFor(() => expect(api.updateCharacter).toHaveBeenCalled());
+    const { spells } = (api.updateCharacter.mock.calls[0] as unknown as [string, { data: FifthEditionCharacterData }])[1].data.spellcasting!;
+    expect(spells!.map((s) => [s.name, s.prepared])).toEqual([['Bless', false], ['Silence', true], ['Light', false]]);
   });
 });
 
@@ -921,8 +982,9 @@ describe('what the steps before hold', () => {
     await screen.findByRole('heading', { name: 'Class' });
     await nextUntil('Spells');
     expect(screen.getByText('Magical Secrets: add 2 spells up to level 5, counted in the spells known.')).toBeInTheDocument();
-    expect(screen.getByText('0 of 2')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Spell Library/ }));
+    // This sheet holds none of the fourteen yet.
+    expect(screen.getByText('0 of 14')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Choose for your features' }));
     for (const name of ['Shield', 'Fireball', 'Flame Strike']) expect(await screen.findByRole('button', { name: `Add ${name}` })).toBeInTheDocument();
     for (const name of ['Light', 'Heal']) expect(screen.queryByRole('button', { name: `Add ${name}` })).not.toBeInTheDocument();
   });

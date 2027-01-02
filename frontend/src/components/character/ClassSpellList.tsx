@@ -5,7 +5,7 @@
  * lock. A wizard's row has two rings: in the book, then prepared.
  */
 import { useState, type CSSProperties, type ReactNode } from 'react';
-import { BookOpen, BookOpenCheck, ChartNoAxesColumnIncreasing, Lock, Sparkles, Target, TriangleAlert } from 'lucide-react';
+import { BookOpen, BookOpenCheck, ChartNoAxesColumnIncreasing, Check, Lock, Sparkles, Target, TriangleAlert } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { BlockRows } from '@/components/ui/Block';
 import { ChoiceRing } from '@/components/ui/ChoiceRing';
@@ -27,7 +27,7 @@ import { COMPACT_LAYOUT_QUERY, PHONE_QUERY } from '@/constants/layout';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { RING_TONE } from '@/utils/spellKinds';
 import { rangeInBrief } from '@/utils/libraryRowContent';
-import { givenSpell, listName, ordinalLevel, spellKey, spellSourceName } from '@/utils/spellTask';
+import { ON_SHEET, givenSpell, listName, ordinalLevel, spellKey, spellSourceName } from '@/utils/spellTask';
 import { cn } from '@/utils/cn';
 import type { OpenClassSpells, OpenSpell } from '@/utils/rules/classSpells';
 import type { SpellSummary } from '@/types/spells';
@@ -53,18 +53,19 @@ export interface ClassSpellListProps {
   /** What lessons teach, by lower-cased name, with who teaches it. */
   taught?: ReadonlyMap<string, string>;
   onToggle: (spell: Entry) => void;
-  /** A wizard's second ring. */
+  /** A wizard's second ring; without it the book is all that is chosen here. */
   onPrepare?: (spell: Entry) => void;
-  /** Cantrips chosen, of how many. */
+  /** Cantrips chosen, of how many; 0 of 0 is left out. */
   chosen: { count: number; limit?: number };
   /** Over the columns (StepTask). */
   task: ReactNode;
-  /** Groups before the list, and after it. */
+  /** Groups before the list, at the end of the column beside it (under it on a narrow screen), and after it. */
   first?: ReactNode;
+  beside?: ReactNode;
   children?: ReactNode;
 }
 
-export default function ClassSpellList({ cls, others = [], campaignId, sheet, taught, chosen, onToggle, onPrepare, task, first, children }: ClassSpellListProps) {
+export default function ClassSpellList({ cls, others = [], campaignId, sheet, taught, chosen, onToggle, onPrepare, task, first, beside, children }: ClassSpellListProps) {
   const [read, setRead] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [school, setSchool] = useState('');
@@ -81,8 +82,9 @@ export default function ClassSpellList({ cls, others = [], campaignId, sheet, ta
   const given = (s: Entry) => teacher(s) !== undefined || givenSpell(s);
   const inBook = (s: Entry) => s.state === 'book' || s.state === 'prepared';
   const on = (s: Entry) => (book && s.level > 0 ? inBook(s) : s.state === 'known' || s.state === 'prepared');
-  const standing = (s: Entry) => (s.level === 0 || cls.way === 'known' ? 'Always known' : s.state === 'always' ? 'Always prepared' : 'Given');
-  const sourceOf = (s: Entry) => spellSourceName(s, teacher(s));
+  const before = (s: Entry) => teacher(s) === ON_SHEET;
+  const standing = (s: Entry) => (before(s) ? 'On your sheet' : s.level === 0 || cls.way === 'known' ? 'Always known' : s.state === 'always' ? 'Always prepared' : 'Given');
+  const sourceOf = (s: Entry) => spellSourceName(s, before(s) ? undefined : teacher(s));
   const symbolOf = (s: Entry) => <SpellSymbol row={{ spell: rows[s.rows[0]] ?? { name: s.name, level: s.level }, linked: s.spell ?? null, index: -1 } as SpellsRow} />;
   const ownText = (s: Entry) => rows[s.rows[0]]?.description;
   const textOf = (s: Entry) => (s.spell ? <SpellText campaignId={campaignId} spell={s.spell} /> : <p className="whitespace-pre-wrap">{ownText(s) || 'Not in the Spell Library.'}</p>);
@@ -94,15 +96,16 @@ export default function ClassSpellList({ cls, others = [], campaignId, sheet, ta
   ].filter((p): p is string => !!p);
 
   const ringsOf = (s: Entry) => {
-    const lock = <Tooltip content={`${sourceOf(s)} gives you ${s.name}. It does not count.`}><span role="img" aria-label={standing(s)} className="-my-0.5 grid size-11 place-items-center text-brand-ink"><Lock className="size-4.5" aria-hidden="true" /></span></Tooltip>;
+    const Mark = before(s) ? Check : Lock;
+    const lock = <Tooltip content={before(s) ? `${s.name} is on your sheet already.` : `${sourceOf(s)} gives you ${s.name}. It does not count.`}><span role="img" aria-label={standing(s)} className="-my-0.5 grid size-11 place-items-center text-brand-ink"><Mark className="size-4.5" aria-hidden="true" /></span></Tooltip>;
     // A wizard's rows all keep both places, so the sources stand in one column.
-    const room = book && <span className="w-11 max-sm:hidden" />;
+    const room = onPrepare && <span className="w-11 max-sm:hidden" />;
     if (given(s)) return <>{room}{lock}</>;
-    if (!book || s.level === 0) return <>{room}<ChoiceRing label={`${s.level > 0 && cls.way === 'list' ? 'Prepare' : 'Choose'} ${s.name}`} on={on(s)} onChange={() => onToggle(s)} /></>;
+    if (!onPrepare || s.level === 0) return <>{room}<ChoiceRing label={`${s.level > 0 && cls.way === 'list' ? 'Prepare' : 'Choose'} ${s.name}`} on={on(s)} onChange={() => onToggle(s)} /></>;
     return (
       <>
         <ChoiceRing book label={`${s.name}: in the book`} on={inBook(s)} onChange={() => onToggle(s)} />
-        {inBook(s) ? <ChoiceRing label={`Prepare ${s.name}`} on={s.state === 'prepared'} onChange={() => onPrepare?.(s)} /> : <span className="w-11" />}
+        {inBook(s) ? <ChoiceRing label={`Prepare ${s.name}`} on={s.state === 'prepared'} onChange={() => onPrepare(s)} /> : <span className="w-11" />}
       </>
     );
   };
@@ -142,7 +145,7 @@ export default function ClassSpellList({ cls, others = [], campaignId, sheet, ta
       </Tooltip>
     ) : undefined;
     return (
-      <RowGroup key={level} title={level === 0 ? 'Cantrips' : ordinalLevel(level)} count={level === 0 ? cantrips : slots}>
+      <RowGroup key={level} title={level === 0 ? 'Cantrips' : ordinalLevel(level)} count={level > 0 ? slots : chosen.limit === 0 && !chosen.count ? undefined : cantrips}>
         <div className={cn(two && 'grid grid-cols-2 items-start gap-x-6')}>
           <BlockRows>{list.slice(0, half).map(row)}</BlockRows>
           {half < list.length && <BlockRows>{list.slice(half).map(row)}</BlockRows>}
@@ -165,9 +168,9 @@ export default function ClassSpellList({ cls, others = [], campaignId, sheet, ta
   ];
 
   // A wizard's two buttons are too wide beside the name: they fill a line of their own.
-  const inked = (s: Entry) => book && s.level > 0 && !given(s);
+  const inked = (s: Entry) => !!onPrepare && s.level > 0 && !given(s);
   const control = (s: Entry) => {
-    if (given(s)) return <span className="flex items-center gap-1.5 text-sm font-semibold text-brand-ink"><Lock className="size-4" aria-hidden="true" />{standing(s)}</span>;
+    if (given(s)) return <span className="flex items-center gap-1.5 text-sm font-semibold text-brand-ink">{before(s) ? <Check className="size-4" aria-hidden="true" /> : <Lock className="size-4" aria-hidden="true" />}{standing(s)}</span>;
     const button = (active: boolean, verb: string, press: () => void, undo = 'Take back') => <Button type="button" variant={active ? 'soft' : 'soft-accent'} onClick={press}>{active ? undo : verb}</Button>;
     if (inked(s)) return <>{button(inBook(s), 'Add to book', () => onToggle(s), 'Take out of book')}{inBook(s) && button(s.state === 'prepared', 'Prepare', () => onPrepare?.(s))}</>;
     return button(on(s), s.level > 0 && cls.way === 'list' ? 'Prepare' : 'Choose', () => onToggle(s));
@@ -179,7 +182,7 @@ export default function ClassSpellList({ cls, others = [], campaignId, sheet, ta
       {spell && (
         <RowGroup title={spell.level === 0 ? 'Cantrip' : `${ordinalLevel(spell.level)} spell`} as="div">
           <Row lead={<span className={cn('grid size-10 place-items-center rounded-full border-[1.5px] [&>svg]:size-5', RING_TONE[(spell.spell && ringOf(spell.spell)) ?? 'plain'])}>{symbolOf(spell)}</span>}
-            title={spell.name} line={given(spell) ? `From ${sourceOf(spell)}` : spell.sources.some((x) => x.kind === 'list') ? `From the ${listName(cls)} list` : sourceOf(spell)} trailing={inked(spell) ? undefined : control(spell)} />
+            title={spell.name} line={given(spell) && !before(spell) ? `From ${sourceOf(spell)}` : spell.sources.some((x) => x.kind === 'list') ? `From the ${listName(cls)} list` : sourceOf(spell)} trailing={inked(spell) ? undefined : control(spell)} />
           {inked(spell) && <div className="mb-3 grid auto-cols-fr grid-flow-col gap-2">{control(spell)}</div>}
           {spell.note && <p className="mb-3 text-sm leading-5 text-warning-ink">{spell.note.why}</p>}
           {spell.spell && (
@@ -190,6 +193,7 @@ export default function ClassSpellList({ cls, others = [], campaignId, sheet, ta
           <div className="mt-4 max-w-[40rem]">{textOf(spell)}</div>
         </RowGroup>
       )}
+      {beside}
     </div>
   );
   const schools = [...new Set(all.flatMap((s) => s.spell?.school ?? []))].sort();
@@ -213,6 +217,7 @@ export default function ClassSpellList({ cls, others = [], campaignId, sheet, ta
         </div>
         {groups.some(Boolean) ? groups : <p className={cn(PROSE, 'mt-6')}>No spell fits the search and filters.</p>}
         {children}
+        {one && beside}
       </div>
     </StepColumns>
   );

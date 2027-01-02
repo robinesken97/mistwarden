@@ -23,7 +23,9 @@ import {
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import AbilityWord from '@/components/ui/AbilityWord';
 import Modal from '@/components/ui/Modal';
+import ClassSpellList from '@/components/character/ClassSpellList';
 import StepFrame, { StepColumns } from '@/components/character/StepFrame';
+import { Task, TaskCount } from '@/components/character/StepTask';
 import { AbilitiesSymbol, ClassSymbol, SpellsSymbol } from '@/components/character/stepSymbols';
 import { AddRow, ChoiceRow, DetailHead, FromTheBook, grantIcon, LibraryText, Marks, OwnEntry, PROSE, Ruled, TwoUp, ChoiceList } from '@/components/character/builder/lists';
 import { Entry, SpellEntry } from '@/components/character/builder/libraryEntries';
@@ -64,6 +66,8 @@ import { shortOf } from '@/utils/featureLines';
 import { rowKey } from '@/utils/rules/sheetChanges';
 import { fifthEditionSpellSaveDC, highestSpellLevelFor, slotChips, slotEditionOf } from '@/utils/rules/fifthEdition';
 import { castingClasses, isSpellOfClass, withSpellAbility } from '@/utils/rules/spellAbility';
+import { openSpells, spellGain, type OpenClassSpells, type OpenSpell, type SpellGain } from '@/utils/rules/classSpells';
+import { ON_SHEET, keptSpells, levelTask, spellKey } from '@/utils/spellTask';
 import { hitDiceMaximum, hitDicePoolName, hitDieSize } from '@/utils/hitDice';
 import { type GrantOffer, type GrantPicks } from '@/utils/profGrants';
 import { levelUpChoices, sheetChoices, type ChoiceStep, type ChoiceView, type GrantWhat, type MappingRow } from '@/utils/rules/effects';
@@ -87,7 +91,7 @@ import {
   schoolRefusal,
   heldSubclassRow,
   levelPreview, subclassFeaturesGained, type HpPart,
-  pickedLesson,
+  pickedLesson, picksOnTop,
   mayTakeClass,
   prepareLevelUp,
   prepareLevelUpWithOffers,
@@ -101,6 +105,7 @@ import {
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData, FifthEditionClassLevel, FifthEditionSpell } from '@/types/game-systems/fifthEdition';
 import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
+import type { SpellSummary } from '@/types/spells';
 import { EXPERTISE_ICON, PROFICIENCY_ICON } from '../components/skillIcons';
 import { SheetCharacterContext, useHeldEntries, withHeld } from '@/hooks/useHeldEntries';
 import { pickerSubtitle, SpellPicker } from '../components/LibraryPicker';
@@ -283,7 +288,7 @@ function Wizard({ character, onClose, onApplied, edition, parts: given, Ring, cl
   const [points, setPoints] = useState<Partial<Record<Ability, number>>>({});
   const [feat, setFeat] = useState<BuilderFeat | null>(null);
   // `lesson`: the feature whose lesson a spell was picked for; it goes with that feature.
-  const [spells, setSpells] = useState<Array<NonNullable<LevelUpChoices['spells']>[number] & { lesson?: string }>>([]);
+  const [spells, setSpells] = useState<LevelPick[]>([]);
   // The class list chosen for a lesson that offers several, by the feature's name.
   const [listOf, setListOf] = useState<Record<string, string>>({});
   const [grantPicks, setGrantPicks] = useState<GrantPicks>({});
@@ -295,6 +300,8 @@ function Wizard({ character, onClose, onApplied, edition, parts: given, Ring, cl
   const [stepIndex, setStepIndex] = useState(0);
   /** The spells as the library picker opened over them, which its Cancel gives back; null while it is closed. */
   const [spellsBefore, setSpellsBefore] = useState<typeof spells | null>(null);
+  /** The picker shows every spell, not what the class and its lessons offer: the class's own stand in the step's list then. */
+  const [anySpell, setAnySpell] = useState(false);
   // The known spell given up and its successor; `replacing` is the row the picker is open for.
   const [replaced, setReplaced] = useState<LevelUpChoices['replaceSpell']>();
   const [replacing, setReplacing] = useState<{ index: number; name: string } | null>(null);
@@ -370,6 +377,7 @@ function Wizard({ character, onClose, onApplied, edition, parts: given, Ring, cl
   })();
   // A lesson's spells count only while its feature is gained (not after another feat, the points instead, or Skip).
   const picked = spells.filter((s) => !s.lesson || lessons.some((o) => o.feature === s.lesson));
+  const isPicked = (spell: string) => picked.some((x) => sameName(x.name, spell));
   // New spells are the levelled class's: up to its own table's highest level, slots above that being for upcasting only; a class that casts nothing goes by the sheet's.
   const ownSpellLevel = castCls && preview ? highestSpellLevelFor({ kind: castCls.progression.casterKind, level: preview.classLevel }, slotEditionOf(edition)) : 0;
   // A replacement chosen for another class, or of a level this class has no slot for, is not the new choice's.
@@ -415,6 +423,18 @@ function Wizard({ character, onClose, onApplied, edition, parts: given, Ring, cl
   const spellLevelLimit = castCls?.progression.casterKind === 'none' ? highestSlot(prepared?.after ?? sheet) : ownSpellLevel;
   // A lesson's spell may be of a higher level than the class learns (a feat's 1st-level spell for a Fighter).
   const pickerLevel = Math.max(spellLevelLimit, ...picks.map((o) => o.pick!.level));
+  // The class's whole list as the sheet stands after the level, where the library names one: the step chooses from it (ClassSpellList).
+  const spellList = (() => {
+    const after = prepared?.after;
+    if (stepIndex !== (needsSplit ? 5 : 4) || !cls || !after || !spellLibrary) return null;
+    const rules = { classes: [cls, ...library], subclasses: base?.subclasses, mappings: rows, edition };
+    const { classes: lists, others } = openSpells(after, spellLibrary, rules);
+    const mine = lists.find((c) => c.listed && sameName(c.name, cls.name));
+    const gain = mine && spellGain(needsSplit ? { ...sheet, classes } : sheet, after, mine.name, rules);
+    return gain ? { cls: mine, others, gain, sheet: after } : null;
+  })();
+  /** A class that prepares from its list has a spell ready that it takes here. */
+  const readied = (level: number, forLesson = false) => (spellList?.cls.way === 'list' && level > 0 && !forLesson ? { prepared: true } : {});
   const steps: StepId[] = [
     ...(needsSplit ? ['split' as const] : []),
     // Always the same steps, so "Step N of M" never changes; a step the class does not need says so.
@@ -604,7 +624,10 @@ function Wizard({ character, onClose, onApplied, edition, parts: given, Ring, cl
             known={known}
             spells={picked}
             onChange={setSpells}
-            onPick={() => setSpellsBefore(spells)}
+            list={spellList}
+            onTop={picksOnTop(picks, picked, (s) => spellLibrary?.find((x) => x.id === s.librarySpellId)?.classes)}
+            add={(s) => setSpells([...picked, { ...s, ...readied(s.level) }])}
+            onPick={(any) => { setSpellsBefore(spells); setAnySpell(!!any); }}
             maxLevel={pickerLevel}
             offers={picks.map((o) => `${offerLine(o.feature, o.pick!)}.`)}
             counted={picks.every((o) => o.pick!.withinKnown)}
@@ -647,21 +670,23 @@ function Wizard({ character, onClose, onApplied, edition, parts: given, Ring, cl
           campaignId={campaignId}
           subtitle={pickerSubtitle(name, sheet)}
           phoneSheetHandle={false}
-          maxLevel={pickerLevel}
+          maxLevel={anySpell ? 9 : pickerLevel}
           // One level to pick from opens at it; "up to" a higher one (Magical Secrets) opens at all of them.
-          initialLevel={picks.length === 1 && picks[0].pick!.level <= 1 ? picks[0].pick!.level : undefined}
-          classLists={spellLists}
+          initialLevel={!anySpell && picks.length === 1 && picks[0].pick!.level <= 1 ? picks[0].pick!.level : undefined}
+          classLists={anySpell ? undefined : spellLists}
+          rowState={(s) => (isPicked(s.name) ? { chosen: true } : onSheet(s.name) || (swap && sameName(swap.spell.name, s.name)) ? { disabled: true, action: onSheet(s.name) ? 'On sheet' : 'Chosen' } : {})}
+          toggles={{ onUnpick: (s) => setSpells(picked.filter((x) => !sameName(x.name, s.name))) }}
           // The class's list, what a feature adds and the spells on no list; a lesson from any list (Magical Secrets) opens them all.
-          only={spellLibrary && new Set(spellLibrary.filter((x) => !onSheet(x.name) && (!ownIds || anyList || ownIds.has(x.id) || !!x.classes?.some((c) => spellLists?.includes(c.trim().toLowerCase())))).map((x) => x.id))}
+          only={anySpell ? undefined : spellLibrary && new Set(spellLibrary.filter((x) => !onSheet(x.name) && (!ownIds || anyList || ownIds.has(x.id) || !!x.classes?.some((c) => spellLists?.includes(c.trim().toLowerCase())))).map((x) => x.id))}
           onClose={() => { setSpells(spellsBefore); setSpellsBefore(null); }}
           onDone={() => setSpellsBefore(null)}
           onPick={(s) => {
-            if (picked.some((x) => sameName(x.name, s.name)) || (swap && sameName(swap.spell.name, s.name))) return { refused: `${s.name} is chosen already.` };
             const lesson = pickedLesson(picks, s, castCls?.name, picked);
-            if (s.level > spellLevelLimit && !lesson?.room) return { refused: `${s.name} is above the level the class learns.` };
-            if (ownIds && !ownIds.has(s.id) && !lesson?.room) return { refused: `${s.name} is not on the ${castCls!.name} list.` };
-            if (!lesson?.room && freeLeft <= 0 && outsideSchools(schools, s)) return { refused: schoolRefusal(schools!, s) };
-            setSpells([...picked, { name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id, ...fromLesson(lesson) }]);
+            // From every spell nothing is refused: the step says what goes past the rules.
+            if (!anySpell && s.level > spellLevelLimit && !lesson?.room) return { refused: `${s.name} is above the level the class learns.` };
+            if (!anySpell && ownIds && !ownIds.has(s.id) && !lesson?.room) return { refused: `${s.name} is not on the ${castCls!.name} list.` };
+            if (!anySpell && !lesson?.room && freeLeft <= 0 && outsideSchools(schools, s)) return { refused: schoolRefusal(schools!, s) };
+            setSpells([...picked, { name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id, ...readied(s.level, !!lesson?.room), ...fromLesson(lesson) }]);
             return `Added ${s.name}.`;
           }}
         />
@@ -1142,7 +1167,10 @@ function AsiStep({ sheet, after, mode, onMode, points, onPoints, placed, feat, o
   );
 }
 
-function SpellsStep({ campaignId, before, after, className, preview, known, onSheet, spells, onChange, onPick, maxLevel, offers, counted, lists, onList, replaceable, swap, onReplace, onKeep }: {
+type LevelPick = NonNullable<LevelUpChoices['spells']>[number] & { lesson?: string };
+interface LevelList { cls: OpenClassSpells<SpellSummary>; others: OpenSpell<SpellSummary>[]; gain: SpellGain; sheet: FifthEditionCharacterData }
+
+function SpellsStep({ campaignId, before, after, className, preview, known, onSheet, spells, onChange, onPick, maxLevel, offers, counted, lists, onList, list, onTop, add: addPick, replaceable, swap, onReplace, onKeep }: {
   campaignId: string | null;
   before: FifthEditionCharacterData;
   after: FifthEditionCharacterData | null;
@@ -1151,9 +1179,10 @@ function SpellsStep({ campaignId, before, after, className, preview, known, onSh
   /** The class table's counts one level before. */
   known: { cantrips: number; spells: number };
   onSheet: (name: string) => boolean;
-  spells: NonNullable<LevelUpChoices['spells']>;
-  onChange: (s: NonNullable<LevelUpChoices['spells']>) => void;
-  onPick: () => void;
+  spells: LevelPick[];
+  onChange: (s: LevelPick[]) => void;
+  /** Opens the library: on every spell (`any`), or on what the class and its lessons offer. */
+  onPick: (any?: boolean) => void;
   maxLevel: number;
   /** What the new features let the character pick, one line each. */
   offers: string[];
@@ -1162,6 +1191,11 @@ function SpellsStep({ campaignId, before, after, className, preview, known, onSh
   /** The lessons that ask for a class list first. */
   lists: Array<{ feature: string; value: string; options: string[] }>;
   onList: (feature: string, list: string) => void;
+  /** The class's whole list after the level, null where the library names none. */
+  list: LevelList | null;
+  /** The picks a feature gives beside the class's own number. */
+  onTop: ReadonlySet<LevelPick>;
+  add: (spell: LevelPick) => void;
   /** The known spells one of which may be given up, none where the class has no such rule. */
   replaceable: FifthEditionSpell[];
   swap: LevelUpChoices['replaceSpell'];
@@ -1177,7 +1211,7 @@ function SpellsStep({ campaignId, before, after, className, preview, known, onSh
     const why = onSheet(name) ? 'Already on the sheet.' : chosen ? `${name} is chosen already.` : '';
     setRefused(why);
     if (why) return false;
-    onChange([...spells, { name, level }]);
+    addPick({ name, level });
     return true;
   };
   const slotLevels = Array.from({ length: 9 }, (_, i) => i + 1).filter((l) => slotTotal(before, l) > 0 || slotTotal(after, l) > 0);
@@ -1191,60 +1225,90 @@ function SpellsStep({ campaignId, before, after, className, preview, known, onSh
   ];
   // The class's own count of new ones; a feature's lesson on top of it has its own line, so none is named then.
   const expected = !counted ? 0 : Math.max(0, (preview?.spellsKnown ?? 0) - known.spells) + Math.max(0, (preview?.cantripsKnown ?? 0) - known.cantrips);
-  return (
-    <StepColumns halves aside={(
-      <RowGroup title={preview ? `At level ${preview.level}` : 'At this level'} icon={LevelIcon}>
-        <Gains rows={rows} />
-      </RowGroup>
-    )}>
-      <RowGroup title="New spells" icon={Sparkles} count={expected ? `${spells.length} of ${expected}` : `${spells.length} chosen`}>
-        {offers.map((line) => <p key={line} className={cn(PROSE, 'mb-3')}>{line}</p>)}
-        {lists.map((l) => <ListChoice key={l.feature} label={`${l.feature}: spell list`} value={l.value} options={l.options} onChange={(v) => onList(l.feature, v)} />)}
-        {spells.length > 0 && (
-          <BlockRows>
-            {spells.map((s) => <SpellEntry key={s.name} campaignId={campaignId} spell={s} withLevel removeLabel={`${s.name}, chosen, remove`} onRemove={() => onChange(spells.filter((x) => x !== s))} />)}
-          </BlockRows>
-        )}
-      </RowGroup>
-      <RowGroup title="Add spells" icon={PlusIcon}>
-        <BlockRows>
-        <Ruled>
-          <AddRow label="From the Spell Library" onClick={onPick} />
-        </Ruled>
-        <Ruled>
-          <OwnEntry label="Write one in" field="A spell of your own" placeholder="Spell name" submit="Add" keepOpen onOwn={add}>
-            <Select aria-label="Level" value={level} onChange={(e) => setLevel(Number(e.target.value))} className={SELECT_BOX}>
-              {Array.from({ length: maxLevel + 1 }, (_, l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
-            </Select>
-            {refused && <p role="alert" className={cn(PROSE, 'text-danger-ink')}>{refused}</p>}
-          </OwnEntry>
-        </Ruled>
-        </BlockRows>
-      </RowGroup>
-      {replaceable.length > 0 && (
-        <RowGroup title="Replace a spell" icon={SwapIcon}>
-          {swap ? (
-            <Entry title={<>{swap.name} <span className="inline-block">→ {swap.spell.name}</span></>} lead={<SymbolDisc {...spellSymbol({ name: swap.spell.name })} className="size-10" />} line="Optional"
-              control={(
-                <button type="button" onClick={() => { onKeep(); setGiving(false); }} aria-label={`Keep ${swap.name}`}
-                  className="-mr-3 grid size-11 shrink-0 place-items-center rounded-full text-ink-secondary hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand">
-                  <X className="size-5" aria-hidden="true" />
-                </button>
-              )} />
-          ) : (
-            <>
-              <AddRow label="Choose the spell to give up" expanded={giving} onClick={() => setGiving(!giving)} />
-              {giving && (
-                <div role="group" aria-label="The spell to give up">
-                  <BlockRows ruleFirst>
-                    {replaceable.map((s, i) => <ChoiceRow key={`${s.name}-${i}`} lead={<SymbolDisc {...spellSymbol(s)} className="size-10" />} title={s.name} line={levelInWords(s.level)} selected={false} onClick={() => onReplace(i)} />)}
-                  </BlockRows>
-                </div>
-              )}
-            </>
+  const gains = <RowGroup title={preview ? `At level ${preview.level}` : 'At this level'} icon={LevelIcon}><Gains rows={rows} /></RowGroup>;
+  const chosen = (picks: LevelPick[]) => picks.length > 0 && (
+    <BlockRows>
+      {picks.map((s) => <SpellEntry key={s.name} campaignId={campaignId} spell={s} withLevel removeLabel={`${s.name}, chosen, remove`} onRemove={() => onChange(spells.filter((x) => x !== s))} />)}
+    </BlockRows>
+  );
+  const asked = <>
+    {offers.map((line) => <p key={line} className={cn(PROSE, 'mb-3')}>{line}</p>)}
+    {lists.map((l) => <ListChoice key={l.feature} label={`${l.feature}: spell list`} value={l.value} options={l.options} onChange={(v) => onList(l.feature, v)} />)}
+  </>;
+  const adding = (
+    <BlockRows>
+      <Ruled><AddRow label="From the Spell Library" onClick={() => onPick(!!list)} /></Ruled>
+      <Ruled>
+        <OwnEntry label="Write one in" field="A spell of your own" placeholder="Spell name" submit="Add" keepOpen onOwn={add}>
+          <Select aria-label="Level" value={level} onChange={(e) => setLevel(Number(e.target.value))} className={SELECT_BOX}>
+            {Array.from({ length: maxLevel + 1 }, (_, l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
+          </Select>
+          {refused && <p role="alert" className={cn(PROSE, 'text-danger-ink')}>{refused}</p>}
+        </OwnEntry>
+      </Ruled>
+    </BlockRows>
+  );
+  const replace = replaceable.length > 0 && (
+    <RowGroup title="Replace a spell" icon={SwapIcon}>
+      {swap ? (
+        <Entry title={<>{swap.name} <span className="inline-block">→ {swap.spell.name}</span></>} lead={<SymbolDisc {...spellSymbol({ name: swap.spell.name })} className="size-10" />} line="Optional"
+          control={(
+            <button type="button" onClick={() => { onKeep(); setGiving(false); }} aria-label={`Keep ${swap.name}`}
+              className="-mr-3 grid size-11 shrink-0 place-items-center rounded-full text-ink-secondary hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand">
+              <X className="size-5" aria-hidden="true" />
+            </button>
+          )} />
+      ) : (
+        <>
+          <AddRow label="Choose the spell to give up" expanded={giving} onClick={() => setGiving(!giving)} />
+          {giving && (
+            <div role="group" aria-label="The spell to give up">
+              <BlockRows ruleFirst>
+                {replaceable.map((s, i) => <ChoiceRow key={`${s.name}-${i}`} lead={<SymbolDisc {...spellSymbol(s)} className="size-10" />} title={s.name} line={levelInWords(s.level)} selected={false} onClick={() => onReplace(i)} />)}
+              </BlockRows>
+            </div>
           )}
-        </RowGroup>
+        </>
       )}
+    </RowGroup>
+  );
+  if (list) {
+    const { cls, others, gain, sheet } = list;
+    const task = levelTask(cls, gain, spells.map((s) => ({ ...s, onTop: onTop.has(s) })));
+    const is = (name: string) => (s: LevelPick) => spellKey(s.name) === spellKey(name);
+    const taught = spells.filter((s) => s.lesson || onTop.has(s));
+    return (
+      <ClassSpellList cls={cls} others={others} campaignId={campaignId} sheet={sheet} chosen={task.cantrips} beside={gains}
+        taught={new Map(keptSpells(cls, new Set(spells.map((s) => spellKey(s.name)))).map((key) => [key, ON_SHEET]))}
+        onToggle={(s) => {
+          if (spells.some(is(s.name))) onChange(spells.filter((x) => !is(s.name)(x)));
+          else if (s.spell) addPick({ name: s.spell.name, level: s.spell.level, ritual: s.spell.ritual, concentration: s.spell.concentration, librarySpellId: s.spell.id });
+        }}
+        task={(
+          <Task title={task.title} warnings={task.notes.map((n) => `${n.text} ${n.advice}`)} end={task.counters.length > 0 && task.counters.map((c) => <TaskCount key={c.word} {...c} />)}>{task.text}</Task>
+        )}
+        first={(offers.length > 0 || replaceable.length > 0) && <>
+          {offers.length > 0 && (
+            <RowGroup title="From your features" icon={Star} count={taught.length ? `${taught.length} chosen` : undefined}>
+              {asked}
+              {chosen(taught)}
+              <AddRow label="Choose for your features" onClick={() => onPick()} />
+            </RowGroup>
+          )}
+          {replace}
+        </>}>
+        <RowGroup title="Something else" as="div">{adding}</RowGroup>
+      </ClassSpellList>
+    );
+  }
+  return (
+    <StepColumns halves aside={gains}>
+      <RowGroup title="New spells" icon={Sparkles} count={expected ? `${spells.length} of ${expected}` : `${spells.length} chosen`}>
+        {asked}
+        {chosen(spells)}
+      </RowGroup>
+      <RowGroup title="Add spells" icon={PlusIcon}>{adding}</RowGroup>
+      {replace}
     </StepColumns>
   );
 }

@@ -180,7 +180,7 @@ describe('a subclass feature offered late', () => {
 });
 
 describe("a level-up's spell picker", () => {
-  it("offers the class's list and the spells on no list, not another class's", async () => {
+  it("lists the class's spells, not another class's, and reaches those on no list through the library", async () => {
     api.listFeatureMappings.mockResolvedValue([]);
     api.listCampaignCharacterOptions.mockResolvedValue({ species: [], backgrounds: [], feats: [] });
     api.listCampaignClasses.mockResolvedValue({ classes: [CLERIC], subclasses: [] });
@@ -196,10 +196,10 @@ describe("a level-up's spell picker", () => {
       if (next.disabled) fireEvent.click(screen.getByRole('button', { name: /^Skip/ }));
       else fireEvent.click(next);
     }
-    fireEvent.click(await screen.findByRole('button', { name: /From the Spell Library|Add from|Add spell/i }));
-    expect(await screen.findByRole('button', { name: 'Add Hush Bell' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Add Moth Choir' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Add Sleet Lance' })).toBeNull();
+    expect(await screen.findByRole('checkbox', { name: 'Prepare Hush Bell' })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'Prepare Sleet Lance' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'From the Spell Library' }));
+    expect(await screen.findByRole('button', { name: 'Add Moth Choir' })).toBeInTheDocument();
   });
 });
 
