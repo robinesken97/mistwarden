@@ -764,6 +764,16 @@ describe('encounter.start', () => {
     expect(getState(campaignId).combatants).toEqual([]);
   });
 
+  it('starts an order that waits, not a fight another DM has started', async () => {
+    await call(gm, 'encounter.start', { mapId, tokenIds: ['brann', 'goblin'] });
+    expect(await call(gm, 'initiative.start', { beforeStart: true })).toEqual({ ok: true });
+    setState(campaignId, { ...getState(campaignId), round: 3 });
+    expect(await call(gm, 'initiative.start', { beforeStart: true })).toEqual({ ok: false, error: 'Combat has started already' });
+    expect(getState(campaignId)).toMatchObject({ active: true, round: 3 });
+    expect(await call(gm, 'initiative.start')).toEqual({ ok: true });
+    expect(getState(campaignId).round).toBe(1);
+  });
+
   it('leaves the encounter open where nobody came into the order', async () => {
     await look();
     const broken = jest.spyOn(rolls, 'addCombatants').mockRejectedValue(new Error('down'));
@@ -860,6 +870,20 @@ describe('initiative asked of the players', () => {
     expect(asks(spec)).toEqual([]);
     expect(of(spec, 'initiative.missing')).toEqual([]);
     expect(of(player, 'initiative.missing')).toEqual([]);
+  });
+
+  it('says to its player alone what each adds to the d20, the one from a stat block too, and nothing else of it', async () => {
+    const of1 = (socket: ClientSocket) => of<InitiativeAsk>(socket, 'initiative.ask').map((a) => a.tokens);
+    // Exhausted in secret: the die of a player's roll does not tell, and neither does this.
+    await place(brann(), isra(), goblin({ controlledBy: playerId, statBlock: { senses: 'passive Perception 9', abilities: { dex: 13 } }, conditions: ['Exhaustion 1'], hiddenConditions: ['Exhaustion 1'] }));
+    await call(gm, 'initiative.ask.all');
+    await settled();
+    expect(of1(player)).toEqual([[{ tokenId: 'brann', mapId, bonus: 2 }, { tokenId: 'goblin', mapId, bonus: 1 }]]);
+    expect(of1(other)).toEqual([[{ tokenId: 'isra', mapId, bonus: 2 }]]);
+    expect(of1(spec)).toEqual([]);
+    // A typed total is taken as it is.
+    roll(player, 'goblin', { typed: { total: 9 } });
+    await until('rolled', () => getState(campaignId).combatants.some((c) => c.tokenId === 'goblin' && c.initiative === 9));
   });
 
   it('closes with their own roll, real dice included, and with the DM\'s', async () => {

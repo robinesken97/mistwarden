@@ -32,6 +32,7 @@ import { OnOff } from '@/components/ui/SettingsBlocks';
 import StatusPill from '@/components/ui/StatusPill';
 import { TABLE_CARD } from '@/constants/layout';
 import { isPhoneLayout, useTableLayout } from '@/contexts/LayoutContext';
+import { useCoarsePointer } from '@/hooks/useMediaQuery';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import type { EncounterSpottedEvent, EncounterStartAck, EncounterStartEvent, InitiativeMissingEvent } from '@/types/encounters';
 import { cn } from '@/utils/cn';
@@ -58,11 +59,13 @@ function aboutCreature(c: MetCreature): ReactNode[] {
 // ---- the DM: an encounter in sight ----
 
 const COMES_BACK = 'It comes back when they meet again or somebody new comes into sight.';
+/** The same under the buttons, where nobody has a tooltip. */
+const DISMISSED = 'Dismiss closes this until they meet again.';
 
-/** Who met whom, for the card's lead and the strip's. `short`: the characters are counted, so the strip keeps its lines for the surprise and what the press does. */
-function Meets({ creatures, characters, short = false }: { creatures: ReadonlyArray<{ name: string }>; characters: ReadonlyArray<{ name: string }>; short?: boolean }) {
+/** Who met whom, for the card's lead and the strip's. `short`: the characters are counted (1), or said in two words (2), so the strip keeps its lines for the surprise and what the press does. */
+function Meets({ creatures, characters, short = 0 }: { creatures: ReadonlyArray<{ name: string }>; characters: ReadonlyArray<{ name: string }>; short?: number }) {
   const [who, verb, whom] = meetWords(creatures, characters);
-  return <><What>{who}</What> {verb} <Who>{short && characters.length > 1 ? many(characters.length, 'character') : whom}</Who>.</>;
+  return <><What>{who}</What> {verb} <Who>{short && characters.length > 1 ? (short > 1 ? 'the party' : many(characters.length, 'character')) : whom}</Who>.</>;
 }
 
 export interface SpottedProps { event: EncounterSpottedEvent; /** Why nobody is surprised, where nobody is (nobodySurprised). */ nobody: string; busy?: boolean; onStart: (start: EncounterStartEvent) => void; onDismiss: () => void }
@@ -87,15 +90,16 @@ export function SpottedStrip({ event, nobody, busy = false, onStart, onDismiss, 
   // Three lines at most, the lead's with them: names that wrap are counted, then words that do not fit give way to shorter ones. Measured anew for other words or another width.
   const [room, setRoom] = useState(0);
   const key = [room, cover.left, cover.right, rail, phone, notes[0]].join('|');
-  const [tight, setTight] = useState({ key, step: 0, short: false });
-  const { step, short } = tight.key === key ? tight : { step: 0, short: false };
+  const [tight, setTight] = useState({ key, step: 0, short: 0 });
+  const { step, short } = tight.key === key ? tight : { step: 0, short: 0 };
   useLayoutEffect(() => {
     // jsdom measures nothing: NaN, so the fullest words stay.
     const lines = (at: string) => { const el = self.current?.querySelector<HTMLElement>(at); return el ? Math.ceil(el.offsetHeight / parseFloat(getComputedStyle(el).lineHeight)) : 0; };
-    const lead = lines('.row-title');
-    if (lead > 1 && !short) setTight({ key, step, short: true });
-    else if (step < notes.length - 1 && lines('.row-line') + lead > 3) setTight({ key, step: step + 1, short });
-  }, [key, step, short, folded, notes.length]);
+    const lead = lines('.row-title'), note = lines('.row-line');
+    if (lead > 1 && short < 2 && characters.length > 1) setTight({ key, step, short: short + 1 });
+    // Beside the buttons "to the players" goes before it makes a second line: that would often hold nothing else.
+    else if (step < notes.length - 1 && (note + lead > 3 || (!phone && note > 1 && notes[step].endsWith(' to the players.')))) setTight({ key, step: step + 1, short });
+  }, [key, step, short, folded, phone, notes, characters.length]);
   useLayoutEffect(() => {
     const el = self.current;
     if (!el) return;
@@ -134,6 +138,8 @@ export function SpottedCard({ event, nobody, takesFocus, busy = false, onStart, 
   const answered = useRef(false);
   const focusSwitch = (el: HTMLElement | null) => { if (el && answered.current) { answered.current = false; el.querySelector('button')?.focus({ preventScroll: true }); } };
   const [everyone, setEveryone] = useState(false);
+  const phone = isPhoneLayout(useTableLayout());
+  const noTooltip = useCoarsePointer() || phone;
   const { surprise } = event;
   const creatures = metCreatures(event.pairs);
   const characters = metCharacters(event.pairs);
@@ -141,11 +147,12 @@ export function SpottedCard({ event, nobody, takesFocus, busy = false, onStart, 
   const isSurprised = (tokenId: string) => byHand[tokenId] ?? surprise.surprised.includes(tokenId);
   const toggle = (tokenId: string) => { const next = new Set(leftOut); if (!next.delete(tokenId)) next.add(tokenId); onChange({ leftOut: next, byHand }); };
   const candidates = [...characters, ...joining];
-  // What the server cannot say stands on top and stays there once answered; those the DM adds come last, so no row moves under the pointer.
+  // What the server cannot say stands on top until all of it is answered. Then "Surprised" takes that place and begins with it; those the DM adds come last, so no row moves under the pointer.
   const undecided = candidates.filter((c) => surprise.unknown.includes(c.tokenId));
   const open = undecided.filter((c) => byHand[c.tokenId] === undefined);
   const told = candidates.filter((c) => !undecided.includes(c) && inQuestion(surprise, c.tokenId));
-  const named = [...told, ...candidates.filter((c) => !inQuestion(surprise, c.tokenId) && (everyone || byHand[c.tokenId] !== undefined))];
+  const asking = open.length > 0;
+  const named = [...(asking ? [] : undecided), ...told, ...candidates.filter((c) => !inQuestion(surprise, c.tokenId) && (everyone || byHand[c.tokenId] !== undefined))];
   const mark = (tokenId: string) => (on: boolean) => onChange({ leftOut, byHand: { ...byHand, [tokenId]: on } });
   // As the server judged them, and what the DM made of it: an open question answered is the DM's too.
   const namesOf = (those: typeof candidates) => those.map((c) => c.name);
@@ -154,9 +161,9 @@ export function SpottedCard({ event, nobody, takesFocus, busy = false, onStart, 
     <RowGroup as="div" title="Surprised" count={named.filter((c) => isSurprised(c.tokenId)).length || undefined}>
       {named.map((c) => (
         <Row key={c.tokenId} lead={<CreatureSymbol tokenId={c.tokenId} name={c.name} />} title={c.name} line={surpriseReason(event, c.tokenId)}
-          trailing={<OnOff label={`${c.name} surprised`} checked={isSurprised(c.tokenId)} disabled={busy} onChange={mark(c.tokenId)} />} />
+          trailing={<span ref={undecided.includes(c) ? focusSwitch : undefined} className="contents"><OnOff label={`${c.name} surprised`} checked={isSurprised(c.tokenId)} disabled={busy} onChange={mark(c.tokenId)} /></span>} />
       ))}
-      {named.length + undecided.length < candidates.length && (
+      {named.length + (asking ? undecided.length : 0) < candidates.length && (
         <Row as="button" className="w-full text-left" title={<span className="flex items-center gap-3"><span className="grid w-10 place-items-center"><Plus aria-hidden="true" className="size-5 text-ink-secondary" /></span><span className="[text-box:trim-both_cap_alphabetic]">Add someone surprised</span></span>} onClick={() => setEveryone(true)} />
       )}
     </RowGroup>
@@ -165,7 +172,7 @@ export function SpottedCard({ event, nobody, takesFocus, busy = false, onStart, 
     <PromptCard
       title="Encounter"
       icon={Swords}
-      lead={<Meets creatures={creatures} characters={characters} />}
+      lead={joining.length === creatures.length ? <Meets creatures={creatures} characters={characters} /> : <><What>{joining.length > 0 ? `${joining.length} of ${creatures.length} creatures` : 'No creature'}</What> {joining.length > 0 ? 'join' : 'joins'}.</>}
       note={spottedNote({
         open: namesOf(open), fresh: creatures.filter((c) => c.isNew).length, nobody,
         surprised: namesOf(judged), all: judged.length === creatures.length && creatures.every((c) => judged.includes(c)),
@@ -174,8 +181,8 @@ export function SpottedCard({ event, nobody, takesFocus, busy = false, onStart, 
       })}
       row={(
         <WholeRowsList>
-          {undecided.length > 0 && (
-            <RowGroup as="div" title={open.length > 0 ? 'You decide' : 'You decided'} count={open.length || undefined} note={open.length > 0 && UNDECIDED}>
+          {asking ? (
+            <RowGroup as="div" title="You decide" count={open.length} note={UNDECIDED}>
               {undecided.map((c) => {
                 const answer = byHand[c.tokenId], asked = answer === undefined;
                 return (
@@ -191,7 +198,7 @@ export function SpottedCard({ event, nobody, takesFocus, busy = false, onStart, 
                 );
               })}
             </RowGroup>
-          )}
+          ) : undecided.length > 0 && surprised}
           <CheckList label="Creatures that join combat" groups>
             <RowGroup as="div" title="Hostile" count={creatures.length} note={`Checked creatures join combat and roll initiative.${oneSided(event.pairs) ? ' It is enough that one side sees the other.' : ''}`}>
               {creatures.map((c) => (
@@ -200,16 +207,16 @@ export function SpottedCard({ event, nobody, takesFocus, busy = false, onStart, 
               ))}
             </RowGroup>
           </CheckList>
-          {surprised}
+          {(asking || undecided.length === 0) && surprised}
         </WholeRowsList>
       )}
       grouped
-      primary={{ label: 'Roll initiative', onClick: () => onStart(encounterStart(event, leftOut, isSurprised)), disabled: joining.length === 0, loading: busy, soft: open.length > 0 }}
+      primary={{ label: 'Roll initiative', onClick: () => onStart(encounterStart(event, leftOut, isSurprised)), disabled: joining.length === 0, loading: busy, soft: asking }}
       secondary={{ label: 'Dismiss', onClick: onDismiss, disabled: busy, title: COMES_BACK }}
       takesFocus={takesFocus}
       className={cn(WIDE_CARD, 'text-pretty')}
     >
-      {joining.length > 0 && <Hint>{pressDoes(joining)}</Hint>}
+      {(joining.length > 0 || noTooltip) && <Hint>{[joining.length > 0 && pressDoes(joining, phone), noTooltip && DISMISSED].filter(Boolean).join(' ')}</Hint>}
     </PromptCard>
   );
 }

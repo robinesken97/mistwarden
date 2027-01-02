@@ -51,7 +51,7 @@ const clip = (el: HTMLElement, settled: boolean) => {
 /** No step of a scroll for so long: it has come to rest (Safari knows `scrollend` only from 26.2). */
 const SETTLED_MS = 140;
 
-/** For PromptCard `row` with `grouped`. With two rows or more that do not fit, a line under them says so and goes on by a page, or back to the top from the end; a single one shows its upper part instead. */
+/** For PromptCard `row` with `grouped`. With two rows or more that do not fit, a line under them says so and goes on by a page, or back to the top from the end; a single one shows its upper part instead, unless no more than its air is cut. */
 export default function WholeRowsList({ children }: { children: ReactNode }) {
   const own = useRef<HTMLLIElement | null>(null);
   const go = useRef<HTMLButtonElement>(null);
@@ -74,7 +74,8 @@ export default function WholeRowsList({ children }: { children: ReactNode }) {
         const over = el.scrollHeight > el.clientHeight + 1;
         const room = el.clientHeight - line;
         if (below) below.style.display = '';
-        const lined = over && wholeRowsLine(endsOf(el), room);
+        // Only the air under the last row is cut: no row is, so nothing would say that it goes on.
+        const lined = over && (el.scrollHeight - el.clientHeight <= ROW_AIR || wholeRowsLine(endsOf(el), room));
         setScrolls(lined);
         if (lined) el.style.maxHeight = `${wholeRowsHeight(endsOf(el), room)}px`;
       }

@@ -58,22 +58,22 @@ describe('encounterCard', () => {
   it('has shorter words for a strip with less room, the decision or the surprise with its reason last to go', () => {
     const shown = [{ name: 'Archer', hidden: true, underFog: false, met: [] }], none = { open: [], surprised: [], nobody: 'Nobody rolled Stealth, so nobody is surprised.' };
     expect(stripNotes({ ...none, surprised: ['Wolf'] }, shown)).toEqual([
-      'Wolf notices no opponent and would be surprised. Roll initiative shows Archer to the players.', 'Wolf notices no opponent and would be surprised. Roll initiative shows Archer.', 'Wolf notices no opponent and would be surprised.',
+      'Wolf notices no opponent and would be surprised. Roll initiative shows Archer to the players.', 'Wolf notices no opponent and would be surprised. Roll initiative shows Archer.', 'Wolf notices no opponent and would be surprised.', 'Wolf would be surprised.',
     ]);
     expect(stripNotes({ ...none, surprised: ['Wolf', 'Spy', 'Archer'], all: true }, [...shown, { name: 'Spy', hidden: true, underFog: false, met: [] }]).slice(1)).toEqual([
-      'All 3 notice no opponent and would be surprised. Roll initiative shows Archer and Spy.', 'All 3 notice no opponent and would be surprised. Roll initiative shows 2 creatures.', 'All 3 notice no opponent and would be surprised.',
+      'All 3 notice no opponent and would be surprised. Roll initiative shows Archer and Spy.', 'All 3 notice no opponent and would be surprised. Roll initiative shows 2 creatures.', 'All 3 notice no opponent and would be surprised.', 'All 3 would be surprised.',
     ]);
-    expect(stripNotes({ ...none, surprised: ['Wolf', 'Ogre', 'Aria', 'Rat'] }, []).pop()).toBe('4 of them notice no opponent and would be surprised.');
-    expect(stripNotes({ ...none, open: ['Wolf'], surprised: ['Ogre'] }, shown).slice(-2)).toEqual(['Wolf: you decide on surprise. Anyone still undecided is not surprised.', 'Wolf: you decide on surprise.']);
+    expect(stripNotes({ ...none, surprised: ['Wolf', 'Ogre', 'Aria', 'Rat'] }, []).pop()).toBe('4 of them would be surprised.');
+    // A decision still open never hides who would be surprised.
+    expect(stripNotes({ ...none, open: ['Wolf'], surprised: ['Ogre'] }, shown).slice(-2)).toEqual(['Wolf: you decide on surprise. Ogre would be surprised. Roll initiative shows Archer.', 'Wolf: you decide on surprise. Ogre would be surprised.']);
+    expect(stripNotes({ ...none, open: ['Wolf', 'Aria'], surprised: ['Ogre', 'Rat', 'Spy'] }, []).pop()).toBe('You decide who is surprised. 3 of them would be surprised.');
+    expect(stripNotes({ ...none, open: ['Wolf'] }, []).slice(-2)).toEqual(['Wolf: you decide on surprise. Anyone still undecided is not surprised.', 'Wolf: you decide on surprise.']);
     expect(stripNotes(none, shown).slice(-2)).toEqual(['Nobody rolled Stealth, so nobody is surprised.', 'Nobody rolled Stealth.']);
     expect(stripNotes(none, [])).toEqual(['Nobody rolled Stealth, so nobody is surprised.', 'Nobody rolled Stealth.']);
   });
 
   it('reads what a creature adds to its d20', () => {
-    const roll = (expression: string) => ({ kind: 'roll' as const, expression, label: expression });
-    expect([initiativeAdds(roll('1d20+3'), true), initiativeAdds(roll('2d20kh1-1'), true), initiativeAdds(roll('1d20'), true), initiativeAdds(null, true)]).toEqual(['Bonus +3', 'Bonus -1', 'Bonus +0', 'No bonus, roll a d20.']);
-    // No sheet, or not read yet: a stat block's bonus is added by the server and never sent to a player.
-    expect(initiativeAdds(null, false)).toBe('The app adds any bonus.');
+    expect([3, -1, 0, undefined].map(initiativeAdds)).toEqual(['Bonus +3', 'Bonus -1', 'No bonus', 'Fixed score']);
   });
 
   it('names whom the press shows to the players and who stays under the fog', () => {
@@ -84,6 +84,8 @@ describe('encounterCard', () => {
     // One in the dark or behind a wall is no secret of the DM's, but no player knows of it: the order would name it.
     expect(pressDoes([c('Wolf', false, false, false), c('Ogre', false, true, false)])).toBe('Roll initiative shows Wolf to the players. Ogre stays under the fog.');
     expect(pressDoes([c('Ogre', false, true), c('Spy', true, true)])).toBe('Roll initiative asks the players to roll. Ogre and Spy stay under the fog.');
+    // A phone's card has another sentence after it: shorter, and more than one is counted.
+    expect([[c('Archer')], [c('Archer'), c('Spy')]].map((all) => pressDoes(all, true))).toEqual(['Roll initiative shows Archer.', 'Roll initiative shows 2 creatures.']);
     // More names than two lines hold: both are counted, the rows name them.
     expect(pressDoes([c('Archer'), c('Spy'), c('Ogre', false, true)])).toBe('Roll initiative shows 2 creatures to the players. 1 stays under the fog.');
   });

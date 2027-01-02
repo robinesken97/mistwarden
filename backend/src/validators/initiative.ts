@@ -8,9 +8,10 @@ import { z } from 'zod';
 
 const id = z.string().min(1).max(100);
 
-/** `initiative.start`: `surprised` names the combatants surprised at the fight's start; left out, the marks set before stand. */
+/** `initiative.start`: `surprised` names the combatants surprised at the fight's start; left out, the marks set before stand. With `beforeStart`, only an order whose fight has not begun is started. */
 export const InitiativeStartSchema = z.object({
   surprised: z.array(id).max(500).optional(),
+  beforeStart: z.boolean().optional(),
 }).strict();
 export type InitiativeStart = z.infer<typeof InitiativeStartSchema>;
 

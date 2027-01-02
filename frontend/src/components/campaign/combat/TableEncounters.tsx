@@ -7,13 +7,11 @@
 // ============================================
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useQueries } from '@tanstack/react-query';
 import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
 import { InitiativePromptCard, InitiativeWaitCard, SpottedCard, SpottedStrip, type InitiativeWaitCardProps } from '@/components/campaign/combat/EncounterCards';
 import { useAsk } from '@/components/campaign/combat/TableCards';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useToast } from '@/contexts/ToastContext';
-import { sheetQuery } from '@/hooks/useSheetOf';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import type { Campaign, CombatantEntry } from '@/types';
@@ -22,17 +20,16 @@ import type { EncounterClosedEvent, EncounterSpottedEvent, EncounterStartEvent, 
 import { initiativeAdds, LOOK_AGAIN, meetWords, metCharacters, metCreatures, nobodySurprised, NO_CHANGES, type EncounterChanges } from '@/utils/encounterCard';
 import { focusTheMap } from '@/utils/focusTheMap';
 import { listed } from '@/utils/listed';
-import { resolveCharacterInitiative } from '@/utils/rules/initiative';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 
-type TableCampaign = Pick<Campaign, 'gameSystem' | 'rules' | 'automation' | 'trackEncumbrance' | 'characters' | 'memberships'>;
+type TableCampaign = Pick<Campaign, 'rules' | 'characters' | 'memberships'>;
 
 export default function TableEncounters({ isGm, campaign }: { isGm: boolean; campaign: TableCampaign | null | undefined }) {
   const { socket, joinedEpoch } = useWebSocket();
   const joined = useRef(joinedEpoch);
   // This mounts once the map is read, often after the page asked for what is open (useInitiativeSync): asked again now that somebody listens, as the cards' own effects run first.
   useEffect(() => { if (joined.current) socket.emitInitiativeRequestState(); }, [socket, isGm]);
-  return isGm ? <DmEncounters campaign={campaign} /> : <PlayerInitiative campaign={campaign} />;
+  return isGm ? <DmEncounters campaign={campaign} /> : <PlayerInitiative />;
 }
 
 /** What stands over the map, and its first line read out: the place for it is there before the words come. */
@@ -157,24 +154,22 @@ function DmEncounters({ campaign }: { campaign: TableCampaign | null | undefined
   );
 }
 
-function PlayerInitiative({ campaign }: { campaign: TableCampaign | null | undefined }) {
+const NOT_ASKED = { all: new Map<string, number | undefined>(), open: [] };
+
+function PlayerInitiative() {
   const { socket, joinedEpoch } = useWebSocket();
   const { combatants, ready } = useOrder();
-  const tokens = useGameStore((s) => s.tokens);
-  /** Everyone this player was asked for, and of them those who still have to roll. */
-  const [asked, setAsked] = useState<{ all: string[]; open: string[] }>({ all: [], open: [] });
+  /** Everyone this player was asked for with what is added to the d20, and of them those who still have to roll. */
+  const [asked, setAsked] = useState<{ all: ReadonlyMap<string, number | undefined>; open: string[] }>(NOT_ASKED);
   /** Sent and not answered yet: the order brings the total, or the server refuses. */
   const [sent, setSent] = useState<string[]>([]);
 
   useEffect(() => {
-    const onAsk = (event: InitiativeAskEvent) => setAsked((was) => {
-      const open = event.tokens.map((t) => t.tokenId);
-      return { all: [...new Set([...was.all, ...open])], open };
-    });
+    const onAsk = ({ tokens }: InitiativeAskEvent) => setAsked((was) => ({ all: new Map([...was.all, ...tokens.map((t) => [t.tokenId, t.bonus] as const)]), open: tokens.map((t) => t.tokenId) }));
     socket.onInitiativeAsk(onAsk);
     return () => socket.off('initiative.ask', onAsk);
   }, [socket]);
-  useEffect(() => { if (!ready) setAsked({ all: [], open: [] }); }, [ready]);
+  useEffect(() => { if (!ready) setAsked(NOT_ASKED); }, [ready]);
   useEffect(() => setSent((was) => was.filter((id) => combatants.some((c) => c.tokenId === id && c.initiative === null))), [combatants]);
   useEffect(() => {
     const free = () => setSent([]);
@@ -184,23 +179,20 @@ function PlayerInitiative({ campaign }: { campaign: TableCampaign | null | undef
   }, [socket, joinedEpoch]);
 
   // Gone from the order, or no longer asked and without a value: not this player's to roll any more.
-  const mine = ready ? asked.all.flatMap((id) => combatants.filter((c) => c.tokenId === id && (c.initiative !== null || asked.open.includes(id)))) : [];
-  const sheets = useQueries({ queries: mine.map((c) => sheetQuery(c.characterId)) });
+  const mine = ready ? [...asked.all.keys()].flatMap((id) => combatants.filter((c) => c.tokenId === id && (c.initiative !== null || asked.open.includes(id)))) : [];
   if (mine.length === 0) return <Told />;
 
-  const addsOf = (c: CombatantEntry, sheet: unknown) => initiativeAdds(resolveCharacterInitiative(campaign?.gameSystem, sheet,
-    campaign ? { automation: campaign.automation, rules: campaign.rules, tokenConditions: tokens[c.tokenId]?.conditions, trackEncumbrance: campaign.trackEncumbrance } : undefined), !!sheet);
   const left = mine.filter((c) => c.initiative === null);
   return (
     <Told said={left.length > 0 ? `Roll initiative for ${listed(left.map(tokenDisplayName))}.` : 'Initiative: you have rolled.'}><TableNotice>
       <InitiativePromptCard
-        tokens={mine.map((c, i) => ({ tokenId: c.tokenId, name: tokenDisplayName(c), adds: addsOf(c, sheets[i]?.data), value: c.initiative ?? undefined }))}
+        tokens={mine.map((c) => ({ tokenId: c.tokenId, name: tokenDisplayName(c), adds: initiativeAdds(asked.all.get(c.tokenId)), value: c.initiative ?? undefined }))}
         busy={left.some((c) => sent.includes(c.tokenId))}
         onRoll={(answers) => {
           setSent(answers.map((a) => a.tokenId));
           answers.forEach(({ tokenId, typed }) => socket.emitInitiativeRoll({ tokenId, mapId: mine.find((c) => c.tokenId === tokenId)!.mapId, ...(typed && { typed }) }));
         }}
-        onClose={() => setAsked({ all: [], open: [] })}
+        onClose={() => setAsked(NOT_ASKED)}
       />
     </TableNotice></Told>
   );

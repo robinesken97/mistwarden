@@ -20,7 +20,7 @@ import { playerHasRolled, type CombatState } from '../websocket/initiativeState'
 import type { Token } from '../websocket/shared';
 
 /** `initiative.ask`: what the player answers with `initiative.roll { tokenId, mapId }` for each. */
-export interface InitiativeAsk { tokens: Array<{ tokenId: string; mapId: string }> }
+export interface InitiativeAsk { tokens: Array<{ tokenId: string; mapId: string; /** What is added to its d20, for real dice; nothing else of a stat block is sent. Left out where nothing is rolled (a fixed score). */ bonus?: number }> }
 
 /** `initiative.missing`: to the GMs alone. `userIds`: who may roll for it, online or not; empty where nobody can now (the token was hidden, or given to nobody). */
 export interface InitiativeMissing { tokens: Array<{ tokenId: string; mapId: string; name: string; userIds: string[] }> }
@@ -40,7 +40,7 @@ export async function playedTokens(campaignId: string, tokens: readonly Token[])
 }
 
 /** The combatants asked for that have not rolled. */
-const open = (campaignId: string, state: CombatState) =>
+export const openAsks = (campaignId: string, state: CombatState) =>
   state.active || !state.asked ? [] : state.combatants.filter((c) => c.initiative === null && state.asked!.includes(c.tokenId) && !playerHasRolled(campaignId, c.tokenId));
 
 /** What each socket was told last, by campaign, as text; a socket not in it has nothing open. */
@@ -64,17 +64,17 @@ function isNews(campaignId: string, reader: Reader, tokens: readonly unknown[], 
   return now !== before || (asking && now !== undefined);
 }
 
-/** Tell a player which of their creatures still have to roll. `sent`: the tokens their order lists. */
-export function tellAsks(campaignId: string, reader: Reader & { emit(event: 'initiative.ask', ask: InitiativeAsk): unknown }, state: CombatState, sent: readonly Token[], asking: boolean): void {
+/** Tell a player which of their creatures still have to roll. `sent`: the tokens their order lists; `bonusOf`: what each adds to its d20. */
+export function tellAsks(campaignId: string, reader: Reader & { emit(event: 'initiative.ask', ask: InitiativeAsk): unknown }, state: CombatState, sent: readonly Token[], asking: boolean, bonusOf: (tokenId: string) => number | undefined = () => undefined): void {
   const own = new Set(reader.role === 'PLAYER' ? sent.filter((t) => playsToken(reader.userId, t)).map((t) => t.id) : []);
-  const tokens = open(campaignId, state).filter((c) => own.has(c.tokenId)).map(({ tokenId, mapId }) => ({ tokenId, mapId }));
+  const tokens = openAsks(campaignId, state).filter((c) => own.has(c.tokenId)).map(({ tokenId, mapId }) => ({ tokenId, mapId, bonus: bonusOf(tokenId) }));
   if (isNews(campaignId, reader, tokens, asking)) reader.emit('initiative.ask', { tokens });
 }
 
 /** Tell a GM who has not rolled yet. `tokens`: the combatants' as they are now. */
 export function tellMissing(campaignId: string, reader: Reader & { emit(event: 'initiative.missing', missing: InitiativeMissing): unknown }, state: CombatState, tokens: readonly Token[], currentMapId: string | null, asking: boolean): void {
   const byId = new Map(tokens.map((t) => [t.id, t]));
-  const missing = open(campaignId, state).map(({ tokenId, mapId, name }) => {
+  const missing = openAsks(campaignId, state).map(({ tokenId, mapId, name }) => {
     const token = byId.get(tokenId);
     return { tokenId, mapId, name: token?.name ?? name, userIds: token && mapId === currentMapId && reachable(token) ? tokenPlayers(token) : [] };
   });

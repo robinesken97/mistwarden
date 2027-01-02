@@ -57,7 +57,7 @@ const ROLLED = [{ tokenId: 'aria', name: 'Aria', userIds: ['p1'], value: 17 }];
 const CREATURES = [['gob1', 15], ['gob3', 15], ['archer', 9]].map(([id, value]) => ({ tokenId: id as string, name: NAMES[id], value: value as number }));
 const FAILED: Extract<EncounterStartAck, { ok: true }>['failed'] = [{ step: 'show', tokenIds: ['archer'], error: 'Still under the fog: reveal the fog there to show it' }];
 
-const OWN = [{ tokenId: 'aria', name: 'Aria', adds: 'Bonus +3' }, { tokenId: 'owl', name: 'Owl', adds: 'Bonus +1' }, { tokenId: 'bear', name: 'Brown Bear', adds: 'The app adds any bonus.' }];
+const OWN = [{ tokenId: 'aria', name: 'Aria', adds: 'Bonus +3' }, { tokenId: 'owl', name: 'Owl', adds: 'Bonus +1' }, { tokenId: 'bear', name: 'Brown Bear', adds: 'No bonus' }];
 
 /** The tokens the chosen state has on the map: only the creatures it tells of; the later cards follow `three`, whose archer the press has shown by then. */
 export const encounterTokens = (state: string): Creature[] => ENCOUNTER_CREATURES.filter(([id]) => (SPOTTED[state] ?? SPOTTED.three).pairs.some((p) => p.creature.tokenId === id));

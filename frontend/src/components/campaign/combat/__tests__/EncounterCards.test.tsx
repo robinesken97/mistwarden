@@ -34,14 +34,29 @@ describe('SpottedCard', () => {
     expect(screen.getByText('Surprised', { selector: '.group-head *' }).closest('.group-head')!.textContent).toBe('Surprised2');
     expect(screen.getAllByRole('radio').map((b) => b.getAttribute('aria-checked'))).toEqual(['false', 'false']);
     fireEvent.click(screen.getByRole('radio', { name: 'Not surprised' }));
-    expect(screen.getByText('Not surprised.')).toBeTruthy();
+    // All is answered: it stands with the surprised, first, and is counted there once it is a yes.
+    const head = () => screen.getByText('Surprised', { selector: '.group-head *' }).closest('.group-head')!.textContent;
+    expect([screen.queryByText('You decide'), head()]).toEqual([null, 'Surprised2']);
     expect(document.activeElement).toBe(screen.getByRole('switch', { name: 'Aria surprised', checked: false }));
     fireEvent.click(screen.getByRole('switch', { name: 'Aria surprised' }));
+    expect([head(), screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label'))]).toEqual(['Surprised3', ['Aria surprised', 'Wolf surprised', 'Ogre surprised']]);
+    expect(screen.queryByText('1 of 2 creatures')).toBeNull();
     fireEvent.click(screen.getByRole('checkbox', { name: /Wolf/ }));
+    expect(screen.getByText('1 of 2 creatures').parentElement!.textContent).toBe('1 of 2 creatures join.');
     fireEvent.click(screen.getByRole('button', { name: 'Roll initiative' }));
     expect(onStart).toHaveBeenCalledWith({ mapId: 'm', tokenIds: ['Ogre', 'Aria'], show: ['Ogre'], surprised: ['Ogre', 'Aria'] });
     fireEvent.click(screen.getByRole('checkbox', { name: /Ogre/ }));
     expect((screen.getByRole('button', { name: 'Roll initiative' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('No creature').parentElement!.textContent).toBe('No creature joins.');
+  });
+
+  it('says what Dismiss does where no tooltip can', () => {
+    const card = <Card event={{ encounterId: 'e', mapId: 'm', pairs: [pair('Ogre', 'Aria', true)], surprise: { surprised: [], unknown: [] }, surpriseWhy: [] }} nobody="" onStart={vi.fn()} onDismiss={vi.fn()} />;
+    const { unmount } = render(card);
+    expect(screen.queryByText(/Dismiss closes this/)).toBeNull();
+    unmount();
+    render(<LayoutProvider compact layout="phone">{card}</LayoutProvider>);
+    expect(screen.getByText('Roll initiative shows Ogre. Dismiss closes this until they meet again.')).toBeTruthy();
   });
 });
 
@@ -49,7 +64,7 @@ describe('SpottedStrip', () => {
   it('says what the press shows, starts with all as the server holds them, or opens the card', () => {
     const on = { onStart: vi.fn(), onDismiss: vi.fn(), onLook: vi.fn() };
     render(<SpottedStrip {...on} event={{ encounterId: 'e', mapId: 'm', pairs: [pair('Wolf', 'Aria'), pair('Ogre', 'Aria', true)], surprise: { surprised: ['Wolf'], unknown: ['Aria'] }, surpriseWhy: [] }} nobody="" />);
-    expect(screen.getByText('Aria: you decide on surprise. Anyone still undecided is not surprised. Roll initiative shows Ogre to the players.')).toBeTruthy();
+    expect(screen.getByText('Aria: you decide on surprise. Wolf would be surprised. Roll initiative shows Ogre to the players.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Roll initiative' }));
     expect(on.onStart).toHaveBeenCalledWith({ mapId: 'm', tokenIds: ['Wolf', 'Ogre', 'Aria'], show: ['Ogre'], surprised: ['Wolf'] });
     fireEvent.click(screen.getByRole('button', { name: 'Look' }));
@@ -75,8 +90,12 @@ describe('SpottedStrip with little room', () => {
       return said;
     };
     const why = 'All 3 notice no opponent and would be surprised.';
-    expect(words(60)).toEqual(['3 creatures meet Aria and Borin.', `${why} Roll initiative shows Ogre and Spy to the players.`]);
+    expect(words(110)).toEqual(['3 creatures meet Aria and Borin.', `${why} Roll initiative shows Ogre and Spy to the players.`]);
+    // "to the players" alone is not worth a second line.
+    expect(words(60)).toEqual(['3 creatures meet Aria and Borin.', `${why} Roll initiative shows Ogre and Spy.`]);
     expect(words(31)).toEqual(['3 creatures meet 2 characters.', why]);
+    // Narrower still: both give way once more, and the surprise stays.
+    expect(words(26)).toEqual(['3 creatures meet the party.', 'All 3 would be surprised.']);
   });
 });
 
@@ -126,12 +145,12 @@ describe('InitiativeWaitCard', () => {
 });
 
 describe('InitiativePromptCard', () => {
-  const tokens = [{ tokenId: 'a', name: 'Aria', adds: 'Bonus +0' }, { tokenId: 'o', name: 'Owl', adds: 'No bonus, roll a d20.' }];
+  const tokens = [{ tokenId: 'a', name: 'Aria', adds: 'Bonus +0' }, { tokenId: 'o', name: 'Owl', adds: 'No bonus' }];
   it('sends the typed total and lets the server roll the rest; nothing while a total is wrong', () => {
     const onRoll = vi.fn();
     render(<InitiativePromptCard tokens={tokens} onRoll={onRoll} onClose={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'Roll for 2' })).toBeTruthy();
-    expect([screen.getByText('Bonus +0'), screen.getByText('No bonus, roll a d20.')]).toHaveLength(2);
+    expect([screen.getByText('Bonus +0'), screen.getByText('No bonus')]).toHaveLength(2);
     fireEvent.change(screen.getByLabelText('Total of Aria'), { target: { value: '1x' } });
     expect((screen.getByRole('button', { name: 'Roll for 1' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Total of Aria'), { target: { value: '17' } });

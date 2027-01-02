@@ -23,7 +23,6 @@ const socket = vi.hoisted(() => {
 });
 const join = vi.hoisted(() => ({ epoch: 1 }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket, joinedEpoch: join.epoch }), useOptionalWebSocket: () => ({ socket }) }));
-vi.mock('@/services/api', () => ({ api: { getCharacter: vi.fn(async () => ({ character: { data: { stats: { dexterity: { score: 16 } } } } })) } }));
 
 const event: EncounterSpottedEvent = {
   encounterId: 'e1', mapId: 'm1', surprise: { surprised: [], unknown: [] }, surpriseWhy: [],
@@ -197,8 +196,8 @@ describe('a player', () => {
     at(false);
     const owl = entry('owl', 'Owl');
     order([ARIA, owl]);
-    await tell('initiative.ask', { tokens: [{ tokenId: 'aria', mapId: 'm1' }, { tokenId: 'owl', mapId: 'm1' }] });
-    expect(await screen.findByText('Bonus +3')).toBeTruthy();
+    await tell('initiative.ask', { tokens: [{ tokenId: 'aria', mapId: 'm1', bonus: 3 }, { tokenId: 'owl', mapId: 'm1', bonus: 0 }] });
+    expect([screen.getByText('Bonus +3'), screen.getByText('No bonus')]).toHaveLength(2);
     fireEvent.change(screen.getByLabelText('Total of Owl'), { target: { value: '12' } });
     await press('Use 12, roll for 1');
     expect(socket.emitInitiativeRoll.mock.calls).toEqual([[{ tokenId: 'aria', mapId: 'm1' }], [{ tokenId: 'owl', mapId: 'm1', typed: { total: 12 } }]]);

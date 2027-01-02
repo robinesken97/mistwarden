@@ -3,8 +3,8 @@
 
 import type { EncounterSpottedEvent, EncounterStartAck, EncounterStartEvent, SpottedPair, SurpriseWhy } from '@/types/encounters';
 import type { HiddenCreature } from '@/types/initiativeTools';
-import type { InitiativeResolution } from '@/utils/rules/initiative';
 import { listed } from '@/utils/listed';
+import { formatModifier } from '@/utils/rules/fifthEdition';
 
 /** The Initiative tab's command that brings a dismissed encounter back. */
 export const LOOK_AGAIN = 'Look for encounters';
@@ -104,12 +104,13 @@ const pressReveals = (joining: Joining, who = reveals(joining)) => who && `Roll 
 /** What becomes of a surprise nobody decided. */
 export const UNDECIDED = 'Anyone still undecided is not surprised.';
 
-/** What one press does, in two lines of a phone: whom it shows to the players, and who stays under the painted fog all the same. Their rows name them where they are only counted here. */
-export function pressDoes(joining: Joining): string {
+/** What one press does, in two lines of a phone: whom it shows to the players, and who stays under the painted fog all the same. Their rows name them where they are only counted here. `brief`: a phone's card, which has another sentence after it. */
+export function pressDoes(joining: Joining, brief = false): string {
   const fogged = joining.filter((c) => c.underFog).map((c) => c.name), shown = shownTo(joining).length;
-  const counted = shown > 0 && fogged.length > 0 && shown + fogged.length > 2;
+  const counted = shown > 0 && (fogged.length > 0 ? shown + fogged.length > 2 : brief && shown > 1);
+  const whom = counted ? `${shown} creature${shown === 1 ? '' : 's'}` : reveals(joining);
   return [
-    pressReveals(joining, counted ? `${shown} creature${shown === 1 ? '' : 's'}` : undefined) || 'Roll initiative asks the players to roll.',
+    (brief ? whom && `Roll initiative shows ${whom}.` : pressReveals(joining, whom)) || 'Roll initiative asks the players to roll.',
     fogged.length > 0 && `${counted ? fogged.length : few(fogged)} ${fogged.length === 1 ? 'stays' : 'stay'} under the fog.`,
   ].filter(Boolean).join(' ');
 }
@@ -119,11 +120,13 @@ export function stripNotes(s: Surprise, joining: Joining): string[] {
   const { open, surprised, nobody } = s;
   const shown = reveals(joining) && `Roll initiative shows ${reveals(joining)}.`;
   const many = shownTo(joining).length, count = many > 1 ? `Roll initiative shows ${many} creatures.` : shown;
-  const [full, short] = open.length > 0 ? [`${youDecide(open)} ${UNDECIDED}`, open.length > 1 ? 'You decide who is surprised.' : youDecide(open)]
-    : surprised.length > 0 ? [wouldBe(s), s.all || surprised.length < 3 ? wouldBe(s) : wouldBe(s, `${surprised.length} of them`)]
+  const who = whoOf(s), counted = s.all || surprised.length < 3 ? who : `${surprised.length} of them`;
+  const would = (whom: string) => surprised.length > 0 && `${whom} would be surprised.`;
+  const [full, short, least] = open.length > 0 ? [`${youDecide(open)} ${would(who) || UNDECIDED}`, [open.length > 1 ? 'You decide who is surprised.' : youDecide(open), would(counted)].filter(Boolean).join(' ')]
+    : surprised.length > 0 ? [wouldBe(s), wouldBe(s, counted), would(counted)]
     : [nobody, nobody.replace(/, so nobody is surprised\.$/, '.')];
   // With room for one it is the surprise: whom the press shows stands on the card.
-  return [...new Set([[full, pressReveals(joining)], [full, shown], [full, count], [short, shown], [short, count], [full], [short]].map((parts) => parts.filter(Boolean).join(' ')))].filter(Boolean);
+  return [...new Set([[full, pressReveals(joining)], [full, shown], [full, count], [short, shown], [short, count], [full], [short], [least]].map((parts) => parts.filter(Boolean).join(' ')))].filter(Boolean);
 }
 
 /** Who met whom, in its three parts. */
@@ -182,9 +185,8 @@ export function typedInitiative(text: string): number | null {
   return total >= -20 ? total : null;
 }
 
-/** What a creature adds to its d20, as the player's card says it. Without a sheet (`read`) the server may still know a bonus that no player is sent, from a stat block. */
-export const initiativeAdds = (known: InitiativeResolution | null, read: boolean): string =>
-  known?.kind === 'roll' ? `Bonus ${/[+-]\d+$/.exec(known.expression)?.[0] ?? '+0'}` : read && !known ? 'No bonus, roll a d20.' : 'The app adds any bonus.';
+/** What a creature adds to its d20, as the player's card says it. Without a number it has a fixed score and rolls nothing. */
+export const initiativeAdds = (bonus: number | undefined): string => (bonus === undefined ? 'Fixed score' : bonus === 0 ? 'No bonus' : `Bonus ${formatModifier(bonus)}`);
 
 /** The button under the totals: what is typed is used, the server rolls the rest. */
 export function rollLabel(typed: readonly number[], left: number, alone: boolean): string {
