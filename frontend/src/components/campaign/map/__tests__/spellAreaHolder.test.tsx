@@ -13,12 +13,14 @@ import SpellAreaCard, { useAreaChoices, type AreaChoices } from '../SpellAreaCar
 const token = (id: string, over: object) => ({ id, name: id, type: 'npc', controlledBy: 'p1', characterId: null, ...over }) as unknown as Token;
 const TOKENS = [token('Aria', { characterId: 'char-aria' }), token('Hedge Mage', { id: 'mage-token', statBlock: {} }), token('Rat', {})];
 let choices: AreaChoices;
-function Card({ isGM }: { isGM: boolean }) {
+let shape: { shape: string; sizeFt: number };
+function Card({ isGM, feetPerSquare }: { isGM: boolean; feetPerSquare?: number }) {
   choices = useAreaChoices();
   const [config, setConfig] = useState<never>({ shape: 'sphere', sizeFt: 20, widthFt: 5, element: 'none', animated: false } as never);
+  shape = config;
   return (
     <SpellAreaCard campaignId={undefined} isGM={isGM} mayDraw coarsePointer={false} userId="p1" tokens={TOKENS} config={config} setConfig={setConfig as never} anchored={false} clearAnchor={() => {}}
-      snap setSnap={() => {}} persist setPersist={() => {}} choices={choices} areas={{ areas: [], mayErase: () => false } as never} onSpell={() => {}} onCleared={() => {}} />
+      snap setSnap={() => {}} persist setPersist={() => {}} choices={choices} feetPerSquare={feetPerSquare} areas={{ areas: [], mayErase: () => false } as never} onSpell={() => {}} onCleared={() => {}} />
   );
 }
 const offered = async (isGM: boolean) => {
@@ -99,5 +101,18 @@ describe('an area of a cast (the target bar\'s Place area)', () => {
     expect(zone()).toMatchObject({ casterCharacterId: 'char-aria', concentrationOf: null });
     act(() => { choices.placed(); });
     expect(zone()).not.toHaveProperty('casterCharacterId');
+  });
+});
+
+describe('the map\'s scale changing under the open card', () => {
+  const at = (feetPerSquare: number) => <QueryClientProvider client={new QueryClient()}><Card isGM feetPerSquare={feetPerSquare} /></QueryClientProvider>;
+  it('keeps a trigger one square, and an area its feet', () => {
+    const { rerender } = render(at(5));
+    rerender(at(10));
+    expect(shape.sizeFt).toBe(20);
+    act(() => choices.setKind('trigger'));
+    expect(shape.sizeFt).toBe(10);
+    rerender(at(5));
+    expect(shape.sizeFt).toBe(5);
   });
 });

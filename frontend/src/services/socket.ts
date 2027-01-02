@@ -1507,7 +1507,12 @@ class SocketClient {
     this.addListener('combat.area', callback);
   }
 
-  /** An attack or a spell ended the hiding this member rolled for this token (backend services/stealth.ts endHiding). */
+  /** The Stealth total this member rolled for a token, as it is kept; those that stand come again with `reactions.request_state`. */
+  onStealthKept(callback: EventCallback<{ tokenId: string; mapId: string; total: number }>) {
+    this.addListener('stealth.kept', callback);
+  }
+
+  /** The hiding this member rolled for this token is over: an attack, a spell, the DM or another map ended it (backend services/stealth.ts). */
   onStealthEnded(callback: EventCallback<{ tokenId: string }>) {
     this.addListener('stealth.ended', callback);
   }

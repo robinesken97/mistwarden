@@ -31,9 +31,10 @@ const march = { for: 'march', hour: 9, ability: 'con', dc: 11 };
 const waiting = (over = {}) => ({ characterId: 'a', name: 'Maren', status: 'waiting', reasons: [], saves: [{ ...march, total: 7, passed: false }], ...fed, before: n(0), after: n(1), ...over });
 const applied = (r: TravelRequest & { dayId: string }, characters: object[], over = {}) => ({ ...journey(r), dayId: r.dayId, mode: 'suggest', characters, timePassed: false, ...over });
 
-const Held = ({ initial, onClose }: { initial: object; onClose: () => void }) => {
+type Way = React.ComponentProps<typeof TravelDay>['way'];
+const Held = ({ initial, onClose, way }: { initial: object; onClose: () => void; way?: Way }) => {
   const [day, setDay] = useState(() => newTravelDay(initial));
-  return <TravelDay day={day} onDay={setDay} onClose={onClose} />;
+  return <TravelDay day={day} onDay={setDay} onClose={onClose} way={way} />;
 };
 /** Pass time as the tracker has it: mounted all the time, opened by a button. */
 const Tracker = () => {
@@ -47,9 +48,9 @@ const openFromTracker = async () => {
 const cancel = () => userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 const sentDays = () => api.applyTravel.mock.calls.map((c) => c[1].dayId);
 
-const open = (initial = {}) => {
+const open = (initial = {}, way?: Way) => {
   const onClose = vi.fn();
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Held initial={initial} onClose={onClose} /></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Held initial={initial} onClose={onClose} way={way} /></QueryClientProvider>);
   return onClose;
 };
 const travel = () => screen.getByRole('button', { name: 'Travel' });
@@ -66,6 +67,21 @@ beforeEach(() => {
 });
 
 describe('TravelDay', () => {
+  it('on a travel map sends the route\'s day, says its miles, and stays only for what is to confirm', async () => {
+    const send = vi.fn(async (r) => applied(r, [{ ...waiting(), status: 'applied' }], { timePassed: true }));
+    const onClose = open({}, { send, miles: () => 11 } as unknown as Way);
+    expect(await screen.findByText(/^11 miles at a normal pace/)).toBeTruthy();
+    expect(screen.queryByText('Difficult terrain')).toBeNull();
+    await pressTravel();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(api.applyTravel).not.toHaveBeenCalled();
+    onClose.mockClear();
+    send.mockImplementation(async (r) => applied(r, [waiting()]));
+    await pressTravel();
+    expect(await screen.findByRole('button', { name: 'Apply' })).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('is nothing for a player, and asks the server for nothing', () => {
     seat.role = 'PLAYER';
     open();

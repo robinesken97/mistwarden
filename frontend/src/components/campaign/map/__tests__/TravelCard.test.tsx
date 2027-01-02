@@ -1,0 +1,80 @@
+// Added for Mistwarden on 2027-01-01.
+/** What the Travel card's bright button is at each stop: the fight, the way on, the night's rest, the place's own scene. */
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { TokenType, type Token } from '@/types';
+import type { MapTravel } from '@/types/travel';
+
+const SCENES = [{ id: 'inn', name: 'Inn' }, { id: 'pond', name: 'Pond' }, { id: 'wood', name: 'Wood', isTemplate: true }, { id: 'valley', name: 'Valley', feetPerSquare: 1320 }];
+const h = vi.hoisted(() => ({ maps: [] as unknown[] }));
+vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ campaign: { id: 'c1', maps: h.maps, calendar: null } }) }));
+vi.mock('@/hooks/useCampaignCharacters', () => ({ useCampaignCharacters: () => ({ isSuccess: true, characters: [{ id: 'a', npc: false }, { id: 'keeper', npc: true }, { id: 'b', npc: false }] }) }));
+vi.mock('../../TravelDay', async (original) => ({ ...(await original<object>()), default: () => null }));
+
+import { newTravelDay } from '../../TravelDay';
+import TravelCard from '../TravelCard';
+import type { TravelRoute } from '../useTravelRoute';
+
+const WOLVES = { name: '2 Wolves', table: 'Road', roll: 4, creatures: [{ name: 'Wolf', count: 2 }] };
+const travel = { enter: vi.fn(), go: vi.fn(), undo: vi.fn() };
+const show = (journey: object, over: Partial<TravelRoute> = {}, tokens: Token[] = []) => render(
+  <TravelCard tokens={tokens} strip={false} onShowPlace={vi.fn()} onOpenScene={vi.fn()} travel={{
+    ...travel, plan: { miles: 8, hardMiles: 0, hours: 3, days: [4], lastHours: 3 }, cells: [{ x: 1, y: 1 }, { x: 5, y: 1 }], day: newTravelDay(), journey: journey as MapTravel,
+    changed: false, canUndo: true, busy: false, problem: null, hard: false, dayOpen: false, setDay: vi.fn(), setDayOpen: vi.fn(), setHard: vi.fn(), clear: vi.fn(), close: vi.fn(), takeBack: vi.fn(), ...over,
+  } as unknown as TravelRoute} />,
+);
+const press = (name: string) => act(async () => { fireEvent.click(screen.getByRole('button', { name })); });
+const buttons = () => screen.getAllByRole('button').map((b) => b.textContent).filter((t) => /^(Go on|Fight|Travel|Undo|March on|Rest, go on|Show place|Open scene)$/.test(t ?? ''));
+
+beforeEach(() => { vi.clearAllMocks(); h.maps = SCENES; });
+
+it('offers the fight on the scene used last, with the party and what was rolled', async () => {
+  show({ trail: [], lastSceneId: 'pond', stop: { encounter: WOLVES } });
+  expect(buttons()).toEqual(['Go on', 'Fight']);
+  await press('Fight');
+  expect(travel.enter).toHaveBeenCalledWith({ sceneId: 'pond', characterIds: ['a', 'b'], creatures: WOLVES.creatures }, expect.any(Function));
+  await press('Go on');
+  expect(travel.go).toHaveBeenCalledWith(['a', 'b']);
+});
+
+it('makes a scene from a template where there is no other', async () => {
+  h.maps = SCENES.filter((m) => m.isTemplate);
+  show({ trail: [], stop: { encounter: WOLVES } });
+  await press('Fight');
+  expect(travel.enter.mock.calls[0]![0]).toMatchObject({ templateId: 'wood' });
+});
+
+it('goes on after the fight, and where there is no scene at all', () => {
+  const { unmount } = show({ trail: [], stop: { encounter: { ...WOLVES, fought: true } } });
+  expect(buttons()).toEqual(['Go on']);
+  expect(screen.getByText('Fought')).toBeTruthy();
+  unmount();
+  h.maps = [];
+  show({ trail: [], stop: { encounter: WOLVES } });
+  expect(buttons()).toEqual(['Go on']);
+});
+
+it('rests at nightfall in one press', async () => {
+  show({ trail: [], stop: { night: true } });
+  await press('Rest, go on');
+  expect(travel.go).toHaveBeenCalledWith(['a', 'b'], 'long');
+});
+
+it('opens the scene of the place reached', async () => {
+  const keep = { id: 'keep', name: 'Keep', type: TokenType.OBJECT, sceneId: 'inn', visible: false, position: { x: 1, y: 1 }, size: { width: 1, height: 1 } } as unknown as Token;
+  show({ trail: [], stop: { placeTokenId: 'keep' } }, {}, [keep]);
+  await press('Open scene');
+  expect(travel.enter).toHaveBeenCalledWith({ sceneId: 'inn', characterIds: ['a', 'b'] }, expect.any(Function));
+  expect(buttons()).toEqual(['Show place', 'Open scene']);
+});
+
+it('takes the route for a new one once it is changed at a stop', () => {
+  show({ trail: [], stop: { encounter: WOLVES } }, { changed: true });
+  expect(buttons()).toEqual(['Undo', 'Travel']);
+});
+
+it('takes an NPC sheet of the DM along only where it was picked', async () => {
+  show({ trail: [], stop: { encounter: WOLVES } }, { day: newTravelDay({ ...newTravelDay().draft, going: ['a', 'keeper'] }) });
+  await press('Fight');
+  expect(travel.enter.mock.calls[0]![0]).toMatchObject({ characterIds: ['a', 'keeper'] });
+});

@@ -12,7 +12,7 @@
 // ============================================
 
 import { prisma } from '../config/database';
-import { messagesVisibleTo, rollAsSentTo, rollsVisibleTo } from '../utils/logVisibility';
+import { historyFrom, messagesSince, messagesVisibleTo, rollAsSentTo, rollsSince, rollsVisibleTo } from '../utils/logVisibility';
 import { combatRollsKeptFrom } from './combatEvents';
 import { gmLineFor } from '../websocket/utils';
 import { rollSheetsRead } from './sheetHp';
@@ -68,26 +68,30 @@ const stamp = (at: Date) => at.toISOString().slice(0, 16).replace('T', ' ');
  * the DiceRoll table, which carries `secret` as a column.
  */
 export async function visibleLog(campaignId: string, userId: string, isGM: boolean, from: Date, to: Date): Promise<string> {
+  const campaign = await prisma.campaign.findUnique({
+    where: { id: campaignId },
+    select: { rollHistoryClearedAt: true, showOlderMessages: true, memberships: { where: { userId }, select: { joinedAt: true } } },
+  });
+  const joined = historyFrom({ role: isGM ? 'GM' : 'PLAYER', joinedAt: campaign?.memberships[0]?.joinedAt }, campaign?.showOlderMessages === true);
   const range = { gte: from, lte: to };
-  const [messages, rolls, campaign] = await Promise.all([
+  const [messages, rolls] = await Promise.all([
     prisma.message.findMany({
       where: {
         campaignId,
         createdAt: range,
         type: { not: 'DICE_ROLL' },
-        AND: [messagesVisibleTo(userId, isGM)],
+        AND: [messagesVisibleTo(userId, isGM), messagesSince(userId, joined)],
       },
       select: { createdAt: true, type: true, content: true, metadata: true, user: { select: { displayName: true } } },
       orderBy: { createdAt: 'desc' },
       take: MAX_LOG_LINES,
     }),
     prisma.diceRoll.findMany({
-      where: { campaignId, rolledAt: range, ...rollsVisibleTo(userId, isGM) },
+      where: { campaignId, rolledAt: range, AND: [rollsVisibleTo(userId, isGM), rollsSince(userId, null, joined)] },
       select: { id: true, userId: true, secret: true, breakdown: true, combatEventId: true, rolledAt: true, expression: true, result: true, characterName: true, purpose: true, user: { select: { displayName: true } } },
       orderBy: { rolledAt: 'desc' },
       take: MAX_LOG_LINES,
     }),
-    prisma.campaign.findUnique({ where: { id: campaignId }, select: { rollHistoryClearedAt: true } }),
   ]);
   const cleared = campaign?.rollHistoryClearedAt;
   // The dice history's own second filter: a combat event's rolls only for who is sent the event (services/combatEvents.ts).

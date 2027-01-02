@@ -333,6 +333,10 @@ export default function SpellAreaCard({
   const theirs = isGM ? areas.areas.length > 0 : areas.areas.some((a) => a.authorId === userId && areas.mayErase(a));
   // Place: Trigger (p10, mock trig-item 4), the DM's: one square on the grid, kept on the map, its own fields (TriggerFields).
   const trigger = isGM && mayDraw && choices.kind === 'trigger';
+  // One square of the map, whose scale may change while the card is open.
+  useEffect(() => {
+    if (trigger) setConfig((prev) => (prev.sizeFt === feetPerSquare ? prev : { ...prev, sizeFt: feetPerSquare }));
+  }, [trigger, feetPerSquare, setConfig]);
   const place = (kind: 'area' | 'trigger') => {
     choices.setKind(kind);
     if (kind !== 'trigger') return;

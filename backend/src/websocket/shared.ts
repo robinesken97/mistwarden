@@ -132,6 +132,12 @@ export interface Token {
   boons?: 'on' | 'off' | null;
   /** Mistwarden, 2026-12-25: what an object token is made of (utils/rules/worldRules.ts objectOf). The GM's alone: not in PLAYER_TOKEN_FIELDS. GM-only on write. */
   object?: TokenObject | null;
+  /** Mistwarden, 2027-01-01: the whole party's one token on a travel map, at most one a map; no fog covers it. GM-only on write. */
+  party?: boolean;
+  /** A place's own scene. The GM's alone: not in PLAYER_TOKEN_FIELDS. Emptied when that scene is deleted. GM-only on write. */
+  sceneId?: string | null;
+  /** How many cells round a hidden place the trail leaves under the fog, 1 to 3; absent is 1. The GM's alone, as `sceneId`. */
+  hiddenGround?: number;
 }
 
 /** One window of a flood ceiling: at most `limit` events in any `windowMs`. */
@@ -538,6 +544,8 @@ export const SOCKET_CEILINGS = {
   },
   // Hiding and surprise (services/stealth.ts).
   'stealth.roll': rolls('Stealth rolls'),
+  'stealth.roll.group': gmEvent('Stealth rolls'),
+  'stealth.ask.party': gmEvent('checks asked for'),
   'stealth.clear': gmEvent('Stealth totals cleared'),
   'stealth.compare': gmEvent('Stealth comparisons'),
   'surprise.suggest': gmEvent('surprise checks'),

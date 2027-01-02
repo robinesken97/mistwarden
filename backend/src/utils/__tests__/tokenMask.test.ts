@@ -210,6 +210,8 @@ describe('tokenSentTo', () => {
       light: { brightRadius: 4, dimRadius: 8, color: '#ffcc66', enabled: true }, mountedOn: 'horse', icon: 'beast',
       visionEnabled: true, revealedTo: ['user-b'], elevation: 30, hiddenConditions: [],
       blindsightRadius: 6, truesightRadius: 24, seesInvisible: true, ignoresMagicalDarkness: true, formSight: { darkvision: 0, blindsight: 6, truesight: 0 },
+      // Everyone knows the party's marker on a travel map; what a place opens, and the ground it keeps covered, is the GM's alone.
+      party: true, sceneId: 'scene-1', hiddenGround: 3,
       // A field tokens do not have today, standing in for a GM-only one added later.
       trapTrigger: 'the third flagstone',
       // What an object is made of is the GM's alone.
@@ -218,7 +220,7 @@ describe('tokenSentTo', () => {
     expect(maskObscuredToken(everything)).not.toHaveProperty('object');
     for (const own of [true, false]) {
       expect(tokenSentTo(everything, own)).not.toHaveProperty('trapTrigger');
-      expect(tokenSentTo(everything, own)).not.toHaveProperty('object');
+      for (const field of ['object', 'sceneId', 'hiddenGround']) expect(tokenSentTo(everything, own)).not.toHaveProperty(field);
     }
     expect(Object.keys(tokenSentTo(everything, true, true)).sort()).toEqual([...PLAYER_TOKEN_FIELDS].sort());
     expect(Object.keys(tokenSentTo(everything, false, true)).sort()).toEqual(

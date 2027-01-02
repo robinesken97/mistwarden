@@ -2,6 +2,7 @@
 // A day of travel as the server takes and answers it (backend validators/travel.ts, services/travelDay.ts). The DM only.
 import type { CheckRequest } from './tableCards';
 import type { WaterVehicle } from '@/utils/rules/dayRules';
+import type { GameDate } from '@/utils/calendar';
 
 export type TravelPace = 'fast' | 'normal' | 'slow';
 /** Left out: on foot or in a land vehicle. */
@@ -78,3 +79,42 @@ export interface TravelResult {
 }
 export type TravelApplied = TravelJourney & { dayId: string; mode: 'auto' | 'suggest' | 'manual'; characters: TravelResult[]; timePassed: boolean };
 export interface TravelConfirmed { dayId: string; characters: TravelResult[]; timePassed: boolean }
+
+// ── The journey on a travel map (a map measured in miles; the party's token carries it) ──
+type Place = { x: number; y: number };
+/** What the party has stopped at. The DM's alone: a player is never sent it. */
+export interface TravelStop {
+  /** What the campaign's encounter table gave, in its words. `roll` is the table's own die. */
+  encounter?: {
+    name: string; table: string; roll: number; icon?: import('@/utils/tokenIcons').TokenIcon;
+    /** What the table's row gives as creatures (types/rollTables.ts): they are put into the fight's scene. */
+    creatures?: Array<{ name: string; count: number }>;
+    /** The table has been to the fight's scene and is back. */
+    fought?: boolean;
+  };
+  /** The token of the place they have reached. */
+  placeTokenId?: string;
+  /** The day's march ended here, short of the route's end. */
+  night?: boolean;
+}
+export interface MapTravel {
+  /** Every cell they have walked, oldest first: everyone who sees the map sees it. */
+  trail: Place[];
+  /** The way still ahead, from where the party stands. The DM's alone, as is `stop`. */
+  route?: Array<Place & { hard?: boolean }>;
+  stop?: TravelStop | null;
+  /** What is walked of the calendar day they are on. */
+  today?: { hours: number; miles: number; /** When they set out. */ began?: GameDate };
+  /** The last walk can still be taken back: nothing it wrote has changed since. The DM's alone. */
+  canTakeBack?: boolean;
+  /** The scene a fight on the way was last played in, offered first. The DM's alone. */
+  lastSceneId?: string;
+}
+/** Walk the route as far as today goes, or until something stops them; the day is the travel day's own. */
+export type MapTravelRequest = Omit<TravelRequest, 'difficultTerrain'> & TravelAfter & {
+  dayId: string; route: NonNullable<MapTravel['route']>;
+  /** They sleep first: a long rest, and the walk begins the next morning. */
+  rest?: 'long';
+};
+/** The party, and what has come to it, put into a scene: the characters as they are, the creatures hidden. A template makes a new scene. */
+export interface TravelSceneRequest { sceneId?: string; templateId?: string; characterIds: string[]; creatures?: Array<{ name: string; count: number }> }

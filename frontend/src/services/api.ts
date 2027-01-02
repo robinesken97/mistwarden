@@ -5,7 +5,7 @@ import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'ax
 import type { DowntimeApplied, DowntimeApplyRequest, DowntimePreview, DowntimeRequest } from '@/types/downtime';
 import type { CreatureRef } from '@/types/effects';
 import type { AppliedTo, ApplyResultRequest, CampaignTable, GiveLootRequest, LibraryTable, LibraryTableHead, TableRef, TableRoll } from '@/types/rollTables';
-import type { TravelApplied, TravelApplyRequest, TravelConfirmed, TravelConfirmRequest, TravelPreview, TravelRequest } from '@/types/travel';
+import type { MapTravelRequest, TravelApplied, TravelApplyRequest, TravelConfirmed, TravelConfirmRequest, TravelPreview, TravelRequest, TravelSceneRequest } from '@/types/travel';
 import type { CurseRef, IdentifyRequest, IdentifyResult, ItemCurse, ItemSecretEntry, RowRef } from '@/types/itemSecrets';
 import { handleUnauthorized } from '@/services/unsavedWork';
 import { loadPage } from '@/services/pageLoad';
@@ -1995,6 +1995,23 @@ class ApiClient {
     return response.data;
   }
 
+  /** The party and what it has met put into a scene, which the DM then opens alone. */
+  async openTravelScene(campaignId: string, mapId: string, request: TravelSceneRequest): Promise<{ map: CampaignMap }> {
+    const response = await this.client.post<{ map: CampaignMap }>(`/api/campaigns/${campaignId}/maps/${mapId}/travel/scene`, request);
+    return response.data;
+  }
+
+  /** The last walk taken back, all of it or none. */
+  async takeBackTravel(campaignId: string, mapId: string): Promise<void> {
+    await this.client.post(`/api/campaigns/${campaignId}/maps/${mapId}/travel/undo`);
+  }
+
+  /** The party walks its route on a travel map: the same day, as far as the route, the hours or an encounter lets it. */
+  async travelOnMap(campaignId: string, mapId: string, request: MapTravelRequest): Promise<TravelApplied> {
+    const response = await this.client.post<TravelApplied>(`/api/campaigns/${campaignId}/maps/${mapId}/travel`, request);
+    return response.data;
+  }
+
   /** The day rolled, and written where the campaign's effects are automatic. The same `dayId` again rolls and writes nothing new. */
   async applyTravel(campaignId: string, request: TravelApplyRequest): Promise<TravelApplied> {
     const response = await this.client.post<TravelApplied>(`/api/campaigns/${campaignId}/travel/apply`, request);
@@ -2306,11 +2323,11 @@ class ApiClient {
    */
   async downloadCampaignExport(
     campaignId: string,
-    params: { includeAudio: boolean },
+    params: { includeAudio: boolean; includeNotes: boolean },
     fileName: string
   ): Promise<'saved' | 'cancelled'> {
     const response = await fetch(
-      `${API_BASE_URL}/api/campaigns/${encodeURIComponent(campaignId)}/export?includeAudio=${params.includeAudio}`,
+      `${API_BASE_URL}/api/campaigns/${encodeURIComponent(campaignId)}/export?includeAudio=${params.includeAudio}&includeNotes=${params.includeNotes}`,
       { credentials: 'include' }
     );
     if (!response.ok) throw await refusalFrom(response);
