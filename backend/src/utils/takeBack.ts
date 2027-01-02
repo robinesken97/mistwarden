@@ -12,7 +12,7 @@
  */
 
 import { isDeepStrictEqual } from 'util';
-import { concentrationSaveDc, type PendingConcentrationSave } from './concentrationSaves';
+import { concentrationSaveDc, sameConcentration, type PendingConcentrationSave } from './concentrationSaves';
 import { killsOutright } from './rules/effects/relentless';
 import { deathSavesAfterHitPoints } from './rules/hitPoints';
 
@@ -43,6 +43,11 @@ export interface HpLink {
   owed?: Pick<PendingConcentrationSave, 'hidden' | 'disadvantage'>;
   /** That save was rolled or answered before the damage was taken back: put on again, it is not asked for again. */
   answered?: true;
+  /**
+   * That save was taken off the creature to be answered: when, with its numbers (services/concentrationHits.ts). `offer`: it failed and stands offered;
+   * `held`: it was made, so a concentration gone since is not its doing.
+   */
+  taken?: { at: string; dc: number; damage: number; offer?: true; held?: true };
 }
 export type Link = HpLink & { id: number; undone: boolean };
 
@@ -190,7 +195,7 @@ export function replay(links: readonly Link[], turned: ReadonlySet<number>, live
 }
 
 /** The concentration save a change owes, as withConcentrationSave notes it: for what was lost in all, none where nothing is left. */
-function owes({ before, after, undone, owed, did }: Link): PendingConcentrationSave | null {
+export function owes({ before, after, undone, owed, did }: Link): PendingConcentrationSave | null {
   if ('effect' in did || undone || !before || !after || (after.form ?? after.current) <= 0) return null;
   const all = (p: Pools) => p.current + p.temp + (p.form ?? 0);
   const damage = all(before) - all(after);
@@ -206,7 +211,8 @@ export function savesOwed(saves: readonly PendingConcentrationSave[], were: read
   let at = list.length;
   for (let i = are.length - 1; i >= 0; i--) {
     const [was, is] = [owes(were[i]), owes(are[i])];
-    const found = was ? list.slice(0, at).map((s) => s.total === undefined && s.damage === was.damage && s.dc === was.dc).lastIndexOf(true) : -1;
+    // One taken off to be answered is no other hit's that looks the same.
+    const found = was && !were[i].taken ? list.slice(0, at).map((s) => s.total === undefined && s.damage === was.damage && s.dc === was.dc).lastIndexOf(true) : -1;
     if (was && found === -1) {
       if (!is) are[i].answered = true;
       continue;
@@ -237,6 +243,8 @@ const equalIn = (list: readonly unknown[], item: unknown): number => list.filter
 
 /** What differs between two values; `skip`: places that are looked after elsewhere, as "hp.current". */
 export function differences(was: unknown, is: unknown, skip: ReadonlySet<string> = new Set(), path: Key[] = []): Difference[] {
+  // A creature's state is not there while it is empty.
+  if (path.at(-1) === 'creatureState' && (was === undefined) !== (is === undefined)) return differences(was ?? {}, is ?? {}, skip, path);
   if (isDeepStrictEqual(was, is) || skip.has(path.filter((k) => typeof k === 'string').join('.'))) return [];
   if (!oneValue(path.at(-1), was, is)) {
     if (isPlain(was) && isPlain(is)) {
@@ -288,6 +296,7 @@ const inList = (list: readonly unknown[], { at, named }: { at: number; named: st
 export function turnBack(root: Plain, list: readonly Difference[], again = false, whatever = false): Difference[] {
   const left: Difference[] = [];
   for (const d of again ? list : [...list].reverse()) {
+    if (d.path[0] === 'creatureState' && d.path.length > 1) root.creatureState ??= {};
     let at: unknown = root;
     for (const key of d.path.slice(0, -1)) at = typeof key === 'string' ? (isPlain(at) ? at[key] : undefined) : Array.isArray(at) ? at[inList(at, key)] : undefined;
     const last = d.path.at(-1);
@@ -308,11 +317,13 @@ export function turnBack(root: Plain, list: readonly Difference[], again = false
     }
     const [from, to] = again ? [d.was, d.is] : [d.is, d.was];
     const [n, f, t] = [now, from, to].map(count);
-    if (!isDeepStrictEqual(now, from) && !whatever) {
+    // The same cast is the same concentration, whatever saves it owes by now.
+    if (!isDeepStrictEqual(now, from) && !(last === 'concentration' && sameConcentration(now, from)) && !whatever) {
       if (COUNTS.has(last) && n !== null && f !== null && t !== null) at[last] = Math.max(0, n + t - f);
       else left.push(d);
     } else if (to === undefined) delete at[last];
     else at[last] = to;
   }
+  if (isPlain(root.creatureState) && Object.keys(root.creatureState).length === 0) delete root.creatureState;
   return left;
 }

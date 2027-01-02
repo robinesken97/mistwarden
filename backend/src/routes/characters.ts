@@ -76,6 +76,8 @@ import { DEAD_NOT_HEALED, deathSavesAfterHitPoints, deathSavesMode, effectiveMax
 import { collectModifiers, hpMaxBonus, sheetSenses } from '../utils/rules/effects/evaluate';
 import { isRaging } from '../utils/rules/effects/turn';
 import { hitPointsFell, stirred } from '../services/idleTurn';
+import { keptWithIt } from '../services/concentration';
+import { forHit, hitOfSavedEnd, savedPutAside } from '../services/concentrationHits';
 import { droppedForm, endForm, endFormsLeaving, formOf, formsLeft, withStoredForm } from '../services/transform';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { attunementFullReason, curseBrokenReason, overAttuned, secondCopyAttuned, secondCopyReason } from '../utils/rules/itemUse';
@@ -1178,6 +1180,11 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       if (linkRefusal) return res.status(400).json({ error: 'Validation Error', message: linkRefusal });
     }
 
+    // A concentration save answered with this save (real dice), or the end of a failed one: kept with the hit it is for, for the DM's Undo.
+    const mayAnswer = settlesHitPoints && character.campaignId !== null && rest === undefined && !hitPointsFell(character.data, sheetData) && isRaging(sheetData) === isRaging(character.data);
+    const answers = mayAnswer ? await hitOfSavedEnd(character.campaignId!, id, character.data, sheetData) : null;
+    const withHit = <T>(work: () => Promise<T>): Promise<T> => forHit(character.campaignId!, answers, work, true);
+
     const withCampaign = { campaign: { select: { id: true, name: true, requireLevelUpApproval: true, trackEncumbrance: true, inspirationAsPoints: true, inspirationEffect: true, advancement: true, automation: true, rules: true, optionalRules: true } } } as const;
     let updatedCharacter;
     // A rest closes the card the DM's rest sent for it, under the row's lock: one card is one rest (services/restOffers.ts).
@@ -1196,7 +1203,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       // Checked in the write itself, so a change landing after the read above
       // is caught too. Without it, a sheet open while the GM took hit points
       // put the old number back on its next save.
-      const { count, held, over } = await prisma.$transaction(async (tx): Promise<{ count: number; held: string | null; over?: 'taken' | 'over' }> => {
+      const { count, held, over } = await withHit(() => prisma.$transaction(async (tx): Promise<{ count: number; held: string | null; over?: 'taken' | 'over' }> => {
         if (settlesHitPoints) {
           await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${id} FOR UPDATE`;
           const fresh = await tx.character.findUniqueOrThrow({ where: { id }, select: { data: true, updatedAt: true } });
@@ -1220,7 +1227,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         if (count > 0) await curses?.written(tx);
         if (count > 0 && rests) restCard = await storeForRest(tx, rests.campaignId, id, rests.kind);
         return { count, held: null };
-      });
+      }));
       if (over) return notOffered(over);
       if (held !== null) return cursed(held);
       if (count === 0) return changedMeanwhile();
@@ -1230,7 +1237,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       // conversion record kept are the ones stored at the moment of the
       // write, under the row's lock: a GM's edit or the conversion of the
       // stored sheet landing after the read above is not put back.
-      const txResult = await prisma.$transaction(async (tx) => {
+      const txResult = await withHit(() => prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${id} FOR UPDATE`;
         const fresh = await tx.character.findUniqueOrThrow({ where: { id }, select: { data: true, levelUpApproved: true } });
         if (requireApprovalOnWrite && !fresh.levelUpApproved) {
@@ -1247,7 +1254,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         await curses?.written(tx);
         if (rests) restCard = await storeForRest(tx, rests.campaignId, id, rests.kind);
         return written;
-      });
+      }));
       if (typeof txResult === 'string') return cursed(txResult);
       if (!txResult) {
         return res.status(403).json({
@@ -1265,6 +1272,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       });
     }
 
+    if (mayAnswer) await bestEffort('concentration.hit', () => savedPutAside(character.campaignId!, id, character.data, sheetData));
+
     // A concentration the sheet no longer holds ends every effect it held, on every character and token (services/effects.ts). One
     // that moved to another spell or was cast again ends those of the spell it held before. The effects of a cast made through a combat
     // event are on before the sheet is saved (the client sends the request first): effectsOfConcentration leaves those of the cast this
@@ -1276,9 +1285,12 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       if (concentrating(character.data) && (!concentrating(sheetData) || moved)) {
         const ended: EndedRow[] = [];
         const held = moved ? { campaignId, id: { in: await effectsOfConcentration(campaignId, id, character.data, sheetData) } } : { campaignId, concentrationOf: id };
-        await afterLifecycle(campaignId, 'concentration ended', await endRows(prisma, held, ended));
-        // The save says what the sheet concentrates on now: a spell cast again keeps its new concentration.
-        await clearEffectConditions(ended, { concentration: false });
+        await withHit(async () => {
+          await afterLifecycle(campaignId, 'concentration ended', await endRows(prisma, held, ended));
+          // The save says what the sheet concentrates on now: a spell cast again keeps its new concentration.
+          await clearEffectConditions(ended, { concentration: false });
+          await keptWithIt(campaignId, id);
+        });
       }
     }
 
