@@ -3768,7 +3768,7 @@ describe('a siege weapon in sight and a hidden one, a door and a secret door wit
   const WALL = randomUUID();
   const DOOR = randomUUID();
   const SECRETS: Forms = {
-    hidden: /Night Engine|nightEngine/, numbers: /"shot"|"bonus":17|9d7/, log: /siegeLog|crewTokenId/, structure: /"structure"|mithral|"damageThreshold"/, struck: /wall\.struck/, dc: /"findDc"|lockDc/, stat: /to hit, range/,
+    hidden: /Night Engine|nightEngine/, numbers: /"shot"|"bonus":17|\b9d7\b/, log: /siegeLog|crewTokenId/, structure: /"structure"|mithral|"damageThreshold"/, struck: /wall\.struck/, over: /wall\.struck\.over/, dc: /"findDc"|lockDc/, stat: /to hit, range/,
   };
   const weapon = (id: string, name: string, more: object) => {
     const body = siegeTokenBody('ballista');
@@ -3799,6 +3799,13 @@ describe('a siege weapon in sight and a hidden one, a door and a secret door wit
     expect(await ask('gm', 'wall.attack.damage', { strikeId: shot.wall?.strikeId, typed: [30] })).toMatchObject({ ok: true, applied: true });
     expect(await ask('gm', 'siege.undo', { mapId, tokenId: 'nightEngine' })).toMatchObject({ ok: true });
     for (const wallId of [WALL, DOOR]) expect(await ask('gm', 'wall.damage', { mapId, wallId, parts: [{ amount: 9, type: 'fire' }] })).toMatchObject({ ok: true });
+    // A hit that waits for the GM, and is let go.
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'suggest', attackDamage: 'suggest', standardActions: 'manual' } } });
+    const waits = await ask('gm', 'siege.step', { mapId, tokenId: 'nightEngine', step: 2, target: { wallId: WALL }, typed: [15] }) as Reply & { wall?: { strikeId?: string } };
+    expect(await ask('gm', 'wall.attack.damage', { strikeId: waits.wall?.strikeId, typed: [30] })).toMatchObject({ ok: true });
+    await barrier();
+    const strikeId = heard.gm.filter(([e]) => e === 'wall.struck').map(([, p]) => (p as { strikeId?: string }).strikeId).at(-1);
+    expect(await ask('gm', 'wall.dismiss', { strikeId })).toMatchObject({ ok: true });
     await ask('alice', 'siege.step', { mapId, tokenId: 'nightEngine', crewTokenId: 'pc', step: 2 });
     await ask('alice', 'siege.step', { mapId, tokenId: 'engine', crewTokenId: 'pc', step: 2, ask: true, target: { wallId: DOOR } });
     await ask('alice', 'siege.undo', { mapId, tokenId: 'nightEngine' });

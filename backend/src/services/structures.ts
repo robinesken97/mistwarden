@@ -5,7 +5,7 @@
  * structureOf). Poison and psychic damage and what stays below the threshold do nothing; at 0 hit points it is broken: it
  * stands open for sight and for the way, as a door that was forced, and nobody shuts it until the DM mends it (doorLocks.ts).
  *
- * - `wall.damage`: the DM deals damage, or puts on a hit that waits for them (`strikeId`).
+ * - `wall.damage`: the DM deals damage, or puts on a hit that waits for them (`strikeId`); `wall.dismiss` lets that one go.
  * - `wall.attack`: a creature attacks one, its roll and damage as `combat.request` takes them, its cost counted the same way.
  * - services/siege.ts strikes with a siege weapon through the same strikeWall.
  *
@@ -116,9 +116,11 @@ export async function damageStructures(io: Server, campaignId: string, mapId: st
   // An event that is applied already has something to take back only now: the DM's card says so.
   if (eventId) await bestEffort('structures.undoable', async () => {
     const event = await readEvent(campaignId, eventId);
-    const had = event?.undoable;
-    if (event) await markUndoable(event);
-    if (event?.undoable && !had) await sendCombatEvent(io, campaignId, event);
+    if (!event || event.undoable) return;
+    const was = { ...event };
+    await markUndoable(event);
+    // Against what it was: a player, whose copy says nothing of it, would else be sent the same twice as a wall they may not see was hit.
+    if (event.undoable) await sendCombatEvent(io, campaignId, event, false, false, was);
   });
   return done;
 }
@@ -233,9 +235,12 @@ const waiting = new Map<string, Map<string, { strike: Waiting; timer: NodeJS.Tim
 /** The most a campaign keeps: past it its oldest is over. */
 export const WAITING_MAX = 50;
 const WAITING_MS = 24 * 3_600_000;
+/** One that waits no more, whatever became of it: the card the DMs have of it closes (`wall.struck.over`). One that still waits for its dice has none. */
 function forget(campaignId: string, id: string): void {
   const own = waiting.get(campaignId);
-  clearTimeout(own?.get(id)?.timer);
+  const gone = own?.get(id);
+  clearTimeout(gone?.timer);
+  if (gone?.strike.parts) void toGms(campaignId, 'wall.struck.over', (s) => s.emit('wall.struck.over', { mapId: gone.strike.mapId, wallId: gone.strike.wall.id, strikeId: id }));
   own?.delete(id);
   if (own?.size === 0) waiting.delete(campaignId);
 }
@@ -355,6 +360,13 @@ export async function dealWallDamage(io: Server, member: CombatMember, data: { m
   if ('error' in done) return refuse(done.error);
   await strike?.landed?.([done.change]);
   return { ok: true, ...toldGm(done) };
+}
+
+/** `wall.dismiss`, the DM's: a hit that waits for them let go; nothing of it lands. */
+export function dismissStrike(member: CombatMember, { strikeId }: { strikeId: string }): CombatOutcomeOf<object> {
+  if (!waitingStrike(member.campaignId, strikeId)?.parts) return refuse('That hit is over');
+  forget(member.campaignId, strikeId);
+  return { ok: true };
 }
 
 /** `ammo`: the piece the shot takes, offered as combat.request's answer offers it. */

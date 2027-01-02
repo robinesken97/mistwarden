@@ -379,6 +379,7 @@ function wallsIn(walls: readonly WallSegment[], { shape, sizeFt, anchorX, anchor
 
 export const NOTHING_TO_UNDO = 'There is no step to take back';
 export const STILL_FLYING = 'That shot has no result yet: wait a moment';
+const BY_HAND = 'What that shot changed is no longer kept: give it back by hand';
 export const DM_TAKES_BACK = 'Only the DM can take that back now';
 
 /** `siege.undo`: the weapon's last step undone, with its action and all a shot did that can be given back. */
@@ -427,8 +428,11 @@ async function takeBackShot(io: Server, member: CombatMember, eventId: string): 
   const closed = !now || (now.stage !== 'applied' && (await closeEvent(io, member.campaignId, eventId)));
   const undone = await undoEvent(io, member, { eventId }, closed);
   // Cleared from the history with all it kept: the steps before it can still go.
-  if (!undone.ok && undone.error === OVER) return { ok: true, warning: 'The card of that shot is gone: give back by hand what it did' };
+  if (!undone.ok && undone.error === OVER) return { ok: true, warning: BY_HAND };
   if (!undone.ok && undone.error !== NOTHING && undone.error !== TAKEN_BACK) return refuse(undone.error);
+  // Its card says it did something, and no target that it was taken back: what it changed is no longer kept (takeBack.ts KEPT_MS).
+  const open = now?.targets.filter((t) => !t.takenBack) ?? [];
+  if (!undone.ok && undone.error === NOTHING && now?.undoable && (open.length === now.targets.length || open.some((t) => t.damage?.applied && t.damage.amount > 0))) return { ok: true, warning: BY_HAND };
   const after = undone.ok ? await readEvent(member.campaignId, eventId) : null;
   return { ok: true, ...(after?.targets.some((t) => t.leftAsIs) && { warning: 'Something the shot changed was changed again since and stays: see its card' }) };
 }

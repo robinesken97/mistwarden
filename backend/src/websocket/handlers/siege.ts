@@ -2,7 +2,7 @@
 // ============================================
 // Siege weapons (services/siege.ts) and hits on doors and wall pieces
 // (services/structures.ts): siege.step, siege.undo, wall.damage,
-// wall.attack, wall.attack.damage.
+// wall.dismiss, wall.attack, wall.attack.damage.
 //
 // Each answers through its acknowledgement: `{ ok: true, ... }` or
 // `{ ok: false, error }`.
@@ -15,9 +15,9 @@ import logger from '../../utils/logger';
 import { canRollDice } from '../../services/permissions';
 import type { CombatMember, CombatOutcomeOf } from '../../services/combatEvents';
 import { stepSiege, undoSiege } from '../../services/siege';
-import { attackWall, dealWallDamage, typedStrikeDamage } from '../../services/structures';
+import { attackWall, dealWallDamage, dismissStrike, typedStrikeDamage } from '../../services/structures';
 import { SiegeStepSchema, SiegeUndoSchema } from '../../validators/siege';
-import { WallAttackDamageSchema, WallAttackSchema, WallDamageSchema } from '../../validators/walls';
+import { WallAttackDamageSchema, WallAttackSchema, WallDamageSchema, WallDismissSchema } from '../../validators/walls';
 import { ackFrom, refuseRequest } from '../ack';
 import { withinCeiling, type CeilingEvent } from '../shared';
 
@@ -50,6 +50,12 @@ export function registerSiegeHandlers(io: Server, socket: AuthenticatedSocket): 
   socket.on('wall.damage', (data: unknown, ack?: unknown) => {
     if (socket.role !== 'GM') { refuseRequest(socket, ackFrom(ack), 'Only the DM can damage a wall by hand'); return; }
     void handle('wall.damage', WallDamageSchema, data, ack, (member, d) => dealWallDamage(io, member, d));
+  });
+
+  /** WALL.DISMISS — the DM lets a hit go that waits for them: nothing of it lands (WallDismissSchema). */
+  socket.on('wall.dismiss', (data: unknown, ack?: unknown) => {
+    if (socket.role !== 'GM') { refuseRequest(socket, ackFrom(ack), 'Only the DM can let that hit go'); return; }
+    void handle('wall.dismiss', WallDismissSchema, data, ack, async (member, d) => dismissStrike(member, d));
   });
 
   /** WALL.ATTACK — a creature attacks a door or a wall piece with hit points (WallAttackSchema). */

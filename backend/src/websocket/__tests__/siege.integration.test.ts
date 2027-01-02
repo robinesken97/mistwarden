@@ -445,6 +445,66 @@ describe('a shot and the Undo of its card', () => {
     expect(await now()).toEqual(WHOLE);
   });
 
+  it('a player hears of it no second time because a wall they may not see was hit', async () => {
+    await blast({ type: 'fire' });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(readTokens((await mapRow()).tokens).filter((t) => t.id !== 'chest').map((t) => (t.id === 'brigand' ? { ...t, statBlock: { ...statBlock, damageImmunities: 'fire' } } : t))) } });
+    heard = [];
+    const { id } = await applied(await fire());
+    await until(() => events.some((e) => e.id === id && e.undoable), 'the card that can be taken back');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const copies = heard.filter(([e, p]) => e === 'combat.event' && (p as CombatEvent).id === id).map(([, p]) => JSON.stringify(p));
+    expect(copies.length).toBeGreaterThan(0);
+    expect(copies.filter((c, i) => copies.indexOf(c) !== i)).toEqual([]);
+  });
+
+  it('says what to give back by hand where what it changed is no longer kept, and nothing where it was taken back before', async () => {
+    const shoot = async () => { await put('ballista', { done: 2 }, { damage: '12' }); return applied(await step(2, { target: { tokenId: 'brigand' }, typed: [15] })); };
+    const purge = (eventId: string) => prisma.appliedChange.deleteMany({ where: { eventId } });
+    const first = await shoot();
+    await until(() => events.some((e) => e.id === first.id && e.undoable), 'the card that can be taken back');
+    await purge(first.id);
+    expect(await undo()).toEqual({ ok: true, done: 2, warning: 'What that shot changed is no longer kept: give it back by hand' });
+    const second = await shoot();
+    expect(await back(second.id)).toMatchObject({ ok: true });
+    await purge(second.id);
+    expect(await undo()).toEqual({ ok: true, done: 2 });
+  });
+
+  it('a wall hit that waits is let go by the DM, and its card closes with every DM however it ends', async () => {
+    await automation({ playerResults: 'wait' });
+    const second = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
+    const over: unknown[] = [];
+    second.on('wall.struck.over', (p: unknown) => over.push(p));
+    const hit = async () => {
+      await put('ballista', { done: 2 }, { damage: '12', rangeFt: 450 });
+      await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson(walls().filter((w) => w.id !== DOOR)) } });
+      [struck, over.length] = [[], 0];
+      await step(2, { target: { wallId: WALL }, typed: [15] });
+      await until(() => struck.length > 0, 'the hit told to the DM');
+      return { mapId, wallId: WALL, strikeId: struck[0].strikeId };
+    };
+    const closed = async (strike: object) => { await until(() => over.length > 0, 'the closed card'); expect(over).toEqual([strike]); };
+    const dismiss = (strikeId: unknown, socket = gm) => call('wall.dismiss', { mapId: undefined, strikeId }, socket);
+
+    heard = [];
+    const first = await hit();
+    expect(await dismiss(first.strikeId, player)).toMatchObject({ ok: false });
+    expect(await dismiss(first.strikeId)).toEqual({ ok: true });
+    await closed(first);
+    expect(await dismiss(first.strikeId)).toEqual({ ok: false, error: 'That hit is over' });
+    expect(await call('wall.damage', { wallId: WALL, strikeId: first.strikeId })).toMatchObject({ ok: false });
+    expect((await wall(WALL)).structure?.hp.current).toBe(30);
+
+    const put2 = await hit();
+    expect(await call('wall.damage', { wallId: WALL, strikeId: put2.strikeId })).toMatchObject({ ok: true });
+    await closed(put2);
+    const undone = await hit();
+    expect(await undo()).toMatchObject({ ok: true });
+    await closed(undone);
+    expect(heard.filter(([e]) => e.startsWith('wall.'))).toEqual([]);
+    second.disconnect();
+  });
+
   it('a wall hit that waits for the DM goes with the card, and a shot that waits lands on neither', async () => {
     await automation({ playerResults: 'wait' });
     await blast();
@@ -491,7 +551,7 @@ describe('a shot and the Undo of its card', () => {
     const { id } = await applied(await shoot());
     expect(id).not.toBe(first.id);
     await prisma.combatEvent.delete({ where: { id } });
-    expect(await undo()).toEqual({ ok: true, done: 2, warning: 'The card of that shot is gone: give back by hand what it did' });
+    expect(await undo()).toEqual({ ok: true, done: 2, warning: 'What that shot changed is no longer kept: give it back by hand' });
     expect((await token('brigand')).hp).toMatchObject({ current: 43, temp: 0 });
   });
 });

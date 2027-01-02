@@ -52,6 +52,8 @@ export const DoorKnockSchema = z.object({ mapId: z.uuid({ error: 'Map not found'
 export const WallDamageSchema = z.object({
   mapId: z.uuid({ error: 'Map not found' }), wallId: z.uuid({ error: 'Wall segment not found' }), parts: HitPartsSchema.optional(), strikeId: z.uuid().optional(),
 }, { error: 'Map not found' }).strict().refine((d) => d.parts || d.strikeId, { error: 'Say how much damage it takes' });
+/** `wall.dismiss`: a hit that waits for the DM let go. */
+export const WallDismissSchema = z.object({ strikeId: z.uuid({ error: 'That hit is over' }) }, { error: 'That hit is over' }).strict();
 /** `wall.attack`: a creature's attack on a door or wall piece: an attack of `combat.request` with `wallId` in place of its target. No spell, no reaction. */
 export const WallAttackSchema = combatAttackFields.omit({ targetTokenId: true, spell: true, casting: true, groupId: true, goesOn: true, castFrom: true, reaction: true, sweep: true, cover: true }).extend({ wallId: z.uuid({ error: 'Wall segment not found' }) }).strict();
 export type WallAttack = z.infer<typeof WallAttackSchema>;

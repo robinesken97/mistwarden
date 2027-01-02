@@ -435,6 +435,7 @@ export const SOCKET_CEILINGS = {
     refusal: 'Too many tries at a door at once. Wait a moment, then try again.',
   },
   'wall.damage': gmEvent('hits on walls'),
+  'wall.dismiss': gmEvent('hits on walls'),
   'wall.attack': {
     windows: [{ limit: 10, windowMs: SECOND }],
     refusal: 'Too many attacks at once. Wait a moment, then try again.',

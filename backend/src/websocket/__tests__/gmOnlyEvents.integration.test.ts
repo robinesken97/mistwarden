@@ -188,6 +188,7 @@ const PAYLOADS: Record<string, () => unknown> = {
   'wall:remove': () => ({ mapId, segmentId: wallId }),
   'walls:replace': () => ({ mapId, segments: [] }),
   'wall.damage': () => ({ mapId, wallId: lockedDoorId, parts: [{ amount: 3, type: 'bludgeoning' }] }),
+  'wall.dismiss': () => ({ strikeId: randomUUID() }),
 };
 
 /**
@@ -256,7 +257,7 @@ const REACHES_TABLE_AS: Record<string, string> = {
  * or of a secret door (services/trapDetection.ts), and which creature is in its lair and what the lair did (services/lairTurn.ts), and the pace the group travelled at (services/travelPace.ts). Answered to the
  * GM and sent to the GM's pages alone.
  */
-const GM_ALONE = ['wall.damage', 'breath.out', 'door.knock', 'door.notice', 'encounter.dismiss', 'encounter.reset', 'event.prompt.close', 'initiative.ask.all', 'initiative.lair.set', 'initiative.lair.use', 'stealth.compare', 'stealth.roll.group', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve', 'trap.disarm', 'trap.notice', 'trap.sense', 'trap.state', 'travel.pace.clear'];
+const GM_ALONE = ['wall.damage', 'wall.dismiss', 'breath.out', 'door.knock', 'door.notice', 'encounter.dismiss', 'encounter.reset', 'event.prompt.close', 'initiative.ask.all', 'initiative.lair.set', 'initiative.lair.use', 'stealth.compare', 'stealth.roll.group', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve', 'trap.disarm', 'trap.notice', 'trap.sense', 'trap.state', 'travel.pace.clear'];
 
 /** What the guide's event table marks "GM only". */
 function gmOnlyInGuide(): string[] {
@@ -506,10 +507,18 @@ describe('the DM, sending the same payloads', () => {
     expect(await outcome).toBe(broadcast);
   });
 
+  /** A hit on the door that the DM has still to put on: the campaign leaves damage to them. */
+  const hitThatWaits = async () => {
+    const struck = waitForEvent<{ strikeId: string }>(gm, 'wall.struck');
+    gm.emit('wall.attack', { kind: 'attack', mapId, actorTokenId: tokenA, wallId: lockedDoorId, roll: { expression: '1d1+40' }, damage: { expression: '1d1' }, weapon: { name: 'Club' } });
+    return { strikeId: (await struck).strikeId };
+  };
+
   it.each(GM_ALONE)('%s is answered to the DM, and the table hears nothing of it', async (event) => {
     beforeTheFight(event);
     const heard = record(player);
-    const answer = await new Promise<{ ok: boolean }>((resolve) => gm.emit(event, PAYLOADS[event](), resolve));
+    const payload = event === 'wall.dismiss' ? await hitThatWaits() : PAYLOADS[event]();
+    const answer = await new Promise<{ ok: boolean }>((resolve) => gm.emit(event, payload, resolve));
     expect(answer).toMatchObject({ ok: true });
     await expectNoEvent(player, 'never-sent', 400);
     expect(heard).toEqual([]);
