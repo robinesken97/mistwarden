@@ -15,6 +15,7 @@ import type { AfflictionAdvanceAck, AfflictionAdvanceRequest, AfflictionApplyAck
 import type { StealthCompareAck, SurpriseSuggestAck } from '@/types/initiativeTools';
 import type { EncounterClosedEvent, EncounterDismissAck, EncounterDismissEvent, EncounterResetAck, EncounterSpottedEvent, EncounterStartAck, EncounterStartEvent, InitiativeAskEvent, InitiativeMissingEvent } from '@/types/encounters';
 import type { FeatureChanceAck, FeatureChanceRequest, FeatureHealAck, FeatureHealRequest } from '@/types/featureHeal';
+import type { FeatureUseAck, FeatureUseRequest } from '@/types/featureUse';
 import type { CombatAreaMoment, CombatDamageAnswer, CombatDamageAsked, CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import { TURN_CARDS_OPEN } from '@/utils/rules/effects/combatEvent';
 import type { AmmoRecovered, ItemCast, ScrollReading } from '@/utils/rules/itemUse';
@@ -730,6 +731,11 @@ class SocketClient {
   /** Use a feature that works by a percentile roll (Divine Intervention): the server rolls and spends the use. */
   chanceByFeature(data: FeatureChanceRequest): Promise<FeatureChanceAck> {
     return this.askFor<FeatureChanceAck>('feature.chance', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** Use a feature whose effect says what it does (types/featureUse.ts): the server spends its price and its action and does it. */
+  useFeature(data: FeatureUseRequest): Promise<FeatureUseAck> {
+    return this.askFor<FeatureUseAck>('feature.use', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** Turn Undead, a paladin's Turn the Unholy or a feature's own turning (`feature`; `target` for one that turns one creature). Answered the same whatever stands there; `repeated`: a double press, nothing was done. */

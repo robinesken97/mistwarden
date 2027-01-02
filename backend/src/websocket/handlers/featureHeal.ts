@@ -1,7 +1,8 @@
 // Added for Mistwarden on 2026-12-25.
 // ============================================
 // Features the server works out when they are used: feature.heal
-// (services/featureHeal.ts) and feature.chance (services/featureChance.ts).
+// (services/featureHeal.ts), feature.chance (services/featureChance.ts) and
+// feature.use (services/featureUse.ts).
 //
 // Answered through its acknowledgement: `{ ok: true, ... }` or
 // `{ ok: false, error, ask? }`, `ask` where the player may go on with `anyway`.
@@ -16,6 +17,8 @@ import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
 import { chanceByFeature } from '../../services/featureChance';
 import { healByFeature, type HealMember } from '../../services/featureHeal';
+import { useFeature } from '../../services/featureUse';
+import { FeatureUseSchema } from '../../validators/featureUse';
 import { FeatureChanceSchema, FeatureHealSchema } from '../../validators/featureHeal';
 import { ackFrom, refuseRequest } from '../ack';
 import { withinCeiling, type CeilingEvent } from '../shared';
@@ -56,5 +59,11 @@ export function registerFeatureHealHandlers(io: Server, socket: AuthenticatedSoc
   socket.on('feature.chance', (data: unknown, ack?: unknown) => {
     if (socket.role === 'SPECTATOR') { refuseRequest(socket, ackFrom(ack), 'Spectators cannot change a character'); return; }
     void use('feature.chance', FeatureChanceSchema, data, ack, 'Only a 5E character has such a feature', (member, character, d) => chanceByFeature(io, member, character, d));
+  });
+
+  /** FEATURE.USE — use a feature whose effect says what it does, by `do`: `trade` points or uses for a spell slot, or a slot for them, `spend` so many points of a price that is chosen, `order` an ally to act at once, `place` its aura or area at a point, `study` a creature's defenses (`shown`), `make` an item, `rollAhead` its dice and `spendAhead` one of them on another's roll (FeatureUseSchema); its price and its action are spent with what it does, and nothing takes a use back: the DM puts it right on the sheet; `rollAhead` takes `typed`, what real dice showed, and with `ask` only answers the dice as `expression`; answered with `{ ok: true }` and what that use tells. */
+  socket.on('feature.use', (data: unknown, ack?: unknown) => {
+    if (socket.role === 'SPECTATOR') { refuseRequest(socket, ackFrom(ack), 'Spectators cannot change a character'); return; }
+    void use('feature.use', FeatureUseSchema, data, ack, 'Only a 5E character has such a feature', (member, character, d) => useFeature(io, member, character, d));
   });
 }

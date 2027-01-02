@@ -15,8 +15,8 @@ import { readEffects } from './model';
 const rec = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 
 /** Whether a listed feature's pool is a buffer: it has one, and an effect that is switched on says `absorb`. */
-const absorbs = (entry: Record<string, unknown>): boolean =>
-  entry.pool !== undefined && !!readEffects(entry.effects)?.some((e) => !e.off && e.modifiers.some((m) => m.kind === 'absorb'));
+export const absorbs = (entry: Record<string, unknown>): boolean =>
+  entry.pool !== undefined && !!readEffects(entry.effects)?.some((e) => !e.off && e.modifiers.some((m) => m.kind === 'absorb' && m.points === undefined));
 
 /** Whether the sheet has a feature whose pool is a buffer. */
 export function hasBuffer(data: unknown): boolean {
