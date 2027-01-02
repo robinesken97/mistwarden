@@ -88,7 +88,7 @@ export const AllFieldsLink = ({ onClick }: { onClick: () => void }) => (
 const NOTE = cn(PROSE, 'mt-3 text-balance');
 
 /** Opens the window that trades it. For a stand-in it is off and says whose it is: the server refuses the change from them. */
-function ChangeButton({ word, subclass, of, onPress }: { word: string; /** The class has one, which is changed there too. */ subclass?: boolean; of?: string; onPress?: () => void }) {
+function ChangeButton({ word, subclass, of, onPress }: { word: string; /** The class has one at this level, which is picked there too. */ subclass?: boolean; of?: string; onPress?: () => void }) {
   const why = useId();
   const label = `Change ${word}${subclass ? ' or subclass' : ''}`;
   return (
@@ -143,8 +143,8 @@ function ClassesStep({ form, host, onLevelUp, onChange, onUndo, onByHand }: { fo
   // On a phone an only class is changed right under its row, so it need not be opened first.
   const changeUnder = phone && classes.length === 1 && changes;
   const levelsEach = !!onLevelUp && split.complete && classes.length > 1;
-  const change = (c: typeof classes[number]) => <ChangeButton word="class" subclass={!!c.subclass} of={classes.length > 1 ? c.name : undefined} onPress={onChange && (() => onChange(c.name))} />;
   const rowOf = (name: string): ClassListRow | undefined => pickedRow(library?.classes, { name });
+  const change = (c: typeof classes[number]) => <ChangeButton word="class" subclass={!!c.subclass || (rowOf(c.name)?.progression?.subclassLevel ?? 21) <= c.level} of={classes.length > 1 ? c.name : undefined} onPress={onChange && (() => onChange(c.name))} />;
   const row = shown && rowOf(shown.name);
   const detail = useQuery({ queryKey: ['campaign-class', form.campaignId ?? 'instance', row?.id], queryFn: () => api.getCampaignClass(form.campaignId, row!.id), enabled: !!client && !!row }, client ?? NO_CLIENT).data;
   if (waiting) return <Waiting />;

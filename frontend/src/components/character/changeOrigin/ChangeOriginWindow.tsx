@@ -316,7 +316,7 @@ function ChangeWindow({ character, what, of, isGm, onClose, onApplied, campaignI
       onStep={go} backOnly={!changed} onNext={() => (last ? void apply() : go(index + 1))} nextDisabled={!changed || (last && !!blocked)}
       finish={`Change to ${now}`} finishing="Changing" busy={saving} cancel unsaved={Object.keys(picks).length > 0 && (!plan || changed)} onClose={onClose}
       problem={problem ?? planned?.refused}
-      note={[none && `${was} is what the sheet has. Choose another ${what === 'class' && stored?.cls?.subclass ? 'class or subclass' : 'one'} to go on.`, changed && !last && 'Nothing is saved yet.', last && blocked, last && openWords(asked([...ASKED.slice(1).flatMap((a) => a.asks), 'subclass'])), leftOutNote(plan?.leftOut ?? [])].filter(Boolean).join(' ') || undefined}>
+      note={[none && `${was} is what the sheet has. Choose ${what !== 'class' ? 'another one' : stored?.cls?.subclass ? 'another class or subclass' : (offered.classes.find((c) => sameName(c.name, was))?.progression?.subclassLevel ?? 21) <= (stored?.cls?.level ?? 0) ? 'a subclass or another class' : 'another class'} to go on.`, changed && !last && 'Nothing is saved yet.', last && blocked, last && openWords(asked([...ASKED.slice(1).flatMap((a) => a.asks), 'subclass'])), leftOutNote(plan?.leftOut ?? [])].filter(Boolean).join(' ') || undefined}>
       <fieldset disabled={saving} className="contents">{body()}</fieldset>
     </StepFrame>
   );

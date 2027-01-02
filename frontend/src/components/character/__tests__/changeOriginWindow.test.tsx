@@ -168,6 +168,24 @@ it('cancel writes nothing, and what the sheet has is no change', async () => {
   expect(mocks.updateCharacter).not.toHaveBeenCalled();
 });
 
+it('names the subclass where the class still wants one', async () => {
+  const sheet = made('Fighter', 5);
+  open('class', { ...sheet, classes: sheet.classes?.map(({ subclass: _none, ...c }) => c) });
+  await waitFor(() => expect(dialog()).toHaveTextContent('Choose a subclass or another class to go on.'));
+});
+
+it('keeps a choice the library writes as a sentence in one piece', async () => {
+  const choice = "Artisan's tools of your choice: smith's tools, brewer's supplies, or mason's tools";
+  const dwarf = SRD_SPECIES.findIndex((s) => s.name === 'Dwarf'), was = SRD_SPECIES[dwarf];
+  SRD_SPECIES[dwarf] = { ...was, data: { ...was.data, proficiencies: [choice] } } as never;
+  try {
+    open('species', made('Fighter', 5));
+    await pick(/^Dwarf/);
+    await toLastPage();
+    expect(dialog()).toHaveTextContent(choice);
+  } finally { SRD_SPECIES[dwarf] = was; }
+});
+
 it('asks before the choices made are thrown away: Cancel, the X and Escape', async () => {
   open('class', made('Fighter', 5));
   await pick(/^Wizard/);
