@@ -9,7 +9,7 @@ import { turnSheetKey } from '@/hooks/useSheetOf';
 import { ToastProvider } from '@/contexts/ToastContext';
 import { useCombatEvents } from '@/stores/combatEventsStore';
 import { useEffectsOfCharacter, useGameStore } from '@/stores/gameStore';
-import { cancelTargets, chooseTargets, clearTargetResult, pressTarget, useTargets, type TargetChoice, type TargetNeed } from '@/stores/targetStore';
+import { cancelTargets, chooseTargets, clearTargetResult, pressTarget, sendTargets, useTargets, type TargetChoice, type TargetNeed } from '@/stores/targetStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { useAreasOnScreen } from '@/components/campaign/map/areasOnScreen';
 import type { Token } from '@/types';
@@ -542,6 +542,16 @@ describe('the bar at the sheet\'s foot', () => {
     act(() => { pressTarget('orc'); pressTarget('pc'); });
     await userEvent.click(button('Cast on 2'));
     expect(send).toHaveBeenCalledWith(['orc', 'pc'], undefined, {});
+  });
+
+  it('nothing to choose, refused: the button tries again and counts no targets', async () => {
+    draw();
+    const send = vi.fn(async () => ({ ok: false as const, error: 'Misty Step is not prepared' }));
+    choose({ kind: 'several', min: 0, max: 0 }, { send });
+    await act(async () => { await sendTargets(); });
+    expect(screen.getByText('Misty Step is not prepared')).toBeInTheDocument();
+    await userEvent.click(button('Try again'));
+    expect(send).toHaveBeenCalledTimes(2);
   });
 
   it('rays: named one by one, taken back in the bar, sent once all are', async () => {

@@ -149,7 +149,7 @@ describe('giving a base item with a bonus', () => {
     expect((await give({ itemId: ids['Arrows (20)'], quantity: 2, bonus: 1 })).status).toBe(200);
     expect((await rowNamed('+1 Shield'))[0]).toMatchObject({ armor: { kind: 'shield', base: 2, bonus: 1 }, rarity: 'uncommon', value: 1500 });
     expect((await rowNamed('+3 Longsword'))[0]).toMatchObject({ rarity: 'very rare', value: 1000, libraryBonus: 3, notes: '1d8 slashing; Versatile (1d10)' });
-    expect((await rowNamed('+1 Arrows (20)'))[0]).toMatchObject({ rarity: 'uncommon', value: 50, quantity: 2 });
+    expect((await rowNamed('+1 Arrows'))[0]).toMatchObject({ rarity: 'uncommon', value: 2.5, quantity: 40 });
   });
 
   it('refuses a bonus on an item that takes none, and a baseItemId on a plain item', async () => {

@@ -58,6 +58,23 @@ describe('an item picked from the library', () => {
 });
 
 // Mistwarden, 2026-12-26: an item its player does not know is a row with the DM's name, linked to the plain item it looks like.
+describe('ammunition sold by the bundle', () => {
+  const arrows = item({ id: 'arrows', name: 'Arrows (20)', kind: 'gear', subtype: 'Ammunition', costCp: 100, weightLb: 1, damage: null, properties: [] });
+
+  it('goes on the sheet by the piece, and the next bundle on the same row', () => {
+    const [row] = withLibraryItem([], arrows);
+    expect(row).toMatchObject({ name: 'Arrows', quantity: 20, weight: 0.05, value: 0.05, libraryItemId: 'arrows' });
+    expect(withLibraryItem([{ ...row, quantity: 3 }], arrows)).toEqual([{ ...row, quantity: 23 }]);
+    expect(appliedItem({ ...row, quantity: 3 }, { ...arrows, weightLb: 2 })).toMatchObject({ name: 'Arrows', quantity: 3, weight: 0.1 });
+  });
+
+  it('leaves a row of whole bundles, added before, as it is', () => {
+    const old = { name: 'Arrows (20)', quantity: 2, weight: 1, kind: 'gear' as const, libraryItemId: 'arrows' };
+    expect(withLibraryItem([old], arrows)).toHaveLength(2);
+    expect(appliedItem(old, arrows)).toMatchObject({ name: 'Arrows (20)', quantity: 2, weight: 1, value: 1 });
+  });
+});
+
 describe('the effects of an item', () => {
   const effects = (amount: number) => [{ name: 'Staff', source: { kind: 'item' as const, name: 'Staff' }, modifiers: [{ kind: 'bonus' as const, target: 'ac' as const, amount }] }];
 

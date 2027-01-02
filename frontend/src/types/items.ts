@@ -50,6 +50,8 @@ export interface ItemSummary extends ItemStructure, DmOnlyMark {
    * item (api.giveItem's baseItemId). Absent on rows not read from the server.
    */
   family?: boolean;
+  /** Gear or a tool another listed entry of its name stands for, by that one's id: lists leave it out, a sheet's link still finds it. */
+  sameAs?: string;
 }
 
 /** One item in full. */

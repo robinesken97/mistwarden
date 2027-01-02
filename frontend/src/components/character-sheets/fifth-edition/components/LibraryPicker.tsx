@@ -167,6 +167,8 @@ export function ItemPicker({ campaignId, onClose, onDone, onPick, title = 'Add i
   // By kind, then name: the picker lists them under their kind.
   const shown = items.filter((i) =>
     (contains(i.name, search) || contains(itemDisplayName(i.name), search))
+    // One entry a name; a book's own is found under its source.
+    && (!i.sameAs || sources.length > 0)
     && (kind === '' || i.kind === kind)
     && (rarity === '' || (rarity === MUNDANE ? i.rarity === null : i.rarity === rarity))
     // The campaign's version of a server item keeps that item's source, as in the Library.

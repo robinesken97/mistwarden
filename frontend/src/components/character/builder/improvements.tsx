@@ -174,7 +174,7 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, facts, feat
 
   return (
     <RowGroup title="Improvements and feats">
-      <p className={PROSE}>{note}</p>
+      <p className={cn(PROSE, 'max-w-none')}>{note}</p>
       {!numbers.featChoices && numbers.traits.some((t) => /(^|: )feat$/i.test(t)) && <p className={cn(PROSE, 'mt-4')}>Your {words.one} gives a feat: add it as an extra feat.</p>}
       {count > 0 && <div className="mt-6 flex flex-col gap-6">
         {Array.from({ length: numbers.featChoices ?? 0 }, (_, i) => (

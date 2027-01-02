@@ -798,11 +798,13 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
   // Without effects: the stored total is read back as the Dexterity modifier plus the other bonus.
   sheet.initiative = fifthEditionInitiativeModifier(sheet, []);
   // Armor Class follows the sheet from the start. The SRD's armor and shield, read by name, carry their data and are worn (withWornArmor).
-  // Gear that looks like armor but has none (a magic armor) would make the sum read 10 + Dexterity as computed: such a character keeps
-  // the starter's typed number until armor is set on the sheet.
+  // Gear that looks like armor but has none (a magic armor) would make the sum read 10 + Dexterity as computed: such a character has a
+  // typed number, the starter's, until armor is set on the sheet.
   if (!(sheet.inventory ?? []).some((row) => !row.armor && fifthEditionLooksLikeArmor(row as unknown as Record<string, unknown>))) {
     sheet.acMode = 'computed';
     sheet.armorClass = Math.max(1, fifthEditionArmorClassBreakdown(sheet).total);
+  } else {
+    sheet.acMode = 'manual';
   }
   // The species' speed is kept as the base armor can lower.
   if (numbers.speed) {

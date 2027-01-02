@@ -632,9 +632,25 @@ describe('an upright phone\'s target bar, which comes up over the map\'s foot', 
   it('brings the acting creature and its neighbour back into sight over it', async () => {
     open();
     notices(300);
-    // Two squares over the bar's edge at 500, and two more for whoever stands under it.
-    pressAt(300);
+    // Two squares over the bar's edge at 500.
+    pressAt(400);
     await vi.waitFor(() => expect(send).toHaveBeenCalledWith(['wolf'], undefined, {}));
+  });
+
+  it('puts a map that fits the free room into the middle of it, below the top bar', async () => {
+    const cover = useTableChrome.getState().mapCover;
+    act(() => { useTableChrome.setState({ mapCover: { ...cover, top: 60 } }); });
+    render(<LayoutProvider compact layout="phone"><MapCanvas /></LayoutProvider>, { wrapper });
+    show(token('pc', 'Aldra', 2, { position: { x: 2, y: 9 }, type: TokenType.PLAYER, controlledBy: 'me' }), token('wolf', 'Wolf', 3, { position: { x: 3, y: 9 } }));
+    for (let i = 0; i < 12; i++) fireEvent.wheel(surface(), { ctrlKey: true, deltaY: 100, clientX: 200, clientY: 400 });
+    choose();
+    notices(300);
+    // 1000 px of map at 0.36 between 60 and 500: from 20, 100 on. The wolf is at 175, 525 of it.
+    const wolf = { clientX: 20 + 175 * 0.36, clientY: 100 + 525 * 0.36 };
+    mouse.down(surface(), wolf);
+    mouse.up(surface(), wolf);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledWith(['wolf'], undefined, {}));
+    act(() => { useTableChrome.setState({ mapCover: cover }); });
   });
 
   it('does not move the map under the finger when a notice grows while a target is chosen', async () => {
@@ -644,7 +660,7 @@ describe('an upright phone\'s target bar, which comes up over the map\'s foot', 
     const clock = vi.spyOn(performance, 'now').mockReturnValue(now + 2000);
     notices(480);
     clock.mockRestore();
-    pressAt(300);
+    pressAt(400);
     await vi.waitFor(() => expect(send).toHaveBeenCalledWith(['wolf'], undefined, {}));
   });
 

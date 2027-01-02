@@ -69,7 +69,7 @@ router.delete('/imported/:sourceTag', adminOnly, (req: AuthenticatedRequest, res
 // The instance's items, no campaign's, to read: the list without descriptions, and one item.
 router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    return res.json({ items: listedItems(await campaignItems(null, libraryReader(req))) });
+    return res.json({ items: listedItems(await campaignItems(null, libraryReader(req), true)) });
   } catch (error) {
     logger.error('Error listing the instance items:', error);
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list items.' });
