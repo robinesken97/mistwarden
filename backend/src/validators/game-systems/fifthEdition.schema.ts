@@ -530,6 +530,8 @@ const spellSchema = z.object({
   fromChoice: z.object({ feature: z.string().trim().min(1).max(220), option: z.string().trim().min(1).max(CHOICE_TEXT_MAX) }).optional(),
   // Mistwarden (2026-12-25): the choice pick that made the class's own row always prepared; taking the pick back takes that alone.
   alwaysFrom: z.object({ feature: z.string().trim().min(1).max(220), option: z.string().trim().min(1).max(CHOICE_TEXT_MAX) }).optional(),
+  // Mistwarden (2027-01-02): what preparing wrote, on a row it wrote for a spell of the class's list (rules/classSpells.ts prepareSpell); unprepared, a row that still says the same goes again.
+  fromPreparing: z.object({ name: shortText.min(1), level: z.number().int().min(1).max(9), ritual: z.boolean(), concentration: z.boolean(), class: shortText, ability: z.enum(ABILITY_KEYS).optional() }).optional(),
 });
 
 /**

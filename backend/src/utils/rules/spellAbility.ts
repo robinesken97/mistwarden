@@ -19,7 +19,7 @@ import {
   type AbilityKey, type FifthEditionAbilityName,
 } from './fifthEdition';
 import { innateSpells } from './effects/innate';
-import { resolveMapping } from './effects/resync';
+import { mappingName, resolveMapping, type MappingRow } from './effects/resync';
 import { mappingKeyParts, type FeatureOrigin } from './effects/srdFeatures';
 import { collectSheetFeatures, listClassesAt, listSpellsAt, type ListSpell } from '../featureEntries';
 
@@ -101,26 +101,61 @@ export const joinedSpells = (data: unknown): JoinedSpell[] => joined(data, listS
 /** The whole class lists the features add, the same way: `name` is the class whose list it is. */
 export const joinedLists = (data: unknown): JoinedSpell[] => joined(data, listClassesAt);
 
+/** A spell a class or subclass feature of the sheet keeps always prepared. */
+export interface AlwaysSpell {
+  name: string;
+  /** The classes of the sheet it is a spell of, those that have reached the group's level. */
+  classes: string[];
+  /** The feature as the sheet has it ("Domain Spells"), and the class or subclass it is of. */
+  feature: string;
+  owner: string;
+  /** The class level its group comes at, and the spell's own level where the mapping says it. */
+  from: number;
+  spellLevel?: number;
+  /** The option of the feature's choice it comes with (a land of Circle Spells). */
+  option?: string;
+}
+
 /**
  * The spells the sheet's class and subclass features keep always prepared (`alwaysSpells`, from the level each group comes at), with
- * the class they are a spell of. SRD 5.1, Divine Domain: such a spell "is nonetheless a cleric spell for you". An option's (a land's
- * Circle Spells) and a campaign's own are read off the sheet's rows, which name their class or the choice that wrote them.
+ * the class they are a spell of, read from `rows` (the instance's mappings) before the SRD table. An option's (a land's Circle
+ * Spells) only where the sheet has picked it, or the feature's entry names it.
  */
-function alwaysOnList(data: unknown): Array<{ name: string; classes: string[] }> {
+export function alwaysFromFeatures(data: unknown, rows: readonly MappingRow[] = []): AlwaysSpell[] {
   const sheetClasses = list(rec(data).classes).map(rec);
   const names = sheetClassLevels(data).map((c) => c.name);
   const owners: FeatureOrigin[] = [
     ...sheetClasses.flatMap((c) => (lower(c.subclass) ? [{ kind: 'subclass' as const, owner: String(c.subclass) }] : [])),
     ...names.map((owner) => ({ kind: 'class' as const, owner })),
   ];
-  const groups = (origin: FeatureOrigin, name: string) => resolveMapping(origin, name, [])?.mapping.alwaysSpells;
-  const fromFeatures = collectSheetFeatures(data).flatMap((f) => {
-    const origin = f.origin ?? owners.find((o) => groups(o, f.name));
+  const features = collectSheetFeatures(data);
+  // An instance maps a thousand features and more: only those of a name the sheet has are looked through for each.
+  const wanted = new Set(features.map((f) => mappingName(f.name)));
+  const mine = rows.filter((r) => wanted.has(lower(r.name)));
+  const resolved = (origin: FeatureOrigin, name: string) => resolveMapping(origin, name, mine);
+  return features.flatMap((f) => {
+    const origin = f.origin ?? owners.find((o) => resolved(o, f.name)?.mapping.alwaysSpells);
     if (origin?.kind !== 'class' && origin?.kind !== 'subclass') return [];
+    const found = resolved(origin, f.name);
+    if (!found?.mapping.alwaysSpells) return [];
     const classes = origin.kind === 'class' ? names.filter((n) => same(n, origin.owner)) : sheetClasses.filter((c) => same(c.subclass, origin.owner)).map((c) => String(c.name).trim());
-    return (groups(origin, f.name) ?? []).filter((g) => g.option === undefined)
-      .flatMap((g) => g.spells.map((name) => ({ name, classes: classes.filter((c) => sheetClassLevel(data, c) >= g.level) })));
+    const named = (/\(([^()]*)\)\W*$/.exec(f.name)?.[1] ?? '').split(',').map(lower);
+    const picked = list(rec(data).choices).map(rec).filter((p) => lower(p.feature) === lower(found.key)).map((p) => lower(p.option));
+    return found.mapping.alwaysSpells.filter((g) => g.option === undefined || named.includes(lower(g.option)) || picked.includes(lower(g.option)))
+      .flatMap((g) => g.spells.map((name) => ({
+        name, classes: classes.filter((c) => sheetClassLevel(data, c) >= g.level), feature: f.name, owner: origin.owner, from: g.level,
+        ...(g.spellLevel !== undefined && { spellLevel: g.spellLevel }), ...(g.option !== undefined && { option: g.option }),
+      })));
   });
+}
+
+/**
+ * The always prepared spells with their class, for the class lists. SRD 5.1, Divine Domain: such a spell "is nonetheless a cleric
+ * spell for you". An option's and a campaign's own are read off the sheet's rows, which name their class or the choice that wrote them.
+ */
+function alwaysOnList(data: unknown): Array<{ name: string; classes: string[] }> {
+  const names = sheetClassLevels(data).map((c) => c.name);
+  const fromFeatures = alwaysFromFeatures(data).filter((s) => s.option === undefined);
   const fromRows = list(rec(rec(data).spellcasting).spells).map(rec).filter((row) => row.alwaysPrepared === true).flatMap((row) => {
     const of = lower(row.class) ? row.class : choiceClass(data, rec(row.fromChoice).feature as string | undefined);
     return [{ name: String(row.name ?? ''), classes: names.filter((n) => same(n, of)) }];
@@ -229,16 +264,18 @@ export function withBestSpellAbility<T>(data: T): T {
 /** A spell of the sheet with the name it is listed by and its library link; `byName` where the library knows it by name alone (a spell a feature gives). */
 export interface SheetSpell extends AbilitySpell { name: string; librarySpellId?: string; byName?: string; /** A feature's, castable with a slot too (effects/innate.ts). */ slotsToo?: true; /** A feature's, cast as a ritual (effects/innate.ts). */ ritualOnly?: true }
 
-/**
- * The sheet's spells a cast may mean, by library id, else by name, those its features give included. A spell the
- * sheet does not list stands for itself.
- */
-export function sheetSpellsNamed(data: unknown, spell: { name: string; id?: string | null }): SheetSpell[] {
+/** The sheet's own spells a cast may mean, by library id, else by name, those its features give included; empty for one it does not list. */
+export function listedSpellsNamed(data: unknown, spell: { name: string; id?: string | null }): SheetSpell[] {
   const casting = rec(rec(data).spellcasting);
   const listed = [...list(casting.spells).map(rec), ...list(casting.cantrips).map((name) => ({ name }))] as unknown as SheetSpell[];
   const linked = spell.id ? listed.filter((s) => s.librarySpellId === spell.id) : [];
   const innate = innateSpells(data).flatMap((s) => (s.spell && same(s.spell, spell.name) ? [{ ability: s.ability, class: s.class, name: s.spell, byName: s.spell, ...(s.slotsToo && { slotsToo: s.slotsToo }), ...(s.ritualOnly && { ritualOnly: s.ritualOnly }) }] : []));
-  const found = [...(linked.length ? linked : listed.filter((s) => same(s.name, spell.name))), ...innate];
+  return [...(linked.length ? linked : listed.filter((s) => same(s.name, spell.name))), ...innate];
+}
+
+/** As listedSpellsNamed; a spell the sheet does not list stands for itself. */
+export function sheetSpellsNamed(data: unknown, spell: { name: string; id?: string | null }): SheetSpell[] {
+  const found = listedSpellsNamed(data, spell);
   return found.length ? found : [{ name: spell.name, ...(spell.id ? { librarySpellId: spell.id } : { byName: spell.name }) }];
 }
 

@@ -111,19 +111,32 @@ it('joins by a link likewise, with an invitation waiting beside it', async () =>
   expect(await members(t.campaignId)).toEqual([[t.dm.id, 'GM']]);
 });
 
+/**
+ * A race the deletion wins. PostgreSQL may turn the deletion back once for what a neighbouring test reads and writes (a serialization
+ * failure): the join then goes first and the repeated deletion takes it along, which is right too, and the race is run again.
+ */
+async function deletionFirst(join: (t: Awaited<ReturnType<typeof table>>) => Promise<() => request.Test>) {
+  for (let tries = 1; ; tries += 1) {
+    const t = await table();
+    const [deleted, joined] = await race({ model: 'User', operation: 'delete', id: t.guest.id }, t.remove(), await join(t));
+    expect([deleted.status, await isThere(t.guest.id), await members(t.campaignId)]).toEqual([200, false, [[t.dm.id, 'GM']]]);
+    if (joined.status !== 200 || tries === 4) return joined;
+  }
+}
+
 it('says that the account was deleted, when the deletion came first', async () => {
   const gone = { error: 'Unauthorized', message: 'Your account was deleted.' };
-  const t = await table();
-  const { id } = await t.invite();
-  const [deleted, joined] = await race({ model: 'User', operation: 'delete', id: t.guest.id }, t.remove(), () => t.guest.agent.post(`/api/invitations/${id}/accept`).send({}));
-  expect([deleted.status, joined.status, joined.body]).toEqual([200, 401, gone]);
-
-  const u = await table();
-  const inviteToken = await link(u.campaignId);
-  const [deletedToo, byLink] = await race({ model: 'User', operation: 'delete', id: u.guest.id }, u.remove(), () => u.guest.agent.post('/api/invitations/link/join').send({ inviteToken }));
-  expect([deletedToo.status, byLink.status, byLink.body]).toEqual([200, 401, gone]);
-  expect(await members(u.campaignId)).toEqual([[u.dm.id, 'GM']]);
-});
+  const joined = await deletionFirst(async (t) => {
+    const { id } = await t.invite();
+    return () => t.guest.agent.post(`/api/invitations/${id}/accept`).send({});
+  });
+  expect([joined.status, joined.body]).toEqual([401, gone]);
+  const byLink = await deletionFirst(async (t) => {
+    const inviteToken = await link(t.campaignId);
+    return () => t.guest.agent.post('/api/invitations/link/join').send({ inviteToken });
+  });
+  expect([byLink.status, byLink.body]).toEqual([401, gone]);
+}, 60000);
 
 it('hands the DM seat over and then refuses the deletion, or says that the account is no member any more', async () => {
   const t = await table();

@@ -35,6 +35,16 @@ export interface WallsDrawState {
   canSee: (x: number, y: number) => boolean;
 }
 
+/** What a viewer's rule said of each door: the same rule is asked again at every redraw of the mist (mapCallbacks.ts sightRule). */
+const doorsSeen = new WeakMap<WallsDrawState['canSee'], WeakMap<WallSegment, boolean>>();
+function seesDoor(canSee: WallsDrawState['canSee'], seg: WallSegment): boolean {
+  let of = doorsSeen.get(canSee);
+  if (!of) doorsSeen.set(canSee, of = new WeakMap());
+  let seen = of.get(seg);
+  if (seen === undefined) of.set(seg, seen = canSee((seg.x1 + seg.x2) / 2, (seg.y1 + seg.y2) / 2));
+  return seen;
+}
+
 function isDoor(seg: WallSegment): boolean {
   return seg.type === 'door-closed' || seg.type === 'door-open' || seg.type === 'door-locked';
 }
@@ -233,7 +243,7 @@ export function drawWalls(
     // Walls never are: their lines would give away the whole floor plan.
     for (const seg of state.wallSegments) {
       if (isDoor(seg)) {
-        if (state.lightingEnabled && !state.canSee((seg.x1 + seg.x2) / 2, (seg.y1 + seg.y2) / 2)) {
+        if (state.lightingEnabled && !seesDoor(state.canSee, seg)) {
           continue;
         }
         drawWallSegment(ctx, seg, zoom, state.wallColor, seg.id === state.hoveredDoorId);

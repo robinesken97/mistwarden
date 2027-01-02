@@ -23,6 +23,7 @@ import { BRIGHT, DIM, sensesOf } from '@/utils/visibilityRule';
 import { pointInArea, sightTest, traceArea, type AreaOutline, type Pt } from '@/utils/areaGeometry';
 import { insidePolygon } from '@/utils/raycasting';
 import { flickers, paintGlow, placeFlames, type Flame } from './fireGlow';
+import { keptRadialGradient } from './keptGradient';
 
 /** Mutable holder for a persistent offscreen canvas (a React ref works). */
 export interface CanvasHolder {
@@ -169,6 +170,7 @@ export function releaseMoving(): void {
     if (holder.current) releaseCanvas(holder.current);
     holder.current = null;
   }
+  lastSight = null;
 }
 
 /** The sides of such a window, in the composite's pixels. */
@@ -188,6 +190,7 @@ const blanked = new WeakSet<HTMLCanvasElement>();
 
 function ensureCanvas(holder: CanvasHolder, w: number, h: number): HTMLCanvasElement {
   if (!holder.current || holder.current.width !== w || holder.current.height !== h) {
+    if (holder.current) releaseCanvas(holder.current);
     const canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
@@ -305,6 +308,28 @@ function fogShadows(from: Pt, fog: readonly AreaOutline[], far: number): Pt[][] 
   return fog.some((o) => pointInArea(o, from)) ? 'all' : fog.map((o) => darknessShadow(from, o, far));
 }
 
+/** The box nothing of the coverage lies outside of: each viewer's line of sight, its blindsight, which goes through walls, and its own square. */
+export function sightBox(myTokens: readonly Token[], tokenSight: readonly VisionSource[], viewport: Viewport): { left: number; top: number; right: number; bottom: number; width: number; height: number } {
+  const { w: width, h: height } = mapSizePx(viewport);
+  const box = { left: width, top: height, right: 0, bottom: 0, width, height };
+  const add = (x: number, y: number, by = 0) => {
+    box.left = Math.min(box.left, x - by);
+    box.right = Math.max(box.right, x + by);
+    box.top = Math.min(box.top, y - by);
+    box.bottom = Math.max(box.bottom, y + by);
+  };
+  for (const { poly } of tokenSight) for (const p of poly.points) add(p.x, p.y);
+  for (const token of myTokens) {
+    const { x, y } = tokenCentre(token, viewportFrame(viewport));
+    add(x, y, Math.max((Math.max(token.size.width, token.size.height) / 2) * viewport.gridSize, sensesOf(token, viewport.gridSize).blindsightPx ?? 0));
+  }
+  return box;
+}
+
+/** The edge of a light's zone, and the glow round a viewer's own token. */
+const ZONE_FADE = [[0, 'rgba(255, 255, 255, 0.5)'], [1, 'rgba(255, 255, 255, 0)']] as const;
+const TORCH_GLOW = [[0, 'rgba(255, 200, 100, 0.10)'], [1, 'rgba(255, 200, 100, 0)']] as const;
+
 /** Which lights glow on the map as this viewer has it: with fog, only those whose middle one of the viewers sees past it. */
 function glowingLights(state: LightingDrawState): readonly boolean[] | undefined {
   const { fog = [] } = state;
@@ -316,8 +341,65 @@ function glowingLights(state: LightingDrawState): readonly boolean[] | undefined
 /** A shadow narrower than this, in map pixels, is not drawn: a wall seen edge-on would lay a dark line over lit ground as far as sight goes. */
 const THIN_SHADOW_PX = 3;
 
+/**
+ * What is worked out from a polygon is kept with it: at a token's step one of them is new, and the hundred lights' are as they
+ * were. Worked out again for all, each step left some 15 MB behind on a large map.
+ */
+const withoutThin = new WeakMap<VisionSource['poly'], VisionSource['poly']>();
+const wallsBack = new WeakMap<VisionSource['poly'], Map<string, VisionSource['poly']>>();
+
+const outlines = new WeakMap<VisionSource['poly'], Path2D>();
+/** The box round each, once: the mist has the glows drawn ten times a second. */
+const boxes = new WeakMap<VisionSource['poly'], { left: number; right: number; top: number; bottom: number }>();
+function boxOf(poly: VisionSource['poly']): { left: number; right: number; top: number; bottom: number } {
+  let box = boxes.get(poly);
+  if (!box) {
+    box = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+    for (const { x, y } of poly.points) {
+      if (x < box.left) box.left = x;
+      if (x > box.right) box.right = x;
+      if (y < box.top) box.top = y;
+      if (y > box.bottom) box.bottom = y;
+    }
+    boxes.set(poly, box);
+  }
+  return box;
+}
+/** The outline of all sight together, as the glows were last clipped to it. */
+let lastSight: { of: VisionSource['poly'][]; path: Path2D } | null = null;
+
+function tracePoly(c: CanvasRenderingContext2D | Path2D, { points }: VisionSource['poly']): void {
+  c.moveTo(points[0].x, points[0].y);
+  for (let i = 1; i < points.length; i++) c.lineTo(points[i].x, points[i].y);
+  c.closePath();
+}
+
+/** Fill a polygon, or clip to it: as one path that is kept with it, not point by point each time. */
+function onPath(c: CanvasRenderingContext2D, poly: VisionSource['poly'], use: 'fill' | 'clip'): void {
+  if (typeof Path2D === 'function') {
+    let path = outlines.get(poly);
+    if (!path) {
+      outlines.set(poly, path = new Path2D());
+      tracePoly(path, poly);
+    }
+    c[use](path);
+    return;
+  }
+  c.beginPath();
+  tracePoly(c, poly);
+  c[use]();
+}
+const fillPoly = (c: CanvasRenderingContext2D, poly: VisionSource['poly']) => onPath(c, poly, 'fill');
+const clipPoly = (c: CanvasRenderingContext2D, poly: VisionSource['poly']) => onPath(c, poly, 'clip');
+
 /** A source's polygon without its thin shadows: the points nearer than both the point before and the point after them, where those two lie that close. */
 function withoutThinShadows(source: VisionSource): VisionSource {
+  let poly = withoutThin.get(source.poly);
+  if (!poly) withoutThin.set(source.poly, poly = cutThinShadows(source));
+  return poly === source.poly ? source : { ...source, poly };
+}
+
+function cutThinShadows(source: VisionSource): VisionSource['poly'] {
   const { poly: { points }, cx, cy } = source;
   const far = points.map((p) => Math.hypot(p.x - cx, p.y - cy));
   const kept: Pt[] = [];
@@ -334,7 +416,7 @@ function withoutThinShadows(source: VisionSource): VisionSource {
     }
     if (past > i) i = past - 1;
   }
-  return kept.length === points.length ? source : { ...source, poly: { points: kept } };
+  return kept.length === points.length ? source.poly : { points: kept };
 }
 
 /**
@@ -343,6 +425,15 @@ function withoutThinShadows(source: VisionSource): VisionSource {
  * the start of a shadow at a wall's end a wedge is added, so that the shadow's edge softens little by little from there.
  */
 function withWallsBack(source: VisionSource, blur: number, reachPx: number): VisionSource {
+  let known = wallsBack.get(source.poly);
+  if (!known) wallsBack.set(source.poly, known = new Map());
+  const key = `${blur} ${reachPx}`;
+  let poly = known.get(key);
+  if (!poly) known.set(key, poly = moveWallsBack(source, blur, reachPx));
+  return { ...source, poly };
+}
+
+function moveWallsBack(source: VisionSource, blur: number, reachPx: number): VisionSource['poly'] {
   const { poly: { points }, cx, cy } = source;
   const back = 1.1 * blur;
   const wedge = { along: 6 * blur, across: 0.6 * blur };
@@ -380,7 +471,7 @@ function withWallsBack(source: VisionSource, blur: number, reachPx: number): Vis
     const foot = [end.x - uy * turn * wedge.across, end.y + ux * turn * wedge.across] as const;
     for (const [x, y] of turn > 0 ? [tip, foot] : [foot, tip]) push(x, y);
   });
-  return { ...source, poly: { points: moved } };
+  return { points: moved };
 }
 
 /** How far the darkness's edge is softened, in squares: 4 CSS pixels where a square is 50. */
@@ -584,8 +675,7 @@ function drawLighting(ctx: CanvasRenderingContext2D, state: LightingDrawState, v
   //
   // Under the remembered ground and the darkness, so it fades out with their soft
   // edge: over them it ended in a bright line where sight does.
-  const clipGlows = (c: CanvasRenderingContext2D) => {
-    c.beginPath();
+  const traceSight = (c: CanvasRenderingContext2D | Path2D) => {
     let clipped = false;
     for (const { poly } of state.tokenSight) {
       if (poly.points.length < 3) continue;
@@ -596,7 +686,22 @@ function drawLighting(ctx: CanvasRenderingContext2D, state: LightingDrawState, v
     }
     // No viewer tokens means no line of sight at all, so no light is seen either.
     if (!clipped) c.rect(0, 0, 0, 0);
-    c.clip();
+  };
+  // Thousands of points on a large map, every flame is clipped by them, and the mist has this drawn ten times a second:
+  // traced once while the sight stays the same.
+  const clipGlows = (c: CanvasRenderingContext2D) => {
+    if (typeof Path2D === 'function') {
+      const same = lastSight?.of.length === state.tokenSight.length && state.tokenSight.every(({ poly }, i) => poly === lastSight!.of[i]);
+      if (!same) {
+        lastSight = { of: state.tokenSight.map(({ poly }) => poly), path: new Path2D() };
+        traceSight(lastSight.path);
+      }
+      c.clip(lastSight!.path);
+    } else {
+      c.beginPath();
+      traceSight(c);
+      c.clip();
+    }
     // Nor into fog: a glow there would tell that something in it shines.
     for (const outline of state.fog ?? []) {
       traceArea(c, outline);
@@ -609,11 +714,7 @@ function drawLighting(ctx: CanvasRenderingContext2D, state: LightingDrawState, v
 
   ctx.globalCompositeOperation = 'lighter';
   // A glow outside the box of every sight polygon is clipped away whole: no canvas for its flame.
-  const boxes = state.tokenSight.filter(({ poly }) => poly.points.length >= 3).map(({ poly }) => {
-    const xs = poly.points.map((p) => p.x);
-    const ys = poly.points.map((p) => p.y);
-    return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
-  });
+  const boxes = state.tokenSight.filter(({ poly }) => poly.points.length >= 3).map(({ poly }) => boxOf(poly));
   const inSight = ({ x, y, brightRadius, dimRadius }: LightSource) =>
     boxes.some((b) => Math.hypot(x - Math.max(b.left, Math.min(x, b.right)), y - Math.max(b.top, Math.min(y, b.bottom))) < Math.max(brightRadius, dimRadius) * viewport.gridSize);
   const glowing = state.compositeCache.current?.glowing;
@@ -660,10 +761,7 @@ function drawLighting(ctx: CanvasRenderingContext2D, state: LightingDrawState, v
       viewport.gridSize * 2,
       (token.sightRadius ?? 3) * viewport.gridSize * 0.25
     );
-    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, glowR);
-    glow.addColorStop(0, 'rgba(255, 200, 100, 0.10)');
-    glow.addColorStop(1, 'rgba(255, 200, 100, 0)');
-    ctx.fillStyle = glow;
+    ctx.fillStyle = keptRadialGradient(ctx, cx, cy, 0, glowR, TORCH_GLOW);
     ctx.beginPath();
     ctx.arc(cx, cy, glowR, 0, Math.PI * 2);
     ctx.fill();
@@ -704,14 +802,6 @@ export function drawCoverage(state: CoverageState, viewport: Viewport, size: Siz
   covCtx.clearRect(x, y, w, h);
   covCtx.globalCompositeOperation = 'lighter';
   covCtx.fillStyle = 'rgba(255, 255, 255, 1)';
-
-  /** Trace a visibility polygon as a path on the given context. */
-  const tracePoly = (c: CanvasRenderingContext2D, poly: VisionSource['poly']) => {
-    c.beginPath();
-    c.moveTo(poly.points[0].x, poly.points[0].y);
-    for (let i = 1; i < poly.points.length; i++) c.lineTo(poly.points[i].x, poly.points[i].y);
-    c.closePath();
-  };
 
   /** Keep only what lies outside a path: the map's rectangle and the path, even-odd. */
   const clipOutside = (c: CanvasRenderingContext2D, trace: () => void) => {
@@ -762,8 +852,7 @@ export function drawCoverage(state: CoverageState, viewport: Viewport, size: Siz
     const brightRadiusPx = light.brightRadius * viewport.gridSize;
 
     lightCtx.save();
-    tracePoly(lightCtx, poly);
-    lightCtx.clip();
+    clipPoly(lightCtx, poly);
 
     // Each zone adds half, so inside the bright radius the two make a whole.
     // Its edge fades over a band centred on the radius, so bright blends into
@@ -774,10 +863,7 @@ export function drawCoverage(state: CoverageState, viewport: Viewport, size: Siz
       const band = Math.min(viewport.gridSize * 0.6, radiusPx * 0.35);
       const inner = radiusPx - band / 2;
       const outer = radiusPx + band / 2;
-      const fade = lightCtx.createRadialGradient(light.x, light.y, inner, light.x, light.y, outer);
-      fade.addColorStop(0, 'rgba(255, 255, 255, 0.5)');
-      fade.addColorStop(1, 'rgba(255, 255, 255, 0)');
-      lightCtx.fillStyle = fade;
+      lightCtx.fillStyle = keptRadialGradient(lightCtx, light.x, light.y, inner, outer, ZONE_FADE);
       lightCtx.beginPath();
       lightCtx.arc(light.x, light.y, outer, 0, Math.PI * 2);
       lightCtx.fill();
@@ -799,8 +885,7 @@ export function drawCoverage(state: CoverageState, viewport: Viewport, size: Siz
   for (const [i, { poly }] of state.tokenSight.entries()) {
     if (poly.points.length >= 3) {
       clearOfFog(i, covCtx, () => {
-        tracePoly(covCtx, poly);
-        covCtx.fill();
+        fillPoly(covCtx, poly);
       });
     }
   }
@@ -855,8 +940,7 @@ export function drawCoverage(state: CoverageState, viewport: Viewport, size: Siz
       c.beginPath();
       c.arc(eyes.cx, eyes.cy, radiusPx, 0, Math.PI * 2);
       c.clip();
-      tracePoly(c, eyes.poly);
-      c.fill();
+      fillPoly(c, eyes.poly);
       c.restore();
     };
     offCtx.clearRect(x, y, w, h);
@@ -887,8 +971,7 @@ export function drawCoverage(state: CoverageState, viewport: Viewport, size: Siz
       for (const [i, { poly }] of state.tokenSight.entries()) {
         if (poly.points.length >= 3) {
           clearOfFog(i, covCtx, () => {
-            tracePoly(covCtx, poly);
-            covCtx.fill();
+            fillPoly(covCtx, poly);
           });
         }
       }
@@ -906,8 +989,7 @@ export function drawCoverage(state: CoverageState, viewport: Viewport, size: Siz
       if (poly.points.length < 3) continue;
       clearOfFog(i, covCtx, () => outsideDarkness(() => {
         covCtx.fillStyle = `rgba(255, 255, 255, ${DIM})`;
-        tracePoly(covCtx, poly);
-        covCtx.fill();
+        fillPoly(covCtx, poly);
       }, darkness.map((outline) => darknessShadow({ x: cx, y: cy }, outline, farPx))));
     }
     drawOwnSquares();

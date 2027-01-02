@@ -5,7 +5,7 @@
 // MapCanvas, which draws them and keeps them in step with the server.
 // ============================================
 
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { CampaignMap } from '@/types';
 import type { WallSegment, WallType } from '@/types/walls';
 import type { WallToolMode, GmWallControlsProps } from '@/components/campaign/GmWallControls';
@@ -91,6 +91,25 @@ function withEndpointsAt(
 export function splitWall(wall: WallSegment, at: { x: number; y: number }): [WallSegment, WallSegment] {
   return [{ ...wall, id: randomId(), x2: at.x, y2: at.y }, { ...wall, id: randomId(), x1: at.x, y1: at.y }];
 }
+
+/**
+ * The plain wall a point lies on, among `walls`. Made out here, so that it
+ * holds these walls and nothing else: a callback made inside the component
+ * holds its whole render, and two of them made anew at different times hold
+ * each other's older renders, every scene shown before with them
+ * (MapCanvasKeeps.test.tsx).
+ */
+const wallFinder = (walls: readonly WallSegment[]) => (px: number, py: number, threshold: number): { seg: WallSegment; point: { x: number; y: number; t: number } } | null => {
+  for (const seg of walls) {
+    if (seg.type !== 'wall') continue; // only snap to plain walls
+    const d = distToSegment(px, py, seg);
+    if (d <= threshold) {
+      const cp = closestPointOnSegment(px, py, seg);
+      return { seg, point: cp };
+    }
+  }
+  return null;
+};
 
 export function useWallTool({
   isGM, currentMap, wallMode, setWallMode, wallSegments,
@@ -225,17 +244,7 @@ export function useWallTool({
    * Check if a point lies on any wall segment (within threshold).
    * Returns the segment and the projected point, or null.
    */
-  const findWallAtPoint = useCallback((px: number, py: number, threshold: number): { seg: WallSegment; point: { x: number; y: number; t: number } } | null => {
-    for (const seg of wallSegments) {
-      if (seg.type !== 'wall') continue; // only snap to plain walls
-      const d = distToSegment(px, py, seg);
-      if (d <= threshold) {
-        const cp = closestPointOnSegment(px, py, seg);
-        return { seg, point: cp };
-      }
-    }
-    return null;
-  }, [wallSegments]);
+  const findWallAtPoint = useMemo(() => wallFinder(wallSegments), [wallSegments]);
 
   /**
    * Replace a section of an existing wall with a door/window segment.

@@ -14,6 +14,20 @@ import { prisma, createTestUser, cleanupUsers, cleanupCampaigns, TEST_PASSWORD }
 
 jest.setTimeout(60000);
 
+/** The settings row is every test file's: this one's switch is kept here, so that no neighbour's import or new campaign is refused meanwhile. */
+const mockKept: { usersCreateCampaigns?: boolean } = {};
+jest.mock('../../services/systemSettings', () => {
+  const real = jest.requireActual('../../services/systemSettings');
+  return {
+    ...real,
+    getSystemSettings: async (...args: unknown[]) => ({ ...(await real.getSystemSettings(...args)), ...mockKept }),
+    updateSystemSettings: async ({ usersCreateCampaigns, ...rest }: { usersCreateCampaigns?: boolean }) => {
+      if (usersCreateCampaigns !== undefined) mockKept.usersCreateCampaigns = usersCreateCampaigns;
+      return { ...(await real.updateSystemSettings(rest)), ...mockKept };
+    },
+  };
+});
+
 const app = createTestApp();
 const ids: string[] = [];
 let user: request.Agent;
