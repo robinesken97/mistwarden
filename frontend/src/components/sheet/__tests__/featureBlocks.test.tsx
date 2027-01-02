@@ -76,17 +76,18 @@ describe('a trade with the spell slots', () => {
   it('gives a slot up for points, and says a refusal at the place', async () => {
     socket.useFeature.mockResolvedValue({ ok: false, error: 'The bonus action is spent' });
     await open(sheetOf([pool(3), gift(trade, {})], slots([4, 1], [2, 0])));
-    await press('Turn a slot into points');
+    await press('Make points');
     await pick('Spell slot', /Level 2 slot/);
-    await press('Turn into points');
+    expect(screen.getByText('Gives 2 points. Costs the slot and a bonus action.')).toBeInTheDocument();
+    await press('Make points');
     expect(sent()).toEqual([{ do: 'trade', way: 'points', level: 2 }]);
-    expect(await within(screen.getByRole('group', { name: 'Turn a slot into points' })).findByRole('alert')).toHaveTextContent('The bonus action is spent.');
+    expect(await within(screen.getByRole('group', { name: 'Make points' })).findByRole('alert')).toHaveTextContent('The bonus action is spent.');
     expect(showToast).not.toHaveBeenCalled();
   });
 
   it('has nothing to press where the points are full and the slots too dear', async () => {
     await open(sheetOf([pool(0), gift({ ...trade, slot: undefined }, {})], slots([4, 1])));
-    expect(button('Turn a slot into points')).toBeDisabled();
+    expect(button('Make points')).toBeDisabled();
     expect(screen.getByText('Nothing is spent.')).toBeInTheDocument();
   });
 });

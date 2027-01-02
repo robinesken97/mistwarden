@@ -143,7 +143,7 @@ function TradeBlock(props: Kind<'slotTrade'>) {
   const { open: way, back, show } = useOpen<'slot' | 'points'>();
   const [level, setLevel] = useState<number | null>(null);
   const ways = (['slot', 'points'] as const).flatMap((w) => { const levels = tradeLevels(sheet, feature, block, w); return levels.length > 0 ? [{ w, levels }] : []; });
-  const word = (w: 'slot' | 'points') => (w === 'points' ? `Turn a slot into ${ways.find((x) => x.w === w)!.levels[0].unit}s` : block.slot!.spent ? 'Regain a slot' : 'Make a slot');
+  const word = (w: 'slot' | 'points') => (w === 'points' ? `Make ${ways.find((x) => x.w === w)!.levels[0].unit}s` : block.slot!.spent ? 'Regain a slot' : 'Make a slot');
   const go = (to: 'slot' | 'points' | null) => { setProblem(''); setLevel(null); show(to); };
   const now = ways.find(({ w }) => w === way);
   if (now) {
@@ -151,12 +151,12 @@ function TradeBlock(props: Kind<'slotTrade'>) {
     const at: TradeLevel | undefined = can.find((l) => l.level === level) ?? can[0];
     const worth = (l: TradeLevel) => `${way === 'points' ? '+' : ''}${worthOf(l)}`;
     return (
-      <Question label={word(now.w)} verb={now.w === 'points' ? `Turn into ${now.levels[0].unit}s` : block.slot!.spent ? 'Regain' : 'Make'} busy={busy} off={!at} problem={problem} onBack={() => go(null)}
+      <Question label={word(now.w)} verb={now.w === 'points' ? word('points') : block.slot!.spent ? 'Regain' : 'Make'} busy={busy} off={!at} problem={problem} onBack={() => go(null)}
         onSend={async () => {
           const said = now.w === 'points' ? `A level ${at!.level} slot became ${worthOf(at!)}.` : `Level ${at!.level} slot ${block.slot!.spent ? 'regained' : 'made'}.`;
           if (await press({ do: 'trade', way: now.w, level: at!.level, ...(which && { which }) }, () => said, at!.price.payer)) go(null);
         }}>
-        <EditorField label="Spell slot" hint={at && (now.w === 'points' ? ['Costs the slot.', at.price.text].filter(Boolean).join(' ') : at.price.text)}>
+        <EditorField label="Spell slot" hint={at && (now.w === 'points' ? `Gives ${worthOf(at)}. ${at.price.text?.replace('Costs ', 'Costs the slot and ') ?? 'Costs the slot.'}` : at.price.text)}>
           <Select aria-label="Spell slot" className={SELECT_BOX} value={at ? String(at.level) : ''} disabled={busy} autoFocus onChange={(e) => setLevel(Number(e.target.value))}
             optionValue={(v) => { const l = now.levels.find((x) => String(x.level) === v); return l && <span className={CAP}>{l.no ?? worth(l)}</span>; }}>
             {now.levels.map((l) => <option key={l.level} value={l.level} disabled={!!l.no}>Level {l.level} slot</option>)}
