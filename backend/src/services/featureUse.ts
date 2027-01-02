@@ -3,7 +3,7 @@
  * `feature.use`: one use of a feature whose effect says what it does (utils/rules/effects/model.ts), by the character's owner or
  * the GM. What each does stands beside its function; here is what all of them share.
  *
- * - The sheet says what it is and costs, never the request: the feature by its place and name, and the block by `at` among its kind.
+ * - The sheet says what it is and costs, never the request: the feature by its place and name, and the block by `which` among its kind.
  * - Checked first: that the character can act, as any feature's use (services/featureHeal.ts featureUser).
  * - Then the turn's action, by `automation.standardActions`, and then the price and what the use writes, in one transaction on the
  *   sheet read afresh under its lock: a refusal there takes nothing and gives the action back.
@@ -21,15 +21,19 @@ import { aheadDiceOf, aheadRule, claimAhead, takeAheadDie, withAheadDice, type A
 import { forPoints } from '../utils/chosenCost';
 import { toJson } from '../utils/prisma-json';
 import { baseFeatureName } from '../utils/rules/effects';
-import { opposed } from '../utils/rules/effects/aura';
+import { auraGrantEffect, opposed } from '../utils/rules/effects/aura';
 import { namedLeft } from '../utils/rules/effects/dice';
 import { sheetModifiers } from '../utils/rules/effects/evaluate';
 import { formulaValue } from '../utils/rules/effects/formula';
-import { AHEAD_DICE_MAX, readEffects, type AllyActs, type Modifier } from '../utils/rules/effects/model';
-import { costPayerNames, type FeatureCost } from '../utils/rules/fifthEdition';
+import { AHEAD_DICE_MAX, readEffects, type AllyActs, type Effect, type Modifier } from '../utils/rules/effects/model';
+import { costPayerNames, fifthEditionSpellSaveDC, type FeatureCost } from '../utils/rules/fifthEdition';
+import { withSpellAbility } from '../utils/rules/spellAbility';
+import { cellAt } from '../utils/tokenCentre';
 import { tokenDistanceFt } from '../utils/rules/targetContext';
 import { sheetAfterTrade, traded } from '../utils/slotTrade';
 import { tokenDisplayName, tokenPublicName } from '../utils/tokenDisplayName';
+import { NewAreaSchema } from '../validators/areas';
+import { GRID_FRAME_SELECT } from '../validators/maps';
 import type { FeatureUseOf, FeatureUseRequest } from '../validators/featureUse';
 import { economyOf, getState } from '../websocket/initiativeState';
 import type { Token } from '../websocket/shared';
@@ -46,7 +50,9 @@ import { NotPaid } from './featureSave';
 import { say } from './featureTurn';
 import { resendInitiativeState } from './initiative';
 import { addMade, madeSource, rowToMake } from './madeItems';
-import { afterUse, carryUse, holderOfCharacter, type MomentHolder } from './moments';
+import { addArea } from './mapAreas';
+import { placedSource, placers } from './placedAuras';
+import { afterUse, carryUse, holderOfCharacter, tellsOf, type MomentHolder } from './moments';
 import { canReact, endOffer, giveFreeMove, isDown, offerOpen, offerReaction, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, type EventCardClose } from './reactions';
 import { defensesShown, defensesText, type ShownDefenses } from './shownDefenses';
 import { sidesOf } from './sides';
@@ -91,6 +97,7 @@ const run = (using: Using): Promise<FeatureUsed> => {
     case 'trade': return trade(using, data);
     case 'spend': return spend(using, data);
     case 'order': return order(using, data);
+    case 'place': return placeArea(using, data);
     case 'study': return study(using, data);
     case 'make': return make(using, data);
     case 'rollAhead': return rollAhead(using, data);
@@ -168,9 +175,9 @@ async function targetOf({ member, gm, own, placed, entry, warnings }: Using, tar
 // ── A trade with the spell slots (model.ts SlotTrade) ──
 
 /** The price and what it buys go together, so the DM too is refused one that is not there. */
-async function trade(using: Using, { way, level, at }: FeatureUseOf<'trade'>): Promise<FeatureUsed> {
+async function trade(using: Using, { way, level, which }: FeatureUseOf<'trade'>): Promise<FeatureUsed> {
   const { character, sheet, entry } = using;
-  const block = blocksOf(sheet, entry, 'slotTrade')[at ?? 0];
+  const block = blocksOf(sheet, entry, 'slotTrade')[which ?? 0];
   if (!block) return refuse(`${entry.name} trades no spell slots`);
   const names = traded(block, entry.name);
   const made = await carryOut(using, block.action, async (tx) => {
@@ -186,9 +193,9 @@ async function trade(using: Using, { way, level, at }: FeatureUseOf<'trade'>): P
 // ── A price that is chosen (model.ts ChosenCost) ──
 
 /** The DM may pay less than is asked: what the sheet lacks is told, as with any feature. What it does is carried out as a moment's (services/moments.ts). */
-async function spend(using: Using, { points, target, at }: FeatureUseOf<'spend'>): Promise<FeatureUsed> {
+async function spend(using: Using, { points, target, which }: FeatureUseOf<'spend'>): Promise<FeatureUsed> {
   const { io, member, gm, character, sheet, entry, own, warnings } = using;
-  const block = blocksOf(sheet, entry, 'chosenCost')[at ?? 0];
+  const block = blocksOf(sheet, entry, 'chosenCost')[which ?? 0];
   if (!block) return refuse(`${entry.name} has no price to choose`);
   const [least, most] = [block.least ?? 1, Math.max(block.least ?? 1, formulaValue(block.most, sheet))];
   if (points < least || points > most) return refuse(`${entry.name} is used for ${least === most ? least : `${least} to ${most}`}`);
@@ -221,12 +228,13 @@ const HIDDEN_BAR = 'It cannot take reactions now';
 /**
  * The card goes to the ally's player and the DM, and costs the ally its reaction only as it is used. The attack is then rolled from the ally's own sheet, as
  * in answer to a reaction's card, and a move is its player's to make. Without cards (outside a fight, effects by hand) it is said.
+ * Where the ally's player is not sent who orders it, the DM is told in place of the card.
  * An effect hidden from the players that keeps the ally from reacting is told to the DM alone: the order is given, and no card comes.
  */
-async function order(using: Using, { target, at }: FeatureUseOf<'order'>): Promise<FeatureUsed> {
+async function order(using: Using, { target, which }: FeatureUseOf<'order'>): Promise<FeatureUsed> {
   const { io, member, sheet, entry, own } = using;
   const { campaignId } = member;
-  const block = blocksOf(sheet, entry, 'allyActs')[at ?? 0];
+  const block = blocksOf(sheet, entry, 'allyActs')[which ?? 0];
   if (!block) return refuse(`${entry.name} lets nobody act`);
   const named = await targetOf(using, target, block.feet);
   if (!named.ok) return named;
@@ -239,6 +247,7 @@ async function order(using: Using, { target, at }: FeatureUseOf<'order'>): Promi
   const fight = getState(campaignId);
   const entryOf = () => getState(campaignId).combatants.find((c) => c.tokenId === token.id);
   const asks = fight.active && !!mapId && !!entryOf() && (await campaignEffectsMode(campaignId)) !== 'manual';
+  const unseen = !!own && !(await tellsOf(campaignId, own.token, token));
   const bar = block.reaction ? await cannotReact(campaignId, token, using.settings.rules) : null;
   if (bar && bar !== HIDDEN_BAR) return refuse(`${who}: ${bar}`);
   const made = await carryOut(using, block.action, (tx) => payUse(tx, using, block.cost), block.cost ? costPayerNames(block.cost) : []);
@@ -246,6 +255,10 @@ async function order(using: Using, { target, at }: FeatureUseOf<'order'>): Promi
   const name = entry.name.slice(0, 100);
   const acts = block.does.map((d) => `${ACT_WORDS[d]}${d === 'move' && block.half ? ' up to half its speed' : ''}`).join(' or ');
   const does = `${who} may ${acts} at once${block.reaction ? ', with its reaction' : ''}`;
+  if (unseen) {
+    await tellGms(campaignId, name, `${name}: ${does}. Its player is not shown ${tokenDisplayName(own!.token)}, so nobody was asked: do it by hand.`, token.id);
+    return done(using);
+  }
   if (bar) await tellGms(campaignId, name, `${name}: ${does}, but an effect hidden from the players keeps it from reacting: nobody was asked.`, token.id);
   if (bar || !asks) {
     if (!bar) await sayOf(io, campaignId, named.at, name, `${does} (by hand)`);
@@ -297,9 +310,9 @@ async function sayOf(io: Server, campaignId: string, { token }: MomentHolder, na
 // ── Dice rolled ahead (model.ts RollAhead) ──
 
 /** The dice are thrown here and logged as a secret roll, for the character's owner and the DMs. Those the feature still had give way; other features' stay. */
-async function rollAhead(using: Using, { at }: FeatureUseOf<'rollAhead'>): Promise<FeatureUsed> {
+async function rollAhead(using: Using, { which }: FeatureUseOf<'rollAhead'>): Promise<FeatureUsed> {
   const { io, member, character, sheet, entry, own } = using;
-  const block = blocksOf(sheet, entry, 'rollAhead')[at ?? 0];
+  const block = blocksOf(sheet, entry, 'rollAhead')[which ?? 0];
   if (!block) return refuse(`${entry.name} rolls no dice ahead`);
   const count = Math.min(AHEAD_DICE_MAX, formulaValue(block.count, sheet));
   if (count < 1) return refuse(`${entry.name} rolls no die at this level`);
@@ -346,10 +359,10 @@ async function spendAhead(using: Using, { die: id }: FeatureUseOf<'spendAhead'>)
 // ── An item it makes (model.ts MakesItem) ──
 
 /** One made for a time comes with the effect that counts it, in one transaction: neither stands without the other. */
-async function make(using: Using, { at }: FeatureUseOf<'make'>): Promise<FeatureUsed> {
+async function make(using: Using, { which }: FeatureUseOf<'make'>): Promise<FeatureUsed> {
   const { io, member, character, sheet, entry, gm, warnings } = using;
   const { campaignId, userId } = member;
-  const block = blocksOf(sheet, entry, 'makesItem')[at ?? 0];
+  const block = blocksOf(sheet, entry, 'makesItem')[which ?? 0];
   if (!block) return refuse(`${entry.name} makes no item`);
   const id = randomUUID();
   const feature = entry.name.slice(0, 100);
@@ -392,9 +405,9 @@ async function make(using: Using, { at }: FeatureUseOf<'make'>): Promise<Feature
  * The answer to the request alone holds them, so no one else reads them. What only an effect hidden from the players gives is left out, and the DM,
  * who is told of each use, told of that too. Where effects are kept by hand it is the DM who says it.
  */
-async function study(using: Using, { target, at }: FeatureUseOf<'study'>): Promise<FeatureUsed> {
+async function study(using: Using, { target, which }: FeatureUseOf<'study'>): Promise<FeatureUsed> {
   const { member: { campaignId }, character, sheet, entry } = using;
-  const block = blocksOf(sheet, entry, 'showsDefenses')[at ?? 0];
+  const block = blocksOf(sheet, entry, 'showsDefenses')[which ?? 0];
   if (!block) return refuse(`${entry.name} shows nothing of a creature`);
   const named = await targetOf(using, target, block.feet);
   if (!named.ok) return named;
@@ -411,4 +424,60 @@ async function study(using: Using, { target, at }: FeatureUseOf<'study'>): Promi
     secret && `With what is hidden from the players, left out: ${defensesText(all)}`, unread.length > 0 && `Not read by the app, and not told: ${unread.join('; ')}`,
   ].filter(Boolean).join('. '), token.id || undefined);
   return done(using, byHand ? {} : { shown: open });
+}
+
+// ── An aura or an area at a point (model.ts PlacesArea) ──
+
+/** The price, the area and the effect that counts its time go together, in the transaction that places the area (services/mapAreas.ts addArea). */
+async function placeArea(using: Using, { mapId, at, which }: FeatureUseOf<'place'>): Promise<FeatureUsed> {
+  const { io, member, character, sheet, entry, own, gm, warnings } = using;
+  const { campaignId, userId, role } = member;
+  const block = blocksOf(sheet, entry, 'placesArea')[which ?? 0];
+  if (!block) return refuse(`${entry.name} places nothing`);
+  const map = own?.mapId === mapId ? await mapTokens(campaignId, mapId) : null;
+  const frame = map && await prisma.map.findUnique({ where: { id: mapId }, select: GRID_FRAME_SELECT });
+  if (!own || !map || !frame) return refuse(`${entry.name} is placed on the map its holder stands on`);
+  const point = { ...own.token, position: cellAt(at, frame), size: { width: 1, height: 1 } };
+  const far = tokenDistanceFt(own.token, point, map) > block.range ? `${entry.name} is placed within ${block.range} feet` : null;
+  if (far && !gm) return refuse(far);
+  if (far) warnings.push(far);
+
+  const name = entry.name.slice(0, 100);
+  const { grants, zone } = block;
+  const hidden = own.token.visible === false;
+  const count = zone?.damage ? Math.min(99, formulaValue(zone.damage.count, sheet)) : 0;
+  const dc = !zone?.save || count < 1 ? null : zone.save.dc === 'spellDC' ? fifthEditionSpellSaveDC(withSpellAbility(sheet, zone.save.class ? { class: zone.save.class } : {})) : formulaValue(zone.save.dc, sheet);
+  const parsed = NewAreaSchema.safeParse({
+    shape: 'sphere', anchorX: at.x, anchorY: at.y, sizeFt: block.feet, label: name, exact: true, audience: hidden ? 'GM' : 'ALL', casterCharacterId: character.id, ...(zone?.effect && { effect: zone.effect }),
+    ...(count > 0 && { damage: `${count}d${zone!.damage!.sides}`, damageType: zone!.type, ...(dc && { saveAbility: zone!.save!.ability, saveDc: dc }), ...(zone!.turnEnd && { damageWhen: 'turnEnd' }) }),
+  });
+  if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? `${entry.name} cannot be placed there`);
+
+  const areaId = randomUUID();
+  const { holderHooks: _none, ...gives } = grants ? auraGrantEffect(grants, sheet) : { modifiers: [], hooks: [], holderHooks: [] };
+  const side = grants ? (await sidesOf(campaignId, [own.token])).get(own.token.id) ?? null : null;
+  const placed: NonNullable<Effect['placed']> = { ...(block.move && { move: block.move }), ...(grants && { aura: { ...gives, ...(block.reach && { reach: block.reach }), side } }) };
+  const effect: Effect = { name, source: { kind: 'feature', name, id: placedSource(areaId) }, modifiers: [], duration: block.lasts, tone: 'neutral', placed };
+  const ended: EndedRow[] = [];
+  const write = async (tx: Prisma.TransactionClient): Promise<Character | null> => {
+    const paid = await payUse(tx, using, block.cost);
+    // One at a time: the older one's effect goes now, and takes its area along below.
+    const older = (await placers(tx, campaignId)).filter((r) => r.sourceCharacterId === character.id && readEffects([r.effect])?.[0]?.source.name === name);
+    await endRows(tx, { id: { in: older.map((r) => r.id) } }, ended);
+    await tx.activeEffect.create({ data: {
+      campaignId, targetCharacterId: character.id, sourceCharacterId: character.id, appliedById: userId, hidden, effect: toJson(effect),
+      clockTokenId: own.token.id, remainingRounds: 'rounds' in block.lasts ? block.lasts.rounds : null,
+    } });
+    return paid;
+  };
+  const made = await carryOut(using, block.action, write, block.cost ? costPayerNames(block.cost) : [], async (run) => {
+    let paid: Character | null = null;
+    const put = await addArea({ campaignId, userId, role }, mapId, parsed.data, false, { id: areaId, within: async (tx) => { paid = await run(tx); } });
+    if (!put.ok) throw new NotPaid(put.error);
+    return paid;
+  });
+  if (!made.ok) return made;
+  await resendEffects(campaignId, io);
+  await clearEffectConditions(ended);
+  return done(using);
 }

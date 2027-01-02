@@ -108,6 +108,10 @@ export async function holderOfCharacter(campaignId: string, characterId: string)
 export type Onto = { feet: number } | { tokenId: string } | { among: Token[] } | { other: MomentHolder } | undefined;
 interface Ready { plan: PlannedFollowUp; onto: Onto; /** Of an effect hidden from the players. */ hidden: boolean }
 
+/** Whether what this creature does to another may be told to who plays that one: they are sent it, or nobody but the DM plays the other. */
+export const tellsOf = async (campaignId: string, holder: Token, other: Token): Promise<boolean> =>
+  !holder.id || !(await playerController(campaignId, other.controlledBy ?? null)) || (await sentToItsPlayers(campaignId, other, holder.id));
+
 /**
  * A use its player asked for does what it does (services/featureUse.ts), as `automation.effects` is: `suggest` asks in a fight by the same card, and takes
  * the price as that is used; else it is paid now, and carried out, or said where effects are kept by hand.
@@ -117,6 +121,12 @@ export async function carryUse(io: Server, campaignId: string, holder: MomentHol
   if (!plan) return { ok: false, error: `${source.name} does nothing this can carry out` };
   const mode = await campaignEffectsMode(campaignId);
   const other = onto && 'other' in onto ? onto.other : null;
+  // Whoever plays the other creature would read of a holder they are not sent.
+  if (other && !(await tellsOf(campaignId, holder.token, other.token))) {
+    const paid = await about.pay();
+    if (paid.ok) await tellGms(campaignId, plan.name, `${plan.name}: ${tokenDisplayName(other.token)} ${plan.does}. Its player is not shown ${tokenDisplayName(holder.token)}, so nothing was done: apply it by hand.`, holder.token.id || undefined);
+    return paid;
+  }
   if (mode === 'suggest' && getState(campaignId).active && holder.mapId) {
     await ask(io, campaignId, holder, other ? { ...plan, does: `${tokenPublicName(other.token)} ${plan.does}` } : plan, onto, about);
     return { ok: true, asked: true };

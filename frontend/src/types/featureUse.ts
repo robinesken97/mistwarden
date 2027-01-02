@@ -4,13 +4,15 @@
 import type { FeatureHealRequest } from './featureHeal';
 
 type Creature = { tokenId: string } | { characterId: string };
-/** `at`: which one, where the feature has several of the kind. */
-type Use = Pick<FeatureHealRequest, 'requestId' | 'characterId' | 'featureIndex' | 'featureName' | 'spend'> & { at?: number };
+/** `which`: which one, where the feature has several of the kind. */
+type Use = Pick<FeatureHealRequest, 'requestId' | 'characterId' | 'featureIndex' | 'featureName' | 'spend'> & { which?: number };
 export type FeatureUseRequest = Use & (
   /** Points or uses for a slot of `level`, or a slot of it for them. */
   | { do: 'trade'; way: 'slot' | 'points'; level: number }
   /** So many points of a price that is chosen, on `target` where it falls on another creature. */
   | { do: 'spend'; points: number; target?: Creature }
+  /** The point its aura or area is placed at, in map pixels; `area.move` moves it. */
+  | { do: 'place'; mapId: string; at: { x: number; y: number } }
   /** The creature whose defenses the feature shows. */
   | { do: 'study'; target: Creature }
   /** The item the feature makes. */

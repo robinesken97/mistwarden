@@ -395,6 +395,11 @@ export function modifierTitle(m: Modifier): string | null {
     case 'rollAhead': return `Roll ${typeof m.count === 'number' ? m.count : 'some '}d${m.sides} ahead of time`;
     case 'makesItem': return `Make ${m.item.quantity && m.item.quantity > 1 ? `${m.item.quantity} × ` : ''}${m.item.name}`;
     case 'showsDefenses': return 'Learn what a creature is immune, resistant and vulnerable to';
+    case 'placesArea': {
+      const { zone } = m;
+      const does = zone && [zone.damage && `${amountOf(zone.damage)} ${zone.type} damage`, zone.effect && { slowed: 'slows', difficult: 'difficult terrain', heavilyObscured: 'heavily obscured', light: 'bright light', dimLight: 'dim light' }[zone.effect]].filter(Boolean).join(', ');
+      return does ? `Place an area of ${m.feet} ft: ${does}` : `Place an aura of ${m.feet} ft`;
+    }
     case 'allyActs': return `An ally may ${m.does.map((d) => (d === 'attack' ? 'attack' : `move${m.half ? ' half its speed' : ''}`)).join(' or ')} at once`;
     case 'teleport': return m.who === 'other' ? `Teleport a willing creature ${m.feet} ft` : `Teleport ${m.feet} ft${m.who === 'swap' ? ' or swap places' : ''}`;
     default: return null;
@@ -499,6 +504,12 @@ export function modifierLine(m: Modifier): string {
     ].filter(Boolean).join(', ');
   }
   if (m.kind === 'showsDefenses') return [onAction(m.action), m.cost && `uses ${[m.cost.from].flat()[0]}`, `within ${m.feet} ft`, 'told to you alone'].filter(Boolean).join(', ');
+  if (m.kind === 'placesArea') {
+    return [
+      onAction(m.action), m.cost && `uses ${[m.cost.from].flat()[0]}`, `within ${m.range} ft`, m.reach && { allies: 'for allies', enemies: 'for enemies', all: 'for every creature', others: 'for every other creature' }[m.reach],
+      m.zone?.save && `half on a ${SHORT(m.zone.save.ability)} save`, 'rounds' in m.lasts ? `for ${m.lasts.rounds} ${m.lasts.rounds === 1 ? 'round' : 'rounds'}` : `until a ${m.lasts.until} rest`, m.move && `moved up to ${m.move.feet} ft with ${m.move.cost === 'bonus' ? 'a bonus action' : 'an action'}`,
+    ].filter(Boolean).join(', ');
+  }
   if (m.kind === 'allyActs') return [onAction(m.action), m.cost && `uses ${[m.cost.from].flat()[0]}`, `within ${m.feet} ft`, m.reaction && 'with its reaction', m.safe && 'without opportunity attacks'].filter(Boolean).join(', ');
   if (m.kind === 'extraAttack') return EXTRA_AFTER[m.after];
   if (m.kind === 'itemGate') return 'For anyone else its effects do nothing.';

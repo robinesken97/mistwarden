@@ -38,6 +38,8 @@ import {
   MADE_KINDS,
   MODIFIERS_PER_EFFECT_MAX,
   MOMENTS,
+  PLACED_NEVER,
+  PLACED_ZONES,
   PROFICIENCY_LEVELS,
   PROFICIENCY_WHATS,
   REACTION_ATTACKS,
@@ -580,6 +582,18 @@ const modifierUnion = z.discriminatedUnion('kind', [
     .refine((m) => !!m.duration === ('modifiers' in m.does), { path: ['duration'], message: 'An effect, and nothing else, lasts' })
     .refine((m) => !m.each.rounds || (!!m.duration && 'rounds' in m.duration), { path: ['each'], message: 'Only a number of rounds grows' })
     .refine((m) => grows(m.does as Pick<ChosenCost, 'does'>['does'], m.each), { path: ['each'], message: 'There are no such dice, or no such number, to grow' }),
+  z.object({
+    kind: z.literal('placesArea'), feet: whole(5, 300), range: whole(5, 1000), lasts: z.union([z.object({ rounds: whole(1, 14400) }).strict(), z.object({ until: z.enum(['short', 'long']) }).strict()]),
+    grants: auraGrants.optional(), reach: z.enum(AURA_REACHES).optional(),
+    zone: z.object({
+      effect: z.enum(PLACED_ZONES).optional(), damage: z.object({ count: formulaSchema, sides: z.union([z.literal(4), z.literal(6), z.literal(8), z.literal(10), z.literal(12), z.literal(20)]) }).strict().optional(), type: damageType.optional(),
+      save: z.object({ ability: abilityKey, dc: z.union([formulaSchema, z.literal('spellDC')]), class: shortText.min(1).max(40).optional() }).strict().optional(), turnEnd: z.literal(true).optional(),
+    }).strict().refine((a) => !!a.effect || !!a.damage, { message: 'It does something to who is in it' }).refine((a) => !!a.damage === !!a.type && (!!a.damage || (!a.save && !a.turnEnd)), { path: ['damage'], message: 'Damage has a type, and the save is for it' }).optional(),
+    move: z.object({ feet: whole(5, 300), cost: z.enum(['bonus', 'action']) }).strict().optional(), cost: fromReader(readFeatureCost, 'cost').optional(), action: z.enum(['action', 'bonus']).optional(),
+  }).strict()
+    .refine((m) => !m.grants !== !m.zone, { message: 'It is an aura with grants or a zone, not both' })
+    .refine((m) => !m.reach || !!m.grants, { path: ['reach'], message: 'Only an aura names its reach' })
+    .refine((m) => !m.grants || (PLACED_NEVER.every((key) => m.grants![key] === undefined) && !(typeof m.grants.saveDisadvantage === 'object' && 'ofHolder' in m.grants.saveDisadvantage)), { path: ['grants'], message: `An aura placed at a point has none of: ${PLACED_NEVER.join(', ')}, nor what hangs on its holder` }),
   z.object({ kind: z.literal('showsDefenses'), feet: whole(5, 1000), cost: fromReader(readFeatureCost, 'cost').optional(), action: z.enum(['action', 'bonus']).optional() }).strict(),
   z.object({
     kind: z.literal('makesItem'),

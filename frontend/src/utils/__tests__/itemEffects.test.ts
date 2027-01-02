@@ -106,6 +106,8 @@ describe('in words', () => {
     [{ kind: 'rollAhead', count: 3, sides: 6, does: 'add', on: ['attack', 'save'], perTurn: 1 }, 'Roll 3d6 ahead of time', 'Later one is added to a roll, of the kind attack or save, 1 a turn'],
     [{ kind: 'makesItem', item: { name: 'Test Charm', quantity: 3 }, atMost: 2, oldestGoes: true, lasts: { until: 'long' }, action: 'action' }, 'Make 3 × Test Charm', 'Action, 2 at once, or the oldest is gone, gone after a long rest'],
     [{ kind: 'showsDefenses', feet: 60, cost: { from: 'Test Pool' }, action: 'bonus' }, 'Learn what a creature is immune, resistant and vulnerable to', 'Bonus action, uses Test Pool, within 60 ft, told to you alone'],
+    [{ kind: 'placesArea', feet: 10, range: 60, lasts: { rounds: 10 }, reach: 'enemies', grants: { speed: 0 }, move: { feet: 30, cost: 'bonus' }, action: 'action' }, 'Place an aura of 10 ft', 'Action, within 60 ft, for enemies, for 10 rounds, moved up to 30 ft with a bonus action'],
+    [{ kind: 'placesArea', feet: 20, range: 30, lasts: { until: 'short' }, zone: { effect: 'difficult', damage: { count: 2, sides: 6 }, type: 'cold', save: { ability: 'con', dc: 13 } } }, 'Place an area of 20 ft: 2d6 cold damage, difficult terrain', 'No action, within 30 ft, half on a CON save, until a short rest'],
   ])('%j', (m, title, line) => { expect([modifierTitle(m), modifierLine(m)]).toEqual([title, line]); });
 
   it.each<[Trigger, string, string, string]>([

@@ -416,6 +416,8 @@ export type Modifier =
   | ({ kind: 'rollAhead' } & RollAhead)
   /** An item its holder's use makes (services/madeItems.ts). */
   | ({ kind: 'makesItem' } & MakesItem)
+  /** An aura or an area its holder's use places at a point of the map (services/placedAuras.ts). */
+  | ({ kind: 'placesArea' } & PlacesArea)
   /**
    * A use tells its holder's player what one creature within `feet` is immune, resistant and vulnerable to (services/shownDefenses.ts). It costs `cost`, else one of the
    * feature's own uses where it counts them.
@@ -526,7 +528,7 @@ export interface AuraGrants {
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
 export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType });
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'cover', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'reach', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'creatureType', 'size', 'situation', 'grantMore', 'actSurprised', 'knack', 'teleport', 'turning', 'summonBuff', 'itemGate', 'slotTrade', 'chosenCost', 'allyActs', 'rollAhead', 'makesItem', 'showsDefenses'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'cover', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'weaponType', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'reach', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'creatureType', 'size', 'situation', 'grantMore', 'actSurprised', 'knack', 'teleport', 'turning', 'summonBuff', 'itemGate', 'slotTrade', 'chosenCost', 'allyActs', 'rollAhead', 'makesItem', 'showsDefenses', 'placesArea'];
 
 /**
  * A spell modifier, by what it does:
@@ -716,6 +718,26 @@ export interface MakesItem {
   action?: 'action' | 'bonus';
 }
 export const MADE_KINDS = ['weapon', 'armor', 'shield', 'gear', 'tool', 'wondrous', 'potion', 'ring', 'rod', 'scroll', 'staff', 'wand'] as const;
+
+/**
+ * A sphere of `feet` about a point within `range` of its holder, for as long as it `lasts`; one of a feature at a time. An aura with `grants` for whom it
+ * `reach`es, by its holder's side, or a `zone`: what it does to all in it, `damage` as they enter and start their turn there (`turnEnd`: as they end it), half on
+ * the `save`. `move`: its holder moves it so far, for a bonus action or an action of its turn. Of the grants, those that hang on where the holder stands are not for it (PLACED_NEVER).
+ */
+export interface PlacesArea {
+  feet: number;
+  range: number;
+  lasts: { rounds: number } | { until: 'short' | 'long' };
+  grants?: AuraGrants;
+  reach?: AuraReach;
+  zone?: { effect?: (typeof PLACED_ZONES)[number]; damage?: DiceFormula; type?: DamageType; save?: { ability: AbilityKey; dc: Formula | 'spellDC'; class?: string }; turnEnd?: true };
+  move?: { feet: number; cost: 'bonus' | 'action' };
+  cost?: FeatureCost;
+  action?: 'action' | 'bonus';
+}
+export const PLACED_ZONES = ['slowed', 'difficult', 'heavilyObscured', 'light', 'dimLight'] as const;
+/** The grants only an aura about its holder can give. */
+export const PLACED_NEVER = ['healPrompt', 'attackedAdvantage', 'attackOthersDisadvantage', 'save', 'onlyIf', 'spares'] as const satisfies ReadonlyArray<keyof AuraGrants>;
 
 /** The shapes a feature's save reaches over; `one`: a single creature within `feet`. */
 export const SAVE_ATTACK_SHAPES = ['cone', 'line', 'sphere', 'one'] as const;
@@ -1148,6 +1170,8 @@ export interface Effect {
   userTempHp?: number;
   /** Instances only, set by the server alone and sent to the DM only: the conditions it gives that a `conditionImmunity` with `suspends` holds back for now, out of `modifiers` meanwhile. */
   suspended?: Array<Extract<Modifier, { kind: 'condition' }>>;
+  /** Instances only, set by the server alone and never sent: of the effect that counts the time of an aura or area placed at a point (PlacesArea), what the aura gives and to whom, and how it is moved. */
+  placed?: { move?: PlacesArea['move']; aura?: { modifiers: Modifier[]; hooks: TurnHook[]; harmful?: true; reach?: AuraReach; side: 'party' | 'hostile' | 'neutral' | null } };
   /** Instances only, set by the server alone: what an `absorb` with `points` has taken. Sent with its points to who plays the creature or gave it, and to the DM. */
   absorbed?: number;
   /** Instances only, set by the server alone and never sent: the footprint each token of the creature had before effects changed its size, and the one they gave it (services/effectSize.ts). */

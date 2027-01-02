@@ -7,7 +7,7 @@ import { FeatureHealSchema } from './featureHeal';
 const base = {
   ...FeatureHealSchema.pick({ requestId: true, characterId: true, featureIndex: true, featureName: true, spend: true }).shape,
   /** Which one, where the feature has several of the kind: its place among them. */
-  at: z.number().int().min(0).max(20).optional(),
+  which: z.number().int().min(0).max(20).optional(),
 };
 /** One creature, by its token or its character. */
 const creature = z.union([z.object({ tokenId: z.string().min(1).max(100) }).strict(), z.object({ characterId: z.string().min(1).max(100) }).strict()]);
@@ -18,6 +18,8 @@ export const FeatureUseSchema = z.discriminatedUnion('do', [
   z.object({ ...base, do: z.literal('trade'), way: z.enum(['slot', 'points']), level }).strict(),
   /** So many points of the price its user chooses, on `target` where it falls on another creature. */
   z.object({ ...base, do: z.literal('spend'), points: z.number().int().min(1).max(999), target: creature.optional() }).strict(),
+  /** The point the feature's aura or area is placed at, in map pixels as an area's anchor (validators/areas.ts). */
+  z.object({ ...base, do: z.literal('place'), mapId: z.string().min(1).max(100), at: z.object({ x: z.number().finite(), y: z.number().finite() }).strict() }).strict(),
   /** The creature whose defenses the feature shows. */
   z.object({ ...base, do: z.literal('study'), target: creature }).strict(),
   /** The item the feature makes. */

@@ -606,3 +606,132 @@ describe('a creature\'s defenses shown to who asks', () => {
     await eventually(() => said.gm, (s) => s.some((t) => t.includes('thunder')));
   });
 });
+
+describe('an aura or an area placed at a point', () => {
+  const name = 'Test Beacon';
+  const LAST = { rounds: 10 };
+  const beacon = (block: Extra = {}, entry: Extra = uses(5)) => store([feature(name, [{ kind: 'placesArea', feet: 10, range: 60, lasts: LAST, grants: { resist: ['fire'] }, ...block } as Modifier], entry)]);
+  /** The middle of a square in map pixels, whose rows count from the bottom of a map ten squares high. */
+  const at = (x: number, y = 1) => ({ x: x * 50 + 25, y: (10 - y) * 50 - 25 });
+  const put = (x: number, socket = player) => use({ do: 'place', mapId, at: at(x) }, name, 0, socket);
+  const areas = () => prisma.mapArea.findMany({ where: { mapId } });
+  /** Who has the aura now, by token or character. */
+  const inside = async () => (await rows()).filter((r) => (r.effect as unknown as Effect).source.kind === 'area').map((r) => (r.targetCharacterId === heroId ? 'hero' : r.targetCharacterId === allyId ? 'ally' : r.targetTokenId)).sort();
+  const move = (areaId: string, x: number, socket = player) => call(socket, 'area.move', { mapId, areaId, to: at(x) });
+
+  it('gives its grants to its holder\'s side about the point, not about its holder, for a use', async () => {
+    await beacon();
+    await place(foe('orc', 4));
+    expect(await put(4)).toMatchObject({ ok: true });
+    expect(await eventually(inside, (who) => who.length > 0)).toEqual(['ally']);
+    expect([await spentOf(), await areas()]).toMatchObject([1, [{ label: name, shape: 'sphere', sizeFt: 10, casterCharacterId: heroId, followTokenId: null }]]);
+    // Who walks out of it has it no more, and its holder who walks in has it.
+    gm.emit('token.move.end', { mapId, tokenId: 'ally', x: 12, y: 1 });
+    await eventually(inside, (who) => who.length === 0);
+    gm.emit('token.move.end', { mapId, tokenId: 'hero', x: 5, y: 1 });
+    expect(await eventually(inside, (who) => who.length > 0)).toEqual(['hero']);
+  });
+
+  it('reaches enemies where it says so, and ends with its effect, as its effect ends with it', async () => {
+    await beacon({ reach: 'enemies', grants: { speed: 0 } });
+    await place(foe('orc', 4));
+    await put(4);
+    expect(await eventually(inside, (who) => who.length > 0)).toEqual(['orc']);
+    const own = (await rows()).find((r) => r.targetCharacterId === heroId)!;
+    await call(player, 'effect.end', { id: own.id });
+    await eventually(async () => [(await areas()).length, (await rows()).length], ([a, r]) => a === 0 && r === 0);
+    await put(4);
+    const [area] = await areas();
+    await call(gm, 'area:remove', { mapId, areaId: area.id });
+    await eventually(rows, (left) => left.length === 0);
+  });
+
+  it('is over with its time, and a new one takes the place of the old', async () => {
+    await beacon();
+    await put(4);
+    const [old] = await areas();
+    await put(10);
+    const now = await eventually(areas, (all) => all.length === 1 && all[0].id !== old.id);
+    expect(now[0].anchorX).toBe(525);
+    expect((await rows()).filter((r) => r.targetCharacterId === heroId)).toHaveLength(1);
+    await call(gm, 'time.pass', { minutes: 1 });
+    await eventually(async () => [(await areas()).length, (await rows()).length], ([a, r]) => a === 0 && r === 0);
+  });
+
+  it('is moved by its holder alone, as far as it says, for its action', async () => {
+    await beacon({ move: { feet: 30, cost: 'bonus' } });
+    await put(2);
+    const [{ id }] = await areas();
+    fight('hero', 'orc');
+    expect(await move(id, 6, other)).toMatchObject({ ok: false });
+    expect(await move(id, 20)).toMatchObject({ ok: true });
+    expect([(await areas())[0].anchorX, economy('hero')?.bonus]).toEqual([425, true]);
+    expect(await move(id, 9)).toMatchObject({ ok: false });
+    await beacon();
+    clearState(campaignId);
+    await put(2);
+    const fixed = await eventually(areas, (all) => all.length === 1 && all[0].id !== id);
+    expect(await move(fixed[0].id, 6)).toMatchObject({ ok: false });
+  });
+
+  it('can deal damage and slow instead, on the save of its holder\'s sheet', async () => {
+    await beacon({ grants: undefined, zone: { damage: { count: 2, sides: 6 }, type: 'cold', save: { ability: 'con', dc: { sum: [8, { proficiency: true }] } } } });
+    await put(10);
+    expect(await areas()).toMatchObject([{ damage: '2d6', damageType: 'cold', saveAbility: 'con', saveDc: 11, damageWhen: 'enter' }]);
+  });
+
+  it('is not placed out of range or off the map, and then costs nothing', async () => {
+    await beacon({ range: 20 });
+    expect(await put(12)).toMatchObject({ ok: false, error: expect.stringContaining('20 feet') });
+    expect(await put(90)).toMatchObject({ ok: false });
+    expect([await spentOf(), await areas()]).toEqual([0, []]);
+  });
+});
+
+describe('a holder the players are not sent', () => {
+  const name = 'Test Shade';
+  const hidden = async (modifier: Extra) => {
+    await store([feature(name, [modifier as Modifier], uses(3))]);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([tok('hero', 1, { characterId: heroId, visible: false }), tok('ally', 3, { characterId: allyId, controlledBy: otherId, type: 'player' })]) } });
+    await prisma.character.update({ where: { id: heroId }, data: { npc: true, userId: gmId } });
+    fight('hero', 'ally');
+    sent.other.length = 0;
+  };
+  afterEach(() => prisma.character.update({ where: { id: heroId }, data: { npc: false, userId: playerId } }));
+  const quiet = async () => {
+    await eventually(() => said.gm, (s) => s.some((t) => t.includes(name) && t.includes('by hand')));
+    await settled();
+    expect(sent.other.filter((s) => s.includes(name) || s.includes('"hero"'))).toEqual([]);
+  };
+
+  it('orders nobody by a card that would tell of it: the DM is told', async () => {
+    await hidden({ kind: 'allyActs', does: ['attack'], feet: 60 });
+    await prisma.character.update({ where: { id: allyId }, data: { npc: false } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([tok('hero', 1, { characterId: heroId, visible: false, disposition: 'friendly' }), tok('ally', 3, { characterId: allyId, controlledBy: otherId, type: 'player' })]) } });
+    expect(await use({ do: 'order', target: { tokenId: 'ally' } }, name, 0, gm)).toMatchObject({ ok: true });
+    await quiet();
+    expect(offers.other).toHaveLength(0);
+  });
+
+  it('gives another creature nothing its player could read: the DM is told', async () => {
+    await hidden({ kind: 'chosenCost', most: 2, to: 'one', feet: 60, does: { tempHp: 5 }, each: { amount: 1 } });
+    expect(await use({ do: 'spend', points: 1, target: { tokenId: 'ally' } }, name, 0, gm)).toMatchObject({ ok: true });
+    await quiet();
+    expect((await read(allyId)).hp.temporary).toBe(0);
+  });
+});
+
+describe('what ends in one step', () => {
+  const both = (first: Extra, second: Extra) => store([feature('Test First', [first as Modifier], uses(3)), feature('Test Second', [second as Modifier], uses(3))]);
+  const item = { kind: 'makesItem', item: { name: 'Test Charm' }, atMost: 1, lasts: { rounds: 10 } };
+  const aura = { kind: 'placesArea', feet: 10, range: 60, lasts: { rounds: 10 }, grants: { resist: ['fire'] } };
+  const press = { makesItem: { do: 'make' }, placesArea: { do: 'place', at: { x: 175, y: 425 } } } as Record<string, Extra>;
+
+  it.each([['the item first', item, aura], ['the aura first', aura, item]])('leaves nothing behind: %s', async (_order, first, second) => {
+    await both(first, second);
+    for (const [i, block] of [first, second].entries()) expect(await use({ ...press[block.kind], ...(block === aura && { mapId }) }, i ? 'Test Second' : 'Test First', i)).toMatchObject({ ok: true });
+    await eventually(rows, (r) => r.length >= 3);
+    await call(gm, 'time.pass', { minutes: 1 });
+    await eventually(async () => [(await rows()).length, await prisma.mapArea.count({ where: { mapId } }), (await read()).inventory?.length ?? 0], (n) => n.every((x) => x === 0));
+  });
+});
