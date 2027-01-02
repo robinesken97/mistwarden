@@ -20,7 +20,8 @@ import type { CheckOutcome, CheckPrompt, CheckState, LairNotice, UndeadTurnCard 
 const rollCampaignTable = vi.hoisted(() => vi.fn());
 const getCharacter = vi.hoisted(() => vi.fn());
 const applyTableResult = vi.hoisted(() => vi.fn());
-vi.mock('@/services/api', async (original) => ({ ...(await original<object>()), api: { rollCampaignTable, getCharacter, applyTableResult } }));
+const updateToken = vi.hoisted(() => vi.fn());
+vi.mock('@/services/api', async (original) => ({ ...(await original<object>()), api: { rollCampaignTable, getCharacter, applyTableResult, updateToken } }));
 
 import { lairOptions, TableCards, type TableCardSocket } from '../TableCards';
 
@@ -359,6 +360,19 @@ describe('what an asked check is for', () => {
     expect(await screen.findAllByText('That token is on another map.')).toHaveLength(1);
     expect(useGameStore.getState().tokens.wight.visible).toBe(false);
     expect(screen.getByRole('button', { name: 'Show Wight' })).toBeEnabled();
+  });
+
+  it('says that the Stealth total is gone where the token stays hidden, and shows it on a second press', async () => {
+    useGameStore.setState({ tokens: { wight: { id: 'wight', name: 'Wight', type: 'MONSTER', visible: false } } as never, tokensMapId: 'm1' });
+    store().requestArrived(searched({ kind: 'hidden', found: true, creatures: [{ tokenId: 'wight', name: 'Wight', stealth: 12, found: true }] } as CheckOutcome));
+    updateToken.mockRejectedValueOnce({ response: { data: { message: 'The server is busy' } } }).mockResolvedValue({} as never);
+    show(true);
+    await press('Show Wight');
+    expect(await screen.findByText('The server is busy. Its Stealth total is cleared already. Press Show Wight again to finish.')).toBeInTheDocument();
+    expect(useGameStore.getState().tokens.wight.visible).toBe(false);
+    await press('Show Wight');
+    expect(await screen.findByRole('button', { name: 'Shown' })).toBeDisabled();
+    expect(useGameStore.getState().tokens.wight.visible).toBe(true);
   });
 
   it('locks the trap of another scene once the server took it', async () => {

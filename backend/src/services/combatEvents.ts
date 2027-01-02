@@ -182,7 +182,7 @@ import { hpMaxBonuses, sheetIdsSentTo, sheetReadByAll, sheetReadRule, withinMaxi
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
 import { say } from './featureTurn';
 import { memberSent } from './forcedMove';
-import { againstSent, anyReads, bestSaveAbility, coverGiven, d20Ruling, effectsOn, holdersSavedAgainst, playerController, rollRowSave, saveRoller, saveTags, skillCheck, tellDiceKept, tellModeKept, type SaveTags } from './effectClock';
+import { againstSent, anyReads, bestSaveAbility, coverGiven, d20Ruling, effectsOn, holdersSavedAgainst, playerController, readersSent, rollRowSave, saveRoller, saveTags, skillCheck, tellDiceKept, tellModeKept, type SaveTags } from './effectClock';
 import { promptBluntedCritical } from './eventPrompts';
 import { markUsedOn, tellMarks, usedOnBefore } from './oncePerTarget';
 import { attackerModifiers, bluntingOf, hitBefore, isDead, isMeleeAttack, noteHit, offerFollowUps, onNaturalOne, proposeFollowUps, putFollowUpsOn, reachSeconds, saveReaders, tellBluntKept, withPlainDamage } from './hitFollowUps';
@@ -4281,7 +4281,7 @@ function reductionTerms(amount: Formula, data: unknown, name: string): Breakdown
 }
 
 /** Roll a reaction's own dice as who answered its card: an ordinary roll of the reactor's, secret for a creature no player controls and in a secret event. Null where it could not be rolled. */
-async function rollReaction(io: Server, campaignId: string, event: CombatEvent, { token, name: label }: { token: Token; name: string }, actor: EconomyActor | undefined, data: { expression: string; kind: 'check' | 'custom'; purpose: string; terms?: RollTerm[] }, floor?: Parameters<typeof rollForMember>[7], hidden = false) {
+async function rollReaction(io: Server, campaignId: string, event: CombatEvent, { token, name: label }: { token: Token; name: string }, actor: EconomyActor | undefined, data: { expression: string; kind: 'check' | 'custom'; purpose: string; terms?: RollTerm[] }, floor?: Parameters<typeof rollForMember>[7], hidden = false, combat?: CombatRoll) {
   const roller = actor ?? await gmRoller(campaignId);
   if (!roller) return null;
   const name = token.characterId ? (await prisma.character.findFirst({ where: { id: token.characterId, campaignId }, select: { name: true } }))?.name : undefined;
@@ -4290,7 +4290,7 @@ async function rollReaction(io: Server, campaignId: string, event: CombatEvent, 
     ...data, terms: await termsReadBy(campaignId, roller, { targetCharacterId: token.characterId ?? null, targetTokenId: token.id }, data.terms),
     label, characterName: name ?? tokenDisplayName(token), tokenId: token.id, mapId: (event.actor ?? event.targets[0].creature).mapId,
     ...(token.characterId && roller.role !== 'GM' && { characterId: token.characterId }), ...(secret && { secret: true }),
-  }, undefined, undefined, undefined, undefined, floor);
+  }, undefined, undefined, combat, undefined, floor);
   if (!rolled.ok) logger.warn('a reaction could not be rolled', { campaignId, eventId: event.id, error: rolled.error });
   return rolled.ok ? rolled.roll : null;
 }
@@ -4302,7 +4302,7 @@ async function rollReaction(io: Server, campaignId: string, event: CombatEvent, 
 async function rollExtraD20(io: Server, asked: Asked, event: CombatEvent, token: Token): Promise<void> {
   const taken = event.targets[0].reactions?.find((r) => r.d20);
   if (!taken?.d20 || !event.roll) return;
-  const extra = await oneMoreD20(io, asked.member.campaignId, event, token, taken.name);
+  const extra = await oneMoreD20(io, asked.member.campaignId, event, token, await rolledAgain(asked.member.campaignId, event, token, taken));
   if (!extra) return;
   taken.rollId = extra.id;
   Object.assign(event.roll, withExtraD20(event.roll, extra.face, taken.d20));
@@ -4311,23 +4311,31 @@ async function rollExtraD20(io: Server, asked: Asked, event: CombatEvent, token:
 /** Who rolls for a creature: its player, else a DM, and a DM what is hidden. */
 const rollerOf = async (campaignId: string, token: Token, hidden: boolean) => (hidden ? null : await playerController(campaignId, token.controlledBy ?? null)) ?? await gmRoller(campaignId);
 
+/** What a d20 rolled or typed again goes by: to who reads the first one, the attack's or `saver`'s save, and named for the reaction only where all of them read who reacted with it. */
+async function rolledAgain(campaignId: string, event: CombatEvent, reactor: Token, { name, hidden }: Pick<CombatReaction, 'name' | 'hidden'>, saver?: Token): Promise<{ name: string; combat: CombatRoll }> {
+  const of = await audiences(campaignId, event);
+  const audience = saver ? of.target(saver.id) : of.event;
+  const told = hidden ? !(await anyReads(campaignId, audience)) : await readersSent(campaignId, reactor.id, audience);
+  return { name: told ? name : saver ? 'Save' : 'Attack', combat: { combatEventId: event.id, audience } };
+}
+
 /** One d20 for the attack, rolled for the creature attacked; secret as the attack's own roll. Null where it could not be rolled. */
-async function oneMoreD20(io: Server, campaignId: string, event: CombatEvent, token: Token, name: string, hidden = event.roll?.secret === true): Promise<{ id: string; face: number } | null> {
+async function oneMoreD20(io: Server, campaignId: string, event: CombatEvent, token: Token, { name, combat }: Awaited<ReturnType<typeof rolledAgain>>, hidden = event.roll?.secret === true): Promise<{ id: string; face: number } | null> {
   const roller = await rollerOf(campaignId, token, hidden);
-  const roll = roller && await rollReaction(io, campaignId, event, { token, name }, { ...roller }, { expression: '1d20', kind: 'custom', purpose: name }, undefined, hidden);
+  const roll = roller && await rollReaction(io, campaignId, event, { token, name }, { ...roller }, { expression: '1d20', kind: 'custom', purpose: name }, undefined, hidden, combat);
   const face = roll ? keptD20(roll.breakdown) : null;
   return roll && face !== null ? { id: roll.id, face } : null;
 }
 
 /** A save's new total as it was typed, in the log as its first was. */
-async function logTypedAgain(io: Server, campaignId: string, event: CombatEvent, token: Token, name: string, typed: TypedRoll, hidden: boolean) {
+async function logTypedAgain(io: Server, campaignId: string, event: CombatEvent, token: Token, { name, combat }: Awaited<ReturnType<typeof rolledAgain>>, typed: TypedRoll, hidden: boolean) {
   const roller = await rollerOf(campaignId, token, hidden);
-  return roller && rollReaction(io, campaignId, event, { token, name }, { ...roller }, { expression: typedExpression(typed), kind: 'custom', purpose: `${name}${typedWords(typed)}` }, undefined, hidden);
+  return roller && rollReaction(io, campaignId, event, { token, name }, { ...roller }, { expression: typedExpression(typed), kind: 'custom', purpose: `${name}${typedWords(typed)}` }, undefined, hidden, combat);
 }
 
 /** A hit's d20 rolled again, and what the attack comes to with it; the roll's id. */
-async function rerollHit(io: Server, campaignId: string, event: CombatEvent, target: CombatTarget, token: Token, name: string): Promise<string | undefined> {
-  const extra = await oneMoreD20(io, campaignId, event, token, name);
+async function rerollHit(io: Server, campaignId: string, event: CombatEvent, target: CombatTarget, token: Token, reaction: Pick<CombatReaction, 'name' | 'hidden'>): Promise<string | undefined> {
+  const extra = await oneMoreD20(io, campaignId, event, token, await rolledAgain(campaignId, event, token, reaction));
   if (!extra || !event.roll) return undefined;
   const first = event.roll.rollId ? await prisma.diceRoll.findUnique({ where: { id: event.roll.rollId }, select: { breakdown: true } }) : null;
   Object.assign(event.roll, withRerolledD20(event.roll, extra.face, first?.breakdown as Parameters<typeof withRerolledD20>[2]));
@@ -4470,8 +4478,9 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
   if (!spent.ok) return spent;
 
   const by = creatureOf(token, card.mapId);
+  const shown = { name: option.name, ...(option.source === 'statBlock' && { hidden: true as const }) };
   const add = (to: { reactions?: CombatReaction[] }, more: Omit<CombatReaction, 'name' | 'by'>) => {
-    to.reactions = [...(to.reactions ?? []), { name: option.feature ?? option.name, by, ...more, ...(option.source === 'statBlock' && { hidden: true as const }) }];
+    to.reactions = [...(to.reactions ?? []), { ...shown, name: option.feature ?? option.name, by, ...more }];
   };
   if (hook.do === 'counter') {
     const level = await castLevelOf(campaignId, event.spell!);
@@ -4514,9 +4523,10 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
     const { roll } = target;
     const { amount, dice } = hook.do === 'plus' ? hook : {};
     const hidden = roll.secret === true;
-    const extra = hook.do === 'reroll' && !typed ? await oneMoreD20(io, campaignId, event, saver, option.name, hidden) : null;
+    const again = hook.do === 'reroll' ? await rolledAgain(campaignId, event, token, shown, saver) : null;
+    const extra = again && !typed ? await oneMoreD20(io, campaignId, event, saver, again, hidden) : null;
     const expression = dice && reactionDice({ dice }, sheet?.data);
-    const rolled = typed ? await logTypedAgain(io, campaignId, event, saver, option.name, typed, hidden)
+    const rolled = again && typed ? await logTypedAgain(io, campaignId, event, saver, again, typed, hidden)
       : expression ? await rollReaction(io, campaignId, event, { token, name: option.name }, actor, { expression, kind: 'custom', purpose: option.name }, undefined, hidden) : null;
     if (typed) Object.assign(roll, { total: typed.total, face: typed.natural ?? null });
     else if (extra) {
@@ -4527,7 +4537,7 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
     const rollId = extra?.id ?? rolled?.id;
     add(target, { ...(target.outcome === 'fail' && { failed: true as const }), ...(rollId && { rollId }) });
   } else if (hook.do === 'reroll' && target) {
-    const rollId = await rerollHit(io, campaignId, event, target, token, option.name);
+    const rollId = await rerollHit(io, campaignId, event, target, token, shown);
     add(target, { ...(rollId && { rollId }) });
   } else if (hook.do === 'normal' && target) {
     add(target, { normal: true });
@@ -5121,10 +5131,13 @@ export async function pastCombatEvents(campaignId: string, member: { userId: str
     const event = events.get(id);
     const own = rollsOf.get(id)!;
     const copy = told.get(id);
+    // A save rolled again (rolledAgain) is read where the save is; a reaction's other dice are no rolls of the event.
+    const keepAgain = (t: CombatTarget) => { for (const { rollId } of t.reactions ?? []) if (rollId && own.has(rollId)) kept.add(rollId); };
     if (event && copy) {
       sent.set(id, unansweredAt ? closedUnanswered(copy) : copy);
       const named = new Set(rollsNamed(copy));
       for (const rollId of rollsNamed(event)) if (!named.has(rollId)) kept.add(rollId);
+      for (const t of event.targets) if (t.roll && !named.has(t.roll.rollId ?? '')) keepAgain(t);
       continue;
     }
     if (copy === null) { for (const [rollId, roll] of own) (isOfCast(roll.breakdown) ? free : kept).add(rollId); continue; }
@@ -5135,7 +5148,7 @@ export async function pastCombatEvents(campaignId: string, member: { userId: str
     const shown = unansweredAt ? closedUnanswered(open, isGm) : open;
     sent.set(id, !isGm && event.turn && turnUntold(event, own, member.userId) ? { ...shown, turn: maskedFor(viewer, event.turn) } : shown);
     if (isGm) continue;
-    for (const t of event.targets) if (t.roll?.rollId && !readsSaveOf(viewer, t.creature.tokenId)) kept.add(t.roll.rollId);
+    for (const t of event.targets) if (t.roll && !readsSaveOf(viewer, t.creature.tokenId)) { if (t.roll.rollId) kept.add(t.roll.rollId); keepAgain(t); }
   }
   return { sent, kept, free };
 }

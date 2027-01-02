@@ -97,7 +97,7 @@ export function CheckFindings({ outcomes, socket, campaignId }: { outcomes: Read
               patchToken(f.tokenId, { visible: true }, tokensMapId!);
               try { await api.updateToken(campaignId!, tokensMapId!, f.tokenId, { visible: true }); } catch (err) {
                 patchToken(f.tokenId, { visible: false }, tokensMapId!);
-                return refused(apiErrorMessage(err) ?? 'Could not show the creature.');
+                return refused(`${asSentence(apiErrorMessage(err) ?? 'Could not show the creature')} Its Stealth total is cleared already. Press ${label} again to finish.`);
               }
             }
             setShown((was) => [...was, f.key]);
