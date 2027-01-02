@@ -7,7 +7,8 @@
  *
  * It fails (exit code 1) where a count still rises in the second half of its use, past LIMITS: then something is added and never
  * taken away. What is filled once (a log up to its 400 entries, a cache with an end) has stopped rising by then.
- * In the end each page goes into the background and may draw nothing there, which needs a screen (`xvfb-run` in front, and --headed).
+ * In the end each page is put into the background and may draw nothing there. A page that a driver opened is never hidden, so it is
+ * given what a browser gives one that is: `hidden`, the event, and no more frames. What still draws then does so past the frames.
  */
 import { execFileSync } from 'node:child_process';
 
@@ -35,9 +36,18 @@ function counting() {
   const { createObjectURL, revokeObjectURL } = URL;
   URL.createObjectURL = (...a) => { L.urls += 1; return createObjectURL.apply(URL, a); };
   URL.revokeObjectURL = (...a) => { L.urls -= 1; return revokeObjectURL.apply(URL, a); };
-  const frame = window.requestAnimationFrame;
-  L.frames = 0;
-  window.requestAnimationFrame = (run) => frame.call(window, (t) => { L.frames += 1; run(t); });
+  const [frame, cancel] = [window.requestAnimationFrame, window.cancelAnimationFrame];
+  const waiting = new Map();
+  let hidden = false;
+  window.requestAnimationFrame = (run) => { const id = frame.call(window, (t) => { if (hidden) waiting.set(id, run); else run(t); }); return id; };
+  window.cancelAnimationFrame = (id) => { waiting.delete(id); cancel.call(window, id); };
+  L.hide = (on) => {
+    hidden = on;
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (on ? 'hidden' : 'visible') });
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => on });
+    document.dispatchEvent(new Event('visibilitychange'));
+    if (!on) for (const [id, run] of waiting) { waiting.delete(id); window.requestAnimationFrame(run); }
+  };
   L.read = () => {
     L.canvases = L.canvases.filter((r) => r.deref());
     const all = L.canvases.map((r) => r.deref());
@@ -59,7 +69,7 @@ function processMemory(tag) {
 }
 
 /** `tools`: what measure-table.mjs has ready. Gives whether every page kept within its limits. */
-export async function leak({ launch, open, dm, player, api, campaignPath, mapPath, campaign, caster, minutes, pages: wanted, headed, note, instrument }) {
+export async function leak({ launch, open, dm, player, api, campaignPath, mapPath, campaign, caster, minutes, pages: wanted, note, instrument }) {
   const MINUTE = 60_000;
   const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
   const get = async (path) => (await api.get(path)).json();
@@ -166,18 +176,19 @@ export async function leak({ launch, open, dm, player, api, campaignPath, mapPat
     }
     console.error(`${one.name}: ${one.rounds} rounds; heap by the minute ${one.read.map((r) => r['heap MB'].toFixed(0)).join(' ')}; nodes ${one.read.map((r) => r.nodes).join(' ')}; process ${one.read.map((r) => r['process MB'].toFixed(0)).join(' ')}`);
   }
-  // ── In the background: another tab in front ──
-  if (headed) {
-    for (const one of opened.filter((o) => o.what.who)) {
-      const front = await one.context.newPage();
-      await front.goto('about:blank'); await front.bringToFront(); await sleep(2000);
-      const hidden = await one.page.evaluate(() => { Object.assign(window.__leak, { draws: 0, frames: 0 }); return document.visibilityState; });
-      busy = true; await sleep(8000); busy = false;
-      const { draws, frames } = await one.page.evaluate(() => ({ draws: window.__leak.draws, frames: window.__leak.frames }));
-      note('background', one.name, { hidden: hidden === 'hidden' ? 1 : 0, 'draws in 8 s': draws, 'frames in 8 s': frames });
-      if (draws || frames) failed.push(`${one.name}: drew ${draws} times in ${frames} frames in the background`);
-      await front.close();
-    }
+  // ── In the background, the table going on without it ──
+  for (const one of opened.filter((o) => o.what.who)) {
+    const draws = async (hide) => {
+      await one.page.evaluate((on) => window.__leak.hide(on), hide);
+      await sleep(1000);
+      await one.page.evaluate(() => { window.__leak.draws = 0; });
+      busy = true; await sleep(6000); busy = false;
+      return one.page.evaluate(() => window.__leak.draws);
+    };
+    const [front, back] = [await draws(false), await draws(true)];
+    await one.page.evaluate(() => window.__leak.hide(false));
+    note('background', one.name, { 'draws in 6 s, in front': front, 'in the background': back });
+    if (back) failed.push(`${one.name}: drew ${back} times in the background`);
   }
   over = true; await table;
   await Promise.all(opened.map((one) => one.browser.close()));
