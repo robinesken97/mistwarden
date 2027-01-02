@@ -85,7 +85,7 @@ function HeaderClose({ className, iconClassName }: { className: string; iconClas
   const tour = useMediaQuery('(max-width: 1279px)') || !kind ? 'fold-panel' : undefined;
   if (kind && kind !== 'fold') {
     return (
-      <button type="button" onClick={close} data-tour={tour} aria-label={`Back to ${kind.back}`} title={`Back to ${kind.back}`} className={cn(className.replace('size-10', 'h-10'), 'w-auto! shrink-0 gap-1.5 px-2.5 text-sm font-medium')}>
+      <button type="button" onClick={close} data-tour={tour} aria-label={`Back to ${kind.back}`} title={`Back to ${kind.back}`} className={cn(className.replace('size-10', 'h-10'), '-mr-2.5 w-auto! shrink-0 gap-1.5 px-2.5 text-sm font-medium')}>
         <ArrowLeft className={iconClassName} aria-hidden="true" />
         <span className="max-w-28 truncate">{kind.back}</span>
       </button>

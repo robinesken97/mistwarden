@@ -1134,6 +1134,10 @@ select:not([multiple], [size]) {
    row, data-row-item) draws it over its row. */
 :is(.row, [data-row]):not(.row-flush) + :is(.row, [data-row]):not(.row-flush),
 [data-row-item] + [data-row-item] > :first-child { border-top: 1px solid var(--row-rule); }
+/* A head's icon button: 44 px for the finger, while its fill and its keyboard ring are the 32 px round the glyph, as a dialog's X (ui/Modal).
+   The last one's glyph stands in that X's column, 26 px from the card's edge; an X that places itself (CLOSE_BUTTON) is left as it is. */
+.bare-back, [data-head-actions] button:has(> svg:only-child):not(.left-4) { padding: .375rem; border-width: 0; border-radius: 1rem; background-clip: content-box; outline-offset: -.375rem; }
+[data-head-actions]:has(button:last-child:not(.left-4) > svg:only-child) { margin-right: -.75rem; }
 /* On a sideways phone the atmosphere card lies over the side panel; what would show under its foot is hidden while it is open. */
 body[data-panel-hidden] #wide-panel { visibility: hidden; }
 /* A table panel not shown (constants/layout PANEL_AWAY). Visibility is inherited, so a change of it restyles all 1,000 to 1,600 elements of a

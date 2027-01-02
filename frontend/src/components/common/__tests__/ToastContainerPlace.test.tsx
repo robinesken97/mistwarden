@@ -47,6 +47,14 @@ describe('a notice at the table', () => {
     expect(useTableChrome.getState().toastRoom).toBe(62);
   });
 
+  it('grows out of the column to keep its one line, but not without end', () => {
+    oneLine(490);
+    expect(show().style.width).toContain('max(24rem, 491px)');
+    cleanup();
+    oneLine(700);
+    expect(show().style.width).toContain('max(24rem, 0px)');
+  });
+
   it('stands under the top cards where a line over the whole page (two-factor) pushes them down', () => {
     oneLine(500);
     useTableChrome.setState({ mapTop: 105 });

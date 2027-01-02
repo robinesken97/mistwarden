@@ -861,14 +861,14 @@ export default function DesktopTable({
         e.preventDefault();
         toggleDockSize();
       }}
-      // 20 px in the panel; a finger's 44 reach down over the header's middle, clear of its buttons.
+      // 12 px in the panel, where its bar ends: the head's 16 px of air count from there. A finger's 44 reach down over the header's middle, clear of its buttons.
       // A phone's takes 12 px, its bar 6 px down: the rest of its 44 lies in the head's top air (UNDER_HANDLE).
       // The character sheet's head stands 4 px lower than beside the map (bogen-final); its rings leave the grip 20 px, so it is wider.
       className={cn('relative z-10 mx-auto flex shrink-0 cursor-grab touch-none items-start justify-center',
         layout === 'phone' && !(inSheet && library === null)
           ? cn('-mb-8 h-11 w-32 pt-1.5', HANDLE_BAR_RING)
-          : cn('h-5 pt-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
-            inSheet && library === null ? '-mb-4 w-48 group-has-data-side-edge/panel:-mb-5' : 'w-32 pointer-coarse:-mb-6 pointer-coarse:h-11'))}
+          : cn('pt-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
+            inSheet && library === null ? '-mb-4 h-5 w-48 group-has-data-side-edge/panel:-mb-5' : '-mb-2 h-5 w-32 pointer-coarse:-mb-8 pointer-coarse:h-11'))}
     >
       <span data-handle-bar="" className="h-1 w-9 rounded-full bg-ink/30 group-has-data-side-edge/panel:bg-ink group-has-data-side-edge/panel:ring-2 group-has-data-side-edge/panel:ring-surface/60" aria-hidden="true" />
     </div>
@@ -1082,7 +1082,7 @@ export default function DesktopTable({
           title="Dashboard"
           className={cn(
             'inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-xl text-base font-semibold text-ink-secondary hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
-            layout === 'wide' && 'px-2',
+            layout === 'wide' ? 'px-2' : 'bare-back -mr-3 max-[375px]:-mr-2', // the name starts where the button ends: as much air right of the arrow as left
           )}
         >
           <ChevronLeft className="size-5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
@@ -1100,7 +1100,7 @@ export default function DesktopTable({
           {/* A phone on its side has no room for it beside the campaign's whole name. */}
           {layout !== 'phone-landscape' && (isGM || campaign.currentVibe) && TIME_LINE}
           {isGM ? (
-            <TimeOfDayMenu campaign={campaign} phone={phone} wide={layout === 'wide'} dockTab={layout === 'phone' && panel.open ? activeTab : null} onFoldDock={fold} className="-mr-[11px] @max-[20rem]:-mr-2.5" />
+            <TimeOfDayMenu campaign={campaign} phone={phone} wide={layout === 'wide'} dockTab={layout === 'phone' && panel.open ? activeTab : null} onFoldDock={fold} className={layout === 'wide' ? '-mr-[11px]' : '-mr-[5px] @max-[20rem]:-mr-2.5'} />
           ) : campaign.currentVibe && <TimeOfDayText period={campaign.currentVibe} />}
         </span>
       </div>

@@ -210,6 +210,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- The heads of panels, cards and pages have even distances, a tablet's most of all: the panel's title stands as far from its grip as from its line, fold buttons and closing X stand in one column everywhere, the way back has the same air on both sides, and a notice that fits on one line stays on it.
 - On a phone the map takes the free room between the top bar and the target bar while a target is chosen, with whoever can be taken in sight. It stayed at the top of the screen, its far creatures under the bar.
 - The first step of the character builder is marked done once something is chosen on it, and the menus of tokens and doors on the map are menus for screen readers too.
 - The **Party** tab shows a character's new level, class and name at once. It kept the old ones until the page was loaded again.

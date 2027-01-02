@@ -30,6 +30,7 @@
 //                    =reader another player's, =spectator what a spectator opened from a menu, =down Aldric at 0
 //   ?target=one|several|rays|area   an action of Aria's whose targets are being chosen. &tab=sheet: with the bar, the action is Aldric's.
 //                    &marks=ogre,goblin the creatures pressed then
+//   ?offer           the notice that offers the tour
 //   ?npc=<token id>  the DM's NPC editor open on that token (ogre), as the campaign page lays it over the table
 // ============================================
 
@@ -412,6 +413,7 @@ function Inner() {
     setReady(true);
     if (CROWD && campaign) campaign.automation = { ...campaign.automation, reactionTimeout: '30s' };
     // The stat block opens once the map has said how many it has room for, the second prompt after the first.
+    if (Q.has('offer')) showToast('New here? The tour shows you around.', 'info', 0, { label: 'Take the tour', onClick: noop });
     const crowd = CROWD ? window.setTimeout(() => {
       useStatBlockCards.getState().open('ogre');
       // ?toast=0 leaves the permanent message out.
