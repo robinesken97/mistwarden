@@ -32,8 +32,10 @@ import type { Token } from '../websocket/shared';
 import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
 // Cycles (each reaches this file), used at call time only.
+import { notRecorded } from './appliedChanges';
 import { CAST_SAVE_MS, holdsArea } from './areaConcentration';
 import { endConcentrationOf, type NewConcentration } from './concentration';
+import { forHit, hitStands, saveBack, saveHeld, saveTakenOff, type SaveHit } from './concentrationHits';
 import { isStatBlockCreature, sendCreatureState } from './creatureCombat';
 import { rollRowSave, tell } from './effectClock';
 import { spellRowsInPlay } from './featureMappings';
@@ -132,9 +134,9 @@ export async function areaConcentration(campaignId: string, tokenId: string, spe
 
 /**
  * The oldest save a creature owes taken off its token (`keep`: the failed one offered first), or `back` put in front
- * again, with `of` only while the concentration begun then is held, under the map's lock; null where there is none.
+ * again, with `of` only while the concentration begun then is held, under the map's lock, with the hit it came with; null where there is none.
  */
-async function takeSave(campaignId: string, mapId: string, tokenId: string, { back, of, keep }: { back?: PendingConcentrationSave; of?: string; keep?: boolean | 'offer' } = {}): Promise<{ save: PendingConcentrationSave; held: CreatureConcentration; token: Token } | null> {
+async function takeSave(campaignId: string, mapId: string, tokenId: string, { back, hit = null, of, keep }: { back?: PendingConcentrationSave; hit?: SaveHit | null; of?: string; keep?: boolean | 'offer' } = {}): Promise<{ save: PendingConcentrationSave; held: CreatureConcentration; token: Token; hit: SaveHit | null } | null> {
   return withMapsLocked([mapId], async (tx) => {
     const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true } });
     const tokens = readTokens(map?.tokens ?? null);
@@ -144,8 +146,12 @@ async function takeSave(campaignId: string, mapId: string, tokenId: string, { ba
     if (!taken) return null;
     const token = { ...tokens[index], creatureState: storedCreatureState({ ...readCreatureState(tokens[index].creatureState), concentration: taken.held }) };
     tokens[index] = token;
-    await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
-    return { ...taken, token };
+    const its = back ? hit : await saveTakenOff(tx, campaignId, tokenId, held, taken.save);
+    if (back) await saveBack(tx, hit, back);
+    // A failed one offered comes and goes with its hit.
+    const write = () => tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } }).then(() => undefined);
+    await (taken.save.total === undefined ? write() : forHit(campaignId, its, write));
+    return { ...taken, token, hit: its };
   });
 }
 
@@ -166,19 +172,22 @@ export async function dismissSave(io: Server, campaignId: string, mapId: string,
 export async function rollSave(io: Server, campaignId: string, mapId: string, tokenId: string): Promise<{ error: string } | null> {
   const taken = await takeSave(campaignId, mapId, tokenId);
   if (!taken) return { error: 'It owes no concentration save' };
-  const { save, held, token } = taken;
+  const { save, held, token, hit } = taken;
   const rolled = await rollRowSave(io, campaignId, noticeRow(tokenId), 'con', 'Concentration', save.dc, undefined, { ...(save.disadvantage && { disadvantage: 'The damage' }), tags: { toConcentrate: true } }).catch(() => null);
   if (rolled?.passed == null) {
-    await takeSave(campaignId, mapId, tokenId, { back: save });
+    await takeSave(campaignId, mapId, tokenId, { back: save, hit });
     return { error: 'The save could not be rolled' };
   }
   let ended = false;
+  // Its hit taken back while it was rolled, it ends nothing.
+  const stands = rolled.passed || await hitStands(hit);
+  if (rolled.passed) await saveHeld(hit, save);
   // A held spell is lost by a failed save in every mode that keeps one.
-  if (!rolled.passed && (held.holding || (await concentrationMode(campaignId)) === 'auto')) {
-    ({ ended } = await endConcentrationOf(campaignId, { tokenId }, ({ concentration }) => concentration?.startedAt === held.startedAt));
+  if (!rolled.passed && stands && (held.holding || (await concentrationMode(campaignId)) === 'auto')) {
+    ({ ended } = await forHit(campaignId, hit, () => endConcentrationOf(campaignId, { tokenId }, ({ concentration }) => concentration?.startedAt === held.startedAt)));
   }
   // Left to the GM to end: kept on the token as the offer, so a reload does not lose it.
-  const offered = !rolled.passed && !ended ? await takeSave(campaignId, mapId, tokenId, { back: { ...save, total: rolled.total }, of: held.startedAt }) : null;
+  const offered = !rolled.passed && !ended && stands ? await takeSave(campaignId, mapId, tokenId, { back: { ...save, total: rolled.total }, hit, of: held.startedAt }) : null;
   if (!ended) await sendCreatureState(io, campaignId, mapId, offered?.token ?? token);
   const result = { tokenId, mapId, spell: held.spell, total: rolled.total, passed: rolled.passed, ended, dc: save.dc, damage: save.damage };
   for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
@@ -187,8 +196,9 @@ export async function rollSave(io: Server, campaignId: string, mapId: string, to
   return null;
 }
 
-/** A creature's hit points were written with a save owed: the GM is sent it, and in `auto` it is rolled. Not to be waited for: whoever dealt the damage must not be answered later for it. */
-export const creatureHurt = (io: Server, campaignId: string, mapId: string, tokenId: string): Promise<void> => bestEffort('creature.concentration.save', async () => {
+/** A creature's hit points were written with a save owed: the GM is sent it, and in `auto` it is rolled. Not to be waited for: whoever dealt the damage must not be answered later for it.
+ * What it ends it keeps with its own hit, not with the event that is being applied. */
+export const creatureHurt = (io: Server, campaignId: string, mapId: string, tokenId: string): Promise<void> => notRecorded(() => bestEffort('creature.concentration.save', async () => {
   if ((await concentrationMode(campaignId)) === 'auto') {
     // As many as it owes; another change that rolls at the same moment takes its own.
     while (!(await rollSave(io, campaignId, mapId, tokenId)));
@@ -197,4 +207,4 @@ export const creatureHurt = (io: Server, campaignId: string, mapId: string, toke
   const map = await prisma.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true } });
   const token = readTokens(map?.tokens ?? null).find((t) => t.id === tokenId);
   if (token) await sendCreatureState(io, campaignId, mapId, token);
-});
+}));

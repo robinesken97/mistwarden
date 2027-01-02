@@ -105,3 +105,10 @@ it('keeps a campaign asset whose campaign is gone from anyone but its uploader',
   expect((await details('gm', ids.orphan)).status).toBe(404);
   expect((await details('otherGm', ids.orphan)).status).toBe(200);
 });
+
+it('says whether the caller may change it, as PATCH /:id/framing decides it', async () => {
+  const canChange = async (who: keyof typeof agents, id: string) => (await details(who, id).expect(200)).body.asset.canChange;
+  expect(await canChange('gm', ids.gmMap)).toBe(true);
+  expect(await canChange('player', ids.gmMap)).toBe(false);
+  expect(await canChange('otherGm', ids.otherCampaignArt)).toBe(true);
+});

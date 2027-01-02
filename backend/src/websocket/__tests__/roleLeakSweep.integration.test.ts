@@ -7175,6 +7175,8 @@ describe('falls, one of them of a hidden creature', () => {
 describe('a hidden mount under a player\'s character', () => {
   const ridden = {} as Record<Who, Array<[string, unknown]>>;
   const refused: Reply[] = [];
+  /** What the rider's player is answered who changes its height, on a mount that acts by itself. */
+  let height: { status: number; body: unknown };
   let automation: Prisma.InputJsonValue;
   let before: ReturnType<typeof getState>;
   let kept: string[] = [];
@@ -7193,6 +7195,13 @@ describe('a hidden mount under a player\'s character', () => {
     for (const who of WHO) heard[who] = [];
     expect((await agent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/pc`).send({ mountedOn: HIDDEN_TOKEN, mountActs: 'withRider' })).status).toBe(200);
     for (const who of MEMBERS) refused.push(await ask(who, 'token.unseat', { mapId, tokenId: 'pc' }));
+    const acts = async (mountActs: string) => expect((await agent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/pc`).send({ mountActs })).status).toBe(200);
+    await acts('alone');
+    const alice = request.agent(app);
+    expect((await alice.post('/api/auth/login').send({ email: email('alice'), password: TEST_PASSWORD })).status).toBe(200);
+    const { status, body } = await alice.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/pc`).send({ elevation: 20 });
+    height = { status, body };
+    await acts('withRider');
     expect(await ask('gm', 'token.push', { mapId, tokenId: HIDDEN_TOKEN, from: { x: 0, y: 125 }, feet: 5, direction: 'away' })).toMatchObject({ ok: true });
     await barrier();
     // The save was rolled for it: back on, whatever it came to.
@@ -7221,6 +7230,10 @@ describe('a hidden mount under a player\'s character', () => {
   it('is named to the GM, in the order and beside its rider', () => {
     expect(found(JSON.stringify(ridden.gm), { 'token name': HIDDEN_FORMS['token name'], 'token id': HIDDEN_FORMS['token id'] })).toEqual(['token name', 'token id']);
     expect(refused.map((r) => r.ok)).toEqual(MEMBERS.map(() => false));
+  });
+
+  it('a height it does not let its rider take is refused as any move that something unseen stops', () => {
+    expect(height).toEqual({ status: 409, body: { error: 'Conflict', message: 'It cannot move there now' } });
   });
 
   it.each(MEMBERS)('%s is never told of it', (who) => {
@@ -10874,6 +10887,89 @@ describe('hits taken back, on an NPC sheet, on a creature nobody is sent, and a 
     for (const which of ['hidden', 'effect'] as const) expect(kept[which][1]).toEqual(kept[which][0]);
     const [before, after] = kept.sheet as Array<{ createdAt: Date; updatedAt: Date }>;
     expect([after.createdAt, after.updatedAt]).toEqual([before.createdAt, before.updatedAt]);
+  });
+});
+
+/**
+ * The DM's Undo of a hit whose failed concentration save had ended a spell (services/concentrationHits.ts): of a hidden caster, with an effect and an area
+ * the DM alone knows, nobody hears a thing, neither as it ends nor as it returns; and a save the DM rolled in secret is not told by the undo either.
+ */
+describe('a concentration that an undo brings back: a hidden caster\'s, and one the DM rolled the save of in secret', () => {
+  const CASTER = `unseen-mage-${runId}`;
+  const SPELL = `Veiled ward ${runId}`;
+  const startedAt = '2027-01-01T10:00:00.000Z';
+  /** What came to each beside what the barrier sends, as it ended and as it returned. */
+  const sent = { hidden: [] as Array<Record<Who, string[]>>, secret: {} as Record<Who, string> };
+  const kept = { effects: [] as number[], areas: [] as number[], held: [] as unknown[] };
+  let before: unknown;
+  const heldBy = async () => (readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === CASTER)?.creatureState as { concentration?: { spell: string } } | null | undefined)?.concentration?.spell ?? null;
+  const count = async () => {
+    kept.effects.push(await prisma.activeEffect.count({ where: { campaignId, concentrationOf: CASTER } }));
+    kept.areas.push(await prisma.mapArea.count({ where: { mapId, concentrationOf: CASTER } }));
+    kept.held.push(await heldBy());
+  };
+  const hit = async (on: string): Promise<string> => {
+    const { eventId } = await ask('gm', 'combat.request', { ...attack('orc', on, 110), damage: { expression: '1d1+99', parts: [{ expression: '1d1+99', type: 'slashing' }] } }) as Reply & { eventId: string };
+    await ask('gm', 'combat.resolve', { eventId });
+    await ask('gm', 'combat.apply', { eventId });
+    return eventId;
+  };
+  /** The events of `work` by themselves. */
+  const during = async (work: () => Promise<unknown>): Promise<Record<Who, string[]>> => {
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    await barrier();
+    const ofBarrier = new Set(WHO.flatMap((who) => heard[who].map(([event]) => event)));
+    for (const who of WHO) heard[who] = [];
+    await work();
+    await new Promise((r) => setTimeout(r, 300));
+    await barrier();
+    return Object.fromEntries(WHO.map((who) => [who, heard[who].map(([event]) => event).filter((event) => !ofBarrier.has(event) && !event.startsWith('ack:'))])) as Record<Who, string[]>;
+  };
+  beforeAll(async () => {
+    before = (await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data;
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'auto', concentration: 'auto' } } });
+    const mage = { ...base, id: CASTER, name: CASTER, visible: false, position: { x: 6, y: 2 }, controlledBy: null, type: 'npc', disposition: 'hostile', hp: { current: 900, max: 900, temp: 0 }, statBlock: block, creatureState: { concentration: { spell: SPELL, startedAt } } };
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, wallSegments: toJson([]), tokens: toJson([...tokens(), mage]) } });
+    await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'orc', sourceTokenId: CASTER, concentrationOf: CASTER, hidden: true, effect: toJson({ name: SPELL, source: { kind: 'spell', name: SPELL }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }] }) } });
+    await prisma.mapArea.create({ data: { mapId, authorId: ids.gm, audience: 'GM', shape: 'sphere', anchorX: 100, anchorY: 100, sizeFt: 10, exact: true, label: SPELL, concentrationOf: CASTER } });
+    let eventId = '';
+    await count();
+    sent.hidden.push(await during(async () => { eventId = await hit(CASTER); for (let i = 0; i < 60 && (await heldBy()) !== null; i++) await new Promise((r) => setTimeout(r, 50)); }));
+    await count();
+    sent.hidden.push(await during(() => ask('gm', 'combat.undo', { eventId })));
+    await count();
+
+    // Alice's own save, rolled by the DM in secret: failed, and offered to the DM alone.
+    const sheet = before as { hp: object };
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...sheet, hp: { ...sheet.hp, maximum: 900, current: 900 }, concentration: { spell: 'Bless', startedAt } }) } });
+    eventId = await hit('pc');
+    await until(() => !!last('gm', eventId)?.undoable, 'the hit on Alice');
+    sockets.gm.emit('concentration.roll', { characterId: wizardId, secret: true });
+    await until(() => of('gm', 'concentration.result').length > 0, 'the secret save');
+    await during(() => ask('gm', 'combat.undo', { eventId }));
+    sent.secret = Object.fromEntries(WHO.map((who) => [who, JSON.stringify(heard[who])])) as Record<Who, string>;
+  });
+  afterAll(async () => {
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(before) } });
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.mapArea.deleteMany({ where: { mapId, concentrationOf: CASTER } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('it ended and came back, and the DM was sent it, so that nothing below is an empty list by chance', () => {
+    expect(kept).toEqual({ effects: [1, 0, 1], areas: [1, 0, 1], held: [SPELL, null, SPELL] });
+    for (const step of sent.hidden) expect(step.gm).toEqual(expect.arrayContaining(['combat.event', 'effects.state']));
+    expect(sent.secret.gm).toContain('"takenBack":true');
+  });
+
+  it.each(MEMBERS)('%s is sent nothing at all of the hidden caster, by the undo', (who) => {
+    expect(sent.hidden[1][who]).toEqual([]);
+  });
+
+  it.each(MEMBERS)('%s learns of no save rolled in secret', (who) => {
+    expect(sent.secret[who]).not.toMatch(/"total":null|concentration\.result|ranOn|leftAsIs/);
+    expect(sent.secret[who]).not.toContain(SPELL);
   });
 });
 
