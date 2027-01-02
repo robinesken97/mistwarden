@@ -11,7 +11,7 @@
  * 1. A display name another member shares gets their role beside it, and a
  *    player's character after the role: "Dana (DM)", "Mara (PC, Nesk)",
  *    "Mara (PC)", "Ash (SP)". The role comes first, so a character
- *    named "DM" makes "Dana (PC, DM)", never the DM's "Dana (DM)".
+ *    named DM makes "Dana (PC, DM)", never the DM's "Dana (DM)".
  * 2. Names still equal get the day each member joined: "Mara (PC,
  *    joined 3 Oct)", in the browser's own way of writing a date.
  * 3. Names still equal, members who joined on the same day, get their order
